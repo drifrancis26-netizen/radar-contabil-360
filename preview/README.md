@@ -1,13 +1,15 @@
-# Preview portátil do Radar Contábil 360
+# Preview corrigido — importação XLSX
 
-Esta branch contém uma cópia de revisão da aplicação migrada. A produção da Vercel e a branch main não foram alteradas.
+O leitor foi corrigido e validado com os dois arquivos enviados. Os anexos de cliente não estão no repositório nem no pacote.
 
-## Baixar
+## Baixar e abrir
 
-Abra `radar-contabil-360-preview.zip` nesta pasta e use **Download raw file** no GitHub. Extraia o ZIP e abra `radar-contabil-360-preview.html` no Chrome ou Edge. Os dois arquivos da pasta `fixtures` são sintéticos e servem para experimentar a aplicação.
+1. Abra `radar-contabil-360-preview-corrigido.zip` nesta pasta e clique em **Download raw file** (seta para baixo).
+2. Extraia em uma pasta nova e abra `radar-contabil-360-preview-corrigido.html` no Chrome ou Edge.
+3. Carregue seus relatórios. A pasta fixtures do ZIP contém apenas dados inventados.
 
-## Validação
+Foram corrigidos resíduos numéricos do Excel, D/C em formatos de células, resumos/rodapés, classificações repetidas com códigos distintos e separação de resultado mensal/acumulado.
 
-O pacote inclui o build com CSS, Chart.js e leitor de Excel incorporados. Foi validado por HTTP local em Chromium: sete telas, upload, gráficos, revisão, fechamento salvo, Excel, modo cliente e mobile. A abertura direta via file:// não pôde ser validada devido à política do navegador da plataforma. O ZIP inclui LEIA-ME.txt com a alternativa de servir localmente.
+Validação: 129 testes em cinco arquivos, build Vite, smoke com fixtures sintéticas e carregamento dos próprios anexos no build e no HTML portátil, sem erro JS. Balancete com 1.102 contas e Comparativo com 808, janeiro a junho de 2026. Os seis resultados mensais explícitos conciliam com a recomposição assinada.
 
-Os testes do repositório aprovado foram 104 em quatro arquivos, além do build e smoke funcional. Este pacote serve para comparação; não é um deploy de produção.
+A aplicação modular e os testes também estão nesta branch. Ver `docs/IMPORT_COMPATIBILITY.md`. A branch main e a produção Vercel não foram alteradas.

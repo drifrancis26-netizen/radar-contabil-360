@@ -1,0 +1,52 @@
+
+<div class="shell">
+<aside class="sidebar">
+ <div class="logo"><div class="logoTop">RADAR CONTÁBIL</div><div class="logoMain">360 <span>PRO</span></div></div>
+ <nav class="tabs">
+  <button class="tab on" data-tab="dashboard">Visão geral</button>
+  <button class="tab" data-tab="contas">Análise de contas</button>
+  <button class="tab" data-tab="pendencias">Pendências</button>
+  <button class="tab" data-tab="conciliacao">Conciliação</button>
+  <button class="tab" data-tab="mudancas">O que mudou</button>
+  <button class="tab" data-tab="relatorio">Relatório cliente</button>
+  <button class="tab" data-tab="salvos">Fechamentos salvos</button>
+ </nav>
+ <div class="sideFoot"><b>Fechamento inteligente</b><span>Balancete como fonte principal. Comparativo como histórico e apoio à conciliação.</span></div>
+</aside>
+<main class="main">
+ <header class="topbar"><div class="topContext"><b id="headerSub">Balancete principal • Comparativo histórico</b><div class="sub">Revisão contábil e controladoria</div></div><div class="actions"><button id="presentationBtn" class="btn ghost">Modo cliente</button><button id="printBtn" class="btn secondary">Imprimir / PDF</button></div></header>
+ <div class="content">
+  <section class="hero"><div class="heroCopy"><div class="eyebrow">FECHAMENTO CONTÁBIL</div><h1 id="heroTitle">Análise contábil simples, direta e útil.</h1><div class="lead">Saldos, natureza, pendências e histórico organizados em uma visão executiva para revisão mensal.</div></div><div class="scorebox"><div class="scoreLabel">ÍNDICE ANALÍTICO</div><div id="score" class="score">—</div><div id="health" class="scoretxt">Aguardando arquivos</div></div></section>
+
+  <section class="panel upload">
+   <div class="uploadHead"><h2>Arquivos da análise</h2><span>Carregue os relatórios e o sistema faz o restante.</span></div>
+   <div class="filegrid">
+    <div id="balBox" class="filebox"><div class="fileLabel"><span class="sourceDot"></span><h3>Balancete — análise principal</h3></div><p>Saldo, natureza, conta virada e posição patrimonial.</p><input aria-label="Balancete" aria-describedby="balStatus" id="balFile" class="input" type="file" accept=".xlsx,.xls,.csv"><div id="balStatus" class="statusline">Nenhum balancete carregado.</div></div>
+    <div id="compBox" class="filebox"><div class="fileLabel"><span class="sourceDot"></span><h3>Comparativo — histórico</h3></div><p>Evolução mensal e conciliação com o Balancete.</p><input aria-label="Comparativo" aria-describedby="compStatus" id="compFile" class="input" type="file" accept=".xlsx,.xls,.csv"><div id="compStatus" class="statusline">Nenhum comparativo carregado.</div></div>
+   </div>
+   <div class="metagrid"><label class="label">EMPRESA<input id="company" class="input" placeholder="Preenchimento automático"></label><label class="label">COMPETÊNCIA / PERÍODO<input id="period" class="input" placeholder="Preenchimento automático"></label></div>
+   <div class="uploadActions"><button id="saveClosing" class="btn primary" disabled>Salvar fechamento</button><button id="exportXlsx" class="btn secondary" disabled>Exportar Excel</button><button id="clearFiles" class="btn ghost">Limpar</button><span role="alert" aria-live="polite" id="msg" class="msg">Carregue o Balancete e, se disponível, o Comparativo.</span></div>
+  </section>
+
+  <section id="dashboard"><div id="modeNotice"></div><div id="kpis" class="kpis"></div><div id="scoreGrid" class="scoregrid"></div>
+   <div class="chartgrid">
+    <div class="chartcard"><div class="charthead"><h3>Composição patrimonial</h3><span class="sub">Balancete</span></div><div class="chartwrap"><canvas id="balanceGroupChart"></canvas></div></div>
+    <div class="chartcard"><div class="charthead"><h3>Maiores saldos</h3><span class="sub">Clique para analisar</span></div><div class="chartwrap"><canvas id="topBalanceChart"></canvas></div></div>
+    <div class="chartcard"><div class="charthead"><h3>Receitas x custos/despesas</h3><span class="sub">Comparativo</span></div><div class="chartwrap"><canvas id="revCostChart"></canvas></div></div>
+    <div class="chartcard"><div class="charthead"><h3>Resultado mensal</h3><span class="sub">Comparativo</span></div><div class="chartwrap"><canvas id="resultChart"></canvas></div></div>
+   </div>
+   <div class="panel technical"><div class="sectiontitle"><h2>Leitura executiva</h2><span class="sub">Resumo automático</span></div><div id="executive"></div></div>
+  </section>
+
+  <section id="contas" class="hidden"><div class="panel"><div class="sectiontitle"><h2>Análise das contas</h2><div class="sub">Clique em uma conta para abrir o diagnóstico</div></div><div class="filters"><input id="search" class="search" placeholder="Pesquisar código, classificação ou conta…"><select id="typeFilter" class="select"><option value="">Todas</option><option value="synthetic">Sintéticas</option><option value="analytic">Analíticas</option></select><select id="statusFilter" class="select"><option value="">Todos os status</option><option value="turned">Conta virada</option><option value="normal">Normal</option><option value="nobal">Sem balancete</option></select><select id="groupFilter" class="select"><option value="">Todos os grupos</option></select></div><div id="accounts"></div></div></section>
+  <section id="pendencias" class="panel hidden"><div class="sectiontitle"><h2>Pendências do fechamento</h2><div class="sub">O que precisa de atenção antes de concluir</div></div><div id="pendingSummary"></div><div id="pendingTable"></div></section>
+  <section id="conciliacao" class="panel hidden"><div class="sectiontitle"><h2>Conciliação Balancete × Comparativo</h2><div class="sub">Movimento histórico × variação do saldo</div></div><div id="reconSummary"></div><div id="reconTable" style="margin-top:14px"></div></section>
+  <section id="mudancas" class="panel hidden"><div class="sectiontitle"><h2>O que mudou</h2><div class="sub">Comparação com o último fechamento salvo</div></div><div id="changes"></div></section>
+  <section id="relatorio" class="hidden"><div id="reportContent"></div></section>
+  <section id="salvos" class="panel hidden"><div class="sectiontitle"><h2>Fechamentos salvos</h2><button id="clearSaved" class="btn ghost">Limpar histórico</button></div><div id="savedList"></div></section>
+  <footer>Radar Contábil 360 Pro • apoio à revisão e controladoria. Validar conclusões materiais com razão, conciliações e documentação suporte.</footer>
+ </div>
+</main>
+</div>
+<div id="backdrop" class="drawerback"></div>
+<aside role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true" id="drawer" class="drawer"><div class="drawerhead"><div><div id="drawerTitle" class="drawertitle"></div><div id="drawerSub" class="sub"></div></div><button id="closeDrawer" class="close">×</button></div><div class="drawerbody"><div id="drawerBadge"></div><div id="drawerStats" class="stats"></div><div id="drawerAnalysis"></div><div class="drawerchart"><canvas id="accountChart"></canvas></div><div class="reviewbox"><div class="sectiontitle"><h2 style="font-size:16px">Revisão da conta</h2><span id="reviewSaved" class="sub"></span></div><div class="reviewgrid"><label class="label">STATUS<select id="reviewStatus" class="select"><option>Pendente</option><option>Em análise</option><option>Justificado</option><option>Corrigir</option><option>Concluído</option></select></label><label class="label">EXCEÇÃO DE NATUREZA<div style="margin-top:12px"><input id="natureException" type="checkbox"> Esta conta é uma exceção válida</div></label></div><label class="label" style="display:block;margin-top:10px">OBSERVAÇÃO<textarea id="reviewNote" class="textarea" placeholder="Justificativa, providência ou referência..."></textarea></label><button id="saveReview" class="btn primary" style="margin-top:10px">Salvar revisão</button></div></div></aside>

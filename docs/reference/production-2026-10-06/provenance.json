@@ -1,0 +1,35 @@
+{
+  "retrieved": "2026-10-06",
+  "transport": "HTTPS curl, TLS verification enabled",
+  "browserAudit": "local replay of these unchanged files; original CDN assets replayed from verified HTTPS downloads",
+  "files": [
+    {
+      "file": "index.html",
+      "url": "https://radar-contabil-360-pro-v2.vercel.app/",
+      "bytes": 8326,
+      "sha256": "4305e021bc299bf3a50d296e48c4bad1d5f96427f1d84a4f0a14537a1b61e8ac",
+      "httpStatus": 200
+    },
+    {
+      "file": "style.css",
+      "url": "https://radar-contabil-360-pro-v2.vercel.app/style.css",
+      "bytes": 12892,
+      "sha256": "cc0ad600e37cbd40ca6b07abf92905af33941df59a663e8abcef1f506aa81885",
+      "httpStatus": 200
+    },
+    {
+      "file": "app.js",
+      "url": "https://radar-contabil-360-pro-v2.vercel.app/app.js",
+      "bytes": 32069,
+      "sha256": "a289d2d1307fd1c2325537dbe67ea6dce19c1117fd8e965afc7225dc36b80f39",
+      "httpStatus": 200
+    },
+    {
+      "file": "chart-fix.js",
+      "url": "https://radar-contabil-360-pro-v2.vercel.app/chart-fix.js",
+      "bytes": 1255,
+      "sha256": "8f73ac214cb09b65e185558b6277cc85c67c4366d9ca670e04b0a0ba6e11381f",
+      "httpStatus": 200
+    }
+  ]
+}
