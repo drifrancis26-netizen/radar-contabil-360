@@ -31,7 +31,7 @@ def main():
             print("[ERRO] A porta 8501 ja esta ocupada: uma versao antiga do Hub pode estar aberta.", flush=True)
             print("Feche a janela do aplicativo antigo (Ctrl+C) e execute novamente.", flush=True)
             sys.exit(2)
-    print("DMF CONTABIL HUB - Workspace local + Python - Inicializador v1.0 RC1", flush=True)
+    print("DMF CONTABIL HUB - Edicao de teste GitHub PR2 a PR6", flush=True)
     print(f"Local: {URL}", flush=True)
     print("Uso exclusivo no computador local. Para encerrar, pressione Ctrl+C.", flush=True)
     threading.Thread(target=open_when_ready, daemon=True).start()
