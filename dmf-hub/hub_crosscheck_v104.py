@@ -4,6 +4,8 @@ Strictly PRELIMINARY candidates, never accounting postings or approved settlemen
 """
 from __future__ import annotations
 from collections import defaultdict
+from datetime import date, timedelta
+from itertools import combinations
 from decimal import Decimal
 import json
 from fastapi import APIRouter, HTTPException, Request
@@ -12,6 +14,50 @@ from hub_setup import only, company_record, make_tables
 from hub_v08 import ensure_plan, source_tables
 from hub_imports import dec,br
 router=APIRouter(prefix='/api/v8')
+
+def _suggest_groups(unmatched_bank, unmatched_fin, fraw, window_days=1, max_per_group=4, max_results=100):
+    """Agrupamentos N:1 (soma exata) como SUGESTÃO, nunca aprovação.
+
+    Para cada movimento bancário pendente, procura combinações de 2..max_per_group
+    títulos financeiros pendentes, de mesmo sinal, dentro de +/-window_days, cuja
+    soma em centavos seja exatamente igual ao movimento. Limites evitam explosão
+    combinatória; o resultado é só para conferência humana.
+    """
+    def cents(v):
+        return int((dec(v)*100).to_integral_value())
+    # índice dos títulos financeiros pendentes por data, preservando ordem
+    fin_by_date=defaultdict(list)
+    for f in unmatched_fin:
+        try: fin_by_date[date.fromisoformat(f['date'])].append(f)
+        except (ValueError, KeyError): continue
+    out=[]
+    for b in unmatched_bank:
+        try: bd=date.fromisoformat(b['date']); target=cents(b['amount'])
+        except (ValueError, KeyError): continue
+        if not target: continue
+        # candidatos: mesma janela de data, mesmo sinal do movimento
+        cand=[]
+        for off in range(-window_days, window_days+1):
+            for f in fin_by_date.get(bd+timedelta(days=off), ()):
+                fc=cents(f['amount'])
+                if fc and (fc>0)==(target>0): cand.append((fc,f))
+        # busca limitada de subconjuntos; buckets grandes demais são ignorados
+        if not (2 <= len(cand) <= 18): continue
+        for n in range(2, min(max_per_group, len(cand))+1):
+            achou=False
+            for sub in combinations(cand, n):
+                if sum(c for c,_ in sub)==target:
+                    out.append({'bank_row':b['row'],'date':b['date'],'amount':b['amount'],
+                                'bank_description':b.get('description',''),
+                                'finance_rows':[f['row'] for _,f in sub],
+                                'finance_origins':[f.get('origin','') for _,f in sub],
+                                'group_size':n,'status':'AGRUPAMENTO_SUGERIDO',
+                                'note':'Soma exata de vários títulos na mesma data; conferir cada título e o comprovante antes de aprovar.'})
+                    achou=True
+                    break  # um agrupamento por movimento bancário já basta como sugestão
+            if achou: break
+        if len(out)>=max_results: break
+    return out
 
 @router.get('/company/{company_id}/crosscheck')
 def crosscheck(company_id: str, req: Request, bank_upload_id: str='', finance_source_id: str=''):
@@ -62,6 +108,11 @@ def crosscheck(company_id: str, req: Request, bank_upload_id: str='', finance_so
         if key not in bx:
             unmatched_fin += [{'row':i,'date':f['data'],'amount':f['valor'],'description':f.get('descricao',''),
                                'origin':f.get('localizador_origem','')} for i,f in entries]
+    # Agrupamento N:1 SUGERIDO sobre os que sobraram: um movimento bancário pode
+    # corresponder à soma exata de vários títulos do financeiro na mesma data
+    # (ex.: um Pix quita vários títulos). Apenas SUGESTÃO para revisão humana —
+    # nada é aprovado, baixado ou removido dos pendentes aqui.
+    grouped_suggestions=_suggest_groups(unmatched_bank, unmatched_fin, fraw)
     matched.sort(key=lambda r:(r['date'],r['amount'],r['bank_row']),reverse=True)
     # Sources are not the same kind of cash ledger: report includes pending/transfers.
     b_bal=next((r for r in bmeta.get('daily_balances',[]) if r.get('data')==fmeta.get('end')),None)
@@ -76,6 +127,8 @@ def crosscheck(company_id: str, req: Request, bank_upload_id: str='', finance_so
       'bank_balance_end':b_bal['valor'] if b_bal else None,
       'finance_balance_end':finance_end,
       'balance_difference':br(bal_delta) if bal_delta is not None else None,
+      'grouped_suggestion_count':len(grouped_suggestions),
+      'grouped_suggestions':grouped_suggestions[:100],
       'matched':matched[:250],'unmatched_bank':unmatched_bank[:250],
       'unmatched_finance':unmatched_fin[:250],'ambiguous':ambiguous[:100],
       'warnings':['Sugestões por data, valor e sinal idênticos; descrição, titular, título e comprovante ainda exigem revisão.',
