@@ -1,6 +1,6 @@
 """Candidate-only finance/bank/document match. Exact centavos; no journal postings."""
 from decimal import Decimal
-from datetime import date
+from datetime import date,timedelta
 from collections import defaultdict
 from itertools import combinations
 
@@ -14,16 +14,28 @@ def suggest(bank, financial, supporting=(), window_days=3):
     Missing payment date does not qualify as exact match. Ambiguous amounts require review.
     """
     out=[];financial=list(financial);supporting=list(supporting)
+    # Índice de 'financial' por (empresa, data) + conversões feitas uma única vez,
+    # em vez de reconverter data/centavos de cada título para cada movimento bancário.
+    fin_idx=defaultdict(list)   # (company_id, date) -> [(pos, f, cents)]
+    for pos,f in enumerate(financial):
+        if not f.get('payment_date'):continue
+        try:fd=date.fromisoformat(f['payment_date'])
+        except ValueError:continue
+        fin_idx[(f.get('company_id'),fd)].append((pos,f,_cent(f['amount'])))
+    def _window(company_id,b_date):
+        """Títulos da mesma empresa dentro de +/-window_days, na ordem original."""
+        acc=[]
+        for off in range(-window_days,window_days+1):
+            acc.extend(fin_idx.get((company_id,b_date+timedelta(days=off)),()))
+        acc.sort(key=lambda t:t[0])
+        return acc
     for b in bank:
         if not b.get('company_id') or not b.get('account_id'):raise ValueError('Extrato sem empresa/conta')
         if not b.get('date'):raise ValueError('Extrato sem data')
         candidates=[];b_date=date.fromisoformat(b['date']);amount=_cent(b['amount'])
-        for f in financial:
-            if f.get('company_id')!=b['company_id'] or not f.get('payment_date'):continue
-            try:fd=date.fromisoformat(f['payment_date'])
-            except ValueError:continue
-            if abs((fd-b_date).days)>window_days:continue
-            if _cent(f['amount'])!=amount:continue
+        window=_window(b['company_id'],b_date)
+        for pos,f,fcent in window:
+            if fcent!=amount:continue
             doc_ref=str(f.get('document_ref') or '').strip()
             b_ref=str(b.get('document_ref') or '').strip()
             identical_ref=bool(doc_ref and b_ref and doc_ref==b_ref)
@@ -31,12 +43,7 @@ def suggest(bank, financial, supporting=(), window_days=3):
         grouped=[]
         if not candidates:
             nearby=[]
-            for f in financial:
-                if f.get('company_id')!=b['company_id'] or not f.get('payment_date'):continue
-                try:fd=date.fromisoformat(f['payment_date'])
-                except ValueError:continue
-                if abs((fd-b_date).days)>window_days:continue
-                cents=_cent(f['amount'])
+            for pos,f,cents in window:
                 if (cents>0)!=(amount>0) or not cents:continue
                 nearby.append((f,cents))
             # bounded subset search; no fabricated grouping from huge/ambiguous buckets
