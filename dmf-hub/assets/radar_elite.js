@@ -13,14 +13,40 @@ function noData(text){return `<div class="elite-empty"><span aria-hidden="true">
 function lineGraph(periods,values,{type='Saldo',height=190}={}){
  const valid=values.map((v,i)=>({v:number(v),p:periods[i],i})).filter(x=>x.v!==null&&Number.isFinite(x.v));
  if(!valid.length)return noData('Não há fechamentos válidos para construir este gráfico.');
- const W=780,H=height,L=68,R=20,T=16,B=36,innerH=H-T-B,innerW=W-L-R;
- const mn=Math.min(...valid.map(x=>x.v),0),mx=Math.max(...valid.map(x=>x.v),0),range=mx-mn||1;
+ const W=780,H=height,L=68,R=28,T=22,B=36,innerH=H-T-B,innerW=W-L-R;
+ const rawMn=Math.min(...valid.map(x=>x.v),0),rawMx=Math.max(...valid.map(x=>x.v),0);
+ // Folga de ~8% no topo e na base para que marcador/halo do ponto não encostem na borda.
+ const pad=(rawMx-rawMn)*0.08||1;
+ const mn=rawMn-(rawMn<0?pad:0),mx=rawMx+pad,range=mx-mn||1;
  const xp=i=>L+(periods.length===1?innerW/2:i*innerW/(periods.length-1));
  const yp=v=>T+(mx-v)*innerH/range;
- const line=valid.map((v,j)=>`${j?'L':'M'} ${xp(v.i).toFixed(1)} ${yp(v.v).toFixed(1)}`).join(' ');
- const rows=[0,.5,1].map(v=>{const val=mx-(range*v);const y=T+innerH*v;return `<g><line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#e2e8f0" stroke-dasharray="3 5"/><text x="${L-6}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="10">${clean(new Intl.NumberFormat('pt-BR',{notation:'compact',maximumFractionDigits:1}).format(val))}</text></g>`}).join('');
- const points=valid.map(v=>`<g class="elite-point" data-index="${v.i}" tabindex="0" role="button" aria-label="${clean(v.p)} ${clean(cash(v.v))}"><circle cx="${xp(v.i)}" cy="${yp(v.v)}" r="10" fill="transparent"/><circle cx="${xp(v.i)}" cy="${yp(v.v)}" r="4.5" fill="#4f46e5" stroke="white" stroke-width="2"/><title>${clean(v.p)}: ${clean(cash(v.v))}</title></g>`).join('');
- return `<div class="elite-line-wrap"><svg role="img" aria-label="Evolução de ${clean(type)} com ${valid.length} competência(s)" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${rows}<line x1="${L}" y1="${yp(0)}" x2="${W-R}" y2="${yp(0)}" stroke="#cbd5e1" stroke-width="1"/><path d="${line}" fill="none" stroke="#4f46e5" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round"/>${points}${periods.map((p,i)=>`<text x="${xp(i)}" y="${H-10}" text-anchor="middle" fill="#64748b" font-size="10">${clean(p)}</text>`).join('')}</svg><div class="elite-chart-legend"><i></i> ${clean(type)} · clique nos pontos para ver valores</div><div class="elite-chart-point" aria-live="polite"></div></div>`;
+ // Identificador único por gráfico: há vários na mesma tela e os gradientes não podem colidir.
+ const uid='rg'+Math.random().toString(36).slice(2,9);
+ // Pontos da curva, já em coordenadas de tela.
+ const pts=valid.map(v=>({x:xp(v.i),y:yp(v.v)}));
+ // Caminho suavizado (Catmull-Rom convertido em curvas de Bézier). Com 1 ponto, só o ponto.
+ function smooth(p){
+  if(p.length<2)return p.length?`M ${p[0].x.toFixed(1)} ${p[0].y.toFixed(1)}`:'';
+  let d=`M ${p[0].x.toFixed(1)} ${p[0].y.toFixed(1)}`;
+  for(let i=0;i<p.length-1;i++){
+   const p0=p[i-1]||p[i],p1=p[i],p2=p[i+1],p3=p[i+2]||p2;
+   const c1x=p1.x+(p2.x-p0.x)/6,c1y=p1.y+(p2.y-p0.y)/6;
+   const c2x=p2.x-(p3.x-p1.x)/6,c2y=p2.y-(p3.y-p1.y)/6;
+   d+=` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+ }
+ const lineD=smooth(pts);
+ // Área: fecha a curva até a base (y do zero, limitado ao gráfico).
+ const baseY=Math.max(T,Math.min(T+innerH,yp(0)));
+ const areaD=pts.length>1?`${lineD} L ${pts[pts.length-1].x.toFixed(1)} ${baseY.toFixed(1)} L ${pts[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`:'';
+ const rows=[0,.5,1].map(v=>{const val=mx-(range*v);const y=T+innerH*v;return `<g><line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#e2e8f0"/><text x="${L-6}" y="${y+3}" text-anchor="end" fill="#94a3b8" font-size="10">${clean(new Intl.NumberFormat('pt-BR',{notation:'compact',maximumFractionDigits:1}).format(val))}</text></g>`}).join('');
+ // Pontos navegáveis: alvo transparente amplo + marcador; o último ganha destaque.
+ const last=valid.length-1;
+ const points=valid.map((v,j)=>{const hl=j===last;return `<g class="elite-point${hl?' elite-point-last':''}" data-index="${v.i}" tabindex="0" role="button" aria-label="${clean(v.p)} ${clean(cash(v.v))}"><circle cx="${xp(v.i)}" cy="${yp(v.v)}" r="12" fill="transparent"/>${hl?`<circle cx="${xp(v.i)}" cy="${yp(v.v)}" r="11" fill="#1baf7a" fill-opacity="0.14"/>`:''}<circle cx="${xp(v.i)}" cy="${yp(v.v)}" r="${hl?5.5:4}" fill="${hl?'#1baf7a':'#fff'}" stroke="${hl?'#fff':'#2a78d6'}" stroke-width="2.5"/><title>${clean(v.p)}: ${clean(cash(v.v))}</title></g>`}).join('');
+ const defs=`<defs><linearGradient id="${uid}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2a78d6" stop-opacity="0.22"/><stop offset="100%" stop-color="#2a78d6" stop-opacity="0"/></linearGradient><linearGradient id="${uid}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#1baf7a"/><stop offset="100%" stop-color="#2a78d6"/></linearGradient></defs>`;
+ const area=areaD?`<path d="${areaD}" fill="url(#${uid}a)"/>`:'';
+ return `<div class="elite-line-wrap"><svg role="img" aria-label="Evolução de ${clean(type)} com ${valid.length} competência(s)" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${defs}${rows}<line x1="${L}" y1="${yp(0)}" x2="${W-R}" y2="${yp(0)}" stroke="#cbd5e1" stroke-width="1"/>${area}<path d="${lineD}" fill="none" stroke="url(#${uid}s)" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>${points}${periods.map((p,i)=>`<text x="${xp(i)}" y="${H-10}" text-anchor="middle" fill="${i===last?'#199e70':'#64748b'}" font-size="10"${i===last?' font-weight="600"':''}>${clean(p)}</text>`).join('')}</svg><div class="elite-chart-legend"><i></i> ${clean(type)} · clique nos pontos para ver valores</div><div class="elite-chart-point" aria-live="polite"></div></div>`;
 }
 function bindChart(node,months,values){node.querySelectorAll('.elite-point').forEach(p=>{const act=()=>{const i=Number(p.dataset.index);const box=node.querySelector('.elite-chart-point');if(box)box.textContent=`${months[i]} · ${cash(values[i])}`;node.querySelectorAll('.elite-point').forEach(x=>x.classList.toggle('chosen',x===p));};p.addEventListener('click',act);p.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();act()}})});}
 function addRadarUI(){
