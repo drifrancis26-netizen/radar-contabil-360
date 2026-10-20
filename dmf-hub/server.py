@@ -383,6 +383,11 @@ app.include_router(v08_router)
 async def workspace():
     return FileResponse(ROOT/"workspace.html",media_type="text/html")
 
+# v1.0.8 — tela única de conciliação (extrato × financeiro), usa as rotas existentes.
+@app.get("/conciliar")
+async def conciliar():
+    return FileResponse(ROOT/"conciliar.html",media_type="text/html")
+
 from hub_v1 import router as v1_router
 app.include_router(v1_router)
 

@@ -107,9 +107,14 @@ def _build(braw,fraw):
              'description':f.get('descricao',''),'document':f.get('documento',''),
              'origin':f.get('localizador_origem','')} for i,f in entries)
     groups=_suggest_groups(only_bank,only_fin)
+    # v1.0.8 — sugestões residuais (centavos / soma no mesmo dia) só sobre o que
+    # continua sem par após 1:1 e N:1. Leitura apenas; não altera as listas acima.
+    from reconciliation_residual_v108 import sugerir_residuais
+    g_bank={g['bank_row'] for g in groups};g_fin={i for g in groups for i in g.get('finance_rows',[])}
+    residual=sugerir_residuais([x for x in only_bank if x['row'] not in g_bank],[x for x in only_fin if x['row'] not in g_fin])
     for x in (strong,review):x.sort(key=lambda v:(v['date'],v['bank_row']),reverse=True)
     return {'strong':strong,'review':review,'ambiguous':ambiguous,'only_bank':only_bank,
-            'only_finance':only_fin,'groups':groups,'count_bank':len(braw),'count_finance':len(fraw)}
+            'only_finance':only_fin,'groups':groups,'residual':residual,'count_bank':len(braw),'count_finance':len(fraw)}
 
 def _result(db,cid,bid,fid):
     _schema(db)
