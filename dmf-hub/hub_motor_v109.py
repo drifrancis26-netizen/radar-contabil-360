@@ -1,0 +1,436 @@
+"""v1.0.9 — Motor contábil: parametrização da empresa, notas da Domínio, lançamentos
+sugeridos por movimento do extrato, aprovação humana e exportação para a Domínio.
+
+Rotas em /api/v11. Regras do projeto preservadas:
+- nada é aprovado sozinho: a sugestão só vira linha exportável após decisão humana
+  com justificativa, gravada em tabela de auditoria aditiva;
+- Decimal em todo valor; contas validadas contra o Plano de Contas ativo (analíticas);
+- isolamento por empresa em todas as consultas; tabelas novas e aditivas (rollback:
+  a versão anterior simplesmente as ignora).
+"""
+from __future__ import annotations
+import csv
+import hashlib
+import io
+import json
+import re
+import secrets
+from collections import defaultdict
+from datetime import datetime, timezone
+from decimal import Decimal
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+
+from hub_api import _db, _local
+from hub_setup import only, company_record, make_tables
+from hub_v08 import ensure_plan, source_tables
+
+router = APIRouter(prefix='/api/v11')
+
+PAPEIS = ('cliente', 'fornecedor', 'grupo')
+MAX_BYTES = 15 * 1024 * 1024
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _schema(db):
+    make_tables(db); source_tables(db)
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_params_v109 (
+        company_id TEXT PRIMARY KEY, params_json TEXT NOT NULL, updated_at TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_parties_v109 (
+        id TEXT PRIMARY KEY, company_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL,
+        cnpj TEXT NOT NULL DEFAULT '', account_in TEXT NOT NULL DEFAULT '', account_out TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_rules_v109 (
+        id TEXT PRIMARY KEY, company_id TEXT NOT NULL, pattern TEXT NOT NULL, sign TEXT NOT NULL,
+        account TEXT NOT NULL, label TEXT NOT NULL DEFAULT '', priority INTEGER NOT NULL, created_at TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_fiscal_v109 (
+        id TEXT PRIMARY KEY, company_id TEXT NOT NULL, tipo TEXT NOT NULL, sha256 TEXT NOT NULL,
+        filename TEXT NOT NULL, metadata_json TEXT NOT NULL, notes_json TEXT NOT NULL, imported_at TEXT NOT NULL,
+        UNIQUE(company_id,tipo,sha256))''')
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_decisions_v109 (
+        company_id TEXT NOT NULL, bank_upload_id TEXT NOT NULL, bank_row INTEGER NOT NULL,
+        status TEXT NOT NULL, lines_json TEXT NOT NULL, rationale TEXT NOT NULL, reviewed_at TEXT NOT NULL,
+        PRIMARY KEY(company_id,bank_upload_id,bank_row))''')
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_audit_v109 (
+        id TEXT PRIMARY KEY, company_id TEXT NOT NULL, bank_upload_id TEXT NOT NULL, bank_row INTEGER NOT NULL,
+        action TEXT NOT NULL, lines_json TEXT NOT NULL, rationale TEXT NOT NULL, reviewed_at TEXT NOT NULL,
+        reviewer TEXT NOT NULL)''')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_motor_parties_v109 ON motor_parties_v109(company_id,role)')
+    db.execute('CREATE INDEX IF NOT EXISTS idx_motor_rules_v109 ON motor_rules_v109(company_id,priority)')
+
+
+def _plan(db, cid):
+    v = db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1', (cid,)).fetchone()
+    if not v:
+        return {}
+    return {r[0]: {'description': r[1], 'analytical': bool(r[2]), 'class_code': r[3]} for r in db.execute(
+        'SELECT code,description,analytical,class_code FROM plan_accounts WHERE company_id=? AND version_id=?', (cid, v[0]))}
+
+
+def _check_account(plan, code, campo, obrigatoria=True):
+    code = str(code or '').strip()
+    if not code:
+        if obrigatoria:
+            raise HTTPException(422, f'Informe a conta: {campo}')
+        return ''
+    a = plan.get(code)
+    if not a:
+        raise HTTPException(422, f'{campo}: conta {code} não existe no Plano de Contas ativo')
+    if not a['analytical']:
+        raise HTTPException(422, f'{campo}: conta {code} ({a["description"]}) é sintética; escolha uma analítica')
+    return code
+
+
+def _load_config(db, cid):
+    row = db.execute('SELECT params_json FROM motor_params_v109 WHERE company_id=?', (cid,)).fetchone()
+    params = json.loads(row[0]) if row else {}
+    parties = [dict(zip(('id', 'role', 'name', 'cnpj', 'account_in', 'account_out'), r)) for r in db.execute(
+        'SELECT id,role,name,cnpj,account_in,account_out FROM motor_parties_v109 WHERE company_id=? ORDER BY role,name', (cid,))]
+    rules = [dict(zip(('id', 'pattern', 'sign', 'account', 'label', 'priority'), r)) for r in db.execute(
+        'SELECT id,pattern,sign,account,label,priority FROM motor_rules_v109 WHERE company_id=? ORDER BY priority,created_at', (cid,))]
+    fiscal = []
+    for r in db.execute('SELECT id,tipo,filename,metadata_json,imported_at FROM motor_fiscal_v109 WHERE company_id=? ORDER BY imported_at DESC', (cid,)):
+        m = json.loads(r[3])
+        fiscal.append({'id': r[0], 'tipo': r[1], 'filename': r[2], 'imported_at': r[4], 'start': m.get('start'),
+                       'end': m.get('end'), 'count': m.get('count'), 'total_geral': m.get('total_geral'),
+                       'parties': m.get('parties')})
+    return params, parties, rules, fiscal
+
+
+# ------------------------------------------------------------------ configuração
+
+@router.get('/company/{company_id}/motor/config')
+def config(company_id: str, req: Request):
+    _local(req, False); cid = only(company_id)
+    with _db() as db:
+        _schema(db); cnpj, name = company_record(db, cid)
+        params, parties, rules, fiscal = _load_config(db, cid)
+        plan = _plan(db, cid)
+        banks = [dict(zip(('id', 'name', 'account_number', 'dominio_code'), r)) for r in db.execute(
+            'SELECT id,name,account_number,dominio_code FROM bank_accounts WHERE company_id=? ORDER BY name', (cid,))]
+    names = {k: v['description'] for k, v in plan.items()}
+    for p in parties:
+        p['account_in_name'] = names.get(p['account_in'], ''); p['account_out_name'] = names.get(p['account_out'], '')
+    for r in rules:
+        r['account_name'] = names.get(r['account'], '')
+    pnames = {k: names.get(v, '') for k, v in params.items() if k.endswith('_account')}
+    return {'company': {'id': cid, 'cnpj': cnpj, 'name': name}, 'plan_count': len(plan), 'banks': banks,
+            'params': params, 'params_names': pnames, 'parties': parties, 'rules': rules, 'fiscal': fiscal,
+            'ready': bool(plan and banks and params.get('transit_account') and
+                          (params.get('client_account') or params.get('client_mode') == 'analitica') and
+                          (params.get('supplier_account') or params.get('supplier_mode') == 'analitica'))}
+
+
+@router.post('/company/{company_id}/motor/params')
+async def save_params(company_id: str, req: Request):
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    obj = await req.json()
+    with _db() as db:
+        _schema(db); company_record(db, cid); plan = _plan(db, cid)
+        cm = 'analitica' if obj.get('client_mode') == 'analitica' else 'unica'
+        sm = 'analitica' if obj.get('supplier_mode') == 'analitica' else 'unica'
+        params = {
+            'client_mode': cm, 'supplier_mode': sm,
+            'client_account': _check_account(plan, obj.get('client_account'), 'Conta de clientes', cm == 'unica'),
+            'supplier_account': _check_account(plan, obj.get('supplier_account'), 'Conta de fornecedores', sm == 'unica'),
+            'transit_account': _check_account(plan, obj.get('transit_account'), 'Conta transitória'),
+        }
+        db.execute('INSERT INTO motor_params_v109 VALUES (?,?,?) ON CONFLICT(company_id) DO UPDATE SET params_json=excluded.params_json,updated_at=excluded.updated_at',
+                   (cid, json.dumps(params), _now()))
+    return {'saved': True, 'params': params}
+
+
+@router.post('/company/{company_id}/motor/parties')
+async def add_party(company_id: str, req: Request):
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    obj = await req.json()
+    role = obj.get('role')
+    if role not in PAPEIS:
+        raise HTTPException(422, 'Papel inválido (cliente, fornecedor ou grupo)')
+    name = re.sub(r'\s+', ' ', str(obj.get('name') or '')).strip()[:120]
+    if len(name) < 3:
+        raise HTTPException(422, 'Informe o nome como aparece nas notas/extrato')
+    cnpj = re.sub(r'\D', '', str(obj.get('cnpj') or ''))[:14]
+    with _db() as db:
+        _schema(db); company_record(db, cid); plan = _plan(db, cid)
+        ain = _check_account(plan, obj.get('account_in'), 'Conta (entrada no banco)', False)
+        aout = _check_account(plan, obj.get('account_out'), 'Conta (saída do banco)', False)
+        if not (ain or aout):
+            raise HTTPException(422, 'Informe ao menos uma conta')
+        pid = secrets.token_urlsafe(10)
+        db.execute('INSERT INTO motor_parties_v109 VALUES (?,?,?,?,?,?,?,?)', (pid, cid, role, name, cnpj, ain, aout, _now()))
+    return {'saved': True, 'id': pid}
+
+
+@router.delete('/company/{company_id}/motor/parties/{party_id}')
+def del_party(company_id: str, party_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    with _db() as db:
+        _schema(db)
+        n = db.execute('DELETE FROM motor_parties_v109 WHERE company_id=? AND id=?', (cid, party_id)).rowcount
+    if not n:
+        raise HTTPException(404, 'Cadastro não encontrado nesta empresa')
+    return {'deleted': True}
+
+
+@router.post('/company/{company_id}/motor/rules')
+async def add_rule(company_id: str, req: Request):
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    obj = await req.json()
+    pattern = re.sub(r'\s+', ' ', str(obj.get('pattern') or '')).strip()[:80]
+    if len(pattern) < 3:
+        raise HTTPException(422, 'O texto da regra precisa de pelo menos 3 caracteres')
+    sign = obj.get('sign') if obj.get('sign') in ('+', '-', '*') else '*'
+    with _db() as db:
+        _schema(db); company_record(db, cid); plan = _plan(db, cid)
+        acc = _check_account(plan, obj.get('account'), 'Conta da regra')
+        prio = (db.execute('SELECT COALESCE(MAX(priority),0) FROM motor_rules_v109 WHERE company_id=?', (cid,)).fetchone()[0] or 0) + 10
+        rid = secrets.token_urlsafe(10)
+        db.execute('INSERT INTO motor_rules_v109 VALUES (?,?,?,?,?,?,?,?)',
+                   (rid, cid, pattern, sign, acc, str(obj.get('label') or '')[:80], prio, _now()))
+    return {'saved': True, 'id': rid}
+
+
+@router.delete('/company/{company_id}/motor/rules/{rule_id}')
+def del_rule(company_id: str, rule_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    with _db() as db:
+        _schema(db)
+        n = db.execute('DELETE FROM motor_rules_v109 WHERE company_id=? AND id=?', (cid, rule_id)).rowcount
+    if not n:
+        raise HTTPException(404, 'Regra não encontrada nesta empresa')
+    return {'deleted': True}
+
+
+# ------------------------------------------------------------------ notas Domínio
+
+async def _read_fiscal(req, cid):
+    form = await req.form(max_files=1, max_fields=4)
+    try:
+        f = form.get('file')
+        if not f:
+            raise HTTPException(422, 'Selecione o PDF de Acompanhamento de Entradas ou Saídas da Domínio')
+        raw = await f.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise HTTPException(413, 'Arquivo excede 15 MB')
+        from fiscal_dominio import parse_fiscal_dominio
+        try:
+            parsed = parse_fiscal_dominio(raw)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        with _db() as db:
+            _schema(db); cnpj, _ = company_record(db, cid)
+        found = re.sub(r'\D', '', parsed['metadata'].get('cnpj', ''))
+        if found != cnpj:
+            raise HTTPException(409, f'O relatório é do CNPJ {parsed["metadata"].get("cnpj")}, não da empresa selecionada')
+        parsed['metadata']['parties'] = len({n['parte_nome'] for n in parsed['notas']})
+        return parsed, raw, f.filename, str(form.get('confirmed_hash') or '')
+    finally:
+        await form.close()
+
+
+@router.post('/company/{company_id}/motor/fiscal/inspect')
+async def fiscal_inspect(company_id: str, req: Request):
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    parsed, raw, filename, _ = await _read_fiscal(req, cid)
+    m = parsed['metadata']
+    return {'preview': True, 'tipo': parsed['tipo'], 'sha256': hashlib.sha256(raw).hexdigest(), 'metadata': m,
+            'sample': [{k: n[k] for k in ('data', 'numero', 'parte_nome', 'valor', 'cfop')} for n in parsed['notas'][:8]]}
+
+
+@router.post('/company/{company_id}/motor/fiscal/save')
+async def fiscal_save(company_id: str, req: Request):
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    parsed, raw, filename, confirmed = await _read_fiscal(req, cid)
+    digest = hashlib.sha256(raw).hexdigest()
+    if confirmed != digest:
+        raise HTTPException(409, 'Leia e confira a prévia do relatório antes de salvar')
+    keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'valor', 'valor_liquido', 'cfop', 'zerada')
+    notes = [{k: n.get(k) for k in keep} for n in parsed['notas']]
+    with _db() as db:
+        _schema(db)
+        old = db.execute('SELECT id FROM motor_fiscal_v109 WHERE company_id=? AND tipo=? AND sha256=?', (cid, parsed['tipo'], digest)).fetchone()
+        if old:
+            return {'saved': True, 'duplicate': True, 'id': old[0], 'tipo': parsed['tipo']}
+        fid = secrets.token_urlsafe(12)
+        db.execute('INSERT INTO motor_fiscal_v109 VALUES (?,?,?,?,?,?,?,?)',
+                   (fid, cid, parsed['tipo'], digest, filename[:170], json.dumps(parsed['metadata'], ensure_ascii=False),
+                    json.dumps(notes, ensure_ascii=False, default=str), _now()))
+    return {'saved': True, 'duplicate': False, 'id': fid, 'tipo': parsed['tipo'], 'count': len(notes)}
+
+
+@router.delete('/company/{company_id}/motor/fiscal/{report_id}')
+def fiscal_delete(company_id: str, report_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    with _db() as db:
+        _schema(db)
+        n = db.execute('DELETE FROM motor_fiscal_v109 WHERE company_id=? AND id=?', (cid, report_id)).rowcount
+    if not n:
+        raise HTTPException(404, 'Relatório não encontrado nesta empresa')
+    return {'deleted': True}
+
+
+# ------------------------------------------------------------------ lançamentos
+
+def _links(r):
+    links = defaultdict(list)
+    for x in r.get('strong', []) + r.get('review', []):
+        links[x['bank_row']].append(x['finance_row'])
+    for g in r.get('groups', []):
+        links[g['bank_row']] += list(g.get('finance_rows', []))
+    for x in r.get('residual', []):
+        if len(x['bank_rows']) == 1:
+            links[x['bank_rows'][0]] += list(x['finance_rows'])
+        else:   # N:M no mesmo dia: cada movimento do banco herda as pessoas do grupo
+            for b in x['bank_rows']:
+                links[b] += list(x['finance_rows'])
+    return links
+
+
+def _compute(db, cid, bank_upload_id, finance_source_id):
+    from hub_review_v107 import _result
+    from classifier_v109 import classificar, Partes, cents, resumo
+    _schema(db)
+    cnpj, name = company_record(db, cid)
+    r = _result(db, cid, bank_upload_id, finance_source_id)
+    if not r.get('ready'):
+        raise HTTPException(409, r.get('reason') or 'Selecione o extrato e o financeiro da mesma conta')
+    bid, fid = r['bank_upload_id'], r['finance_source_id']
+    up = db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, bid)).fetchone()
+    bmeta = json.loads(up[0])
+    bank = db.execute('SELECT dominio_code,name,account_number FROM bank_accounts WHERE company_id=? AND id=?', (cid, bmeta.get('bank_id'))).fetchone()
+    if not bank or not bank[0]:
+        raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
+    braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
+    fraw = json.loads(db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()[0])
+    params, parties, rules, _ = _load_config(db, cid)
+    clientes, fornecedores = [], []
+    for tipo, blob in db.execute('SELECT tipo,notes_json FROM motor_fiscal_v109 WHERE company_id=?', (cid,)):
+        (clientes if tipo == 'saidas' else fornecedores).extend(json.loads(blob))
+    # movimentos das OUTRAS contas da mesma empresa (transferência própria confirmada pelos dois lados)
+    outros = []
+    for uid, meta, rows in db.execute('''SELECT u.id,u.metadata_json,e.rows_json FROM uploads u JOIN extractions e
+            ON e.upload_id=u.id AND e.company_id=u.company_id WHERE u.company_id=? AND u.kind='bank' AND u.id<>?''', (cid, bid)):
+        if json.loads(meta).get('bank_id') == bmeta.get('bank_id'):
+            continue
+        for x in json.loads(rows):
+            try:
+                outros.append((str(x.get('data', ''))[:10], cents(x['valor'])))
+            except Exception:
+                continue
+    sugs = classificar(braw, bank[0], _links(r), fraw, params, parties, Partes(clientes), Partes(fornecedores),
+                       rules, outros, {'name': name, 'cnpj': cnpj})
+    dec = {row[0]: {'status': row[1], 'lines': json.loads(row[2]), 'rationale': row[3], 'reviewed_at': row[4]}
+           for row in db.execute('SELECT bank_row,status,lines_json,rationale,reviewed_at FROM motor_decisions_v109 WHERE company_id=? AND bank_upload_id=?', (cid, bid))}
+    plan = _plan(db, cid)
+    for s in sugs:
+        d = dec.get(s['bank_row'])
+        s['decision'] = d or {'status': 'PENDENTE'}
+        for ln in (d['lines'] if d and d['status'] == 'APROVADO' else s['lines']):
+            ln['debit_name'] = plan.get(ln['debit'], {}).get('description', '')
+            ln['credit_name'] = plan.get(ln['credit'], {}).get('description', '')
+        if d and d['status'] == 'APROVADO':
+            s['lines'] = d['lines']
+    return {'bank_upload_id': bid, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
+            'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
+            'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
+            'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores)},
+            'params_ok': bool(params.get('transit_account'))}, plan
+
+
+@router.get('/company/{company_id}/motor/lancamentos')
+def lancamentos(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = ''):
+    _local(req, False); cid = only(company_id); ensure_plan(cid)
+    with _db() as db:
+        out, _ = _compute(db, cid, bank_upload_id, finance_source_id)
+    return out
+
+
+@router.post('/company/{company_id}/motor/decision')
+async def decision(company_id: str, req: Request):
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    obj = await req.json()
+    action = obj.get('action')
+    if action not in ('APROVAR', 'REJEITAR', 'REABRIR'):
+        raise HTTPException(422, 'Ação inválida')
+    items = obj.get('items')
+    if not isinstance(items, list) or not 1 <= len(items) <= 500:
+        raise HTTPException(422, 'Selecione de 1 a 500 movimentos')
+    rationale = str(obj.get('rationale') or '').strip()
+    if len(rationale) < 12:
+        raise HTTPException(422, 'Justificativa de pelo menos 12 caracteres obrigatória')
+    with _db() as db:
+        out, plan = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
+        by_row = {s['bank_row']: s for s in out['items']}
+        bid = out['bank_upload_id']; now = _now(); n = 0
+        for it in items:
+            row = it.get('bank_row')
+            s = by_row.get(row)
+            if s is None:
+                raise HTTPException(404, f'Movimento {row} não pertence a este extrato')
+            if action == 'APROVAR':
+                contra = str(it.get('contra') or s['contra'] or '').strip()
+                contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
+                c = Decimal(s['amount'])
+                deb, cred = (out['bank_code'], contra) if c > 0 else (contra, out['bank_code'])
+                hist = re.sub(r'[|\r\n]', ' ', str(it.get('history') or s['history']))[:250]
+                lines = [{'debit': deb, 'credit': cred, 'value': str(abs(c)), 'history': hist}]
+                status = 'APROVADO'
+            else:
+                lines = []; status = 'REJEITADO' if action == 'REJEITAR' else 'PENDENTE'
+            db.execute('''INSERT INTO motor_decisions_v109 VALUES (?,?,?,?,?,?,?) ON CONFLICT(company_id,bank_upload_id,bank_row)
+                DO UPDATE SET status=excluded.status,lines_json=excluded.lines_json,rationale=excluded.rationale,reviewed_at=excluded.reviewed_at''',
+                       (cid, bid, row, status, json.dumps(lines), rationale, now))
+            db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)',
+                       (secrets.token_urlsafe(14), cid, bid, row, action, json.dumps(lines), rationale, now, 'OPERADOR_LOCAL'))
+            n += 1
+    return {'saved': True, 'count': n, 'action': action,
+            'scope': 'Aprovação de lançamento sugerido para exportação; nada foi lançado na Domínio.'}
+
+
+def _fmt_valor(v, modo):
+    d = Decimal(v).quantize(Decimal('0.01'))
+    return str(int(d * 100)) if modo == 'centavos' else f'{d:.2f}'.replace('.', ',')
+
+
+@router.get('/company/{company_id}/motor/export')
+def export(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = '',
+           formato: str = 'dominio', valor: str = 'virgula'):
+    _local(req, False); cid = only(company_id); ensure_plan(cid)
+    with _db() as db:
+        out, _ = _compute(db, cid, bank_upload_id, finance_source_id)
+    aprovados = [s for s in out['items'] if s['decision']['status'] == 'APROVADO']
+    if not aprovados:
+        raise HTTPException(409, 'Nenhum lançamento aprovado para exportar')
+    aprovados.sort(key=lambda s: (s['date'], s['bank_row']))
+    base = f'lancamentos_{out["company"]["cnpj"]}_{aprovados[0]["date"]}_{aprovados[-1]["date"]}'
+    if formato == 'csv':
+        buf = io.StringIO()
+        w = csv.writer(buf, delimiter=';')
+        w.writerow(['Data', 'Débito', 'Conta débito', 'Crédito', 'Conta crédito', 'Valor', 'Histórico', 'Camada', 'Confiança', 'Movimento no banco'])
+        for s in aprovados:
+            for ln in s['lines']:
+                w.writerow([_br(s['date']), ln['debit'], ln.get('debit_name', ''), ln['credit'], ln.get('credit_name', ''),
+                            _fmt_valor(ln['value'], 'virgula'), ln['history'], s['layer'], s['confidence'], s['description']])
+        return Response('﻿' + buf.getvalue(), media_type='text/csv; charset=utf-8',
+                        headers={'Content-Disposition': f'attachment; filename="{base}.csv"'})
+    # Leiaute Domínio Sistemas com Separador (pipe): 0000 empresa; 6000 lote; 6100 lançamento.
+    # Ordem do 6100 a HOMOLOGAR no Domínio do escritório com um arquivo de teste.
+    lines = [f'|0000|{out["company"]["cnpj"]}|']
+    for s in aprovados:
+        for ln in s['lines']:
+            hist = re.sub(r'[|\r\n]', ' ', ln['history'])[:250]
+            lines.append('|6000|X||||')
+            lines.append(f'|6100|{_br(s["date"])}|{ln["debit"]}|{ln["credit"]}|{_fmt_valor(ln["value"], valor)}||{hist}||||')
+    body = ('\r\n'.join(lines) + '\r\n').encode('cp1252', errors='replace')
+    return Response(body, media_type='text/plain; charset=windows-1252',
+                    headers={'Content-Disposition': f'attachment; filename="{base}_dominio.txt"'})
+
+
+def _br(iso):
+    m = re.match(r'(\d{4})-(\d{2})-(\d{2})', str(iso))
+    return f'{m[3]}/{m[2]}/{m[1]}' if m else str(iso)

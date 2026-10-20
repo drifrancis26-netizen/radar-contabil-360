@@ -1,0 +1,157 @@
+"""v1.0.9 — motor contábil: contrapartida sugerida por movimento, aprovação humana e
+exportação Domínio. Dados sintéticos (nomes e valores inventados)."""
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+import classifier_v109 as C
+
+PARAMS = {'client_mode': 'unica', 'client_account': '504', 'supplier_mode': 'unica',
+          'supplier_account': '506', 'transit_account': '2237'}
+CLIENTES = C.Partes([{'parte_nome': 'ALFA ALIMENTOS S/A', 'numero': '12010'}])
+FORNECEDORES = C.Partes([{'parte_nome': 'BETO PRODUTOR RURAL', 'numero': '480'}])
+
+
+def mov(v, d, data='2026-07-10'):
+    return {'data': data, 'valor': v, 'descricao': d}
+
+
+def run(movs, links=None, fin=None, **kw):
+    return C.classificar(movs, '9', links or {}, fin or [], kw.pop('params', PARAMS), kw.pop('partes', []),
+                         CLIENTES, FORNECEDORES, kw.pop('regras', []), kw.pop('outros', []),
+                         {'name': 'EMPRESA TESTE LTDA', 'cnpj': '11222333000181'})
+
+
+def test_entrada_de_cliente_vai_para_clientes_e_debita_banco():
+    s = run([mov('1000,00', 'Ted Recebida 123')], {0: [0]},
+            [{'pessoa': 'ALFA ALIMENTOS S/A', 'descricao': 'MERCADORIA REF NF 12010', 'documento': '12010'}])[0]
+    assert s['layer'] == 'CLIENTE' and s['confidence'] == 'ALTA'      # nº da nota bate
+    assert s['lines'] == [{'debit': '9', 'credit': '504', 'value': '1000', 'history': s['history']}]
+
+
+def test_saida_para_fornecedor_pelo_nome_do_extrato_sem_financeiro():
+    s = run([mov('-500,00', 'Pix Enviado BETO PRODUTOR RURAL')])[0]
+    assert s['layer'] == 'FORNECEDOR' and s['confidence'] == 'MEDIA'
+    assert s['lines'][0]['debit'] == '506' and s['lines'][0]['credit'] == '9'
+
+
+def test_sentido_decide_papel_mesmo_nome_cliente_e_fornecedor():
+    # ALFA é cliente: uma SAÍDA para ALFA não vira cliente (nem fornecedor, pois não está nas entradas)
+    s = run([mov('-50,00', 'Pix Enviado ALFA ALIMENTOS S/A')])[0]
+    assert s['layer'] == 'PENDENTE' and s['lines'] == []
+
+
+def test_transferencia_confirmada_pelos_dois_bancos_e_alta():
+    s = run([mov('-300,00', 'Pix Enviado conta 2')], outros=[('2026-07-10', 30000)])[0]
+    assert s['layer'] == 'TRANSFERENCIA' and s['confidence'] == 'ALTA' and s['contra'] == '2237'
+
+
+def test_transferencia_so_pelo_financeiro_e_media():
+    s = run([mov('500,00', 'Pix Recebido 999')], {0: [0]}, [{'pessoa': 'TRANSFERENCIA ENTRE CONTAS', 'descricao': 'TRANSF. ENTRE CONTAS'}])[0]
+    assert s['layer'] == 'TRANSFERENCIA' and s['confidence'] == 'MEDIA'
+
+
+def test_empresa_do_grupo_nao_usa_transitoria():
+    partes = [{'role': 'grupo', 'name': 'EMPRESA TESTE TRANSPORTES LTDA', 'account_in': '1030', 'account_out': '1491'}]
+    s = run([mov('-14000,00', 'Pix Enviado EMPRESA TESTE TRANSPORTE')], partes=partes)[0]
+    assert s['layer'] == 'GRUPO' and s['contra'] == '1491'
+
+
+def test_conta_analitica_da_excecao_e_modo_analitico_sem_cadastro():
+    partes = [{'role': 'cliente', 'name': 'ALFA ALIMENTOS S/A', 'account_in': '7001', 'account_out': ''}]
+    s = run([mov('10,00', 'Ted Recebida ALFA ALIMENTOS S/A')], partes=partes)[0]
+    assert s['contra'] == '7001'
+    p = dict(PARAMS, client_mode='analitica', client_account='')
+    s = run([mov('10,00', 'Ted Recebida ALFA ALIMENTOS S/A')], params=p)[0]
+    assert s['layer'] == 'CLIENTE' and s['status'] == 'PENDENTE' and 'cadastre' in s['reason']
+
+
+def test_regra_por_historico_respeita_sentido():
+    regras = [{'id': 1, 'pattern': 'TARIFA', 'sign': '-', 'account': '880', 'label': 'Tarifas'}]
+    a, b = run([mov('-2,96', 'Tarifa Avulsa Envio Pix'), mov('2,96', 'Estorno Tarifa')], regras=regras)
+    assert a['layer'] == 'REGRA' and a['contra'] == '880'
+    assert b['layer'] == 'PENDENTE'
+
+
+def test_nome_truncado_do_financeiro_reconhece_parte():
+    assert C.mesmo_nome('INDUSTRIA DE ALIMENTOS GUA', 'INDUSTRIA DE ALIMENTOS GUARANI LTDA')
+    assert not C.mesmo_nome('JOAO', 'JOAO SILVA COMERCIO')
+
+
+# ------------------------------------------------------------------ rotas
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    import hub_api, hub_setup
+    monkeypatch.setattr(hub_api, 'STORE', tmp_path / 'data')
+    monkeypatch.setattr(hub_api, 'DB', tmp_path / 'data' / 'arquivos.db')
+    monkeypatch.setattr(hub_setup, 'STORE', hub_api.STORE)
+    from server import app
+    t = TestClient(app, base_url='http://127.0.0.1:8501')
+    h = {'x-dmf-csrf': t.get('/api/bootstrap').json()['csrf']}
+    assert t.post('/api/v3/company', json={'company_id': 'a', 'cnpj': '11222333000181', 'name': 'EMPRESA TESTE LTDA'}, headers=h).status_code == 200
+    plan = ('Código;Classificação;Descrição;Tipo\n1;1;ATIVO;Sintética\n9;1.1.1.02.002;BANCO TESTE;Analítica\n'
+            '12;1.1.2;CLIENTES;Sintética\n504;1.1.2.01.001;CLIENTES DIVERSOS;Analítica\n506;2.1.3.01.002;FORNECEDORES DIVERSOS;Analítica\n'
+            '2237;1.2.2.02.002;TRANSFERENCIA ENTRE CONTAS;Analítica\n880;4.2.2.08.009;DESPESAS BANCARIAS;Analítica\n')
+    assert t.post('/api/v3/company/a/plan/save', files={'file': ('plan.csv', plan.encode())}, data={'confirm_all': 'true'}, headers=h).status_code == 200
+    from hub_api import _db
+    from hub_setup import make_tables
+    from hub_v08 import source_tables
+    bank = [{'data': '2026-07-10', 'valor': '1000,00', 'descricao': 'Ted Recebida ALFA ALIMENTOS'},
+            {'data': '2026-07-11', 'valor': '-2,96', 'descricao': 'Tarifa Avulsa Envio Pix'},
+            {'data': '2026-07-12', 'valor': '-77,00', 'descricao': 'Pix Enviado DESCONHECIDO'}]
+    fin = [{'data': '2026-07-10', 'valor': '1000,00', 'descricao': 'MERCADORIA', 'pessoa': 'ALFA ALIMENTOS S/A'}]
+    with _db() as db:
+        make_tables(db); source_tables(db)
+        db.execute('INSERT INTO bank_accounts VALUES (?,?,?,?,?,?,?,?,?)', ('bk', 'a', 'BANCO', '033', '1', '123', '9', 'corrente', '2026-01-01'))
+        db.execute('INSERT INTO uploads VALUES (?,?,?,?,?,?,?,?)', ('up', 'a', 'bank', 'a' * 64, 'b.pdf', 1, '2026-07-31', json.dumps({'bank_id': 'bk', 'start': '2026-07-01', 'end': '2026-07-31'})))
+        db.execute('INSERT INTO extractions VALUES (?,?,?)', ('up', 'a', json.dumps(bank)))
+        db.execute('INSERT INTO v08_sources VALUES (?,?,?,?,?,?,?,?)', ('fn', 'a', 'finance', 'b' * 64, 'f.pdf', json.dumps({'bank_id': 'bk'}), json.dumps(fin), '2026-07-31'))
+        db.execute('CREATE TABLE IF NOT EXISTS motor_fiscal_v109 (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, tipo TEXT NOT NULL, sha256 TEXT NOT NULL, filename TEXT NOT NULL, metadata_json TEXT NOT NULL, notes_json TEXT NOT NULL, imported_at TEXT NOT NULL, UNIQUE(company_id,tipo,sha256))')
+        db.execute('INSERT INTO motor_fiscal_v109 VALUES (?,?,?,?,?,?,?,?)', ('fs', 'a', 'saidas', 'c' * 64, 's.pdf', '{}', json.dumps([{'parte_nome': 'ALFA ALIMENTOS S/A', 'numero': '1'}]), '2026-07-31'))
+    return t, h
+
+
+Q = 'bank_upload_id=up&finance_source_id=fn'
+
+
+def test_conta_sintetica_e_csrf_recusados(client):
+    t, h = client
+    body = dict(PARAMS, client_account='12')
+    assert t.post('/api/v11/company/a/motor/params', json=PARAMS).status_code == 403
+    r = t.post('/api/v11/company/a/motor/params', json=body, headers=h)
+    assert r.status_code == 422 and 'sintética' in r.json()['detail']
+
+
+def test_fluxo_completo_sugere_aprova_e_exporta_somente_aprovados(client):
+    t, h = client
+    assert t.post('/api/v11/company/a/motor/params', json=PARAMS, headers=h).status_code == 200
+    assert t.post('/api/v11/company/a/motor/rules', json={'pattern': 'TARIFA', 'sign': '-', 'account': '880'}, headers=h).status_code == 200
+    L = t.get(f'/api/v11/company/a/motor/lancamentos?{Q}').json()
+    lay = [x['layer'] for x in L['items']]
+    assert lay == ['CLIENTE', 'REGRA', 'PENDENTE']
+    assert all(x['decision']['status'] == 'PENDENTE' for x in L['items'])     # nada aprovado sozinho
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}').status_code == 409   # sem aprovados, sem arquivo
+    curto = {'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR', 'items': [{'bank_row': 0}], 'rationale': 'ok'}
+    assert t.post('/api/v11/company/a/motor/decision', json=curto, headers=h).status_code == 422
+    ok = dict(curto, items=[{'bank_row': 0}, {'bank_row': 2, 'contra': '880'}], rationale='Conferi pessoa, conta e valor.')
+    assert t.post('/api/v11/company/a/motor/decision', json=ok, headers=h).status_code == 200
+    txt = t.get(f'/api/v11/company/a/motor/export?{Q}').content.decode('cp1252')
+    linhas = txt.strip().split('\r\n')
+    assert linhas[0] == '|0000|11222333000181|'
+    assert '|6100|10/07/2026|9|504|1000,00|' in txt and '|6100|12/07/2026|880|9|77,00|' in txt
+    assert 'Tarifa' not in txt                                               # sugestão não aprovada fica fora
+    csv = t.get(f'/api/v11/company/a/motor/export?{Q}&formato=csv').text
+    assert 'CLIENTES DIVERSOS' in csv and csv.count('\n') == 3
+    from hub_api import _db
+    with _db() as db:
+        assert db.execute('SELECT count(*) FROM motor_audit_v109').fetchone()[0] == 2
+
+
+def test_conta_inexistente_na_aprovacao_recusada(client):
+    t, h = client
+    t.post('/api/v11/company/a/motor/params', json=PARAMS, headers=h)
+    r = t.post('/api/v11/company/a/motor/decision', json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR',
+               'items': [{'bank_row': 2, 'contra': '99999'}], 'rationale': 'Conta escolhida pelo operador.'}, headers=h)
+    assert r.status_code == 422 and 'não existe' in r.json()['detail']

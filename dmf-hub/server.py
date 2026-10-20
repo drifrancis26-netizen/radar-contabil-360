@@ -411,3 +411,7 @@ from hub_review_v107 import router as review_v107_router
 from hub_fiscal_docs_v107 import router as fiscal_docs_v107_router
 app.include_router(review_v107_router)
 app.include_router(fiscal_docs_v107_router)
+
+# v1.0.9 — motor contábil: parametrização, notas Domínio, lançamentos sugeridos e exportação.
+from hub_motor_v109 import router as motor_v109_router
+app.include_router(motor_v109_router)

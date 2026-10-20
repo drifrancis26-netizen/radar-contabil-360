@@ -3,28 +3,42 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Conciliar · DMF Hub</title>
+<title>Conciliação e lançamentos · DMF Hub</title>
 <meta name="color-scheme" content="light">
 <link rel="stylesheet" href="/assets/conciliar.css">
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/workspace" title="Abrir o workspace completo">
+  <a class="brand" href="/workspace" title="Abrir o workspace">
     <span class="brand-mark" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h7"/><path d="m15 16 2 2 4-4"/></svg>
     </span>
     <span>DMF Hub</span>
   </a>
-  <h1 class="topbar-title">Conciliação bancária</h1>
+  <h1 class="topbar-title">Conciliação e lançamentos</h1>
   <div class="pickers">
     <label class="picker"><span>Empresa</span><select id="company"></select></label>
     <label class="picker"><span>Conta</span><select id="bankAccount"></select></label>
   </div>
-  <a class="topbar-link" href="/workspace">Workspace completo</a>
+  <a class="topbar-link" href="/workspace">Workspace</a>
 </header>
 
 <main id="app">
   <div id="notice" class="notice" hidden></div>
+
+  <!-- Configuração da empresa: feita uma vez, editável -->
+  <section class="setup" id="setup" aria-labelledby="setupTitle">
+    <header class="setup-head">
+      <div>
+        <h2 id="setupTitle">Configuração da empresa</h2>
+        <p class="muted small" id="setupSummary"></p>
+      </div>
+      <button type="button" class="btn ghost" id="setupToggle" aria-expanded="true">Recolher</button>
+    </header>
+    <div class="setup-body" id="setupBody">
+      <ol class="steps" id="steps"></ol>
+    </div>
+  </section>
 
   <section class="sources" aria-label="Arquivos do período">
     <article class="slot" id="slot-bank" data-kind="bank">
@@ -39,7 +53,6 @@
         <span class="drop-sub">Solte o PDF/OFX aqui ou clique para escolher</span>
       </label>
     </article>
-
     <article class="slot" id="slot-finance" data-kind="finance">
       <header class="slot-head">
         <h2>Relatório financeiro</h2>
@@ -50,6 +63,18 @@
         <input type="file" accept=".pdf,.csv,.xlsx" data-role="file">
         <span class="drop-main">Importar financeiro</span>
         <span class="drop-sub">Gerente MAX em PDF, CSV ou XLSX</span>
+      </label>
+    </article>
+    <article class="slot" id="slot-fiscal" data-kind="fiscal">
+      <header class="slot-head">
+        <h2>Notas da Domínio</h2>
+        <span class="muted small">Entradas = fornecedores · Saídas = clientes</span>
+      </header>
+      <div class="slot-body" data-role="body"></div>
+      <label class="drop" data-role="drop">
+        <input type="file" accept=".pdf" data-role="file">
+        <span class="drop-main">Importar Entradas ou Saídas</span>
+        <span class="drop-sub">PDF "Acompanhamento de Entradas/Saídas" da Domínio</span>
       </label>
     </article>
   </section>
@@ -72,24 +97,26 @@
     <div class="work-bar">
       <nav class="tabs" role="tablist" id="tabs"></nav>
       <div class="work-tools">
-        <input type="search" id="search" placeholder="Buscar descrição ou valor" aria-label="Buscar">
-        <a class="btn ghost" id="exportCsv" href="#" download>Exportar CSV</a>
+        <input type="search" id="search" placeholder="Buscar descrição, pessoa ou valor" aria-label="Buscar">
       </div>
     </div>
     <div id="panel" class="panel" role="tabpanel"></div>
   </section>
 
   <section class="empty" id="empty" hidden></section>
+  <p class="foot muted small">Etapas antigas (folha, comprovantes, XML): <a href="/workspace#reconcile">abrir no workspace</a>. Nada nesta tela baixa título ou lança na Domínio sem a sua aprovação.</p>
 </main>
+
+<datalist id="planList"></datalist>
 
 <dialog id="confirmDialog" class="dialog">
   <form method="dialog" id="confirmForm">
-    <h2 id="confirmTitle">Confirmar correspondências</h2>
+    <h2 id="confirmTitle">Confirmar</h2>
     <p id="confirmText" class="muted"></p>
     <label class="field">Justificativa (fica no histórico de auditoria)
       <textarea id="confirmReason" rows="3" minlength="12" maxlength="2000" required></textarea>
     </label>
-    <p class="muted small">Confirmar registra a sua revisão. Não baixa título nem gera lançamento no Domínio.</p>
+    <p class="muted small" id="confirmFoot">Confirmar registra a sua revisão. Não baixa título nem gera lançamento no Domínio.</p>
     <div class="dialog-actions">
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
       <button value="ok" class="btn primary" id="confirmOk">Confirmar</button>

@@ -1,0 +1,241 @@
+"""Motor contábil v1.0.9: sugere a CONTRAPARTIDA de cada movimento do extrato.
+
+Função pura (sem banco de dados, sem rede), para ser testada isoladamente.
+Ordem das camadas — a primeira que decide vence:
+
+  1. GRUPO          pessoa do movimento é empresa do grupo cadastrada → conta própria dela
+  2. TRANSFERENCIA  mesma empresa: o valor sai de um banco e entra em outro na mesma data
+                    (ALTA), ou o financeiro indica transferência entre contas (MEDIA)
+                    → conta transitória parametrizada
+  3. CLIENTE        entrada no banco + pessoa consta nas notas de SAÍDA da Domínio
+     FORNECEDOR     saída no banco + pessoa consta nas notas de ENTRADA da Domínio
+                    → conta única parametrizada ou conta analítica da exceção cadastrada
+  4. REGRA          histórico contém o texto de uma regra da empresa
+  5. PENDENTE       nada decidiu: o operador escolhe a conta (e pode virar regra)
+
+Cada sugestão traz o motivo e a confiança. NADA é aprovado aqui: a aprovação é humana
+e a exportação só leva lançamentos aprovados.
+"""
+from __future__ import annotations
+import re
+import unicodedata
+from decimal import Decimal
+
+TRANSF_FIN = re.compile(r'TRANS?F[A-Z.]*\s*(ENTRE|E/)\s*CONTAS|TRANF\.?\s*ENTRE\s*CONTAS|TRANSFERENCIA ENTRE CONTAS')
+PREFIXOS = re.compile(r'^(PIX|TED|DOC|TEF|TRANSF(ERENCIA)?|PAGAMENTO|PAG|PGTO|BOLETO|DEPOSITO|DEP)'
+                      r'( (ENVIAD[OA]|RECEBID[OA]|PAGO|PAGA|EFETUAD[OA]|AGENDAD[OA]|EMITID[OA]))?( (DE|PARA|A))?\s+')
+GENERICAS = {'LTDA', 'EIRELI', 'ME', 'EPP', 'SA', 'S', 'A', 'DE', 'DA', 'DO', 'DOS', 'DAS', 'E',
+             'COMERCIO', 'INDUSTRIA', 'SERVICOS', 'TRANSPORTES', 'TRANSP', 'LTD'}
+
+
+def norm(s):
+    s = unicodedata.normalize('NFKD', str(s or '').upper()).encode('ascii', 'ignore').decode()
+    return re.sub(r'\s+', ' ', re.sub(r'[^A-Z0-9 ]', ' ', s)).strip()
+
+
+def digits(s):
+    return re.sub(r'\D', '', str(s or ''))
+
+
+def cents(v):
+    s = str(v).strip().replace(' ', '')
+    if ',' in s:
+        s = s.replace('.', '').replace(',', '.')
+    return int((Decimal(s) * 100).to_integral_value())
+
+
+def nome_do_extrato(desc):
+    """'Pix Enviado RUDI GERTZ' -> 'RUDI GERTZ'; mantém o texto se não houver prefixo."""
+    n = norm(desc)
+    m = PREFIXOS.match(n)
+    return n[m.end():].strip() if m else n
+
+
+def _tokens(n):
+    return [t for t in n.split() if t not in GENERICAS and len(t) > 1]
+
+
+def mesmo_nome(a, b):
+    """Compara nomes tolerando truncamento do financeiro ('INDUSTRIA DE ALIMENTOS GUA')."""
+    a, b = norm(a), norm(b)
+    if not a or not b or a.isdigit() or b.isdigit():
+        return False
+    if a == b:
+        return True
+    curto, longo = (a, b) if len(a) <= len(b) else (b, a)
+    if len(curto) >= 10 and longo.startswith(curto):
+        return True
+    ta, tb = set(_tokens(a)), set(_tokens(b))
+    if len(ta) >= 2 and len(tb) >= 2:
+        comum = ta & tb
+        return len(comum) >= 2 and len(comum) / min(len(ta), len(tb)) >= 0.75
+    return False
+
+
+class Partes:
+    """Índice de nomes (clientes das notas de saída, fornecedores das notas de entrada)."""
+
+    def __init__(self, notas):
+        self.nomes = {}          # nome normalizado -> {'numeros': set}
+        for n in notas:
+            nome = norm(n.get('parte_nome'))
+            if not nome:
+                continue
+            self.nomes.setdefault(nome, {'numeros': set()})['numeros'].add(str(n.get('numero') or '').lstrip('0'))
+        # índice por primeiro token para não comparar com todos
+        self._por_token = {}
+        for nome in self.nomes:
+            for t in _tokens(nome)[:1] or [nome.split()[0]]:
+                self._por_token.setdefault(t, []).append(nome)
+
+    def achar(self, nome):
+        n = norm(nome)
+        if not n:
+            return None
+        cands = []
+        for t in (_tokens(n)[:1] or n.split()[:1]):
+            cands += self._por_token.get(t, [])
+        for c in cands:
+            if mesmo_nome(n, c):
+                return c
+        return None
+
+
+def _conta_parte(partes_cadastradas, papel, nome):
+    for p in partes_cadastradas:
+        if p.get('role') == papel and p.get('name') and mesmo_nome(p['name'], nome):
+            return p
+    return None
+
+
+def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_cadastradas=(),
+                clientes=None, fornecedores=None, regras=(), outros_bancos=(), empresa=None):
+    """
+    movimentos: linhas do extrato [{'data','valor','descricao'}] (índice = bank_row)
+    conta_banco: código reduzido Domínio da conta do extrato
+    vinculos: {bank_row: [finance_row, ...]} (pares exatos, somas e centavos do confronto)
+    financeiro: linhas do financeiro [{'pessoa','descricao','documento',...}]
+    params: {'client_mode','client_account','supplier_mode','supplier_account','transit_account'}
+    partes_cadastradas: [{'role': cliente|fornecedor|grupo, 'name','cnpj','account_in','account_out'}]
+    clientes / fornecedores: Partes (de notas de saída / de entrada)
+    regras: [{'id','pattern','sign': '+'|'-'|'*','account','label'}] em ordem de prioridade
+    outros_bancos: [(data_iso, centavos)] movimentos das OUTRAS contas da mesma empresa
+    empresa: {'name','cnpj'} da própria empresa
+    """
+    params = params or {}
+    clientes = clientes or Partes([])
+    fornecedores = fornecedores or Partes([])
+    grupo = [p for p in partes_cadastradas if p.get('role') == 'grupo']
+    outros = {}
+    for d, c in outros_bancos:
+        outros[(d, c)] = outros.get((d, c), 0) + 1
+    regras_n = [dict(r, _p=norm(r.get('pattern'))) for r in regras if norm(r.get('pattern'))]
+    proprio = norm((empresa or {}).get('name'))
+    proprio_cnpj = digits((empresa or {}).get('cnpj'))
+
+    saida = []
+    for i, mov in enumerate(movimentos):
+        c = cents(mov['valor'])
+        data = str(mov.get('data', ''))[:10]
+        desc = mov.get('descricao', '')
+        fins = [financeiro[j] for j in vinculos.get(i, []) if 0 <= j < len(financeiro)]
+        pessoas = [f.get('pessoa', '') for f in fins if f.get('pessoa')]
+        nome_banco = nome_do_extrato(desc)
+        texto = norm(' '.join([desc] + pessoas + [f.get('descricao', '') for f in fins]))
+        nomes = pessoas + [nome_banco]
+        sug = {'bank_row': i, 'date': data, 'amount': str(Decimal(c) / 100), 'description': desc,
+               'finance_rows': vinculos.get(i, []), 'party': (pessoas[0] if pessoas else nome_banco)[:80],
+               'history': _historico(desc, fins), 'fin_description': (fins[0].get('descricao', '') if fins else '')[:160],
+               'contra': '', 'layer': 'PENDENTE', 'confidence': '',
+               'reason': '', 'status': 'PENDENTE'}
+
+        def decide(conta, camada, conf, motivo, parte=None):
+            sug.update(contra=str(conta or ''), layer=camada, confidence=conf, reason=motivo)
+            if parte:
+                sug['party'] = parte[:80]
+            if not conta:
+                sug.update(status='PENDENTE', reason=motivo + ' Falta conta parametrizada.')
+            else:
+                sug['status'] = 'SUGERIDO'
+
+        # 1. empresa do grupo (CNPJ no histórico do banco ou nome)
+        g = next((p for p in grupo if p.get('cnpj') and len(digits(p['cnpj'])) >= 11 and digits(p['cnpj']) in digits(desc)), None)
+        conf_g = 'ALTA'
+        if not g:
+            g = next((p for p in grupo for n in nomes if mesmo_nome(p.get('name'), n)), None)
+            conf_g = 'MEDIA'
+        if g:
+            conta = (g.get('account_in') if c > 0 else g.get('account_out')) or g.get('account_in') or g.get('account_out')
+            decide(conta, 'GRUPO', conf_g, f'Movimento com empresa do grupo ({g.get("name")}).', g.get('name'))
+        # 2. transferência entre contas da própria empresa
+        elif outros.get((data, -c)):
+            decide(params.get('transit_account'), 'TRANSFERENCIA', 'ALTA',
+                   'Mesmo valor sai de uma conta e entra em outra da empresa na mesma data.')
+        elif TRANSF_FIN.search(texto) or (proprio and len(proprio) >= 8 and proprio in norm(nome_banco)) \
+                or (proprio_cnpj and proprio_cnpj in digits(desc)):
+            decide(params.get('transit_account'), 'TRANSFERENCIA', 'MEDIA',
+                   'Financeiro/extrato indicam transferência entre contas da própria empresa; a outra conta não foi importada.')
+        else:
+            papel, idx, conta_unica, modo = (('cliente', clientes, params.get('client_account'), params.get('client_mode'))
+                                             if c > 0 else
+                                             ('fornecedor', fornecedores, params.get('supplier_account'), params.get('supplier_mode')))
+            achado = next(((n, idx.achar(n)) for n in nomes if idx.achar(n)), None)
+            if achado:
+                nome_mov, nome_nota = achado
+                exc = _conta_parte(partes_cadastradas, papel, nome_nota) or _conta_parte(partes_cadastradas, papel, nome_mov)
+                docs = {digits(f.get('documento')).lstrip('0') for f in fins if digits(f.get('documento'))}
+                bate_nota = bool(docs & idx.nomes[nome_nota]['numeros'])
+                conf = 'ALTA' if bate_nota else 'MEDIA'
+                origem = 'notas de saída' if papel == 'cliente' else 'notas de entrada'
+                motivo = f'{nome_nota.title()} consta nas {origem} da Domínio' + (' e o nº da nota bate.' if bate_nota else '.')
+                if exc:
+                    conta = exc.get('account_in') if c > 0 else exc.get('account_out')
+                    decide(conta or exc.get('account_in') or exc.get('account_out'), papel.upper(), conf,
+                           motivo + ' Conta analítica cadastrada.', nome_nota)
+                elif modo == 'analitica':
+                    decide('', papel.upper(), conf, motivo + f' Empresa usa conta analítica por {papel}: cadastre a conta deste {papel}.', nome_nota)
+                else:
+                    decide(conta_unica, papel.upper(), conf, motivo, nome_nota)
+            else:
+                # 4. regras por histórico
+                sinal = '+' if c > 0 else '-'
+                r = next((r for r in regras_n if r.get('sign', '*') in ('*', sinal) and r['_p'] in texto), None)
+                if r:
+                    decide(r.get('account'), 'REGRA', 'REGRA', f'Regra "{r.get("label") or r.get("pattern")}": histórico contém "{r.get("pattern")}".')
+                    sug['rule_id'] = r.get('id')
+                else:
+                    sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins
+                                     else 'Pessoa não consta nas notas da Domínio e nenhuma regra se aplica.')
+        sug['lines'] = _linhas(sug, c, conta_banco)
+        saida.append(sug)
+    return saida
+
+
+def _historico(desc, fins):
+    if len(fins) == 1:
+        f = fins[0]
+        h = ' - '.join(x for x in (f.get('pessoa', ''), f.get('descricao', '')) if x)
+    elif fins:
+        pes = sorted({f.get('pessoa', '') for f in fins if f.get('pessoa')})
+        h = f'{desc} ({len(fins)} lançamentos do financeiro' + (': ' + ', '.join(pes) if pes else '') + ')'
+    else:
+        h = desc
+    return re.sub(r'\s+', ' ', h).strip()[:250]
+
+
+def _linhas(sug, c, conta_banco):
+    if not sug['contra']:
+        return []
+    valor = str(Decimal(abs(c)) / 100)
+    deb, cred = (conta_banco, sug['contra']) if c > 0 else (sug['contra'], conta_banco)
+    return [{'debit': str(deb or ''), 'credit': str(cred), 'value': valor, 'history': sug['history']}]
+
+
+def resumo(sugestoes):
+    out = {}
+    for s in sugestoes:
+        k = s['layer']
+        out.setdefault(k, {'count': 0, 'value': Decimal('0')})
+        out[k]['count'] += 1
+        out[k]['value'] += abs(Decimal(s['amount']))
+    return {k: {'count': v['count'], 'value': str(v['value'])} for k, v in out.items()}
