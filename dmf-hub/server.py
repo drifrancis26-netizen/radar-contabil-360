@@ -396,3 +396,13 @@ app.include_router(quality_router)
 
 from hub_crosscheck_v104 import router as crosscheck_v104_router
 app.include_router(crosscheck_v104_router)
+
+# v1.0.6 — índice somente leitura das importações, isolado por empresa.
+from hub_import_flow_v106 import router as import_flow_router
+app.include_router(import_flow_router)
+
+# v1.0.7 – confronto com decisões humanas e livros fiscais Domínio.
+from hub_review_v107 import router as review_v107_router
+from hub_fiscal_docs_v107 import router as fiscal_docs_v107_router
+app.include_router(review_v107_router)
+app.include_router(fiscal_docs_v107_router)

@@ -2,11 +2,11 @@
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
 cd /d "%~dp0"
-if not defined DMF_DATA_DIR set "DMF_DATA_DIR=%LOCALAPPDATA%\DMF_Contabil_Hub_LIMPO_v1_0_4"
+if not defined DMF_DATA_DIR set "DMF_DATA_DIR=%LOCALAPPDATA%\DMF_Contabil_Hub_TESTE_GITHUB_20261020"
 echo [BASE LOCAL] %DMF_DATA_DIR%
-title DMF Contabil Hub - v1.0.4 Base Nova e Conciliacao
+title DMF Contabil Hub v1.0.6 - Fluxo linear
 echo ==========================================================
-echo       DMF CONTABIL HUB - Inicializador Windows v1.0.4
+echo       DMF CONTABIL HUB - Inicializador Windows GitHub testado
 echo ==========================================================
 echo Pasta: %CD%
 echo.

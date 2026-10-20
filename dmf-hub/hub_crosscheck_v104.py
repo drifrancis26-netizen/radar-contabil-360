@@ -4,6 +4,8 @@ Strictly PRELIMINARY candidates, never accounting postings or approved settlemen
 """
 from __future__ import annotations
 from collections import defaultdict
+from datetime import date, timedelta
+from itertools import combinations
 from decimal import Decimal
 import json
 from fastapi import APIRouter, HTTPException, Request
@@ -12,6 +14,53 @@ from hub_setup import only, company_record, make_tables
 from hub_v08 import ensure_plan, source_tables
 from hub_imports import dec,br
 router=APIRouter(prefix='/api/v8')
+
+
+def _suggest_groups(unmatched_bank, unmatched_fin, fraw=None, window_days=1, max_per_group=4, max_results=100):
+    """N:1, same signed cents and near dates; suggestions only, never approval.
+
+    Each financial line may be suggested in at most one group per run. No change
+    to pending counts: grouping is not settlement or reconciliation evidence.
+    """
+    def cents(value):
+        number = dec(value)*100
+        if number != number.to_integral_value():
+            raise ValueError('Valor com fração de centavo no confronto')
+        return int(number)
+    by_date = defaultdict(list)
+    for f in unmatched_fin:
+        try: by_date[date.fromisoformat(f['date'])].append(f)
+        except (ValueError, KeyError): continue
+    used_finance = set()
+    output=[]
+    for b in unmatched_bank:
+        try: bd=date.fromisoformat(b['date']); target=cents(b['amount'])
+        except (ValueError, KeyError): continue
+        if not target: continue
+        candidates=[]
+        for offset in range(-window_days, window_days+1):
+            for f in by_date.get(bd+timedelta(days=offset), ()):
+                if f['row'] in used_finance: continue
+                amount=cents(f['amount'])
+                if amount and (amount>0)==(target>0):
+                    candidates.append((amount,f))
+        if not (2<=len(candidates)<=18):continue
+        for size in range(2,min(max_per_group,len(candidates))+1):
+            found=None
+            for group in combinations(candidates,size):
+                if sum(value for value,_ in group)==target:
+                    found=group;break
+            if found:
+                rows=[f['row'] for _,f in found]
+                used_finance.update(rows)
+                output.append({'bank_row':b['row'],'date':b['date'],'amount':b['amount'],
+                    'bank_description':b.get('description',''), 'finance_rows':rows,
+                    'finance_origins':[f.get('origin','') for _,f in found],
+                    'group_size':size, 'status':'AGRUPAMENTO_SUGERIDO',
+                    'note':'Soma exata na janela de data: conferir títulos, titular e comprovantes antes de aprovar.'})
+                break
+        if len(output)>=max_results:break
+    return output
 
 @router.get('/company/{company_id}/crosscheck')
 def crosscheck(company_id: str, req: Request, bank_upload_id: str='', finance_source_id: str=''):
@@ -62,6 +111,7 @@ def crosscheck(company_id: str, req: Request, bank_upload_id: str='', finance_so
         if key not in bx:
             unmatched_fin += [{'row':i,'date':f['data'],'amount':f['valor'],'description':f.get('descricao',''),
                                'origin':f.get('localizador_origem','')} for i,f in entries]
+    grouped_suggestions=_suggest_groups(unmatched_bank,unmatched_fin,fraw)
     matched.sort(key=lambda r:(r['date'],r['amount'],r['bank_row']),reverse=True)
     # Sources are not the same kind of cash ledger: report includes pending/transfers.
     b_bal=next((r for r in bmeta.get('daily_balances',[]) if r.get('data')==fmeta.get('end')),None)
@@ -76,6 +126,8 @@ def crosscheck(company_id: str, req: Request, bank_upload_id: str='', finance_so
       'bank_balance_end':b_bal['valor'] if b_bal else None,
       'finance_balance_end':finance_end,
       'balance_difference':br(bal_delta) if bal_delta is not None else None,
+      'grouped_suggestion_count':len(grouped_suggestions),
+      'grouped_suggestions':grouped_suggestions[:100],
       'matched':matched[:250],'unmatched_bank':unmatched_bank[:250],
       'unmatched_finance':unmatched_fin[:250],'ambiguous':ambiguous[:100],
       'warnings':['Sugestões por data, valor e sinal idênticos; descrição, titular, título e comprovante ainda exigem revisão.',

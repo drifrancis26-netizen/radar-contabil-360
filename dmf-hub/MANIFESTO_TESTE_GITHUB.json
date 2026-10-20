@@ -1,0 +1,15 @@
+{
+  "edition": "DMF Contabil Hub Teste GitHub PR2 a PR6",
+  "base": "v1.0.5",
+  "github_repository": "drifrancis26-netizen/radar-contabil-360",
+  "github_main_commit": "2a42b1d30a7ad226a6d5310c460cf3cb10809e78",
+  "code_git_sha_verified": 12,
+  "data_directory_windows": "%LOCALAPPDATA%\\DMF_Contabil_Hub_TESTE_GITHUB_20261020",
+  "reconciliation": "suggestions_only_manual_approval",
+  "test_results": {
+    "new_tests_passed": 14,
+    "regression_excluding_v060_and_v070_passed": 96,
+    "regression_excluding_v060_and_v070_skipped": 10,
+    "full_regression": "not_completed_due_to_slow_external_pdf_tests"
+  }
+}
