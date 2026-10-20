@@ -21,7 +21,10 @@ def enrich(suggestions,bank,finance):
             bv,fv=Decimal(b['amount']),Decimal(f['amount'])
             if bv*fv<=0 or abs(bv)>=abs(fv):continue
             if abs((date.fromisoformat(b['date'])-date.fromisoformat(f['payment_date'])).days)>3:continue
-            ref=str(f.get('document_ref',''));match=bool(ref and (ref==b.get('document_ref') or ref in b.get('description','')))
+            ref=str(f.get('document_ref','')).strip()
+            # Correspondência por token inteiro: a referência do título não pode casar
+            # como substring dentro de outro número (ex.: '123' dentro de '9912345').
+            match=bool(ref and (ref==str(b.get('document_ref','')).strip() or norm(ref) in norm(b.get('description','')).split()))
             if match:s['partial_candidates'].append({'financial_id':f['id'],'difference':str(fv-bv),'reason':'Referência e data compatíveis, valor inferior ao título. Revisão de pagamento parcial; não aprovado.'})
         for c in s['candidates']:
             f=fmap[c['financial_id']];bn=set(norm(b.get('description','')).split());fn=set(norm(f.get('description','')).split())
