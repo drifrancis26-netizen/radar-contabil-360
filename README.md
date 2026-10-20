@@ -1,3 +1,13 @@
+# DMF Contábil Hub e Radar Contábil 360
+
+O projeto DMF Contábil Hub **v1.0.5** está em [`dmf-hub/`](dmf-hub/), com frontend, backend Python, testes e documentação. Para trabalhar com Claude/Codex, comece por [`docs/DMF_HUB_CURRENT_STATE.md`](docs/DMF_HUB_CURRENT_STATE.md) e [`dmf-hub/CLAUDE.md`](dmf-hub/CLAUDE.md).
+
+No Windows, entre em `dmf-hub` e execute `iniciar_windows.bat`. Para uma base independente, consulte `LEIA_PRIMEIRO_v1_0_4.md` antes de usar `INICIAR_BASE_LIMPA_WINDOWS.bat`. A aplicação roda localmente em http://127.0.0.1:8501/workspace. `npm run dev` inicia apenas a estrutura anterior do Radar, não o Hub Python.
+
+O código anterior abaixo foi preservado. Sua descrição de produção e links são históricos; esta importação não confirma nem atualiza o deployment Vercel.
+
+---
+
 # Radar Contábil 360 Pro
 
 Aplicação web para análise contábil e controladoria com foco em **Balancete + Comparativo de Movimento**.

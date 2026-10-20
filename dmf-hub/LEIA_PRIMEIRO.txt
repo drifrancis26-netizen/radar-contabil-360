@@ -1,0 +1,23 @@
+DMF CONTÁBIL HUB v1.0.1 — CORREÇÃO BANCÁRIA
+
+PARA CADASTRAR TUDO DO ZERO, SEM APAGAR A BASE ANTERIOR:
+1) Extraia todo o ZIP em uma pasta nova.
+2) Feche o DMF Hub antigo (Ctrl+C).
+3) Execute INICIAR_BASE_LIMPA_WINDOWS.bat.
+4) Cadastre empresa → importe plano → cadastre banco → importe extrato.
+5) Para diagnosticar PDFs isoladamente use TESTAR_LEITOR_PDF_WINDOWS.bat.
+
+ATENÇÃO: A BASE ANTIGA FICA INTACTA. Leia LEIA_PRIMEIRO_CORRECAO_BANCARIA.md.
+
+DMF CONTABIL HUB 1.0 RC1 — HOMOLOGACAO
+
+1. Extraia TODO o ZIP em uma pasta nova.
+2. Leia README_V1.md e docs/MIGRACAO.md.
+3. Preserve uma copia da pasta de dados da versao anterior.
+4. Execute iniciar_windows.bat (Python 3.12 recomendado).
+5. Para exemplos ficticios isolados: DEMONSTRACAO_WINDOWS.bat.
+
+Santander: previsualize e aprove o arquivo antes de importar.
+Radar: consulte a aba Importar & comparar para enviar o balancete.
+A versao nao executa lancamentos, pagamentos ou sincronizacao SIEG.
+Limites conhecidos em docs/LIMITACOES.md.

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>DMF Contábil Hub v0.4.4 — Conferência Fiscal × Contábil</title>
+  <meta name="description" content="DMF Contábil Hub: interface React integrada ao motor contábil Python local." />
+  <link rel="stylesheet" href="/assets/ui.css" />
+  <style>
+    :root{font-synthesis:none}*{box-sizing:border-box}body{margin:0;background:#f8fafc;color:#0f172a;-webkit-font-smoothing:antialiased}button,input,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed}.tabular-nums{font-variant-numeric:tabular-nums}::selection{background:#c7d2fe;color:#1e1b4b}
+    .pretty-scroll::-webkit-scrollbar{width:7px;height:7px}.pretty-scroll::-webkit-scrollbar-thumb{border-radius:6px;background:#cbd5e1}.pretty-scroll::-webkit-scrollbar-track{background:transparent}
+    .entry{animation:rise .32s ease both}@keyframes rise{from{opacity:.5;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+    .focus-ring:focus-visible{outline:3px solid rgba(99,102,241,.25);outline-offset:2px}
+    .drop-target:focus-within{border-color:#a5b4fc;background:#f5f7ff}.drop-target:hover{border-color:#a5b4fc;background:#fafaff}
+    .onboarding-pattern{background-image:radial-gradient(circle at 83% 22%,rgba(255,255,255,.12),transparent 28%),radial-gradient(circle at 65% 130%,rgba(165,180,252,.16),transparent 40%)}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+  </style>
+</head>
+<body>
+  <div id="root"><div style="font:14px/1.7 system-ui,sans-serif;max-width:540px;margin:12vh auto;padding:30px;color:#334155;background:white;border:1px solid #e2e8f0;border-radius:16px"><strong style="font-size:18px;color:#0f172a">DMF Contábil Hub</strong><p>Inicializando interface segura...</p><p style="font-size:12px;color:#64748b">Se a tela não abrir, use o inicializador Windows e verifique se o React 18.3.1 foi instalado. Não abra este HTML diretamente.</p></div></div>
+  <script>
+    window.__dmfStartupError = function(message){
+      var root=document.getElementById('root');
+      if(root && !root.dataset.dmfMounted){
+        root.innerHTML='<div style="font:14px/1.7 system-ui,sans-serif;max-width:600px;margin:11vh auto;padding:32px;color:#334155;background:#fff;border:1px solid #fecaca;border-radius:16px"><h1 style="font-size:20px;color:#991b1b;margin:0">Falha ao iniciar a interface</h1><p>'+String(message).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})+'</p><p>Feche o Hub e execute <strong>iniciar_windows.bat</strong> da versao 0.5.0. Confira os avisos do terminal.</p><small>Se persistir, envie um print do terminal e desta tela, sem expor documentos de clientes.</small></div>';
+      }
+    };
+    window.addEventListener('error', function(e){
+      if(!document.getElementById('root')?.dataset.dmfMounted){
+        window.__dmfStartupError('JavaScript: '+(e.message||'erro ao carregar biblioteca') );
+      }
+    });
+    window.addEventListener('unhandledrejection',function(e){
+      if(!document.getElementById('root')?.dataset.dmfMounted){
+        window.__dmfStartupError('Inicializacao: '+(e.reason?.message||'falha desconhecida'));
+      }
+    });
+  </script>
+  <script defer src="/assets/react.production.min.js"></script>
+  <script defer src="/assets/react-dom.production.min.js"></script>
+  <script defer src="/assets/app.js"></script>
+  <script>
+    window.addEventListener('load',function(){
+      setTimeout(function(){
+        var root=document.getElementById('root');
+        if(root && !root.dataset.dmfMounted && root.textContent.includes('Inicializando interface')){
+          var version=window.React?.version||'nao carregado';
+          window.__dmfStartupError('React nao iniciou. Versao detectada: '+version+'. Esperado: 18.3.1.');
+        }
+      },2400);
+    });
+  </script>
+</body>
+</html>

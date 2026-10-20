@@ -1,0 +1,1 @@
+PASS UI cadastro, plano 350 contas, banco, prévia 240 movimentos, confirmação, balancete 252 contas, movimento 8 meses, persistência, isolamento entre empresas.

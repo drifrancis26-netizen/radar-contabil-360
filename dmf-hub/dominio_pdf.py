@@ -1,0 +1,220 @@
+"""Extrator auditável de PDF Domínio, sem PyMuPDF/_extra.
+
+Usa pdfplumber/pdfminer para extração vetorial. O layout é homologado somente
+para os modelos enviados, e a leitura falha fechada ante formatos inesperados.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+import hashlib
+import io
+import re
+from bisect import bisect_left, bisect_right
+from functools import lru_cache
+
+import pdfplumber
+from engine import ValidationError, parse_money, periods_between
+
+MAX_PDF_PAGES=60
+CNPJ_PATTERN=re.compile(r'\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}')
+CODE_FISCAL=re.compile(r'\d{4}')
+FISCAL_AMOUNT=re.compile(r'\d+,\d{2}')
+ACCOUNT_AMOUNT=re.compile(r'(\d+,\d{2})([CD]?)')
+MONTH_HEADER=re.compile(r'\d{2}/\d{4}')
+
+@dataclass(frozen=True)
+class ParsedPDF:
+    kind: str
+    file: str
+    hash: str
+    cnpj: str
+    company: str
+    start: str
+    end: str
+    scope: str
+    entries: tuple[dict,...]
+    totals: dict
+    pages: int
+
+
+def _currency(val: str)->Decimal:
+    return parse_money(val,'BR')
+
+
+def _words(page):
+    # Versioned tolerances: these are native Domínio PDFs, not OCR.
+    return page.extract_words(x_tolerance=1,y_tolerance=1,keep_blank_chars=False)
+
+
+@lru_cache(maxsize=8)
+def _char_index(page):
+    ordered=sorted(page.chars,key=lambda c:c['top'])
+    return [c['top'] for c in ordered],ordered
+
+
+def _near_chars(page,y,tolerance):
+    tops,ordered=_char_index(page)
+    return ordered[bisect_left(tops,y-tolerance):bisect_right(tops,y+tolerance)]
+
+
+def _digits_at(page, y, start, end, baseline_tolerance=0.15, allow_nature=False):
+    """Glyphs from an exact geometric value region; skips overlapping labels.
+
+    The fiscal Sum-by-section check prevents acceptance of a shifted amount.
+    """
+    allowed='0123456789,CD' if allow_nature else '0123456789,'
+    chars=(c for c in _near_chars(page,y,baseline_tolerance)
+           if start<=c['x0']<end and c['text'] in allowed)
+    return ''.join(c['text'] for c in sorted(chars,key=lambda c:c['x0']))
+
+
+def _meta(page,kind):
+    text=page.extract_text(x_tolerance=1,y_tolerance=1) or ''
+    mt=CNPJ_PATTERN.search(text)
+    if not mt:
+        raise ValidationError('CNPJ não identificado no cabeçalho do PDF')
+    cnpj=mt.group(0)
+    company_match=re.search(r'GRAOS DA TERRA LTDA|GRÃOS DA TERRA LTDA',text,re.I)
+    company=company_match.group(0) if company_match else ''
+    if kind=='fiscal':
+        m=re.search(r'(\d{2}/\d{2}/\d{4})\s+até\s+(\d{2}/\d{2}/\d{4})',text,re.I)
+    else:
+        m=re.search(r'(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})',text)
+    if not m:raise ValidationError('Período não identificado no cabeçalho')
+    try:
+        start,end=(datetime.strptime(m.group(i),'%d/%m/%Y').strftime('%Y-%m') for i in (1,2))
+    except ValueError as exc:
+        raise ValidationError('Período inválido no PDF') from exc
+    periods_between(start,end)
+    scope='CONSOLIDADO' if kind=='contabil' and re.search(r'\bCONSOLIDADO\b',text) else 'NÃO IDENTIFICADO'
+    return cnpj,company,start,end,scope
+
+
+def _fiscal(doc,name,digest):
+    if len(doc.pages)!=1:
+        raise ValidationError('Resumo por Acumulador esperado em uma página para este layout. Exportação diferente exige adaptação.')
+    p=doc.pages[0]
+    if not 580<=p.width<=620 or not 825<=p.height<=855:
+        raise ValidationError('Layout do Resumo por Acumulador diferente do homologado')
+    text=p.extract_text(x_tolerance=1,y_tolerance=1) or ''
+    if not all(k in text for k in ('RESUMO POR ACUMULADOR','ENTRADAS','SAÍDAS')):
+        raise ValidationError('O documento não é o Resumo por Acumulador do Domínio')
+    cnpj,company,start,end,scope=_meta(p,'fiscal')
+    words=_words(p); lines=[]
+    for w in words:
+        if not (12<=w['x0']<=22 and CODE_FISCAL.fullmatch(w['text']) and 100<w['top']<780):
+            continue
+        y=w['top']
+        if not (102<y<385 or 437<y<790):continue
+        amount=_digits_at(p,y,130,180)
+        if not FISCAL_AMOUNT.fullmatch(amount):
+            raise ValidationError(f'Valor fiscal não validado no acumulador {w["text"]} — página 1')
+        section='ENTRADAS' if y<392 else 'SAÍDAS'
+        lines.append({'codigo':w['text'],'valor':_currency(amount),'secao':section,
+                      'pagina':1,'linha_pdf_y':round(y,1)})
+    if not lines:raise ValidationError('Nenhum acumulador fiscal detectado; não usar OCR automático')
+    if len(lines)!=len({(e['codigo'],e['secao']) for e in lines}):
+        raise ValidationError('Acumulador duplicado na mesma seção; revisar layout fiscal')
+    totals={}
+    for w in words:
+        if w['text']=='Total:' and w['x0']<10:
+            y=w['top'];amount=_digits_at(p,y,127,181)
+            if not FISCAL_AMOUNT.fullmatch(amount):raise ValidationError('Total fiscal não interpretável')
+            section='ENTRADAS' if y<400 else 'SAÍDAS'
+            if section in totals:raise ValidationError('Totais fiscais duplicados')
+            totals[section]=_currency(amount)
+    for section in ('ENTRADAS','SAÍDAS'):
+        if section not in totals:raise ValidationError(f'Total de {section} ausente no PDF fiscal')
+        subtotal=sum((e['valor'] for e in lines if e['secao']==section),Decimal(0))
+        if subtotal != totals[section]:
+            raise ValidationError(f'Integridade fiscal: {section} soma {subtotal} diferente do total impresso {totals[section]}')
+    return ParsedPDF('fiscal',name,digest,cnpj,company,start,end,scope,tuple(lines),totals,1)
+
+
+def _accounting(doc,name,digest):
+    cnpj,company,start,end,scope=_meta(doc.pages[0],'contabil')
+    entries=[];first_header=None
+    for index,p in enumerate(doc.pages):
+        if not 820<=p.width<=860 or not 580<=p.height<=610:
+            raise ValidationError('Layout do Comparativo diferente do homologado (paisagem)')
+        text=p.extract_text(x_tolerance=1,y_tolerance=1) or ''
+        if 'COMPARATIVO DE MOVIMENTO' not in text or 'Saldo acumulado' not in text:
+            raise ValidationError(f'Página {index+1}: cabeçalho do Comparativo não reconhecido')
+        m=CNPJ_PATTERN.search(text)
+        if not m or m.group(0)!=cnpj:
+            raise ValidationError(f'Página {index+1}: CNPJ divergente/ausente no Comparativo')
+        if (re.search(r'\bCONSOLIDADO\b',text) is not None)!=(scope=='CONSOLIDADO'):
+            raise ValidationError(f'Página {index+1}: escopo inconsistente no Comparativo')
+        words=_words(p)
+        header=sorted((w for w in words if 45<w['top']<69 and MONTH_HEADER.fullmatch(w['text'])),key=lambda w:w['x0'])
+        periods=[w['text'][3:]+'-'+w['text'][:2] for w in header]
+        if len(periods) not in (8,12) or len(set(periods))!=len(periods):
+            raise ValidationError(f'Página {index+1}: esperadas 8 ou 12 colunas mensais')
+        if first_header is None:first_header=periods
+        if first_header!=periods:
+            raise ValidationError(f'Página {index+1}: competências inconsistentes no cabeçalho')
+        rights=[w['x1'] for w in header]
+        codes=[w for w in words if 12<=w['x0']<=27 and w['text'].isdigit() and header[0]['top']+8<=w['top']<=582]
+        for word in codes:
+            code=word['text'];y=word['top']
+            # O movimento contábil possui baseline própria (difere até ~0.3 pt
+            # da descrição). Coluna Agosto serve como âncora, não como valor.
+            baseline_candidates=[c for c in _near_chars(p,y,1.0) if header[-1]['x0']-12<c['x0']<header[-1]['x1']+12
+                                 and c['text'] in '0123456789,CD']
+            if not baseline_candidates:
+                raise ValidationError(f'Página {index+1}, conta {code}: linha contábil ilegível')
+            from collections import Counter
+            baseline=Counter(round(c['top'],2) for c in baseline_candidates).most_common(1)[0][0]
+            row=[]
+            for j,period in enumerate(periods):
+                left=header[0]['x0']-21 if j==0 else rights[j-1]+2
+                right=rights[j]+0.6
+                val=_digits_at(p,baseline,left,right,baseline_tolerance=0.055,allow_nature=True)
+                match=ACCOUNT_AMOUNT.fullmatch(val)
+                if not match:
+                    raise ValidationError(f'Página {index+1}, conta {code}, mês {period}: valor não reconhecido')
+                row.append({'codigo':code,'competencia':period,'valor':_currency(match.group(1)),
+                            'natureza':match.group(2),'pagina':index+1,'linha_pdf_y':round(y,1)})
+            entries.extend(row)
+    if not entries:raise ValidationError('Nenhuma conta contábil reconhecida')
+    if len(entries)!=len({(e['codigo'],e['competencia']) for e in entries}):
+        raise ValidationError('Contas repetidas em páginas do Comparativo; revisar layout')
+    return ParsedPDF('contabil',name,digest,cnpj,company,start,end,scope,tuple(entries),{},len(doc.pages))
+
+
+def parse_dominio_pdf(data:bytes,filename:str,expected_kind:str)->ParsedPDF:
+    if expected_kind not in ('fiscal','contabil'):raise ValidationError('Origem desconhecida')
+    safe_name=Path(filename.replace('\\','/')).name[:120]
+    if not safe_name.lower().endswith('.pdf'):raise ValidationError('Formato de PDF exigido')
+    if not data or len(data)>15*1024*1024:
+        raise ValidationError('PDF vazio ou acima do limite de 15 MB')
+    if not data.startswith(b'%PDF-'):
+        raise ValidationError('O arquivo não possui assinatura PDF válida')
+    try:
+        with pdfplumber.open(io.BytesIO(data)) as doc:
+            if doc.doc.encryption is not None:
+                raise ValidationError('PDF protegido por senha não suportado')
+            if not 1<=len(doc.pages)<=MAX_PDF_PAGES:
+                raise ValidationError('PDF fora do limite de 1 a 60 páginas')
+            if not any(p.chars for p in doc.pages):
+                raise ValidationError('PDF digitalizado sem camada de texto: exporte PDF nativo do Domínio')
+            digest=hashlib.sha256(data).hexdigest()
+            return _fiscal(doc,safe_name,digest) if expected_kind=='fiscal' else _accounting(doc,safe_name,digest)
+    except ValidationError:
+        raise
+    except Exception as exc:
+        raise ValidationError('O arquivo PDF está corrompido, ilegível ou fora do layout homologado') from exc
+
+
+def present(pdf:ParsedPDF)->dict:
+    return {'kind':pdf.kind,'name':pdf.file,'sha256':pdf.hash,'cnpj':pdf.cnpj,'company':pdf.company,
+            'start':pdf.start,'end':pdf.end,'scope':pdf.scope,'pages':pdf.pages,'row_count':len(pdf.entries),
+            'total_by_section':{k:format(v,'f') for k,v in pdf.totals.items()},
+            'preview':[{k:(format(v,'f') if isinstance(v,Decimal) else v) for k,v in e.items()}
+                       for e in pdf.entries[:6]],
+            'monthly_available':pdf.kind=='contabil',
+            'warnings':(['O relatório fiscal é total do período, sem quebra mensal.'] if pdf.kind=='fiscal' else
+                        ['Relatório marcado CONSOLIDADO. Verifique correspondência com a origem fiscal.'] if pdf.scope=='CONSOLIDADO' else [])}

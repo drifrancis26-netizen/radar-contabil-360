@@ -6,3 +6,19 @@ dist
 .env
 .env.*
 !.env.example
+
+# Python e dados operacionais locais
+**/.venv/
+**/venv/
+**/__pycache__/
+**/.pytest_cache/
+*.py[cod]
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+**/uploads/
+**/analysis_files/
+**/sources/
+**/backups/
+**/demo_data/

@@ -1,0 +1,393 @@
+"""DMF 0.6: leitores determinísticos de layouts identificados, sem OCR e sem ajustes contábeis.
+CSV/XLSX de outros layouts são aceitos somente quando têm cabeçalhos reconhecíveis.
+"""
+import csv
+import io
+import re
+from collections import Counter
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from datetime import datetime
+from pathlib import PurePath
+from zipfile import ZipFile, BadZipFile
+from xml.etree import ElementTree as ET
+from typing import Any
+import pdfplumber
+
+MAX_BYTES=15*1024*1024
+NS={'m':'http://schemas.openxmlformats.org/spreadsheetml/2006/main','r':'http://schemas.openxmlformats.org/officeDocument/2006/relationships'}
+MONEY=re.compile(r'^-?(?:\d{1,3}(?:\.\d{3})*|\d+),\d{2}$')
+DATE=re.compile(r'\d{2}/\d{2}/\d{4}')
+
+def dec(v):
+    s=str(v).replace('R$','').replace('\xa0',' ').strip().replace(' ','')
+    if not s:raise ValueError('Valor vazio')
+    if ',' in s: s=s.replace('.','').replace(',','.')
+    try: out=Decimal(s)
+    except InvalidOperation: raise ValueError('Número inválido: '+s[:40])
+    if not out.is_finite(): raise ValueError('Número não finito')
+    return out.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+def br(d):
+    x=dec(d);return f'{x:.2f}'.replace('.',',')
+
+def _xlscol(s):
+    col=0
+    for c in s:
+        col=col*26+ord(c.upper())-64
+    return col-1
+
+def xlsx_rows(data:bytes):
+    try:
+        with ZipFile(io.BytesIO(data)) as z:
+            names=z.namelist()
+            if sum(i.file_size for i in z.infolist())>200*1024*1024 or len(names)>5000:raise ValueError('XLSX excede limite de expansão seguro')
+            if any(n.startswith('xl/externalLinks') or n.endswith('vbaProject.bin') for n in names):
+                raise ValueError('XLSX com vínculo externo ou macro não aceito neste leitor')
+            s=[]
+            if 'xl/sharedStrings.xml' in names:
+                root=ET.fromstring(z.read('xl/sharedStrings.xml'))
+                for si in root.findall('m:si',NS):s.append(''.join((n.text or '') for n in si.findall('.//m:t',NS)))
+            worksheets=sorted(x for x in names if re.fullmatch(r'xl/worksheets/sheet\d+\.xml',x))
+            if not worksheets:raise ValueError('Nenhuma planilha reconhecida')
+            root=ET.fromstring(z.read(worksheets[0]));rows=[]
+            for rr in root.findall('.//m:sheetData/m:row',NS):
+                cells={}
+                for c in rr.findall('m:c',NS):
+                    addr=c.get('r') or '';letters=re.match(r'[A-Z]+',addr)
+                    if not letters:continue
+                    idx=_xlscol(letters.group())
+                    v=c.find('m:v',NS)
+                    if c.get('t')=='inlineStr': val=''.join(x.text or '' for x in c.findall('.//m:t',NS))
+                    elif v is None:val=''
+                    elif c.get('t')=='s':val=s[int(v.text or 0)]
+                    else:val=v.text or ''
+                    cells[idx]=val
+                if cells: rows.append([cells.get(i,'') for i in range(min(max(cells)+1,35))])
+            return rows
+    except BadZipFile as e:raise ValueError('Arquivo XLSX inválido') from e
+
+def csv_rows(data:bytes):
+    try:txt=data.decode('utf-8-sig')
+    except UnicodeError:txt=data.decode('cp1252')
+    first=next((ln for ln in txt.splitlines() if ln.strip()),'')
+    sep=max([';',',','\t'], key=lambda s:first.count(s))
+    return list(csv.reader(io.StringIO(txt),delimiter=sep))
+
+def _at(row,i):return str(row[i]).strip() if i<len(row) and row[i] is not None else ''
+
+def parse_balancete_xlsx(raw:bytes):
+    rows=xlsx_rows(raw)
+    header=next((i for i,row in enumerate(rows) if _at(row,0).lower()=='código' and 'classifica' in _at(row,1).lower() and 'descri' in _at(row,3).lower()),None)
+    if header is None:raise ValueError('Layout Balancete Domínio não identificado: cabeçalho Código / Classificação / Descrição não encontrado')
+    top=rows[:header]
+    line=' '.join(' '.join(map(str,r)) for r in top)
+    period=re.search(r'(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})',line)
+    if not period:raise ValueError('Período do balancete ausente')
+    cnpj=re.search(r'\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}',line)
+    groups=re.search(r'CONSOLIDADO\s*\(\s*Empresas:\s*([^)]*)\)',line,re.I)
+    scope='CONSOLIDADO ('+groups.group(1)+')' if groups else ('CONSOLIDADO' if 'CONSOLIDADO' in line else 'INDIVIDUAL/NAO DECLARADO')
+    data=[];classes=[]
+    for pos,r in enumerate(rows[header+1:],header+2):
+        code=_at(r,0);cls=_at(r,1);description=_at(r,3)
+        if not code.isdigit() or not re.match(r'^\d+(?:\.\d+)*$',cls) or not description:continue
+        try:
+            prev=dec(_at(r,7));debit=dec(_at(r,9));credit=dec(_at(r,11));curr=dec(_at(r,13))
+        except ValueError as e:raise ValueError(f'Linha {pos}: saldo inválido: {e}')
+        expected=(prev+debit-credit).quantize(Decimal('0.01'))
+        if curr!=expected:raise ValueError(f'Linha {pos}, conta {code}: saldo atual não fecha: {curr} ≠ {expected}')
+        classes.append(cls)
+        data.append({'codigo':code,'classificacao':cls,'descricao':description.strip(),'saldo_anterior':prev,'debito':debit,'credito':credit,'saldo_atual':curr,'linha':pos})
+    if not data:raise ValueError('Nenhuma conta contábil com saldos válidos')
+    classes=set(classes)
+    out=[]
+    for r in data:
+        group={'1':'ATIVO','2':'PASSIVO','3':'RECEITA','4':'DESPESA'}.get(r['classificacao'].split('.')[0],'OUTRO')
+        analytical=not any(c.startswith(r['classificacao']+'.') for c in classes)
+        desc=r['descricao']
+        contra=bool(re.search(r'^\s*\(\-\)|REDUTORA|\(-\)',desc,re.I))
+        # Análise em 01-08 não é MoM: saldo anterior entregue como vazio para regra mensal.
+        out.append({'codigo':r['codigo'],'descricao':desc,'grupo':group,'analitica':'SIM' if analytical else 'NAO',
+         'saldo_atual':br(r['saldo_atual']),'saldo_anterior':'',
+         'movimento':br(r['debito']+r['credito']),'redutora':'SIM' if contra else 'NAO',
+         'competencia':datetime.strptime(period.group(2),'%d/%m/%Y').strftime('%Y-%m'),
+         'classificacao':r['classificacao'],'debito':br(r['debito']),'credito':br(r['credito']),
+         'saldo_anterior_relatorio':br(r['saldo_anterior']),'escopo':scope,'periodo_completo':period.group(0)})
+    return {'kind':'balancete','rows':out,'metadata':{'cnpj':cnpj.group() if cnpj else '', 'scope':scope,
+            'start':period.group(1),'end':period.group(2),'count':len(out),'analytic':sum(x['analitica']=='SIM' for x in out),
+            'warnings':['Este Balancete cobre o período inteiro: saldo anterior não é mês anterior. A regra MoM somente será aplicada quando houver dois fechamentos mensais.',
+                        'Balancete consolidado: se os lançamentos contábeis forem centralizados na matriz, esta é a base esperada da empresa; não rateie por filial e valide o escopo fiscal separadamente.'] if 'CONSOLIDADO' in scope else []}}
+
+def _pdf_text(raw):
+    try:
+        with pdfplumber.open(io.BytesIO(raw)) as pdf:
+            pages=[p.extract_text(layout=False) or '' for p in pdf.pages]
+    except Exception as e:raise ValueError('Não foi possível abrir PDF nativo: '+type(e).__name__)
+    txt='\n'.join(pages)
+    if len(txt.strip())<70:raise ValueError('PDF sem texto extraível; digitalização requer OCR supervisionado (não habilitado)')
+    return pages
+
+def parse_bank_pdf(raw):
+    pages=_pdf_text(raw);txt='\n'.join(pages)
+    sant='Internet Banking Empresarial' in txt and ('Santander' in txt or ('IBPJ' in txt and 'Conta:' in txt))
+    bb='Banco do Brasil' in txt and 'Extrato de conta corrente' in txt
+    if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ e Banco do Brasil conta corrente.')
+    if sant:
+        from bank_adapters import santander_ibpj
+        return santander_ibpj(pages)
+    bank='BANCO DO BRASIL'
+    name=re.search(r'(?im)\b(GRAOS DA TERRA LTDA)\b',txt)
+    account=(re.search(r'Conta:\s*([\d-]+)',txt) if sant else re.search(r'Conta corrente\s*([\d-]+)',txt))
+    rows=[];headers=[]
+    for pi,pg in enumerate(pages,1):
+        for ln in pg.splitlines():
+            m=re.match(r'^\s*(\d{2}/\d{2}/\d{4})\s+(.+?)\s+(-?\s*R\$\s*[\d.]+,\d{2})\s*$',ln) if sant else None
+            if m:
+                dt,desc,val=m.groups()
+                if 'Saldo do dia' in desc:continue
+                amount=dec(val)
+                rows.append({'data':datetime.strptime(dt,'%d/%m/%Y').strftime('%Y-%m-%d'),'descricao':desc.strip(),
+                  'valor':br(amount),'referencia':f'{bank}|{dt}|{len(rows)+1:04d}',
+                  'natureza':'C' if amount>0 else 'D','banco':bank,'conta_bancaria':account.group(1) if account else '',
+                  'estorno':'SIM' if 'ESTORNO' in desc.upper() else 'NAO','pagina':pi})
+                continue
+            if bb:
+                m=re.match(r'^\s*(\d{2}/\d{2}/\d{4})\s+\d{4}\s+\d{5}\s+\d{3}\s+(.+?)\s+([\d.]+)\s+([\d.]+,\d{2})\s+([DC])(?:\s+[\d.]+,\d{2}\s+[DC])?\s*$',ln)
+                if not m:continue
+                dt,desc,doc,val,nature=m.groups()
+                if re.search('SALDO ANTERIOR|S A L D O',desc,re.I):continue
+                v=dec(val)*(1 if nature=='C' else -1)
+                rows.append({'data':datetime.strptime(dt,'%d/%m/%Y').strftime('%Y-%m-%d'),'descricao':desc.strip(),
+                  'valor':br(v),'referencia':f'{bank}|{dt}|{doc}|{len(rows)+1:04d}',
+                  'documento':doc,'natureza':nature,'banco':bank,
+                  'conta_bancaria':account.group(1) if account else '',
+                  'estorno':'SIM' if 'ESTORNO' in desc.upper() else 'NAO','pagina':pi})
+    if not rows:raise ValueError('Nenhuma movimentação bancária foi lida com segurança')
+    dates=[x['data'] for x in rows]
+    total=sum((dec(r['valor']) for r in rows),Decimal('0.00'))
+    return {'kind':'bank','rows':rows,'metadata':{'bank':bank,'company_detected':name.group(1) if name else '',
+         'compe':'001','branch':(re.search(r'Ag[eê]ncia\s*:?\s*([\d-]+)',txt,re.I).group(1) if re.search(r'Ag[eê]ncia\s*:?\s*([\d-]+)',txt,re.I) else ''), 'account':account.group(1) if account else '', 'start':min(dates),'end':max(dates),
+         'count':len(rows),'netMovement':br(total),'reversals':sum(x['estorno']=='SIM' for x in rows),
+         'warnings':['As movimentações estornadas foram mantidas em linhas separadas; não são automaticamente tratadas como pagamento.',
+                     'Este extrato é da Grãos da Terra conforme cabeçalho: nunca associe à SCAGRO sem verificar a entidade.']}}
+
+def parse_balancete_pdf(raw):
+    pages=_pdf_text(raw); txt='\n'.join(pages)
+    if 'BALANCETE' not in txt.upper():raise ValueError('PDF não contém cabeçalho de Balancete')
+    # O layout do Balancete PDF pode variar muito; não inferir colunas pela ordem de texto.
+    raise ValueError('Balancete PDF identificado, mas layout ainda não homologado: exporte este Balancete em Excel ou envie PDF para validação do leitor.')
+
+def parse_finance_pdf(data, filename):
+    # Layout homologado: Gerente MAX - Caixa / Extrato de Movimentação Financeira.
+    # Nunca roteie este relatório financeiro como extrato bancário de origem.
+    from finance_gerente_max import parse_gerente_max
+    first=_pdf_text(data)[:1]
+    if first and 'Extrato de Movimentação Financeira' in first[0] and 'GERENTE MAX' in first[0].upper():
+        return parse_gerente_max(data)
+    """Leitor cauteloso para PDFs textuais com cabeçalho financeiro e linhas Data/Documento/Valor.
+
+    Não extrai valor de nota ou comprovante como baixa; não importa qualquer PDF arbitrário.
+    """
+    pages=_pdf_text(data)
+    content='\n'.join(pages)
+    normalized=re.sub(r'\s+',' ',content.upper())
+    if not any(key in normalized for key in ('CONTAS A PAGAR','CONTAS A RECEBER','RELATÓRIO FINANCEIRO',
+            'RELATORIO FINANCEIRO','PAGAMENTOS EFETUADOS','TÍTULOS PAGOS','TITULOS PAGOS',
+            'RECEBIMENTOS EFETUADOS','MOVIMENTAÇÃO FINANCEIRA','MOVIMENTACAO FINANCEIRA')):
+        raise ValueError('PDF não identificado como relatório financeiro de títulos/baixas. Se for extrato bancário, selecione Extrato. Relatórios com layouts novos precisam de validação.')
+    rx=re.compile(r'^\s*(?P<date>\d{2}/\d{2}/\d{4})\s+(?P<body>.+?)\s+(?P<amount>-?(?:R\$\s*)?(?:\d{1,3}(?:[. ]\d{3})*|\d+),\d{2})\s*$')
+    rows=[];missed=[];headings=0
+    for pn,page in enumerate(pages,1):
+        for lineno,line in enumerate(page.splitlines(),1):
+            if re.search(r'(?i)\b(?:DATA|VENCIMENTO|LIQUIDA[CÇ][AÃ]O)\b',line) and re.search(r'(?i)\b(?:DOCUMENTO|T[IÍ]TULO|VALOR|BAIXA)\b',line):headings+=1
+            m=rx.match(line)
+            if not m:
+                if re.match(r'^\s*\d{2}/\d{2}/\d{4}\s',line) and re.search(r'\d,\d{2}',line):missed.append({'page':pn,'line':lineno,'reason':'Linha financeira com colunas ambíguas'})
+                continue
+            if re.search(r'(?i)\b(?:total|subtotal|saldo anterior|saldo final)\b',m['body']):continue
+            body=m['body'].strip()
+            parts=body.split()
+            # Uma referência explícita é requisito para correspondência segura.
+            reference=next((x for x in parts if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.\-/]{2,40}',x)
+                            and any(ch.isdigit() for ch in x)),None)
+            if not reference:
+                missed.append({'page':pn,'line':lineno,'reason':'Documento/referência ausente'});continue
+            try:date=datetime.strptime(m['date'],'%d/%m/%Y').strftime('%Y-%m-%d');val=dec(m['amount'])
+            except ValueError:missed.append({'page':pn,'line':lineno,'reason':'Data/valor inválidos'});continue
+            rows.append({'data':date,'valor':br(val),'documento':reference,'descricao':body,'pagina':pn,'linha':lineno})
+    if not rows or not headings:
+        raise ValueError('PDF financeiro reconhecido, mas a tabela Data/Documento/Valor não está homologada. Exporte CSV/XLSX ou encaminhe este layout para adaptação.')
+    if missed:
+        raise ValueError(f'PDF financeiro possui {len(missed)} linhas monetárias sem referência segura. Importação bloqueada para revisão.')
+    cnpj=re.search(r'\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}',content)
+    return {'kind':'finance','rows':rows,'metadata':{'count':len(rows),'format':'PDF textual - leitura revisável',
+            'cnpj':cnpj.group() if cnpj else '', 'start':min(x['data'] for x in rows),
+            'end':max(x['data'] for x in rows),
+            'warnings':['PDF financeiro com Data/Documento/Valor: validar a prévia. O valor de um título não comprova pagamento.',
+                        'Layouts desconhecidos e PDFs digitalizados não são interpretados automaticamente.']}}
+
+
+def parse_finance(data,filename):
+    """Read audited financial settlements, never invent a payment from due dates.
+    Field names from different ERPs are normalized; ambiguous layouts are rejected.
+    """
+    if filename.lower().endswith('.pdf'):
+        return parse_finance_pdf(data,filename)
+    from datetime import timedelta
+    import unicodedata
+    rows=xlsx_rows(data) if filename.lower().endswith('.xlsx') else csv_rows(data)
+    def label(v):
+        v=unicodedata.normalize('NFKD',str(v).strip().lower())
+        return re.sub(r'\s+',' ',''.join(x for x in v if not unicodedata.combining(x))).strip()
+    date_headers=['data pagamento','data de pagamento','data do pagamento','data efetiva pagamento','data da baixa','data baixa','dt baixa','dt pagamento','dt pagto','dt. pagto','data liquidacao','data da liquidacao','data recebimento','data de recebimento','data do recebimento','data movimento','data do movimento','data']
+    amount_headers=['valor pago','valor total pago','valor efetivamente pago','valor recebido','valor baixado','valor liquido','valor da baixa','valor pagamento','valor da operacao','valor recebimento','valor da liquidacao','valor liquidacao','valor','valor r$']
+    references=['numero do titulo','n titulo','id lancamento','identificador','nr documento','doc','n documento','numero documento','numero','documento','referencia','titulo','id titulo','id do titulo','nosso numero']
+    def choose(h,names):
+        for term in names:
+            for i,name in enumerate(h):
+                if name==term or name.startswith(term+' '):return i
+        return -1
+    head=None
+    for i,row in enumerate(rows[:65]):
+        h=[label(x) for x in row]
+        dt=choose(h,date_headers);money=choose(h,amount_headers)
+        if dt>=0 and money>=0 and dt!=money:
+            head=(i,h,dt,money,choose(h,references));break
+    if head is None:
+        raise ValueError('Financeiro: não foi possível identificar colunas de Data de pagamento/baixa e Valor. Verifique o cabeçalho do arquivo; vencimento não comprova baixa.')
+    idx,h,di,ai,ri=head
+    if h[di] in ('data vencimento','vencimento','dt vencimento'):
+        raise ValueError('Relatório só informa vencimento: envie data efetiva de baixa/pagamento para conciliação bancária')
+    if ri<0:
+        raise ValueError('Relatório não possui identificação de título/documento. Importação bloqueada para evitar vinculações apenas por valor.')
+    desc_i=choose(h,['historico','descricao','favorecido','fornecedor','cliente','sacado','beneficiario','nome'])
+    def at(row,i):return str(row[i]).strip() if 0<=i<len(row) and row[i] is not None else ''
+    out=[];skipped=0
+    for n,row in enumerate(rows[idx+1:],idx+2):
+        if not any(at(row,j) for j in range(len(row))):continue
+        amount=at(row,ai);date=at(row,di);reference=at(row,ri)
+        if not amount or not date:
+            # Ignore summary rows and blank separator lines; do not guess missing financial data.
+            skipped+=1;continue
+        if re.search(r'(?i)\b(?:total|subtotal|resumo|saldo anterior|saldo final)\b', ' '.join(at(row,j) for j in range(min(len(row),5)))):
+            skipped+=1;continue
+        if not reference:
+            raise ValueError(f'Financeiro linha {n}: referência do título vazia; impossível garantir rastreabilidade')
+        try:
+            val=dec(amount)
+        except Exception as e:raise ValueError(f'Financeiro linha {n}: valor inválido ({e})') from e
+        d=date[:10]
+        if re.fullmatch(r'\d{4,5}(?:\.0)?',date):
+            v=int(float(date))
+            if v<30000 or v>80000:raise ValueError(f'Financeiro linha {n}: data Excel fora do intervalo')
+            d=(datetime(1899,12,30)+timedelta(days=v)).date().isoformat()
+        else:
+            ok=False
+            for fmt in ('%Y-%m-%d','%d/%m/%Y','%d-%m-%Y','%d.%m.%Y'):
+                try:d=datetime.strptime(date[:10],fmt).date().isoformat();ok=True;break
+                except ValueError:pass
+            if not ok:raise ValueError(f'Financeiro linha {n}: Data inválida: {date[:20]}')
+        out.append({'data':d,'valor':br(val),'documento':reference,'descricao':at(row,desc_i),'linha':n})
+    if not out:raise ValueError('Nenhuma liquidação reconhecida: a planilha não possui linhas válidas para as colunas identificadas')
+    return {'kind':'finance','rows':out,'metadata':{'count':len(out),'start':min(x['data'] for x in out),
+        'end':max(x['data'] for x in out),'columns':{'date':h[di],'amount':h[ai],'reference':h[ri]},
+        'ignored_rows':skipped,'warnings':['Datas de vencimento, totalizadores e saldos não são usados como liquidações.',
+        'A confirmação de uma baixa exige extrato e documento de suporte; importação não gera aprovação automática.']}}
+
+
+def identify_document(raw,filename):
+    """Identificação de formato PDF por cabeçalho, não decide automaticamente escopo/empresa."""
+    ext=PurePath(filename).suffix.lower()
+    if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
+    elif b'<OFX' in raw[:4096].upper():ext='.ofx'
+    elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
+    if ext in ('.ofx','.qfx'):return {'kind':'bank','name':'Extrato bancário OFX','confidence':'ESTRUTURADO'}
+    if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
+    text=' '.join(_pdf_text(raw)[:2]).upper()
+    if ('INTERNET BANKING EMPRESARIAL' in text and ('SANTANDER' in text or ('IBPJ' in text and 'CONTA:' in text))) or ('BANCO DO BRASIL' in text and 'EXTRATO DE CONTA CORRENTE' in text):
+        return {'kind':'bank','name':'Extrato bancário PDF','confidence':'CABEÇALHO'}
+    if 'EXTRATO DE MOVIMENTAÇÃO FINANCEIRA' in text and 'GERENTE MAX' in text:
+        return {'kind':'finance','name':'Gerente MAX - Extrato de Movimentação Financeira','confidence':'LAYOUT HOMOLOGADO'}
+    if 'RELAÇÃO GERAL DOS LÍQUIDOS' in text or 'RELACAO GERAL DOS LIQUIDOS' in text:return {'kind':'payroll','name':'Líquidos da folha PDF','confidence':'CABEÇALHO'}
+    if 'COMPARATIVO DE MOVIMENTO' in text:return {'kind':'movement','name':'Comparativo de Movimento Domínio','confidence':'CABEÇALHO'}
+    if 'RESUMO POR ACUMULADOR' in text:return {'kind':'fiscal','name':'Resumo por Acumulador Domínio','confidence':'CABEÇALHO'}
+    if 'BALANCETE' in text:return {'kind':'balancete','name':'Balancete Domínio','confidence':'CABEÇALHO'}
+    if 'PLANO DE CONTAS' in text:return {'kind':'plan','name':'Plano de Contas Domínio','confidence':'CABEÇALHO'}
+    if any(x in text for x in ('CONTAS A PAGAR','CONTAS A RECEBER','RELATÓRIO FINANCEIRO','RELATORIO FINANCEIRO','PAGAMENTOS EFETUADOS','TÍTULOS PAGOS','TITULOS PAGOS','RECEBIMENTOS EFETUADOS','MOVIMENTAÇÃO FINANCEIRA','MOVIMENTACAO FINANCEIRA')):
+        return {'kind':'finance','name':'Relatório financeiro PDF','confidence':'CABEÇALHO'}
+    return {'kind':'support','name':'PDF não reconhecido; suporte documental','confidence':'INDEFINIDO'}
+
+
+def parse_bank_ofx(raw:bytes):
+    """Leitor OFX 1.x/2.x de extrato bancário. Não cria lançamentos contábeis."""
+    try:txt=raw.decode('utf-8-sig')
+    except UnicodeError:txt=raw.decode('cp1252')
+    if '<OFX' not in txt.upper() or '<STMTTRN>' not in txt.upper():
+        raise ValueError('OFX não reconhecido como extrato com transações')
+    def tag(block,key):
+        m=re.search(r'<'+key+r'>\s*([^<\r\n]+)',block,re.I)
+        return m.group(1).strip() if m else ''
+    account=tag(txt,'ACCTID');bankid=tag(txt,'BANKID')
+    if not account:raise ValueError('OFX sem ACCTID: não é possível vincular a uma conta')
+    rows=[]; seen=set()
+    for chunk in re.findall(r'<STMTTRN>\s*(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|(?=</BANKTRANLIST>))',txt,re.I|re.S):
+        dt,amount,fitid=tag(chunk,'DTPOSTED'),tag(chunk,'TRNAMT'),tag(chunk,'FITID')
+        if not re.fullmatch(r'\d{8}(?:\d{6})?.*',dt):raise ValueError('Data OFX inválida')
+        if not re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amount):raise ValueError('TRNAMT não monetário/exato')
+        if not fitid:raise ValueError('Movimento sem FITID: não é possível garantir unicidade')
+        if fitid in seen:raise ValueError('FITID duplicado dentro do OFX')
+        seen.add(fitid)
+        try:d=datetime.strptime(dt[:8],'%Y%m%d').strftime('%Y-%m-%d')
+        except ValueError as e:raise ValueError('Data OFX inválida') from e
+        val=dec(amount)
+        rows.append({'data':d,'descricao':tag(chunk,'MEMO') or tag(chunk,'NAME') or tag(chunk,'TRNTYPE'),
+          'valor':br(val),'referencia':fitid,'natureza':'C' if val>=0 else 'D','conta_bancaria':account,
+          'bank_id_ofx':bankid,'estorno':'NAO','pagina':0})
+    if not rows:raise ValueError('Nenhum movimento OFX reconhecido')
+    return {'kind':'bank','rows':rows,'metadata':{'bank':'OFX','account':account,'bank_id_ofx':bankid,'compe':bankid,'cnpj':tag(txt,'TAXID'),'company_detected':tag(txt,'ORGNAME'),'branch':tag(txt,'BRANCHID'),'count':len(rows),
+            'start':min(r['data'] for r in rows),'end':max(r['data'] for r in rows),'warnings':['OFX: conferir a conta e natureza das transações; sinais seguem TRNAMT.']}}
+
+def process(raw,filename,kind):
+    if len(raw)>MAX_BYTES:raise ValueError('Arquivo ultrapassa 15 MB')
+    ext=PurePath(filename).suffix.lower()
+    if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
+    elif b'<OFX' in raw[:4096].upper():ext='.ofx'
+    elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
+    if ext in ('.ofx','.qfx') and kind=='bank':return parse_bank_ofx(raw)
+    if ext not in ('.pdf','.csv','.xlsx'):
+        raise ValueError('Formato aceito: PDF nativo, CSV ou XLSX')
+    if ext=='.pdf':
+        detected=identify_document(raw,filename)['kind']
+        if detected in ('bank','finance','payroll','fiscal','movement','balancete','plan') and detected!=kind:
+            raise ValueError(f'Arquivo identificado como {detected}, mas tipo selecionado foi {kind}. Escolha a fonte correta antes de enviar.')
+        if kind=='bank':return parse_bank_pdf(raw)
+        if kind=='balancete':return parse_balancete_pdf(raw)
+        if kind=='finance':return parse_finance(raw,'source'+ext)
+        if kind=='support':
+            pages=_pdf_text(raw)
+            return {'kind':'support','rows':[],'metadata':{'pages':len(pages),'status':'Documento de suporte preservado; vínculo exige seleção manual do título.', 'warnings':['Arquivo PDF não foi convertido automaticamente em comprovação de liquidação.']}}
+        raise ValueError('PDF deste tipo ainda não homologado. Utilize o módulo Fiscal × Contábil ou envie layout para adequação.')
+    if kind=='balancete':
+        if ext=='.xlsx':return parse_balancete_xlsx(raw)
+        rows=csv_rows(raw)
+        if not rows:raise ValueError('CSV vazio')
+    if kind=='finance':return parse_finance(raw,'source'+ext)
+    if kind=='bank':
+        rows=xlsx_rows(raw) if ext=='.xlsx' else csv_rows(raw)
+        ix=next((i for i,r in enumerate(rows) if any('valor' in str(v).lower() for v in r) and any('data' in str(v).lower() for v in r)),None)
+        if ix is None:raise ValueError('CSV/XLSX bancário sem cabeçalho Data e Valor')
+        hdr=[str(v).strip().lower() for v in rows[ix]]
+        required={'data','valor','descricao','conta','banco','agencia','cnpj'}
+        if not required.issubset(hdr):raise ValueError('CSV/XLSX bancário exige colunas data, valor, descricao, conta, banco (COMPE), agencia, cnpj do titular')
+        out=[];identity=None
+        for n,r in enumerate(rows[ix+1:],ix+2):
+            if not any(str(v).strip() for v in r):continue
+            obj=dict(zip(hdr,r));ident=tuple(str(obj.get(k,'')).strip() for k in ('conta','banco','agencia','cnpj'))
+            if identity and identity!=ident:raise ValueError('Arquivo mistura contas ou titulares')
+            identity=ident;date=str(obj['data']).strip()
+            try:dt=datetime.strptime(date,'%d/%m/%Y') if '/' in date else datetime.strptime(date,'%Y-%m-%d')
+            except ValueError:raise ValueError(f'Data bancária inválida na linha {n}')
+            amount=dec(obj['valor']);out.append({'data':dt.date().isoformat(),'descricao':obj['descricao'],'valor':br(amount),'referencia':str(obj.get('referencia') or n),'natureza':'C' if amount>0 else 'D','estorno':'SIM' if 'ESTORNO' in obj['descricao'].upper() else 'NAO','conta_bancaria':ident[0]})
+        if not out:raise ValueError('Arquivo bancário vazio')
+        if len({x['referencia'] for x in out})!=len(out):raise ValueError('Referências bancárias repetidas')
+        return {'kind':'bank','rows':out,'metadata':{'account':identity[0],'compe':identity[1].zfill(3),'branch':identity[2],'cnpj':identity[3],'bank':identity[1],'count':len(out),'start':min(x['data'] for x in out),'end':max(x['data'] for x in out),'warnings':['Confira a identidade do titular e os sinais no original.']}}
+    raise ValueError('Este formato ainda não possui leitor especializado')

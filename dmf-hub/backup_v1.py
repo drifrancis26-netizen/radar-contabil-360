@@ -1,0 +1,48 @@
+"""Consistent SQLite backup and offline restore with validation and rollback copy."""
+import io,json,zipfile,sqlite3,tempfile,hashlib,shutil,argparse
+from pathlib import Path
+import hub_api
+
+def create_backup():
+    hub_api.STORE.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory() as d:
+        path=Path(d)/'arquivos.db'
+        with hub_api._db() as src,sqlite3.connect(path) as dst:src.backup(dst)
+        output=io.BytesIO();manifest={}
+        with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
+            for p in [path]+[x for x in hub_api.STORE.rglob('*') if x.is_file() and x.name not in ('arquivos.db','arquivos.db-wal','arquivos.db-shm')]:
+                name='arquivos.db' if p==path else p.relative_to(hub_api.STORE).as_posix()
+                raw=p.read_bytes();manifest[name]=hashlib.sha256(raw).hexdigest();z.writestr(name,raw)
+            z.writestr('manifest.json',json.dumps(manifest))
+        return output.getvalue()
+
+def restore(file,target):
+    target=Path(target)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        temp=Path(temp)
+        with zipfile.ZipFile(file) as z:
+            if sum(x.file_size for x in z.infolist())>1024**3:raise ValueError('Backup acima de 1 GB')
+            manifest=json.loads(z.read('manifest.json'))
+            if 'arquivos.db' not in manifest:raise ValueError('Banco ausente')
+            for name,digest in manifest.items():
+                p=Path(name)
+                if p.is_absolute() or '..' in p.parts or '\\' in name or ':' in name:raise ValueError('Caminho inseguro')
+                raw=z.read(name)
+                if hashlib.sha256(raw).hexdigest()!=digest:raise ValueError('Hash inválido: '+name)
+                dst=temp/p;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(raw)
+        with sqlite3.connect(temp/'arquivos.db') as db:
+            if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('SQLite corrompido')
+            db.execute('SELECT company_id FROM companies LIMIT 1')
+        previous=target.with_name(target.name+'_antes_restauracao')
+        if previous.exists():raise ValueError('Backup anterior já existe; preserve/renomeie antes de restaurar')
+        if target.exists():target.rename(previous)
+        try:shutil.copytree(temp,target)
+        except Exception:
+            if target.exists():shutil.rmtree(target)
+            if previous.exists():previous.rename(target)
+            raise
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description='Feche o servidor antes de restaurar. A pasta anterior é preservada.');p.add_argument('file');p.add_argument('--servidor-fechado',action='store_true');a=p.parse_args()
+    if not a.servidor_fechado:p.error('Confirme --servidor-fechado após encerrar o Hub')
+    restore(a.file,hub_api.STORE);print('Backup restaurado; pasta anterior preservada.')

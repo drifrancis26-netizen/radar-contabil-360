@@ -1,0 +1,398 @@
+"""DMF Contábil Hub — API web local. Motor de conciliação importado sem alteração.
+
+Não destinado à internet: inicializador restringe bind ao loopback, não possui login empresarial.
+O módulo inicial guarda evidências temporárias em RAM; os módulos empresariais arquivam fontes no banco local por empresa.
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import secrets
+import time
+import zipfile
+from collections import OrderedDict
+from decimal import Decimal
+from pathlib import Path
+from threading import RLock
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import UploadFile
+
+from dominio_pdf import parse_dominio_pdf, present
+from dominio_compare import reconcile_total_period
+
+from engine import (MAX_UPLOAD_BYTES, ValidationError, read_table, list_sheets,
+                    reconcile, export_zip, GRAOS_PRESET, validate_rules)
+
+ROOT=Path(__file__).resolve().parent
+app=FastAPI(title="DMF Hub — API local", docs_url=None, redoc_url=None, openapi_url=None)
+app.mount('/assets',StaticFiles(directory=ROOT/'assets'),name='assets')
+SESSION_TTL=60*60*3
+REPORT_TTL=60*30
+MAX_REPORTS=4
+MAX_REPORT_BYTES=70*1024*1024
+MAX_MULTIPART_BYTES=2*MAX_UPLOAD_BYTES+2*1024*1024
+_LOCK=RLock()
+_SESSIONS: dict[str, dict]= {}
+_REPORTS: OrderedDict[str, dict] = OrderedDict()
+
+
+def _clean():
+    now=time.monotonic()
+    with _LOCK:
+        for sid,s in list(_SESSIONS.items()):
+            if now-s['updated']>SESSION_TTL:
+                _SESSIONS.pop(sid,None)
+        for rid,r in list(_REPORTS.items()):
+            if now-r['created']>REPORT_TTL or r['sid'] not in _SESSIONS:
+                _REPORTS.pop(rid,None)
+        while len(_REPORTS)>MAX_REPORTS:
+            _REPORTS.popitem(last=False)
+
+
+def _session(req:Request, mutating=False):
+    _clean()
+    sid=req.cookies.get('dmf_session','')
+    with _LOCK:
+        s=_SESSIONS.get(sid)
+        if not s: raise HTTPException(401,'Sessão expirada. Recarregue a página.')
+        if mutating and not secrets.compare_digest(req.headers.get('x-dmf-csrf',''),s['csrf']):
+            raise HTTPException(403,'Validação da sessão rejeitada. Recarregue a página.')
+        s['updated']=time.monotonic()
+    return sid
+
+
+@app.middleware('http')
+async def safety(request:Request,call_next):
+    host=request.headers.get('host','').split(':',1)[0].lower()
+    if host not in ('localhost','127.0.0.1','[::1]'):
+        return JSONResponse({'detail':'Acesso externo bloqueado. Use localhost.'},status_code=403)
+    origin=request.headers.get('origin')
+    if origin:
+        from urllib.parse import urlsplit
+        try: p=urlsplit(origin); origin_host=p.hostname
+        except ValueError: origin_host=None
+        if origin_host not in ('localhost','127.0.0.1','::1') or origin != str(request.base_url).rstrip('/'):
+            return JSONResponse({'detail':'Origem não autorizada'},status_code=403)
+    if request.method in ('POST','PUT','PATCH'):
+        try: content_len=int(request.headers.get('content-length','0'))
+        except ValueError: return JSONResponse({'detail':'Tamanho inválido'},status_code=400)
+        if content_len>MAX_MULTIPART_BYTES:
+            return JSONResponse({'detail':'Limite total de upload excedido'},status_code=413)
+    resp=await call_next(request)
+    resp.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+                          'Cache-Control':'no-store','X-Frame-Options':'DENY',
+                          'Cross-Origin-Resource-Policy':'same-origin'})
+    return resp
+
+
+@app.get('/')
+async def home():
+    return FileResponse(ROOT/'workspace.html',media_type='text/html')
+
+@app.get('/fiscal')
+async def old_fiscal():
+    return FileResponse(ROOT/'index_fiscal_legacy.html',media_type='text/html')
+
+
+@app.get('/api/bootstrap')
+async def bootstrap(response:Response):
+    _clean()
+    sid=secrets.token_urlsafe(32)
+    csrf=secrets.token_urlsafe(32)
+    with _LOCK:
+        _SESSIONS[sid]={'csrf':csrf,'updated':time.monotonic()}
+    response.set_cookie('dmf_session',sid,max_age=SESSION_TTL,httponly=True,samesite='strict',path='/')
+    return {'csrf':csrf,'engine':'0.1.0','mode':'local','features':['csv','xlsx','pdf_dominio','audit_zip'],
+            'warning':'Sem autenticação multiusuário: não publique na rede ou internet.'}
+
+
+def _require_form_map(raw:str,name:str)->dict:
+    try: x=json.loads(raw)
+    except (json.JSONDecodeError,TypeError) as exc:
+        raise ValidationError(f'{name}: JSON inválido') from exc
+    if not isinstance(x,dict): raise ValidationError(f'{name}: objeto esperado')
+    return x
+
+
+async def _upload(up:UploadFile, label:str)->tuple[bytes,str]:
+    if not isinstance(up,UploadFile) or not up.filename:
+        raise ValidationError(f'{label}: arquivo ausente')
+    name=up.filename.replace('\\','/').split('/')[-1]
+    if not name.lower().endswith(('.csv','.xlsx')):
+        raise ValidationError(f'{label}: somente CSV e XLSX')
+    data=await up.read(MAX_UPLOAD_BYTES+1)
+    if len(data)>MAX_UPLOAD_BYTES:
+        raise ValidationError(f'{label}: arquivo acima de 15 MB')
+    return data,name
+
+
+def _inspect_bytes(data:bytes,name:str,sheet:str|None,header_line:int,delimiter:str):
+    sheets=list_sheets(data,name)
+    if sheet is None or sheet not in sheets:
+        sheet=sheets[0] if sheets else 'CSV'
+    try:
+        table=read_table(data,name,sheet=sheet,header_line=header_line,delimiter=delimiter)
+    except ValidationError as exc:
+        # Permite trocar a aba ou a linha de cabeçalho sem ter que reenviar o Excel.
+        if not any(part in str(exc) for part in ('Cabeçalho não encontrado','Sem lançamentos após o cabeçalho')):
+            raise
+        return {'name':name,'sha256':__import__('hashlib').sha256(data).hexdigest(),
+                'sheet':sheet,'sheets':sheets,'header_line':header_line,
+                'delimiter':delimiter,'headers':[],'row_count':0,'preview':[],
+                'warning':str(exc)}
+    return {'name':name,'sha256':table.sha256,'sheet':table.sheet,'sheets':sheets,
+            'header_line':header_line,'delimiter':delimiter,'headers':table.columns,
+            'row_count':len(table.entries),'preview':[{'line':line,'data':r} for line,r in table.entries[:5]]}
+
+
+@app.post('/api/inspect')
+async def inspect(request:Request):
+    _session(request,True)
+    try:
+        form=await request.form(max_files=1,max_fields=6)
+        f=form.get('file')
+        if not isinstance(f,UploadFile): raise ValidationError('Arquivo ausente')
+        data,name=await _upload(f,'Origem')
+        sheet=str(form.get('sheet') or '') or None
+        header_line=int(str(form.get('header_line') or '1'))
+        delimiter=str(form.get('delimiter') or 'auto')
+        if not 1<=header_line<=100: raise ValidationError('Cabeçalho deve estar entre as linhas 1 e 100')
+        if delimiter not in ('auto',';',',','\t','|'): raise ValidationError('Separador inválido')
+        return _inspect_bytes(data,name,sheet,header_line,delimiter)
+    except (ValidationError,ValueError,KeyError,zipfile.BadZipFile,UnicodeError) as e:
+        raise HTTPException(422,str(e)) from e
+    finally:
+        if 'form' in locals():
+            await form.close()
+
+
+# As fontes sintéticas são fornecidas somente para testes, nunca são identificadas como clientes reais.
+DEMO_F=('empresa;estabelecimento;competencia;codigo;valor;documento\n'
+        'DEMO001;MATRIZ;2026-01;5000;1.250,00;F-001\nDEMO001;MATRIZ;2026-01;1402;100,00;F-002\n'
+        'DEMO001;MATRIZ;2026-02;5000;2.000,00;F-003\nDEMO001;MATRIZ;2026-02;1402;50,00;F-004\n').encode()
+DEMO_C=('empresa;estabelecimento;competencia;codigo;valor;documento\n'
+        'DEMO001;MATRIZ;2026-01;408;1250,00;F-001\nDEMO001;MATRIZ;2026-01;417;100,00;F-002\n'
+        'DEMO001;MATRIZ;2026-02;408;2000,00;F-003\nDEMO001;MATRIZ;2026-02;417;45,00;F-004\n').encode()
+DEMO_SCOPE={'empresa':'DEMO001','estabelecimento':'MATRIZ','inicio':'2026-01','fim':'2026-02'}
+DEMO_RULES=[{'grupo':'Vendas','codigos_fiscais':'5000','contas_contabeis':'408','sinal_fiscal':1,'sinal_contabil':1,'operacional':True},
+            {'grupo':'Devoluções','codigos_fiscais':'1402','contas_contabeis':'417','sinal_fiscal':1,'sinal_contabil':1,'operacional':True}]
+COLS={k:k for k in ('empresa','estabelecimento','competencia','codigo','valor','documento')}
+
+
+def _json_number(d:Decimal):
+    return format(d,'f')
+
+
+def _formatted_result(result:dict,rid:str,meta:dict)->dict:
+    # Decimal transmitido como STRING: nunca usar número binário de ponto flutuante para reais.
+    rows=[]
+    rules={r['grupo']:r for r in result['evidencia']['regras']}
+    doc_groups={}
+    for x in result['documentos']:
+        key=(x['competencia'],x['grupo'])
+        if x['documento']:
+            doc_groups.setdefault(key,[]).append(x['documento'])
+    for x in result['resumo']:
+        rule=rules[x['grupo']]
+        status={'CONCILIADO':'conciliado','DIFERENÇA':'divergente','FALTA FONTE':'ausente',
+                'SEM EVIDÊNCIA':'sem_evidencia'}[x['status']]
+        docs=doc_groups.get((x['competencia'],x['grupo']),[])
+        rows.append({'id':f"{x['competencia']}:{x['grupo']}", 'period':x['competencia'], 'category':x['grupo'],
+                     'fiscalCode':'; '.join(rule['codigos_fiscais']),'accountCode':'; '.join(rule['contas_contabeis']),
+                     'fiscal':_json_number(x['fiscal']),'accounting':_json_number(x['contabil']),
+                     'difference':_json_number(x['diferenca']), 'status':status,
+                     'fiscalRows':x['linhas_fiscais'],'accountingRows':x['linhas_contabeis'],
+                     'documents':', '.join(dict.fromkeys(docs[:12]))+(' …' if len(docs)>12 else ''),
+                     'operational':x['operacional']})
+    warnings=result['avisos']
+    return {'report_id':rid,'rows':rows,'warnings':warnings,
+            'ignored_count':len(result['excluidos']),
+            'manifest':result['evidencia'],
+            'documentCount':len(result['documentos']),
+            'records':sum(x['linhas_lidas'] for x in result['evidencia']['fontes']),
+            'sourceNames':{'fiscal':result['evidencia']['fontes'][0]['arquivo'],
+                           'contabil':result['evidencia']['fontes'][1]['arquivo']},
+            'when':result['evidencia']['gerado_em_utc'], 'mode':meta['mode']}
+
+
+def _put_report(sid:str,result:dict,meta:dict)->dict:
+    package=export_zip(result)
+    if len(package)>MAX_REPORT_BYTES:
+        raise ValidationError('Relatório excedeu o limite de memória de 70 MB')
+    rid=secrets.token_urlsafe(24)
+    with _LOCK:
+        _REPORTS[rid]={'sid':sid,'created':time.monotonic(),'package':package}
+    _clean()
+    return _formatted_result(result,rid,meta)
+
+
+@app.get('/api/demo')
+async def demo(request:Request):
+    sid=_session(request)
+    result=reconcile(read_table(DEMO_F,'fiscal_exemplo.csv'),read_table(DEMO_C,'contabil_exemplo.csv'),
+                     COLS,COLS,DEMO_SCOPE,DEMO_RULES)
+    return _put_report(sid,result,{'mode':'demo'})
+
+
+@app.post('/api/reconcile')
+async def run(request:Request):
+    sid=_session(request,True)
+    try:
+        form=await request.form(max_files=2,max_fields=8)
+        params=_require_form_map(str(form.get('params') or '{}'),'Parâmetros')
+        if params.get('confirmed') is not True:
+            raise ValidationError('Confirmação explícita de escopo e regras é obrigatória')
+        scope=params.get('scope');rules=params.get('rules');column_map=params.get('columns')
+        if not isinstance(scope,dict) or not isinstance(rules,list) or not isinstance(column_map,dict):
+            raise ValidationError('Escopo, regras e mapeamentos devem ser fornecidos')
+        if len(rules)>150:raise ValidationError('Limite de regras excedido')
+        validate_rules(rules)
+        for part in ('fiscal','contabil'):
+            if not isinstance(column_map.get(part),dict):
+                raise ValidationError(f'Colunas não mapeadas: {part}')
+        f=form.get('fiscal'); c=form.get('contabil')
+        if not isinstance(f,UploadFile) or not isinstance(c,UploadFile):
+            raise ValidationError('Os arquivos fiscal e contábil são obrigatórios')
+        fb,fn=await _upload(f,'Fiscal');cb,cn=await _upload(c,'Contábil')
+        options=params.get('source_options',{})
+        if not isinstance(options,dict):raise ValidationError('Opções de fontes inválidas')
+        def table(b,name,typ):
+            cfg=options.get(typ,{})
+            if not isinstance(cfg,dict):raise ValidationError(f'Opções inválidas: {typ}')
+            sheet=str(cfg.get('sheet','CSV'))
+            line=int(cfg.get('header_line',1))
+            delim=str(cfg.get('delimiter','auto'))
+            if not 1<=line<=100:raise ValidationError('Linha de cabeçalho fora do intervalo')
+            if delim not in ('auto',';',',','\t','|'):raise ValidationError('Separador desconhecido')
+            return read_table(b,name,sheet=sheet,header_line=line,delimiter=delim)
+        fiscal=table(fb,fn,'fiscal');contabil=table(cb,cn,'contabil')
+        loc=params.get('locale',{})
+        if not isinstance(loc,dict):raise ValidationError('Parâmetros decimais inválidos')
+        result=reconcile(fiscal,contabil,column_map['fiscal'],column_map['contabil'],scope,rules,
+                         locale_fiscal=str(loc.get('fiscal','BR')),locale_contabil=str(loc.get('contabil','BR')))
+        return _put_report(sid,result,{'mode':'user'})
+    except (ValidationError,ValueError,KeyError,zipfile.BadZipFile,UnicodeError) as exc:
+        raise HTTPException(422,str(exc)) from exc
+    finally:
+        if 'form' in locals():
+            await form.close()
+
+
+@app.post('/api/dominio/inspect')
+async def dominio_inspect(request: Request):
+    _session(request, True)
+    try:
+        form = await request.form(max_files=1, max_fields=3)
+        up = form.get('file')
+        kind = str(form.get('kind') or '')
+        if kind not in ('fiscal','contabil'):
+            raise ValidationError('Selecione origem fiscal ou contábil')
+        if not isinstance(up, UploadFile):
+            raise ValidationError('Arquivo PDF não recebido')
+        if not (up.filename or '').lower().endswith('.pdf'):
+            raise ValidationError('Envie um PDF nativo do Domínio')
+        raw = await up.read(MAX_UPLOAD_BYTES+1)
+        if len(raw)>MAX_UPLOAD_BYTES:
+            raise ValidationError('PDF acima de 15 MB')
+        return present(parse_dominio_pdf(raw, up.filename, kind))
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(422,str(exc)) from exc
+    finally:
+        if 'form' in locals():
+            await form.close()
+
+
+@app.post('/api/dominio/reconcile')
+async def dominio_run(request: Request):
+    sid = _session(request, True)
+    try:
+        form = await request.form(max_files=2,max_fields=5)
+        params = _require_form_map(str(form.get('params') or '{}'),'Parâmetros PDF')
+        f, c = form.get('fiscal'), form.get('contabil')
+        if not isinstance(f, UploadFile) or not isinstance(c, UploadFile):
+            raise ValidationError('Os dois PDFs são obrigatórios')
+        if not (f.filename or '').lower().endswith('.pdf') or not (c.filename or '').lower().endswith('.pdf'):
+            raise ValidationError('Use dois PDFs nativos do Domínio')
+        raw_f=await f.read(MAX_UPLOAD_BYTES+1)
+        raw_c=await c.read(MAX_UPLOAD_BYTES+1)
+        if max(len(raw_f),len(raw_c))>MAX_UPLOAD_BYTES:
+            raise ValidationError('Arquivo acima de 15 MB')
+        fiscal=parse_dominio_pdf(raw_f,f.filename,'fiscal')
+        contabil=parse_dominio_pdf(raw_c,c.filename,'contabil')
+        result,package=reconcile_total_period(fiscal,contabil,
+          confirmed_rules=params.get('confirmed_rules') is True,
+          confirmed_scope=params.get('confirmed_scope') is True,
+          scope_start=str(params.get('start') or ''),
+          scope_end=str(params.get('end') or ''))
+        if len(package)>MAX_REPORT_BYTES:
+            raise ValidationError('Evidências acima do limite')
+        rid=secrets.token_urlsafe(24)
+        with _LOCK:
+            _REPORTS[rid]={'sid':sid,'created':time.monotonic(),'package':package}
+        _clean()
+        result['report_id']=rid
+        return result
+    except (ValidationError,ValueError) as exc:
+        raise HTTPException(422,str(exc)) from exc
+    finally:
+        if 'form' in locals():
+            await form.close()
+
+
+@app.get('/api/export/{report_id}')
+async def export(report_id:str,request:Request):
+    sid=_session(request)
+    with _LOCK:
+        report=_REPORTS.get(report_id)
+        if not report or report['sid']!=sid:
+            raise HTTPException(404,'Relatório indisponível ou expirado')
+        data=report['package']
+    return StreamingResponse(io.BytesIO(data),media_type='application/zip',headers={
+        'Content-Disposition':'attachment; filename="dmf_conferencia_evidencias.zip"'})
+
+
+@app.get('/api/health')
+async def health():
+    return {'status':'ok','engine':'0.1.0','auth':'local-only'}
+
+if __name__=='__main__':
+    import uvicorn
+    uvicorn.run(app,host='127.0.0.1',port=8501,log_level='warning',access_log=False)
+
+# Leitores e armazenamento local por empresa (v0.6)
+from hub_api import router as hub_router
+app.include_router(hub_router)
+
+# v0.7 - Cadastros e Plano de Contas por empresa
+from hub_setup import router as setup_router
+app.include_router(setup_router)
+
+@app.get("/cadastros")
+async def cadastros():
+    return FileResponse(ROOT/"cadastros.html", media_type="text/html")
+
+from hub_v08 import router as v08_router
+app.include_router(v08_router)
+
+@app.get("/workspace")
+async def workspace():
+    return FileResponse(ROOT/"workspace.html",media_type="text/html")
+
+from hub_v1 import router as v1_router
+app.include_router(v1_router)
+
+# v1.0.2 — séries mensais derivadas exclusivamente de fechamentos importados.
+from radar_history import router as radar_history_router
+app.include_router(radar_history_router)
+
+# Evolução v1.0.3: diagnóstico sem mutação e prévia financeira
+from hub_quality_v103 import router as quality_router
+app.include_router(quality_router)
+
+from hub_crosscheck_v104 import router as crosscheck_v104_router
+app.include_router(crosscheck_v104_router)

@@ -1,0 +1,41 @@
+# DMF Hub — fonte atual para Claude/Codex
+
+Importado em 20/10/2026 do pacote DMF_Contabil_Hub_v1_0_5_NAVEGACAO_CORRIGIDA_COMPLETO.zip.
+SHA256 do ZIP: f11953aa6887391989311ee1edad1d86be9758f3849e4e1a390516895cfed2bf.
+
+## Estrutura
+
+`dmf-hub/` contém os 101 arquivos textuais originais do pacote, preservados byte a byte, mais orientações de colaboração. O scaffold Vite da raiz e suas regras/documentos foram preservados. Os documentos `docs/CURRENT_STATE.md` e `docs/CODEX_START_PROMPT.md` na raiz descrevem o Radar anterior; não são especificação atual do backend do Hub. Para o Hub, usar este documento e os arquivos LEIA_PRIMEIRO_v1_0_4.md / LEIA_PRIMEIRO_v1_0_5.md.
+
+## Stack e entrada
+
+Python/FastAPI/Uvicorn/SQLite/pdfplumber/Decimal. Frontend principal: workspace.html e assets/workspace.js, v1.js, radar_elite.js, elite_selects.js, workspace_v103.js, com CSS local. Os arquivos React/HTML legados não são a entrada principal. `start.py` abre o servidor loopback na porta 8501; `server.py` serve `/workspace`.
+
+Backend: hub_api.py (persistência), hub_setup.py (empresa/plano/banco), hub_v08.py (fontes/fiscal/movimento), hub_v1.py (auditoria/conciliação/aprovação), radar_history.py (saldos mensais), hub_quality_v103.py (cobertura/prévia), finance_gerente_max.py e hub_crosscheck_v104.py (leitor e confronto novo). Motores: engine.py, dominio_pdf.py, dominio_compare.py, radar_v1.py e reconciliation_v*.py.
+
+## Evolução desde o dossiê v1.0.3
+
+- v1.0.4: leitor PDF nativo Gerente MAX, vínculo bancário e confronto Santander × financeiro; base independente `%LOCALAPPDATA%\\DMF_Contabil_Hub_LIMPO_v1_0_4` pelo BAT específico. Não apaga bases anteriores e permanece persistente após primeiro uso.
+- v1.0.5: navegação do onboarding, botão Nova empresa e redirecionamento ao cadastro quando não há empresa ativa.
+- A documentação v1.0.4 registra 278 movimentos financeiros e 193 candidatos dentre 240 movimentos bancários na amostra. São resultados históricos declarados no pacote, não testes repetidos nesta publicação. Candidatos não são pagamentos definitivamente conciliados; diferenças de centavos permanecem sinalizadas.
+
+## Validação desta publicação
+
+Todos os fontes Python foram analisados sintaticamente por AST; verificação de nomes de arquivos de credencial/base e padrões comuns de segredos não encontrou itens. Não há banco operacional, extrato empresarial ou chave de API no pacote. Seis arquivos binários de apoio (cinco screenshots históricos e um PDF sintético vazio de teste) foram omitidos desta publicação. A aprovação automática bloqueou o envio de screenshot; os fontes, testes e documentação textual foram publicados. Cenários que exigem o PDF de exemplo precisam receber a fixture antes de execução. Os PDFs externos necessários a alguns testes não são distribuídos. Suite funcional e Windows não foram reexecutados nesta publicação. Logs e screenshots são históricos.
+
+## Desenvolvimento
+
+```bash
+cd dmf-hub
+python -m venv .venv
+# Ative o ambiente conforme seu sistema
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+python start.py
+```
+
+Para testes com PDFs externos, conferir `DMF_TEST_DOCUMENTS` nos testes e fornecer amostras autorizadas fora do Git. Nunca commitar bases, extratos de clientes, credenciais ou ambientes virtuais.
+
+## Pendências e regras
+
+SIEG real e IA externa desativados; sem autenticação multiusuário. Não há atestado de conciliação integral. Preservar Decimal, sinais, plano por empresa, originais e aprovação humana. Movimentos não substituem saldos. As sugestões recebidas de revisão externa precisam ser verificadas contra v1.0.5: não presumir que uma ação solicitada já está implementada. Aplicar uma mudança de cada vez com teste e retorno possível pelo Git. Não alterar o deploy Vercel como parte de uma melhoria local do Hub.
