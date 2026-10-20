@@ -52,7 +52,8 @@ def enrich(suggestions,bank,finance):
             if re.search('TRANSFER|MESMA TITULARIDADE',b.get('description','')+' '+other.get('description',''),re.I):
                 transfers.append({'bank_ids':[b['id'],other['id']],'reason':'Contas diferentes, mesma data e valores opostos; conferir titularidade.'})
     # Mantém a ordem original (iteração b, depois other por id crescente).
-    transfers.sort(key=lambda t:(t['bank_ids'][0],t['bank_ids'][1]))
+    bpos={b['id']:i for i,b in enumerate(bank)}
+    transfers.sort(key=lambda t:(bpos[t['bank_ids'][0]],bpos[t['bank_ids'][1]]))
 
     # --- partial_candidates e reasons por sugestão ---
     for s in suggestions:
@@ -62,7 +63,9 @@ def enrich(suggestions,bank,finance):
         for f in _around(fin_by_date,bd,3):
             fv=famt[f['id']]
             if bv*fv<=0 or abs(bv)>=abs(fv):continue
-            ref=str(f.get('document_ref',''));match=bool(ref and (ref==b.get('document_ref') or ref in b.get('description','')))
+            ref=str(f.get('document_ref','')).strip()
+            # Proteção mantida do PR #2: correspondência por token inteiro.
+            match=bool(ref and (ref==str(b.get('document_ref','')).strip() or norm(ref) in norm(b.get('description','')).split()))
             if match:s['partial_candidates'].append({'financial_id':f['id'],'difference':str(fv-bv),'reason':'Referência e data compatíveis, valor inferior ao título. Revisão de pagamento parcial; não aprovado.'})
         for c in s['candidates']:
             f=fmap[c['financial_id']];bn=set(norm(b.get('description','')).split());fn=set(norm(f.get('description','')).split())
