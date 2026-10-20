@@ -1,0 +1,38 @@
+name: DMF Hub — testes Python
+
+on:
+  push:
+    branches:
+      - melhoria/v108-conciliacao-rapida
+      - main
+    paths:
+      - 'dmf-hub/**'
+      - '.github/workflows/dmf-hub-pytest.yml'
+  pull_request:
+    paths:
+      - 'dmf-hub/**'
+      - '.github/workflows/dmf-hub-pytest.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar dependências
+        working-directory: dmf-hub
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Rodar suite completa
+        working-directory: dmf-hub
+        run: python -m pytest -q
