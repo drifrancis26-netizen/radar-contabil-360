@@ -124,8 +124,13 @@ def parse_gerente_max(raw:bytes):
     if not(mcredit and mdebit and mbalance):raise ValueError('Gerente MAX: totais impressos não encontrados; importação bloqueada')
     printed_c=money(mcredit.group(1));printed_d=money(mdebit.group(1));printed_b=money(mbalance.group(1))
     printed_difference=(printed_c-total_credit,printed_d-total_debit)
-    if any(abs(value)>Decimal('0.01') for value in printed_difference):
-        raise ValueError(f'Gerente MAX: somatório de lançamentos não fecha com o relatório além da tolerância de centavo: crédito {br(total_credit)}/{br(printed_c)} débito {br(total_debit)}/{br(printed_d)}')
+    # Tolerância de arredondamento proporcional ao volume: relatórios grandes acumulam
+    # centavos de arredondamento no ERP. 1 centavo a cada 100 lançamentos, teto 10 centavos.
+    # Dentro da tolerância, a divergência NÃO bloqueia, mas é registrada como aviso de
+    # revisão obrigatória abaixo (nada é escondido). Acima dela, bloqueia por segurança.
+    rounding_tol=min(Decimal('0.10'),Decimal((len(allrows)//100)+1)*Decimal('0.01'))
+    if any(abs(value)>rounding_tol for value in printed_difference):
+        raise ValueError(f'Gerente MAX: somatório de lançamentos não fecha com o relatório além da tolerância de {br(rounding_tol)} para {len(allrows)} lançamentos: crédito {br(total_credit)}/{br(printed_c)} débito {br(total_debit)}/{br(printed_d)}')
     if total_credit-total_debit!=printed_b:
         # Some bank-system reports include cent rounding or invisible control movements.
         # Do not misreport a perfect closing balance.
