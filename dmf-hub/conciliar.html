@@ -40,7 +40,22 @@
     </div>
   </section>
 
-  <section class="sources" aria-label="Arquivos do período">
+  <div id="holder" hidden>
+    <article class="slot" id="slot-fiscal" data-kind="fiscal">
+      <header class="slot-head">
+        <h2>Notas da Domínio</h2>
+        <span class="muted small">Entradas = fornecedores · Saídas = clientes</span>
+      </header>
+      <div class="slot-body" data-role="body"></div>
+      <label class="drop" data-role="drop">
+        <input type="file" accept=".pdf" data-role="file">
+        <span class="drop-main">Importar Entradas ou Saídas</span>
+        <span class="drop-sub">PDF "Acompanhamento de Entradas/Saídas" da Domínio</span>
+      </label>
+    </article>
+  </div>
+
+  <section class="sources" aria-label="Arquivos do mês">
     <article class="slot" id="slot-bank" data-kind="bank">
       <header class="slot-head">
         <h2>Extrato bancário</h2>
@@ -65,18 +80,7 @@
         <span class="drop-sub">Gerente MAX em PDF, CSV ou XLSX</span>
       </label>
     </article>
-    <article class="slot" id="slot-fiscal" data-kind="fiscal">
-      <header class="slot-head">
-        <h2>Notas da Domínio</h2>
-        <span class="muted small">Entradas = fornecedores · Saídas = clientes</span>
-      </header>
-      <div class="slot-body" data-role="body"></div>
-      <label class="drop" data-role="drop">
-        <input type="file" accept=".pdf" data-role="file">
-        <span class="drop-main">Importar Entradas ou Saídas</span>
-        <span class="drop-sub">PDF "Acompanhamento de Entradas/Saídas" da Domínio</span>
-      </label>
-    </article>
+
   </section>
 
   <section class="closing" id="closing" hidden aria-labelledby="closingTitle">
@@ -107,19 +111,17 @@
   <p class="foot muted small">Etapas antigas (folha, comprovantes, XML): <a href="/workspace#reconcile">abrir no workspace</a>. Nada nesta tela baixa título ou lança na Domínio sem a sua aprovação.</p>
 </main>
 
-<datalist id="planList"></datalist>
+<div id="acctPop" class="acct-pop" role="listbox" hidden></div>
 
-<dialog id="confirmDialog" class="dialog">
-  <form method="dialog" id="confirmForm">
-    <h2 id="confirmTitle">Confirmar</h2>
-    <p id="confirmText" class="muted"></p>
-    <label class="field">Justificativa (fica no histórico de auditoria)
-      <textarea id="confirmReason" rows="3" minlength="12" maxlength="2000" required></textarea>
-    </label>
-    <p class="muted small" id="confirmFoot">Confirmar registra a sua revisão. Não baixa título nem gera lançamento no Domínio.</p>
+<dialog id="smartDialog" class="dialog wide" aria-labelledby="smartTitle">
+  <form method="dialog" id="smartForm">
+    <h2 id="smartTitle">Usar a mesma conta em lançamentos parecidos?</h2>
+    <p id="smartText" class="muted"></p>
+    <div id="smartRule"></div>
+    <div id="smartList" class="smart-list"></div>
     <div class="dialog-actions">
-      <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
-      <button value="ok" class="btn primary" id="confirmOk">Confirmar</button>
+      <button value="cancel" class="btn ghost" formnovalidate>Agora não</button>
+      <button value="ok" class="btn primary" id="smartOk">Aplicar</button>
     </div>
   </form>
 </dialog>

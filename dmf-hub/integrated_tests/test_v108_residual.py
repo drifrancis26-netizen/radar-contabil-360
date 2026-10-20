@@ -106,4 +106,4 @@ def test_tela_conciliar_servida(client):
     r = client.get('/conciliar')
     assert r.status_code == 200 and '/assets/conciliar.js' in r.text
     js = client.get('/assets/conciliar.js')
-    assert js.status_code == 200 and 'review/decision' in js.text
+    assert js.status_code == 200 and "'/decision'" in js.text and 'data-acct' in js.text

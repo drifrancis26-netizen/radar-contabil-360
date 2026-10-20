@@ -23,6 +23,7 @@ Observações do layout (relatórios de exemplo da Domínio):
 """
 from __future__ import annotations
 import io
+import os
 import re
 from datetime import datetime
 from decimal import Decimal
@@ -115,10 +116,57 @@ def identificar(texto):
     return ''
 
 
+class _Retrato:
+    """Retrato leve de uma página: só o que o leitor usa (palavras em ordem de fluxo,
+    caracteres da coluna Nota/Série e o texto da 1ª página). Pode ser gerado em outro
+    processo e é o que permite ler as páginas em paralelo."""
+
+    def __init__(self, palavras, chars, texto=''):
+        self._palavras, self.chars, self._texto = palavras, chars, texto
+
+    def extract_words(self, **kw):
+        return self._palavras
+
+    def extract_text(self, **kw):
+        return self._texto
+
+
+def _retratar(page, primeira=False):
+    chave = ('text', 'x0', 'x1', 'top')
+    palavras = [{k: w[k] for k in chave} for w in page.extract_words(use_text_flow=True)]
+    chars = [{'text': c['text'], 'x0': c['x0'], 'top': c['top']} for c in page.chars if 95 <= c['x0'] <= 135]
+    return _Retrato(palavras, chars, (page.extract_text() or '') if primeira else '')
+
+
+def _retratar_intervalo(args):
+    raw, inicio, fim = args
+    with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        return [_retratar(pdf.pages[i], i == 0) for i in range(inicio, fim)]
+
+
+def _retratos(raw):
+    with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        n = len(pdf.pages)
+        if n == 0:
+            return []
+        trabalhadores = min(4, os.cpu_count() or 1)
+        if n < 8 or trabalhadores < 2 or os.environ.get('DMF_PDF_SEQUENCIAL'):
+            return [_retratar(p, i == 0) for i, p in enumerate(pdf.pages)]
+    # Leitura em paralelo (pdfminer é CPU puro). Qualquer falha volta para o sequencial.
+    passo = -(-n // trabalhadores)
+    partes = [(raw, i, min(i + passo, n)) for i in range(0, n, passo)]
+    try:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=len(partes)) as ex:
+            return [r for bloco in ex.map(_retratar_intervalo, partes) for r in bloco]
+    except Exception:
+        with pdfplumber.open(io.BytesIO(raw)) as pdf:
+            return [_retratar(p, i == 0) for i, p in enumerate(pdf.pages)]
+
+
 def parse_fiscal_dominio(raw: bytes):
     """Lê um PDF 'Acompanhamento de Entradas/Saídas' da Domínio (bytes do arquivo)."""
-    with pdfplumber.open(io.BytesIO(raw)) as pdf:
-        return parse_paginas(pdf.pages)
+    return parse_paginas(_retratos(raw))
 
 
 def parse_paginas(paginas):

@@ -208,6 +208,24 @@ def del_rule(company_id: str, rule_id: str, req: Request):
 
 # ------------------------------------------------------------------ notas Domínio
 
+_FISCAL_CACHE = {}
+
+
+def _parse_fiscal_cache(raw):
+    """Prévia e salvamento usam a mesma leitura (mesmo conteúdo => mesmo resultado)."""
+    import copy, time
+    from fiscal_dominio import parse_fiscal_dominio
+    key = hashlib.sha256(raw).hexdigest()
+    hit = _FISCAL_CACHE.get(key)
+    if hit and time.monotonic() - hit[0] < 1200:
+        return copy.deepcopy(hit[1])
+    parsed = parse_fiscal_dominio(raw)
+    if len(_FISCAL_CACHE) >= 4:
+        _FISCAL_CACHE.pop(next(iter(_FISCAL_CACHE)))
+    _FISCAL_CACHE[key] = (time.monotonic(), copy.deepcopy(parsed))
+    return parsed
+
+
 async def _read_fiscal(req, cid):
     form = await req.form(max_files=1, max_fields=4)
     try:
@@ -217,9 +235,8 @@ async def _read_fiscal(req, cid):
         raw = await f.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
             raise HTTPException(413, 'Arquivo excede 15 MB')
-        from fiscal_dominio import parse_fiscal_dominio
         try:
-            parsed = parse_fiscal_dominio(raw)
+            parsed = _parse_fiscal_cache(raw)
         except ValueError as e:
             raise HTTPException(422, str(e))
         with _db() as db:
@@ -360,9 +377,9 @@ async def decision(company_id: str, req: Request):
     items = obj.get('items')
     if not isinstance(items, list) or not 1 <= len(items) <= 500:
         raise HTTPException(422, 'Selecione de 1 a 500 movimentos')
-    rationale = str(obj.get('rationale') or '').strip()
-    if len(rationale) < 12:
-        raise HTTPException(422, 'Justificativa de pelo menos 12 caracteres obrigatória')
+    # Justificativa opcional (pedido do usuário): a decisão continua sendo humana e auditada.
+    rationale = str(obj.get('rationale') or '').strip()[:2000] or {
+        'APROVAR': 'Aprovado pelo operador', 'REJEITAR': 'Rejeitado pelo operador', 'REABRIR': 'Reaberto pelo operador'}[action]
     with _db() as db:
         out, plan = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
         by_row = {s['bank_row']: s for s in out['items']}

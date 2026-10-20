@@ -4,13 +4,12 @@ Função pura (sem banco de dados, sem rede), para ser testada isoladamente.
 Ordem das camadas — a primeira que decide vence:
 
   1. GRUPO          pessoa do movimento é empresa do grupo cadastrada → conta própria dela
-  2. TRANSFERENCIA  mesma empresa: o valor sai de um banco e entra em outro na mesma data
-                    (ALTA), ou o financeiro indica transferência entre contas (MEDIA)
-                    → conta transitória parametrizada
+  2. TRANSFERENCIA  o mesmo valor sai de um banco e entra em outro banco da empresa na
+                    mesma data (exige os dois extratos) → conta transitória parametrizada
   3. CLIENTE        entrada no banco + pessoa consta nas notas de SAÍDA da Domínio
      FORNECEDOR     saída no banco + pessoa consta nas notas de ENTRADA da Domínio
                     → conta única parametrizada ou conta analítica da exceção cadastrada
-  4. REGRA          histórico contém o texto de uma regra da empresa
+  4. REGRA          histórico contém todas as palavras de uma regra da empresa
   5. PENDENTE       nada decidiu: o operador escolhe a conta (e pode virar regra)
 
 Cada sugestão traz o motivo e a confiança. NADA é aprovado aqui: a aprovação é humana
@@ -21,7 +20,6 @@ import re
 import unicodedata
 from decimal import Decimal
 
-TRANSF_FIN = re.compile(r'TRANS?F[A-Z.]*\s*(ENTRE|E/)\s*CONTAS|TRANF\.?\s*ENTRE\s*CONTAS|TRANSFERENCIA ENTRE CONTAS')
 PREFIXOS = re.compile(r'^(PIX|TED|DOC|TEF|TRANSF(ERENCIA)?|PAGAMENTO|PAG|PGTO|BOLETO|DEPOSITO|DEP)'
                       r'( (ENVIAD[OA]|RECEBID[OA]|PAGO|PAGA|EFETUAD[OA]|AGENDAD[OA]|EMITID[OA]))?( (DE|PARA|A))?\s+')
 GENERICAS = {'LTDA', 'EIRELI', 'ME', 'EPP', 'SA', 'S', 'A', 'DE', 'DA', 'DO', 'DOS', 'DAS', 'E',
@@ -130,8 +128,6 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
     for d, c in outros_bancos:
         outros[(d, c)] = outros.get((d, c), 0) + 1
     regras_n = [dict(r, _p=norm(r.get('pattern'))) for r in regras if norm(r.get('pattern'))]
-    proprio = norm((empresa or {}).get('name'))
-    proprio_cnpj = digits((empresa or {}).get('cnpj'))
 
     saida = []
     for i, mov in enumerate(movimentos):
@@ -167,14 +163,12 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         if g:
             conta = (g.get('account_in') if c > 0 else g.get('account_out')) or g.get('account_in') or g.get('account_out')
             decide(conta, 'GRUPO', conf_g, f'Movimento com empresa do grupo ({g.get("name")}).', g.get('name'))
-        # 2. transferência entre contas da própria empresa
+        # 2. transferência entre contas da própria empresa: SOMENTE quando o mesmo valor
+        #    sai de uma conta e entra em outra conta da empresa na mesma data (os dois
+        #    extratos importados). Histórico "transferência" sozinho não basta.
         elif outros.get((data, -c)):
             decide(params.get('transit_account'), 'TRANSFERENCIA', 'ALTA',
-                   'Mesmo valor sai de uma conta e entra em outra da empresa na mesma data.')
-        elif TRANSF_FIN.search(texto) or (proprio and len(proprio) >= 8 and proprio in norm(nome_banco)) \
-                or (proprio_cnpj and proprio_cnpj in digits(desc)):
-            decide(params.get('transit_account'), 'TRANSFERENCIA', 'MEDIA',
-                   'Financeiro/extrato indicam transferência entre contas da própria empresa; a outra conta não foi importada.')
+                   'O mesmo valor sai de uma conta e entra em outra conta da empresa na mesma data.')
         else:
             papel, idx, conta_unica, modo = (('cliente', clientes, params.get('client_account'), params.get('client_mode'))
                                              if c > 0 else
@@ -199,9 +193,11 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
             else:
                 # 4. regras por histórico
                 sinal = '+' if c > 0 else '-'
-                r = next((r for r in regras_n if r.get('sign', '*') in ('*', sinal) and r['_p'] in texto), None)
+                palavras = set(texto.split())
+                r = next((r for r in regras_n if r.get('sign', '*') in ('*', sinal)
+                          and set(r['_p'].split()) <= palavras), None)
                 if r:
-                    decide(r.get('account'), 'REGRA', 'REGRA', f'Regra "{r.get("label") or r.get("pattern")}": histórico contém "{r.get("pattern")}".')
+                    decide(r.get('account'), 'REGRA', 'REGRA', f'Regra "{r.get("label") or r.get("pattern")}": histórico contém {", ".join(r["_p"].split())}.')
                     sug['rule_id'] = r.get('id')
                 else:
                     sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins

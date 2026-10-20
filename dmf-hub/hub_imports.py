@@ -346,7 +346,7 @@ def parse_bank_ofx(raw:bytes):
     return {'kind':'bank','rows':rows,'metadata':{'bank':'OFX','account':account,'bank_id_ofx':bankid,'compe':bankid,'cnpj':tag(txt,'TAXID'),'company_detected':tag(txt,'ORGNAME'),'branch':tag(txt,'BRANCHID'),'count':len(rows),
             'start':min(r['data'] for r in rows),'end':max(r['data'] for r in rows),'warnings':['OFX: conferir a conta e natureza das transações; sinais seguem TRNAMT.']}}
 
-def process(raw,filename,kind):
+def _process_sem_cache(raw,filename,kind):
     if len(raw)>MAX_BYTES:raise ValueError('Arquivo ultrapassa 15 MB')
     ext=PurePath(filename).suffix.lower()
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
@@ -391,3 +391,24 @@ def process(raw,filename,kind):
         if len({x['referencia'] for x in out})!=len(out):raise ValueError('Referências bancárias repetidas')
         return {'kind':'bank','rows':out,'metadata':{'account':identity[0],'compe':identity[1].zfill(3),'branch':identity[2],'cnpj':identity[3],'bank':identity[1],'count':len(out),'start':min(x['data'] for x in out),'end':max(x['data'] for x in out),'warnings':['Confira a identidade do titular e os sinais no original.']}}
     raise ValueError('Este formato ainda não possui leitor especializado')
+
+
+# v1.0.9 — a prévia e o salvamento leem o MESMO arquivo: guarda a última leitura por
+# (conteúdo, extensão, tipo) por alguns minutos para não processar o PDF duas vezes.
+# Leitura é determinística; cada chamada recebe uma CÓPIA (quem chama pode alterar avisos).
+import copy as _copy, hashlib as _hashlib, threading as _threading, time as _time
+from collections import OrderedDict as _OrderedDict
+_CACHE=_OrderedDict();_CACHE_LOCK=_threading.Lock();_CACHE_MAX=6;_CACHE_TTL=20*60
+
+def process(raw,filename,kind):
+    key=(_hashlib.sha256(raw).hexdigest(),PurePath(str(filename or '')).suffix.lower(),kind)
+    now=_time.monotonic()
+    with _CACHE_LOCK:
+        hit=_CACHE.get(key)
+        if hit and now-hit[0]<_CACHE_TTL:
+            _CACHE.move_to_end(key);return _copy.deepcopy(hit[1])
+    result=_process_sem_cache(raw,filename,kind)
+    with _CACHE_LOCK:
+        _CACHE[key]=(now,_copy.deepcopy(result))
+        while len(_CACHE)>_CACHE_MAX:_CACHE.popitem(last=False)
+    return result

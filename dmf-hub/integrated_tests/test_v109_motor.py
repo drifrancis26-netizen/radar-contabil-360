@@ -47,9 +47,15 @@ def test_transferencia_confirmada_pelos_dois_bancos_e_alta():
     assert s['layer'] == 'TRANSFERENCIA' and s['confidence'] == 'ALTA' and s['contra'] == '2237'
 
 
-def test_transferencia_so_pelo_financeiro_e_media():
+def test_historico_de_transferencia_sozinho_nao_vira_transitoria():
     s = run([mov('500,00', 'Pix Recebido 999')], {0: [0]}, [{'pessoa': 'TRANSFERENCIA ENTRE CONTAS', 'descricao': 'TRANSF. ENTRE CONTAS'}])[0]
-    assert s['layer'] == 'TRANSFERENCIA' and s['confidence'] == 'MEDIA'
+    assert s['layer'] == 'PENDENTE' and s['contra'] == ''
+
+
+def test_regra_casa_por_palavras_fora_de_ordem():
+    regras = [{'id': 1, 'pattern': 'TARIFA PIX', 'sign': '-', 'account': '880'}]
+    s = run([mov('-2,96', 'Tarifa Avulsa Envio Pix')], regras=regras)[0]
+    assert s['layer'] == 'REGRA' and s['contra'] == '880'
 
 
 def test_empresa_do_grupo_nao_usa_transitoria():
@@ -133,9 +139,8 @@ def test_fluxo_completo_sugere_aprova_e_exporta_somente_aprovados(client):
     assert lay == ['CLIENTE', 'REGRA', 'PENDENTE']
     assert all(x['decision']['status'] == 'PENDENTE' for x in L['items'])     # nada aprovado sozinho
     assert t.get(f'/api/v11/company/a/motor/export?{Q}').status_code == 409   # sem aprovados, sem arquivo
-    curto = {'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR', 'items': [{'bank_row': 0}], 'rationale': 'ok'}
-    assert t.post('/api/v11/company/a/motor/decision', json=curto, headers=h).status_code == 422
-    ok = dict(curto, items=[{'bank_row': 0}, {'bank_row': 2, 'contra': '880'}], rationale='Conferi pessoa, conta e valor.')
+    base = {'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR'}
+    ok = dict(base, items=[{'bank_row': 0}, {'bank_row': 2, 'contra': '880'}])          # sem justificativa
     assert t.post('/api/v11/company/a/motor/decision', json=ok, headers=h).status_code == 200
     txt = t.get(f'/api/v11/company/a/motor/export?{Q}').content.decode('cp1252')
     linhas = txt.strip().split('\r\n')
