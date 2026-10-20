@@ -18,6 +18,14 @@ def tables(db):
     db.execute('CREATE TABLE IF NOT EXISTS matches_v1 (id TEXT PRIMARY KEY,company_id TEXT NOT NULL,bank_ids TEXT NOT NULL,finance_ids TEXT NOT NULL,evidence_id TEXT NOT NULL,reason TEXT NOT NULL,created_at TEXT NOT NULL)')
     db.execute('CREATE TABLE IF NOT EXISTS allocations_v1 (company_id TEXT NOT NULL,kind TEXT NOT NULL,reference TEXT NOT NULL,match_id TEXT NOT NULL,PRIMARY KEY(company_id,kind,reference))')
     db.execute('INSERT OR IGNORE INTO schema_migrations VALUES (1,?)',(datetime.now(timezone.utc).isoformat(),))
+    # Migração 2 (aditiva, idempotente): índices para consultas quentes que ainda
+    # faziam varredura completa. As demais tabelas já são cobertas por índices
+    # UNIQUE/PRIMARY KEY existentes; aqui só o que o EXPLAIN QUERY PLAN apontou.
+    # matches_v1 era SCAN por company_id (recon_data, reconciliation, readiness).
+    db.execute('CREATE INDEX IF NOT EXISTS idx_matches_v1_company ON matches_v1(company_id)')
+    # analysis_v1: elimina o TEMP B-TREE do ORDER BY created_at nas buscas "latest".
+    db.execute('CREATE INDEX IF NOT EXISTS idx_analysis_v1_latest ON analysis_v1(company_id,kind,plan_version,created_at)')
+    db.execute('INSERT OR IGNORE INTO schema_migrations VALUES (2,?)',(datetime.now(timezone.utc).isoformat(),))
 
 @router.post('/company/{company_id}/audit')
 async def audit(company_id:str,req:Request):
