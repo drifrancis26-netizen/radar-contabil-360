@@ -157,7 +157,7 @@
   function stepState() {
     const d = S.detail, c = S.cfg;
     return { empresa: !!S.cid, plano: !!(d && d.plan), bancos: !!(d && (d.banks || []).length),
-             notas: !!(c && c.fiscal.length), contas: !!(c && c.params && c.params.transit_account) };
+             notas: !!(c && c.fiscal.length), contas: !!(c && c.params && c.params.saved) };
   }
   function renderSetup() {
     const st = stepState(), d = S.detail || {}, c = S.cfg || { params: {}, parties: [], rules: [], fiscal: [] }, p = c.params || {};
@@ -166,7 +166,7 @@
       resumo.push(d.plan ? `plano com ${S.cfg ? S.cfg.plan_count : ''} contas` : 'sem plano de contas');
       resumo.push(`${(d.banks || []).length} conta(s) bancária(s)`);
       resumo.push(`${c.fiscal.length} relatório(s) de notas`);
-      if (p.transit_account) resumo.push(`clientes ${p.client_mode === 'analitica' ? 'por conta analítica' : p.client_account} · fornecedores ${p.supplier_mode === 'analitica' ? 'por conta analítica' : p.supplier_account} · transitória ${p.transit_account}`);
+      if (p.saved) resumo.push(`clientes ${p.client_mode === 'analitica' ? 'por conta analítica' : (p.client_account || 'sem conta')} · fornecedores ${p.supplier_mode === 'analitica' ? 'por conta analítica' : (p.supplier_account || 'sem conta')} · transitória ${p.transit_account || 'não usada'}`);
     }
     $('setupSummary').textContent = S.newCompany ? 'Cadastre a empresa para começar.' : resumo.join(' · ');
     $('setupBody').hidden = !S.setupOpen;
@@ -208,7 +208,7 @@
             <div class="seg" role="radiogroup"><label><input type="radio" name="sm" value="unica" ${p.supplier_mode !== 'analitica' ? 'checked' : ''}> Conta única</label><label><input type="radio" name="sm" value="analitica" ${p.supplier_mode === 'analitica' ? 'checked' : ''}> Uma conta por fornecedor</label></div>
             ${acct('pSupplier', p.supplier_account, 'Conta de fornecedores')}</div>
           <div class="field">Transferência entre contas da empresa
-            ${acct('pTransit', p.transit_account, 'Conta transitória')}</div>
+            ${acct('pTransit', p.transit_account, 'Conta transitória (só com 2 ou mais bancos)')}</div>
           <div class="row-actions"><button class="btn primary">Salvar contrapartidas</button></div>
         </form>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
     ].join('');
@@ -440,7 +440,7 @@
       const q = `bank_upload_id=${enc(S.sel.bank)}&finance_source_id=${enc(S.sel.finance)}`;
       const r = await api(`/api/v10/company/${enc(S.cid)}/review?${q}`);
       let m = null, merr = '';
-      if (S.cfg && S.cfg.params && S.cfg.params.transit_account) { try { m = await api(M() + '/lancamentos?' + q); } catch (e) { merr = e.message; } }
+      if (S.cfg) { try { m = await api(M() + '/lancamentos?' + q); } catch (e) { merr = e.message; } }
       if (seq !== runSeq) return;
       Object.assign(S, { review: r, motor: m, motorErr: merr, q });
       S.lpicked.clear();
@@ -488,7 +488,7 @@
     } else {
       const covered = total - d.onlyBank.length;
       seg = [['c-strong', 'Com par no financeiro', covered], ['c-due', 'Sem par', d.onlyBank.length]];
-      info = `${covered} de ${total} movimentos do banco com par no financeiro (${pct(covered, total)})` + (S.motorErr ? ` · ${S.motorErr}` : ' · salve as contrapartidas (passo 5) para ver os lançamentos');
+      info = `${covered} de ${total} movimentos do banco com par no financeiro (${pct(covered, total)})` + (S.motorErr ? ` · ${S.motorErr}` : '');
     }
     const tot = seg.reduce((n, s) => n + s[2], 0) || 1;
     $('meter').innerHTML = seg.filter(s => s[2]).map(s => `<span class="${s[0]}" style="width:${(s[2] / tot * 100).toFixed(3)}%" title="${esc(s[1])}: ${s[2]}"></span>`).join('');
@@ -545,8 +545,12 @@
     return out ? [contraHtml, accTxt(bankSide)] : [accTxt(bankSide), contraHtml];
   }
   function panelLanc() {
-    if (!S.motor) return `<section class="block"><p class="empty-state">${S.motorErr ? esc(S.motorErr) : 'Salve as contrapartidas padrão (passo 5 da configuração) para o motor sugerir o lançamento de cada movimento.'}</p></section>`;
+    if (!S.motor) return `<section class="block"><p class="empty-state">${esc(S.motorErr || 'Não foi possível montar os lançamentos.')}</p></section>`;
     const L = S.motor.items;
+    const semParam = !(S.motor.params && S.motor.params.saved);
+    const fn = S.motor.fiscal_notes || {};
+    const semNotas = !fn.clientes && !fn.fornecedores ? 'Nenhum relatório de notas da Domínio importado (passo 4).'
+      : !fn.clientes ? 'Falta o relatório de Saídas da Domínio (clientes).' : !fn.fornecedores ? 'Falta o relatório de Entradas da Domínio (fornecedores).' : '';
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
                 sug: ['Sugeridos a aprovar', x => x.status === 'SUGERIDO' && !isDone(x)], apr: ['Aprovados', isDone] };
     const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.party, x.history, x.amount, x.contra));
@@ -559,6 +563,8 @@
           <a class="btn ghost ${appr ? '' : 'disabled'}" href="${appr ? M() + '/export?' + S.q : '#'}" ${appr ? 'download' : 'aria-disabled="true"'}>Arquivo Domínio (${appr})</a>
           <a class="btn ghost ${appr ? '' : 'disabled'}" href="${appr ? M() + '/export?' + S.q + '&formato=csv' : '#'}" ${appr ? 'download' : 'aria-disabled="true"'}>Planilha</a>
         </div></div>
+      ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
+      ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
         <div class="nat-grid">${groups.slice(0, 9).map((g, i) => `<div class="nat"><div class="nat-txt"><b>${esc(g.key)}</b><small>${g.items.length} movimentos · ${money(g.total / 100)} · ${g.sign === '+' ? 'entradas' : 'saídas'}</small><small class="muted">ex.: ${esc(g.items[0].description)}</small></div>
           <div class="nat-act">${acct('nat' + i, '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" data-nat="${i}">Definir</button></div></div>`).join('')}</div></div>` : ''}
@@ -639,6 +645,7 @@
     p.querySelectorAll('[data-save]').forEach(b => b.onclick = () => saveManual(+b.dataset.save));
     p.querySelectorAll('input[id^=ct]').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && $('acctPop').hidden) saveManual(+i.id.slice(2)); }));
     p.querySelectorAll('[data-nat]').forEach(b => b.onclick = () => natDefine(+b.dataset.nat));
+    p.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.setupOpen = true; renderSetup(); const st = document.querySelector(`[data-step=${b.dataset.go}]`); if (st) st.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     p.querySelectorAll('[data-del-rule]').forEach(b => b.onclick = async () => { try { await api(M() + '/rules/' + enc(b.dataset.delRule), { method: 'DELETE' }); toast('Regra removida.'); await reloadAll(); } catch (e) { toast(e.message, true); } });
   }
   function syncBtn() { const b = $('approvePicked'); if (b) { b.disabled = !S.lpicked.size; b.textContent = `Aprovar selecionados (${S.lpicked.size})`; } }

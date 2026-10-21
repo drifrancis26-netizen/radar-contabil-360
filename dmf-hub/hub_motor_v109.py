@@ -88,6 +88,8 @@ def _check_account(plan, code, campo, obrigatoria=True):
 def _load_config(db, cid):
     row = db.execute('SELECT params_json FROM motor_params_v109 WHERE company_id=?', (cid,)).fetchone()
     params = json.loads(row[0]) if row else {}
+    if row:
+        params.setdefault('saved', True)     # parâmetros gravados por versões anteriores
     parties = [dict(zip(('id', 'role', 'name', 'cnpj', 'account_in', 'account_out'), r)) for r in db.execute(
         'SELECT id,role,name,cnpj,account_in,account_out FROM motor_parties_v109 WHERE company_id=? ORDER BY role,name', (cid,))]
     rules = [dict(zip(('id', 'pattern', 'sign', 'account', 'label', 'priority'), r)) for r in db.execute(
@@ -122,9 +124,7 @@ def config(company_id: str, req: Request):
     pnames = {k: names.get(v, '') for k, v in params.items() if k.endswith('_account')}
     return {'company': {'id': cid, 'cnpj': cnpj, 'name': name}, 'plan_count': len(plan), 'banks': banks,
             'params': params, 'params_names': pnames, 'parties': parties, 'rules': rules, 'fiscal': fiscal,
-            'ready': bool(plan and banks and params.get('transit_account') and
-                          (params.get('client_account') or params.get('client_mode') == 'analitica') and
-                          (params.get('supplier_account') or params.get('supplier_mode') == 'analitica'))}
+            'ready': bool(plan and banks and params.get('saved'))}
 
 
 @router.post('/company/{company_id}/motor/params')
@@ -137,9 +137,11 @@ async def save_params(company_id: str, req: Request):
         sm = 'analitica' if obj.get('supplier_mode') == 'analitica' else 'unica'
         params = {
             'client_mode': cm, 'supplier_mode': sm,
-            'client_account': _check_account(plan, obj.get('client_account'), 'Conta de clientes', cm == 'unica'),
-            'supplier_account': _check_account(plan, obj.get('supplier_account'), 'Conta de fornecedores', sm == 'unica'),
-            'transit_account': _check_account(plan, obj.get('transit_account'), 'Conta transitória'),
+            # Todas opcionais: sem conta, o motor deixa o movimento pendente para o operador.
+            'client_account': _check_account(plan, obj.get('client_account'), 'Conta de clientes', False) if cm == 'unica' else '',
+            'supplier_account': _check_account(plan, obj.get('supplier_account'), 'Conta de fornecedores', False) if sm == 'unica' else '',
+            'transit_account': _check_account(plan, obj.get('transit_account'), 'Conta transitória', False),
+            'saved': True,
         }
         db.execute('INSERT INTO motor_params_v109 VALUES (?,?,?) ON CONFLICT(company_id) DO UPDATE SET params_json=excluded.params_json,updated_at=excluded.updated_at',
                    (cid, json.dumps(params), _now()))
@@ -409,7 +411,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
             'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores)},
-            'params_ok': bool(params.get('transit_account'))}, plan
+            'params_ok': bool(params.get('saved')), 'params': params}, plan
 
 
 @router.get('/company/{company_id}/motor/lancamentos')

@@ -178,3 +178,16 @@ def test_editar_conta_bancaria_e_exclusao_protegida(client):
     assert t.post('/api/v3/company/a/banks', json={'name': 'OUTRO BANCO', 'compe': '001', 'dominio_code': '9'}, headers=h).status_code == 200
     novo = [b for b in t.get('/api/v3/company/a').json()['banks'] if b['id'] != 'bk'][0]['id']
     assert t.delete(f'/api/v11/company/a/motor/banks/{novo}', headers=h).status_code == 200
+
+
+def test_lancamentos_aparecem_sem_contrapartidas_e_parametros_opcionais(client):
+    t, h = client
+    L = t.get(f'/api/v11/company/a/motor/lancamentos?{Q}').json()
+    assert len(L['items']) == 3 and L['params_ok'] is False
+    cli = L['items'][0]
+    assert cli['layer'] == 'CLIENTE' and cli['contra'] == '' and cli['status'] == 'PENDENTE'
+    # só a transitória vazia (um banco só) é aceita
+    assert t.post('/api/v11/company/a/motor/params', json={'client_mode': 'unica', 'client_account': '504',
+                  'supplier_mode': 'unica', 'supplier_account': '', 'transit_account': ''}, headers=h).status_code == 200
+    L = t.get(f'/api/v11/company/a/motor/lancamentos?{Q}').json()
+    assert L['params_ok'] is True and L['items'][0]['contra'] == '504'
