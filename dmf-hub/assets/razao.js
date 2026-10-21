@@ -13,7 +13,7 @@
   const antSel = () => ['D', 'C'].map(l => [...S.sel[l]].map(k => S.byK[k]).find(x => x && x.anterior)).find(Boolean);
   const dt = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  const S = { csrf: '', cid: '', contas: [], conta: '', d: null, byK: {}, matches: {}, show: 'open', mes: '', q: '', sel: { D: new Set(), C: new Set() }, last: { D: null, C: null }, origem: 'manual', focus: null, sugChecked: new Set() };
+  const S = { csrf: '', cid: '', contas: [], conta: '', d: null, byK: {}, matches: {}, show: 'open', mes: '', q: '', sel: { D: new Set(), C: new Set() }, last: { D: null, C: null }, origem: 'manual', focus: null, sugChecked: new Set(), qs: { D: '', C: '' }, sort: { D: { col: '', dir: 1 }, C: { col: '', dir: 1 } } };
   let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
   const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('dmf.razao.' + k); localStorage.setItem('dmf.razao.' + k, v); } catch (_) { return null; } };
 
@@ -92,13 +92,54 @@
     if (S.show === 'open' && x.conciliacao) return false;
     if (S.show === 'done' && !x.conciliacao) return false;
     if (S.mes && x.data.slice(0, 7) !== S.mes) return false;
-    if (S.q) {
-      const q = S.q.toLowerCase(), num = q.replace(/[^\d,.]/g, '');
-      const val = num && /\d/.test(num) ? (num.includes(',') ? num.replace(/\./g, '').replace(',', '.') : num) : null;
-      const hay = (x.historico + ' ' + x.numero + ' ' + x.contrapartida + ' ' + dt(x.data)).toLowerCase();
-      if (!hay.includes(q) && !(val && (x.valor === val || x.valor.startsWith(val + '.') || x.valor === Number(val).toFixed(2)))) return false;
-    }
+    if (S.q && !busca(x, S.q)) return false;
+    if (S.qs[x.lado] && !busca(x, S.qs[x.lado])) return false;
     return true;
+  }
+
+  /* Busca: cada palavra precisa aparecer (histórico, número, contrapartida ou data), sem
+     diferenciar acento nem maiúscula. Um número também procura o valor: "1.500,00" acha o valor exato,
+     "1500" de 1.500,00 a 1.500,99, "1.5" os valores que começam assim; ">5000", "<=100" e "1000-2000" são faixas. */
+  const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const numero = t => { t = t.replace(/^r\$/, ''); if (!/^\d[\d.]*(,\d{0,2})?$|^\d+\.\d{1,2}$/.test(t)) return null; return Number(/,/.test(t) || /\.\d{3}(\.|$)/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t); };
+  function termo(x, t, hay) {
+    const v = cents(val(x)) / 100;
+    let m = /^(>=|<=|>|<)(.+)$/.exec(t);
+    if (m) { const n = numero(m[2]); if (n === null) return hay.includes(t); return m[1] === '>' ? v > n : m[1] === '<' ? v < n : m[1] === '>=' ? v >= n : v <= n; }
+    m = /^([\d.,]+)-([\d.,]+)$/.exec(t);
+    if (m && numero(m[1]) !== null && numero(m[2]) !== null) { const a = numero(m[1]), b = numero(m[2]); return v >= Math.min(a, b) && v <= Math.max(a, b); }
+    if (hay.includes(t)) return true;
+    const n = numero(t);
+    if (n === null) return false;
+    return Math.round(n * 100) === Math.round(v * 100) || (!/,/.test(t) && Math.trunc(v) === n) || (/[.,]/.test(t) && brl(v).startsWith(t));   // 1500 → 1.500,00 a 1.500,99; 1.5 → começa com 1.5
+  }
+  function busca(x, q) {
+    const hay = norm([x.anterior ? 'saldo anterior' : x.historico, x.numero, x.contrapartida, dt(x.data)].join(' '));
+    return norm(q).split(/\s+/).filter(Boolean).every(t => termo(x, t, hay));
+  }
+
+  /* Ordenação por coluna, independente em cada lado. O saldo anterior fica sempre no topo. */
+  const COMPARA = {
+    data: (a, b) => a.data.localeCompare(b.data),
+    historico: (a, b) => norm(a.historico).localeCompare(norm(b.historico), 'pt-BR'),
+    valor: (a, b) => cents(val(a)) - cents(val(b)),
+  };
+  function ordena(rows, l) {
+    const o = S.sort[l]; if (!o.col || !COMPARA[o.col]) return rows;
+    const ix = new Map(rows.map((x, i) => [x.k, i]));
+    return rows.slice().sort((a, b) => ((!!b.anterior) - (!!a.anterior)) || (COMPARA[o.col](a, b) * o.dir) || (ix.get(a.k) - ix.get(b.k)));
+  }
+  function cabecalhos() {
+    document.querySelectorAll('.sc-cols[data-side]').forEach(h => {
+      const o = S.sort[h.dataset.side];
+      h.querySelectorAll('[data-sort]').forEach(b => {
+        const on = o.col === b.dataset.sort;
+        b.classList.toggle('on', on); b.dataset.dir = on ? (o.dir > 0 ? 'asc' : 'desc') : '';
+        b.setAttribute('aria-sort', on ? (o.dir > 0 ? 'ascending' : 'descending') : 'none');
+        const nome = b.textContent.trim(), txt = b.dataset.sort === 'valor' ? ['do menor para o maior', 'do maior para o menor'] : b.dataset.sort === 'data' ? ['do mais antigo para o mais recente', 'do mais recente para o mais antigo'] : ['de A a Z', 'de Z a A'];
+        b.title = on ? `${nome}: ${o.dir > 0 ? txt[0] : txt[1]}. Clique para inverter.` : `Ordenar por ${nome.toLowerCase()}`;
+      });
+    });
   }
 
   function hintSet() {
@@ -123,9 +164,9 @@
   }
 
   function render() {
-    const h = hintSet();
+    const h = hintSet(); cabecalhos();
     ['D', 'C'].forEach(l => {
-      const rows = S.d.itens.filter(x => x.lado === l && visible(x));
+      const rows = ordena(S.d.itens.filter(x => x.lado === l && visible(x)), l);
       const list = $('list' + l), top = list.scrollTop;
       list.innerHTML = rows.length ? rows.map(x => rowHtml(x, h.side === l && h.vals.has(cents(x.valor)))).join('') : `<li class="none">${S.show === 'open' ? 'Nada em aberto' : 'Nenhum lançamento'} com esses filtros.</li>`;
       list.scrollTop = top;
@@ -256,6 +297,14 @@
   $('segShow').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setShow(b.dataset.v); });
   $('selMes').addEventListener('change', e => { S.mes = e.target.value; render(); });
   let qt; $('q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 160); });
+  ['qD', 'qC'].forEach(id => { let t; $(id).addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { S.qs[e.target.dataset.side] = e.target.value.trim(); render(); }, 160); }); });
+  document.querySelectorAll('.sc-cols[data-side]').forEach(h => h.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-sort]'); if (!b || ev.detail > 1) return;     // duplo clique conta como um clique só
+    const o = S.sort[h.dataset.side], col = b.dataset.sort;
+    if (o.col === col) o.dir = -o.dir; else { o.col = col; o.dir = col === 'valor' ? -1 : 1; }   // valor começa do maior; texto e data, de A a Z / mais antigo
+    pref('sort', JSON.stringify(S.sort)); render();
+  }));
+  try { const o = JSON.parse(pref('sort') || 'null'); if (o && o.D && o.C) S.sort = { D: { col: o.D.col || '', dir: o.D.dir === -1 ? -1 : 1 }, C: { col: o.C.col || '', dir: o.C.dir === -1 ? -1 : 1 } }; } catch (_) {}
   document.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
     const l = b.dataset.all; S.origem = 'manual'; S.focus = null;
     $('list' + l).querySelectorAll('.row:not(.done)').forEach(e => S.sel[l].add(e.dataset.k)); render(); tray();

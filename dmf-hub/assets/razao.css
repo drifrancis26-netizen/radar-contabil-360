@@ -55,6 +55,17 @@ main.rz{max-width:1560px;padding-top:28px;padding-bottom:140px}
 .link{margin-left:auto;border:0;background:none;color:var(--brand);font-size:var(--fs-sm);font-weight:500;cursor:pointer;padding:0}
 .link:hover{text-decoration:underline}
 .sc-cols,.row{display:grid;grid-template-columns:28px 78px minmax(0,1fr) 120px;gap:10px;align-items:center}
+.sc-q{padding:0 16px 12px}
+.sc-q input{width:100%;height:34px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);padding:0 10px;font-size:var(--fs-sm)}
+.sc-q input:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
+.sc-cols button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;border-radius:4px;padding:2px 4px;margin:-2px -4px;color:inherit;font:inherit}
+.sc-cols button.r{justify-self:end}
+.sc-cols button:hover{color:var(--ink);background:var(--surface-3)}
+.sc-cols button:focus-visible{box-shadow:var(--ring)}
+.sc-cols button::after{content:'↕';font-size:10px;opacity:.35}
+.sc-cols button.on{color:var(--brand);font-weight:600}
+.sc-cols button.on[data-dir=asc]::after{content:'▲';opacity:1}
+.sc-cols button.on[data-dir=desc]::after{content:'▼';opacity:1}
 .sc-cols{padding:8px 16px;border-top:1px solid var(--line);border-bottom:1px solid var(--line-strong);background:var(--surface-2);font-size:var(--fs-xs);color:var(--muted);font-weight:500}
 .r{text-align:right}
 .list{list-style:none;margin:0;padding:0;max-height:calc(100vh - 330px);min-height:240px;overflow:auto;overscroll-behavior:contain}

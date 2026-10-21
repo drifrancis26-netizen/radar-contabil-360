@@ -60,7 +60,7 @@
           <button type="button" role="radio" aria-checked="false" data-v="all">Todos</button>
         </div>
         <select id="selMes" aria-label="Mês"></select>
-        <input type="search" id="q" placeholder="Buscar histórico, número, valor…" aria-label="Buscar">
+        <input type="search" id="q" placeholder="Buscar nos dois lados: histórico, número ou valor" aria-label="Buscar nos dois lados">
         <button type="button" class="btn ghost sug-btn" id="btnSug"><span>Sugestões</span><b id="sugN">0</b></button>
       </div>
       <p class="orfas" id="orfas" hidden></p>
@@ -68,12 +68,14 @@
       <div class="sides">
         <section class="side-col" aria-labelledby="tD">
           <header class="sc-head"><h3 id="tD">Débitos</h3><span class="num" id="sumD"></span><button type="button" class="link" data-all="D">Selecionar visíveis</button></header>
-          <div class="sc-cols" aria-hidden="true"><span></span><span>Data</span><span>Histórico</span><span class="r">Valor</span></div>
+          <div class="sc-q"><input type="search" id="qD" data-side="D" placeholder="Buscar nos débitos: histórico ou valor" aria-label="Buscar nos débitos" title="Texto: todas as palavras precisam aparecer no histórico (ex.: agro nf 1520).&#10;Valor: 1.500,00 acha o valor exato; 1500 acha de 1.500,00 a 1.500,99; 1.5 acha os que começam assim.&#10;Faixa: &gt;5000, &lt;100 ou 1000-2000."></div>
+          <div class="sc-cols" data-side="D"><span></span><button type="button" data-sort="data">Data</button><button type="button" data-sort="historico">Histórico</button><button type="button" class="r" data-sort="valor">Valor</button></div>
           <ul class="list" id="listD" role="listbox" aria-multiselectable="true" aria-label="Débitos"></ul>
         </section>
         <section class="side-col" aria-labelledby="tC">
           <header class="sc-head"><h3 id="tC">Créditos</h3><span class="num" id="sumC"></span><button type="button" class="link" data-all="C">Selecionar visíveis</button></header>
-          <div class="sc-cols" aria-hidden="true"><span></span><span>Data</span><span>Histórico</span><span class="r">Valor</span></div>
+          <div class="sc-q"><input type="search" id="qC" data-side="C" placeholder="Buscar nos créditos: histórico ou valor" aria-label="Buscar nos créditos" title="Texto: todas as palavras precisam aparecer no histórico (ex.: agro nf 1520).&#10;Valor: 1.500,00 acha o valor exato; 1500 acha de 1.500,00 a 1.500,99; 1.5 acha os que começam assim.&#10;Faixa: &gt;5000, &lt;100 ou 1000-2000."></div>
+          <div class="sc-cols" data-side="C"><span></span><button type="button" data-sort="data">Data</button><button type="button" data-sort="historico">Histórico</button><button type="button" class="r" data-sort="valor">Valor</button></div>
           <ul class="list" id="listC" role="listbox" aria-multiselectable="true" aria-label="Créditos"></ul>
         </section>
       </div>

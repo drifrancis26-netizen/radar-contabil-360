@@ -48,3 +48,12 @@
   o painel funciona e mostra "Tentar de novo".
 - Conciliador de Razão: o passo 1 da tela inicial ("Relatórios › Contabilidade › Razão") se
   sobrepunha ao número do passo; corrigido.
+
+## v1.4.1
+- Conciliador de Razão: busca própria em cada lado (Débitos e Créditos), além da busca geral.
+  Por histórico (todas as palavras, sem diferenciar acento), número, contrapartida ou data, e por
+  valor: `1.500,00` exato, `1500` de 1.500,00 a 1.500,99, `1.5` os que começam assim, faixas
+  `>5000`, `<100`, `1000-2000`.
+- Clicar no título da coluna (Data, Histórico, Valor) ordena aquele lado; clicar de novo inverte
+  (valor começa do maior; histórico de A a Z). Duplo clique conta como um clique. A ordem escolhida
+  fica guardada. O saldo anterior continua sempre no topo.
