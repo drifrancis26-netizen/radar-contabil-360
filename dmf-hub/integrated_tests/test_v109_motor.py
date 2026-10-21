@@ -273,3 +273,35 @@ def test_reproduz_o_txt_validado_no_dominio():
     iguais = sum(1 for a, b in zip(mine, L) if a == b)
     assert all(a == b or b != X.limpar(b) for a, b in zip(mine, L))     # só difere onde o modelo tinha acento/símbolo
     assert iguais / len(L) > 0.99
+
+
+def test_planilha_de_pendencias_ida_e_volta_do_cliente(client):
+    import io
+    from openpyxl import load_workbook
+    t, h = client
+    t.post('/api/v11/company/a/motor/params', json=PARAMS, headers=h)       # cliente 504 -> sobram tarifa e PIX desconhecido
+    r = t.get(f'/api/v11/company/a/motor/pendencias.xlsx?{Q}')
+    assert r.status_code == 200 and r.headers['x-dmf-linhas'] == '2'
+    wb = load_workbook(io.BytesIO(r.content))
+    ws = wb['Lançamentos']
+    assert wb['_dmf'].sheet_state == 'hidden' and ws.protection.sheet
+    linhas = [row for row in ws.iter_rows(min_row=11, values_only=True) if row[0] is not None]
+    assert [x[0] for x in linhas] == [1, 2] and linhas[1][5] == 77.0       # saída de 77,00
+    assert ws['H11'].protection.locked is False and ws['C11'].protection.locked is True
+    ws['G12'] = 'Despesa da empresa'; ws['H12'] = 'Conserto do caminhão'; ws['I12'] = '553'
+    ws['H11'] = 'Tarifa'
+    ws['F11'] = 999                                                            # linha adulterada: valor não confere
+    buf = io.BytesIO(); wb.save(buf)
+    r = t.post('/api/v11/company/a/motor/pendencias/import', files={'file': ('p.xlsx', buf.getvalue())}, headers=h)
+    assert r.status_code == 200 and r.json() == {'saved': 1, 'rejected': 1, 'bank_upload_id': 'up'}
+    L = t.get(f'/api/v11/company/a/motor/lancamentos?{Q}').json()['items']
+    assert L[2]['client_note']['descricao'] == 'Conserto do caminhão'
+    assert L[2]['history'].startswith('Conserto do caminhão - DOC 553 - ')
+    assert 'client_note' not in L[1]
+    # a descrição do cliente vai para o histórico do lançamento aprovado
+    t.post('/api/v11/company/a/motor/decision', json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR',
+           'items': [{'bank_row': 2, 'contra': '880'}]}, headers=h)
+    t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '1'}, headers=h)
+    assert 'CONSERTO DO CAMINHAO - DOC 553' in t.get(f'/api/v11/company/a/motor/export?{Q}').text
+    # planilha de outro tipo é recusada
+    assert t.post('/api/v11/company/a/motor/pendencias/import', files={'file': ('x.xlsx', b'nada')}, headers=h).status_code == 422

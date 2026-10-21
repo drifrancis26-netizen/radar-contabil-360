@@ -348,7 +348,7 @@ function Dashboard({ go, onDownload }) {
         React.createElement(SectionHead, { eyebrow: "CENTRO DE CONTROLE \u00B7 VIS\u00C3O 360\u00B0", title: "Intelig\u00EAncia para decidir com precis\u00E3o", description: "Indicadores calculados exclusivamente com os documentos e registros da empresa ativa. Os dados de demonstra\u00E7\u00E3o s\u00E3o fict\u00EDcios.", action: React.createElement("button", { className: "btn-primary", onClick: () => go('audit') },
                 React.createElement(I, { name: "shield", size: 16 }),
                 " Executar auditoria") }),
-        React.createElement("div", { className: "surface overflow-hidden mb-6", style: { background: 'linear-gradient(110deg,#111d40 0%,#1e2b5c 65%,#3730a3 115%)', borderColor: '#26345c' } },
+        React.createElement("div", { className: "surface overflow-hidden mb-6", style: { background: 'linear-gradient(110deg,#163b34 0%,#24564c 65%,#0a3d33 115%)', borderColor: '#2b574e' } },
             React.createElement("div", { className: "p-6 md:p-7 grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-6 items-center text-white" },
                 React.createElement("div", null,
                     React.createElement("div", { className: "text-[10px] uppercase tracking-[.16em] text-indigo-200 font-bold mb-2" }, current.demo ? 'AMBIENTE FICTÍCIO · SEM DADOS REAIS' : 'EMPRESA ATIVA · AMBIENTE LOCAL'),
@@ -358,8 +358,8 @@ function Dashboard({ go, onDownload }) {
                         React.createElement("span", { className: "rounded-lg bg-white/10 text-white/80 text-xs px-3 py-2" }, current.taxRegime),
                         React.createElement("span", { className: "rounded-lg bg-white/10 text-white/80 text-xs px-3 py-2" }, s.coverage))),
                 React.createElement("div", { className: "flex items-center gap-4" },
-                    React.createElement("div", { className: "relative w-20 h-20 flex items-center justify-center rounded-full", style: { background: health === null ? 'rgba(255,255,255,.14)' : `conic-gradient(#67e8f9 ${health}%,rgba(255,255,255,.14) 0)` } },
-                        React.createElement("div", { className: "w-[66px] h-[66px] bg-[#1c2a55] rounded-full flex justify-center items-center flex-col" },
+                    React.createElement("div", { className: "relative w-20 h-20 flex items-center justify-center rounded-full", style: { background: health === null ? 'rgba(255,255,255,.14)' : `conic-gradient(#81dfcc ${health}%,rgba(255,255,255,.14) 0)` } },
+                        React.createElement("div", { className: "w-[66px] h-[66px] bg-[#224f46] rounded-full flex justify-center items-center flex-col" },
                             React.createElement("span", { className: "font-bold text-[23px] tabular-nums" }, health === null ? '—' : health),
                             React.createElement("span", { className: "text-[9px] text-indigo-200" }, "/ 100"))),
                     React.createElement("div", null,
@@ -1212,7 +1212,7 @@ function FiscalDomino() {
             React.createElement("p", { className: "mt-4 text-sm text-slate-600" }, "O perfil de contas (408, 411, 417, 2334) \u00E9 espec\u00EDfico da Gr\u00E3os da Terra. Cadastre/selecione a empresa 743 para utiliz\u00E1-lo; outras empresas exigem mapeamento de contas e acumuladores aprovado.")) : React.createElement(React.Fragment, null,
             React.createElement("div", { className: "bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-900 mb-4" }, "Antes de conferir, confirme se o fiscal da matriz e o cont\u00E1bil marcado como CONSOLIDADO possuem efetivamente a mesma abrang\u00EAncia. O relat\u00F3rio fiscal por per\u00EDodo n\u00E3o permite diferen\u00E7as mensais."),
             React.createElement("div", { className: "surface overflow-hidden" },
-                React.createElement("iframe", { src: "/fiscal", title: "Confer\u00EAncia fiscal versus cont\u00E1bil Dom\u00EDnio", style: { width: '100%', height: '1050px', border: '0', background: '#f8fafc' } }))));
+                React.createElement("iframe", { src: "/fiscal", title: "Confer\u00EAncia fiscal versus cont\u00E1bil Dom\u00EDnio", style: { width: '100%', height: '1050px', border: '0', background: '#f7f8f7' } }))));
 }
 function FilesArchive() {
     const { current } = useCompanies();
@@ -1337,8 +1337,8 @@ function App() {
     const nav = [{ id: 'dashboard', label: 'Visão geral', icon: 'grid' }, { id: 'companies', label: 'Empresas', icon: 'building' }, { id: 'sieg', label: 'SIEG Fiscal', icon: 'receipt' }, { id: 'audit', label: 'Auditoria contábil', icon: 'shield' }, { id: 'fiscal', label: 'Fiscal × Contábil', icon: 'receipt' }, { id: 'files', label: 'Biblioteca', icon: 'file' }, { id: 'reconcile', label: 'Conciliação Financeira', icon: 'exchange' }];
     const titles = { dashboard: 'Visão geral', companies: 'Empresas', sieg: 'SIEG Fiscal', audit: 'Auditoria contábil', fiscal: 'Fiscal × Contábil', files: 'Biblioteca', reconcile: 'Conciliação Financeira' };
     const hits = search.trim() ? ([...scoped.notes.map(n => ({ name: n.accessKey + ' · ' + n.type, sub: n.issuer, tab: 'sieg' })), ...scoped.issues.map(n => ({ name: n.code + ' · ' + n.type, sub: n.description, tab: 'audit' })), ...scoped.imports.map(n => ({ name: n.filename, sub: n.kind, tab: 'companies' }))].filter(x => (x.name + ' ' + x.sub).toLowerCase().includes(search.toLowerCase())).slice(0, 6)) : [];
-    return React.createElement("div", { className: "min-h-screen flex bg-[#f8fafc]", style: { fontFamily: 'Inter,ui-sans-serif,system-ui,sans-serif' } },
-        React.createElement("aside", { className: "desktop-sidebar sticky top-0 h-screen w-[258px] min-w-[258px] bg-[#0f172a] flex flex-col text-white z-20 border-r border-slate-800" },
+    return React.createElement("div", { className: "min-h-screen flex bg-[#f7f8f7]", style: { fontFamily: 'Inter,ui-sans-serif,system-ui,sans-serif' } },
+        React.createElement("aside", { className: "desktop-sidebar sticky top-0 h-screen w-[258px] min-w-[258px] bg-[#101915] flex flex-col text-white z-20 border-r border-slate-800" },
             React.createElement("div", { className: "flex items-center gap-3 px-[22px] h-[91px] border-b border-white/[.08]" },
                 React.createElement("span", { className: "h-10 w-10 shrink-0 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-900/40" },
                     React.createElement(I, { name: "grid", size: 22 })),
@@ -1411,7 +1411,7 @@ function App() {
                         React.createElement(I, { name: "chevron", size: 14, className: "text-slate-400 shrink-0 pointer-events-none" })),
                     React.createElement("button", { onClick: () => setModal('settings'), title: "Configura\u00E7\u00F5es e backup", className: "shrink-0 border border-slate-200 w-10 h-10 rounded-xl hidden sm:flex items-center justify-center text-slate-500 hover:bg-slate-50" },
                         React.createElement(I, { name: "settings", size: 18 })),
-                    React.createElement("span", { className: "bg-[#101a36] shrink-0 text-white rounded-full w-10 h-10 flex items-center justify-center font-semibold text-[11px]" }, "DM"))),
+                    React.createElement("span", { className: "bg-[#14322c] shrink-0 text-white rounded-full w-10 h-10 flex items-center justify-center font-semibold text-[11px]" }, "DM"))),
             React.createElement("main", { className: "main-padding w-full max-w-[1640px] mx-auto px-8 py-8 pb-28 md:pb-10 min-w-0 flex-1" },
                 storageError && React.createElement("div", { className: "rounded-xl p-4 mb-5 text-xs flex gap-3 bg-rose-50 border border-rose-200 text-rose-700" },
                     React.createElement(I, { name: "alert", size: 17 }),
@@ -1431,7 +1431,7 @@ function App() {
                         current?.cnpj || 'Não selecionada',
                         " \u00B7 \u00DAltima importa\u00E7\u00E3o: ",
                         dateFmt(scoped.sync))))),
-        React.createElement("div", { className: "mobile-bottom hidden fixed bottom-0 left-0 right-0 h-[65px] bg-[#0f172a] border-t border-slate-800 z-30 justify-around items-center px-2" }, nav.map(n => React.createElement("button", { onClick: () => go(n.id), key: n.id, className: 'flex flex-col items-center gap-1 text-[9px] font-medium ' + (page === n.id ? 'text-indigo-300' : 'text-slate-400') },
+        React.createElement("div", { className: "mobile-bottom hidden fixed bottom-0 left-0 right-0 h-[65px] bg-[#101915] border-t border-slate-800 z-30 justify-around items-center px-2" }, nav.map(n => React.createElement("button", { onClick: () => go(n.id), key: n.id, className: 'flex flex-col items-center gap-1 text-[9px] font-medium ' + (page === n.id ? 'text-indigo-300' : 'text-slate-400') },
             React.createElement(I, { name: n.icon, size: 20 }),
             n.id === 'dashboard' ? 'Início' : n.id === 'companies' ? 'Empresas' : n.id === 'sieg' ? 'SIEG' : n.id === 'audit' ? 'Auditoria' : n.id === 'fiscal' ? 'Fiscal' : n.id === 'files' ? 'Arquivos' : 'Financeiro'))),
         modal === 'create' && React.createElement(CompanyModal, { notify: notify, onClose: () => setModal(null) }),

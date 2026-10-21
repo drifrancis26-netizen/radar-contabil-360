@@ -64,6 +64,10 @@ def _schema(db):
         description TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(company_id,code))''')
     db.execute('''CREATE TABLE IF NOT EXISTS motor_export_v109 (
         company_id TEXT PRIMARY KEY, settings_json TEXT NOT NULL, updated_at TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_client_notes_v109 (
+        company_id TEXT NOT NULL, bank_upload_id TEXT NOT NULL, bank_row INTEGER NOT NULL,
+        tipo TEXT NOT NULL DEFAULT '', descricao TEXT NOT NULL DEFAULT '', documento TEXT NOT NULL DEFAULT '',
+        obs TEXT NOT NULL DEFAULT '', imported_at TEXT NOT NULL, PRIMARY KEY(company_id,bank_upload_id,bank_row))''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_motor_parties_v109 ON motor_parties_v109(company_id,role)')
     db.execute('CREATE INDEX IF NOT EXISTS idx_motor_rules_v109 ON motor_rules_v109(company_id,priority)')
 
@@ -494,7 +498,18 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     dec = {row[0]: {'status': row[1], 'lines': json.loads(row[2]), 'rationale': row[3], 'reviewed_at': row[4]}
            for row in db.execute('SELECT bank_row,status,lines_json,rationale,reviewed_at FROM motor_decisions_v109 WHERE company_id=? AND bank_upload_id=?', (cid, bid))}
     plan = _plan(db, cid)
+    notas = {r[0]: {'tipo': r[1], 'descricao': r[2], 'documento': r[3], 'obs': r[4], 'imported_at': r[5]} for r in db.execute(
+        'SELECT bank_row,tipo,descricao,documento,obs,imported_at FROM motor_client_notes_v109 WHERE company_id=? AND bank_upload_id=?', (cid, bid))}
     for s in sugs:
+        n = notas.get(s['bank_row'])
+        if n:
+            s['client_note'] = n
+            # o que o cliente contou vira o começo do histórico (o contador ainda escolhe a conta)
+            frase = ' - '.join(x for x in (n['descricao'] or n['tipo'], n['documento'] and f'DOC {n["documento"]}') if x)
+            if frase:
+                s['history'] = f'{frase} - {s["history"]}'[:512]
+                for ln in s['lines']:
+                    ln['history'] = s['history']
         d = dec.get(s['bank_row'])
         s['decision'] = d or {'status': 'PENDENTE'}
         for ln in (d['lines'] if d and d['status'] == 'APROVADO' else s['lines']):
@@ -557,6 +572,75 @@ async def decision(company_id: str, req: Request):
             n += 1
     return {'saved': True, 'count': n, 'action': action,
             'scope': 'Aprovação de lançamento sugerido para exportação; nada foi lançado na Domínio.'}
+
+
+@router.get('/company/{company_id}/motor/pendencias.xlsx')
+def pendencias_xlsx(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = ''):
+    """Planilha para o cliente descrever os movimentos que ficaram sem contrapartida."""
+    _local(req, False); cid = only(company_id); ensure_plan(cid)
+    from planilha_pendencias import montar
+    with _db() as db:
+        out, _ = _compute(db, cid, bank_upload_id, finance_source_id)
+    itens = [s for s in out['items'] if s['decision']['status'] != 'APROVADO' and not s.get('contra')]
+    if not itens:
+        raise HTTPException(409, 'Não há lançamentos sem contrapartida neste extrato')
+    datas = sorted(s['date'] for s in out['items'])
+    raw = montar(out['company']['name'], _fmt_cnpj(out['company']['cnpj']), out['bank_name'],
+                 f'{_br(datas[0])} a {_br(datas[-1])}', itens,
+                 {'company_id': cid, 'bank_upload_id': out['bank_upload_id']})
+    nome = f'pendencias_{out["company"]["cnpj"]}_{datas[0][:7]}.xlsx'
+    return Response(raw, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="{nome}"', 'X-DMF-Linhas': str(len(itens))})
+
+
+@router.post('/company/{company_id}/motor/pendencias/import')
+async def pendencias_import(company_id: str, req: Request):
+    """Volta da planilha preenchida pelo cliente: grava as descrições por movimento."""
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    from planilha_pendencias import ler
+    form = await req.form(max_files=1, max_fields=4)
+    try:
+        f = form.get('file')
+        if not f:
+            raise HTTPException(422, 'Selecione a planilha preenchida pelo cliente')
+        raw = await f.read(MAX_BYTES + 1)
+    finally:
+        await form.close()
+    if len(raw) > MAX_BYTES:
+        raise HTTPException(413, 'Arquivo excede 15 MB')
+    try:
+        meta, respostas = ler(raw)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    if meta.get('company_id') != cid:
+        raise HTTPException(409, 'Esta planilha é de outra empresa')
+    bid = str(meta.get('bank_upload_id') or '')
+    with _db() as db:
+        _schema(db)
+        row = db.execute("SELECT 1 FROM uploads WHERE company_id=? AND id=? AND kind='bank'", (cid, bid)).fetchone()
+        if not row:
+            raise HTTPException(409, 'O extrato desta planilha não está mais salvo nesta empresa')
+        from classifier_v109 import cents
+        extrato = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
+        ok, recusadas, now = 0, [], _now()
+        for r in respostas:
+            i = r['bank_row']
+            x = extrato[i] if 0 <= i < len(extrato) else None
+            # a linha precisa continuar sendo o mesmo movimento (data e valor), senão é ignorada
+            if not x or str(x.get('data', ''))[:10] != r['date'] or cents(x['valor']) != int(r['amount'] * 100):
+                recusadas.append(i); continue
+            db.execute('''INSERT INTO motor_client_notes_v109 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(company_id,bank_upload_id,bank_row)
+                DO UPDATE SET tipo=excluded.tipo,descricao=excluded.descricao,documento=excluded.documento,obs=excluded.obs,imported_at=excluded.imported_at''',
+                       (cid, bid, i, r['tipo'], r['descricao'], r['documento'], r['obs'], now))
+            ok += 1
+        db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, bid, -1,
+                   'RESPOSTAS_CLIENTE', json.dumps({'gravadas': ok, 'recusadas': recusadas}), 'Planilha do cliente importada', now, 'OPERADOR_LOCAL'))
+    return {'saved': ok, 'rejected': len(recusadas), 'bank_upload_id': bid}
+
+
+def _fmt_cnpj(c):
+    c = re.sub(r'\D', '', str(c or ''))
+    return f'{c[:2]}.{c[2:5]}.{c[5:8]}/{c[8:12]}-{c[12:]}' if len(c) == 14 else c
 
 
 def _fmt_valor(v, modo):

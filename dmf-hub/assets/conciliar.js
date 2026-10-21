@@ -20,7 +20,8 @@
     const n = Number(s); return Number.isFinite(n) ? n : null;
   }
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const money = v => { const n = toNum(v); return n === null ? '—' : BRL.format(n); };
+  // sinal de menos tipográfico (−): alinha com os algarismos tabulares e não parece hífen
+  const money = v => { const n = toNum(v); return n === null ? '—' : BRL.format(n).replace(/^-/, '−'); };
   const cents = v => Math.round((toNum(v) || 0) * 100);
   const date = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${m[3]}/${m[2]}` : (s || ''); };
   const dateFull = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (s || ''); };
@@ -582,7 +583,7 @@
   const semConta = x => !isDone(x) && !x.contra && !S.draft[x.bank_row];
   const contaEfetiva = x => S.draft[x.bank_row] || x.contra || '';
   const contraOf = x => { if (isDone(x)) { const ln = x.lines[0] || {}; return toNum(x.amount) < 0 ? ln.debit : ln.credit; } return x.contra; };
-  const rowWords = x => new Set(normTxt([x.description, x.party, x.fin_description].join(' ')).split(' '));
+  const rowWords = x => new Set(normTxt([x.description, x.party, x.fin_description, x.client_note && x.client_note.descricao].join(' ')).split(' '));
   const PREFIXO_BANCO = /^(PIX|TED|DOC|TEF|TRANSF(ERENCIA)?|PAGAMENTO|PAG|PGTO|BOLETO|DEPOSITO|DEP)( (ENVIAD[OA]|RECEBID[OA]|PAGO|PAGA|EFETUAD[OA]|AGENDAD[OA]|EMITID[OA]))?( (DE|PARA|A))?\s+/;
   const LIGA = new Set(['DE', 'DA', 'DO', 'DOS', 'DAS', 'E', 'A', 'O', 'REF', 'N', 'NO', 'NA', 'P', 'PARA', 'COM']);
   function patternOf(x) {
@@ -618,13 +619,14 @@
       : !fn.clientes ? 'Falta o relatório de Saídas da Domínio (clientes).' : !fn.fornecedores ? 'Falta o relatório de Entradas da Domínio (fornecedores).' : '';
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
                 sug: ['Sugeridos a aprovar', x => x.status === 'SUGERIDO' && !isDone(x)], apr: ['Aprovados', isDone] };
-    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.party, x.history, x.amount, x.contra));
+    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo));
     const appr = L.filter(isDone).length;
     const selectable = S.lfilter === 'apr' ? vis.filter(isDone) : vis.filter(x => !isDone(x));
     const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
     const pickedDone = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && isDone(x); });
     const prontos = vis.filter(x => !isDone(x) && contaEfetiva(x));
     const semCodigo = !(S.cfg && S.cfg.export && S.cfg.export.dominio_company_code);
+    const semContra = L.filter(x => !isDone(x) && !x.contra).length, respondidos = L.filter(x => x.client_note).length;
     const groups = S.lfilter === 'pend' ? groupPending(L.filter(F.pend[1])) : [];
     return `<section class="block"><div class="batch">
         <div class="chips">${Object.entries(F).map(([k, [lab, fn]]) => `<button type="button" class="chip${S.lfilter === k ? ' on' : ''}" data-lf="${k}">${esc(lab)} <span class="num">${L.filter(fn).length}</span></button>`).join('')}</div>
@@ -636,6 +638,8 @@
       ${pickedOpen.length ? `<div class="bulk"><b>${pickedOpen.length} selecionado(s)</b><span>Preencher com a conta</span>${acct('bulkAcc', '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" id="bulkFill">Preencher</button><button type="button" class="btn primary small" id="approvePicked">Aprovar selecionados (${pickedOpen.length})</button><button type="button" class="btn link muted-link" id="pickClear">Limpar seleção</button></div>` : ''}
       ${pickedDone.length ? `<div class="bulk"><b>${pickedDone.length} aprovado(s) selecionado(s)</b><button type="button" class="btn ghost small" id="unapprovePicked">Desaprovar selecionados</button><button type="button" class="btn link muted-link" id="pickClear">Limpar seleção</button></div>` : ''}
       ${semCodigo && appr ? `<div class="hint-bar"><span>Para gerar o arquivo da Domínio, informe o código da empresa na Domínio (passo 1).</span><button type="button" class="btn ghost small" data-go="empresa">Informar código</button></div>` : ''}
+      ${semContra || respondidos ? `<div class="client-bar"><div><b>Não dá para classificar só com o financeiro?</b><span>Envie ao cliente a planilha com os ${semContra} lançamentos sem contrapartida. Ele descreve cada operação e você importa a resposta aqui: a descrição aparece no lançamento e entra no histórico.${respondidos ? ` <b>${respondidos} já respondido(s) pelo cliente.</b>` : ''}</span></div>
+        <div class="row-actions"><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
@@ -674,11 +678,11 @@
     return `<tr class="${done ? 'is-done' : ''}" data-row="${x.bank_row}">
       <td class="sel">${(S.lfilter === 'apr') === done ? `<input type="checkbox" data-lpick="${x.bank_row}" ${S.lpicked.has(x.bank_row) ? 'checked' : ''} aria-label="Selecionar">` : ''}</td>
       <td class="d">${date(x.date)}</td>
-      <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small></td>
+      <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td class="acc">${deb}</td><td class="acc">${cred}</td>
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
-      <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(x.confidence.toLowerCase()) : ''}</span><small>${esc(manual ? (x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</small></td>
-      <td class="act">${editing ? `<button type="button" class="btn primary small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
+      <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span><small>${esc(manual ? (x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</small></td>
+      <td class="act">${editing ? `<button type="button" class="btn ghost small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
         : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}</td></tr>`;
   }
 
@@ -724,6 +728,15 @@
     const up = $('unapprovePicked'); if (up) up.onclick = () => unapproveRows([...S.lpicked].filter(r => isDone(byRow(r))));
     p.querySelectorAll('[data-unapprove]').forEach(b => b.onclick = () => unapproveOne(+b.dataset.unapprove));
     p.querySelectorAll('[data-export]').forEach(b => b.onclick = () => download(b.dataset.export, b));
+    const cr = $('clientReply'); if (cr) cr.onchange = async () => {
+      const file = cr.files[0]; cr.value = ''; if (!file) return;
+      try {
+        const f = new FormData(); f.append('file', file);
+        const r = await api(M() + '/pendencias/import', { method: 'POST', body: f });
+        toast(`${r.saved} resposta(s) do cliente importada(s)` + (r.rejected ? ` · ${r.rejected} linha(s) ignorada(s): data ou valor não conferem com o extrato.` : '.'));
+        await autoRun(true);
+      } catch (e) { toast(e.message, true); }
+    };
     p.querySelectorAll('[data-one]').forEach(b => b.onclick = () => approve([{ bank_row: +b.dataset.one, contra: S.draft[+b.dataset.one] || undefined }]));
     p.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { S.editing = +b.dataset.edit; renderPanel(); const i = $('ct' + S.editing); if (i) { i.focus(); i.select(); } });
     p.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { S.editing = null; renderPanel(); });
@@ -765,7 +778,8 @@
     if (!(await unapproveRows([row], true))) return;
     toast('Lançamento desaprovado: saiu do arquivo e voltou para a sugestão do motor.');
     const parecidos = S.motor.items.filter(i => isDone(i) && i.bank_row !== row && sgnOf(i) === sg && contraOf(i) === contra
-      && ((pat.length >= 3 && patternOf(i) === pat) || (party && normTxt(i.party) === party)));
+      // cliente/fornecedor: parecido = mesma pessoa; demais: mesmo trecho de histórico
+      && (['CLIENTE', 'FORNECEDOR'].includes(x.layer) && party ? normTxt(i.party) === party : (pat.length >= 3 && patternOf(i) === pat)));
     if (!parecidos.length) return;
     const escolhidos = await listDialog(`Desaprovar também ${parecidos.length} lançamento(s) parecido(s)?`,
       `Aprovados com a mesma conta <b>${esc(contra)} · ${esc(S.accNames[contra] || '')}</b> e histórico parecido com "${esc(x.description)}".`, parecidos, 'Desaprovar selecionados');
@@ -786,7 +800,8 @@
   async function download(fmt, btn) {
     btn.disabled = true;
     try {
-      const r = await fetch(M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : ''), { credentials: 'same-origin', cache: 'no-store' });
+      const url = fmt === 'pendencias' ? M() + '/pendencias.xlsx?' + S.q : M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : '');
+      const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) {
         const b = await r.json().catch(() => ({})); const msg = typeof b.detail === 'string' ? b.detail : 'Não foi possível gerar o arquivo';
         if (/código da empresa/i.test(msg)) { S.setupOpen = true; renderSetup(); const st = document.querySelector('[data-step=empresa]'); if (st) st.scrollIntoView({ behavior: 'smooth' }); const i = $('eCode'); if (i) i.focus(); }
@@ -795,7 +810,7 @@
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-      toast(fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${r.headers.get('x-dmf-lancamentos') || ''} lançamento(s), conferido antes de baixar.`);
+      toast(fmt === 'pendencias' ? `Planilha com ${r.headers.get('x-dmf-linhas') || ''} lançamento(s) gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${r.headers.get('x-dmf-lancamentos') || ''} lançamento(s), conferido antes de baixar.`);
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {

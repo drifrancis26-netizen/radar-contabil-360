@@ -29,6 +29,34 @@
 - **Exportação**: TXT de largura fixa (registros 01/02/03, ver 1.0.9e) e planilha CSV;
   só lançamentos aprovados.
 
+## 1.0.9g — planilha para o cliente e novo visual
+- **Planilha de pendências para o cliente** (`planilha_pendencias.py`): botão "Planilha para o
+  cliente" na aba Lançamentos gera um .xlsx com os movimentos **sem contrapartida** (data,
+  histórico do banco, quem, entrada/saída) e colunas em amarelo para o cliente preencher:
+  tipo da operação (lista), "O que foi esta operação?", nº da nota/documento e observação.
+  Cabeçalho com empresa, conta, período e totais; filtro, painéis congelados, impressão em
+  paisagem; colunas do Hub protegidas (sem senha). "Importar resposta" lê o mesmo arquivo:
+  cada linha é conferida por data e valor com o extrato (linha alterada é ignorada) e a aba
+  oculta amarra o arquivo à empresa e ao extrato. A resposta aparece no lançamento, entra na
+  busca e no começo do histórico exportado; a conta continua sendo escolha do contador.
+  Tabela aditiva `motor_client_notes_v109`; auditoria `RESPOSTAS_CLIENTE`.
+- **Design system único** (`assets/dmf_ds.css`): uma cor de marca (verde #0E4D40) em todas as
+  telas — o workspace usava índigo/ardósia (Tailwind) e a conciliação verde; Inter empacotada
+  localmente (OFL, `assets/fonts/`), funciona sem internet; escala tipográfica 12–28 px;
+  neutros esverdeados; raios 6/8/12; sombras quase invisíveis.
+- **Conciliação**: barra superior branca translúcida com seletores compactos; valores em
+  algarismos tabulares, saídas em tinta com sinal "−" (vermelho só para erro), entradas em
+  verde; selos com ponto em vez de blocos saturados; filtros como controle segmentado;
+  botão "Aprovar" das linhas secundário (o primário fica para a ação em lote); "Desaprovar"
+  aparece ao passar o mouse; zonas de envio com ícone; diálogos com rodapé de ações.
+- **Workspace (início, Radar 360°, Fiscal × Contábil)**: paleta remapeada para a marca,
+  camada `assets/workspace_ds.css` (títulos sem tracking exagerado, rótulos sem caixa-alta
+  espaçada, textos mínimos de 12–13 px, cabeçalhos de tabela em caixa normal, botões e campos
+  de 36 px, seletor de arquivo nativo estilizado, cartões de ferramenta com ícone
+  monocromático). Corrigido: `workspace.css` começava com um pedaço de `@import` do Google
+  Fonts que fazia o navegador descartar todo o bloco `:root` (fonte e cores base).
+- Desaprovar: para cliente/fornecedor, "parecidos" = mesma pessoa.
+
 ## 1.0.9e — ajustes pedidos no teste
 - **Sugestor só oferece o que está sem contrapartida**: lançamentos com conta sugerida pelo
   motor, preenchida ou aprovada não aparecem mais na janela de parecidos.
@@ -102,7 +130,7 @@ TARIFA PIX…) resolvem a maior parte do restante com poucas definições, que v
   rotas novas em `/api/v11`.
 
 ## Testes
-`test_v109_motor.py` (18: inclui leiaute 01/02/03, inclusão de conta e desaprovar), `test_fiscal_dominio.py` (4 + 1 com PDF real via
+`test_v109_motor.py` (19: inclui leiaute, planilha do cliente 01/02/03, inclusão de conta e desaprovar), `test_fiscal_dominio.py` (4 + 1 com PDF real via
 `DMF_TEST_DOCUMENTS`), `test_v108_residual.py` (9). Suíte: 136 passaram, 28 ignorados.
 
 ## Instalação para teste
