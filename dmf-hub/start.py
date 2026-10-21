@@ -15,13 +15,13 @@ def open_when_ready():
         try:
             with urllib.request.urlopen(f"{URL}/api/health", timeout=0.8) as resp:
                 if resp.status == 200:
-                    print(f"[OK] API pronta. Abrindo {URL}/workspace", flush=True)
-                    webbrowser.open(URL+"/workspace")
+                    print(f"[OK] API pronta. Abrindo {URL}", flush=True)
+                    webbrowser.open(URL+"/")
                     return
         except Exception:
             pass
         time.sleep(0.5)
-    print(f"[AVISO] Nao foi possivel abrir automaticamente. Tente {URL}/workspace no navegador.", flush=True)
+    print(f"[AVISO] Nao foi possivel abrir automaticamente. Abra {URL} no navegador.", flush=True)
 
 def main():
     # O Workspace v1.0 RC1 usa HTML/JS locais. React legado é opcional e não bloqueia a inicialização.
@@ -31,9 +31,9 @@ def main():
             print("[ERRO] A porta 8501 ja esta ocupada: uma versao antiga do Hub pode estar aberta.", flush=True)
             print("Feche a janela do aplicativo antigo (Ctrl+C) e execute novamente.", flush=True)
             sys.exit(2)
-    print("DMF CONTABIL HUB - Edicao de teste GitHub PR2 a PR6", flush=True)
+    print("DMF CONTABIL HUB", flush=True)
     print(f"Local: {URL}", flush=True)
-    print("Uso exclusivo no computador local. Para encerrar, pressione Ctrl+C.", flush=True)
+    print("Uso exclusivo neste computador. Mantenha esta janela aberta enquanto usa o Hub; para encerrar, feche-a ou pressione Ctrl+C.", flush=True)
     threading.Thread(target=open_when_ready, daemon=True).start()
     import uvicorn
     uvicorn.run("server:app", host=HOST, port=PORT, log_level="warning", access_log=False)
