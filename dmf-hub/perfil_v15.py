@@ -18,7 +18,8 @@ from hub_api import _db, _local
 from hub_setup import only, company_record
 
 router = APIRouter(prefix='/api/v15')
-FONTE = 'https://brasilapi.com.br/api/cnpj/v1/{}'
+# a BrasilAPI usa a base da Minha Receita; se uma estiver fora do ar, tenta a outra (mesmo formato)
+FONTES = ('https://brasilapi.com.br/api/cnpj/v1/{}', 'https://minhareceita.org/{}')
 
 
 def _schema(db):
@@ -53,9 +54,19 @@ def resumir(obj: dict) -> dict:
 
 
 def consultar(cnpj: str) -> dict:
-    req = urllib.request.Request(FONTE.format(cnpj), headers={'User-Agent': 'Saldovera/1.4', 'Accept': 'application/json'})
-    with urllib.request.urlopen(req, timeout=8) as r:
-        return json.load(r)
+    erro = None
+    for url in FONTES:
+        req = urllib.request.Request(url.format(cnpj), headers={'User-Agent': 'Saldovera/1.4', 'Accept': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as ex:
+            if ex.code == 404:
+                raise
+            erro = ex
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as ex:
+            erro = ex
+    raise erro
 
 
 def _regime(db, cid):
