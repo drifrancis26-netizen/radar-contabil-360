@@ -106,7 +106,7 @@ def _raras(itens):
     freq = defaultdict(int)
     for x in itens:
         for t in _tokens(x['historico']): freq[t] += 1
-    teto = max(3, len(itens) * 0.10)
+    teto = max(12, len(itens) * 0.10)   # em Razão pequeno o nome do cliente se repete bastante
     return {x['k']: {t for t in _tokens(x['historico']) if freq[t] <= teto and not t.isdigit()} for x in itens}
 
 
