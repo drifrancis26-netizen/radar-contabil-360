@@ -265,8 +265,9 @@
       <details class="export-adv"><summary>Leiaute do arquivo de importação (reproduz o modelo validado na Domínio)</summary>
         <div class="grid3">
           <label class="field"><span class="lbl">Usuário/origem do registro 02 <span class="opt">7 caracteres</span></span><input id="eUser" maxlength="7" value="${esc(e.usuario || 'GERENTE')}"></label>
-          <label class="field"><span class="lbl">Controle do cabeçalho (pos. 44–54) <span class="opt">11 caracteres</span></span><input id="eCtrl" maxlength="11" value="${esc(e.controle_cabecalho || '')}" placeholder="em branco"></label>
-          <label class="field"><span class="lbl">Numeração dos registros 02/03</span><select id="eSeq"><option value="pareada" ${e.sequencia !== 'continua' ? 'selected' : ''}>02 e 03 com o mesmo número (1,1 · 2,2)</option><option value="continua" ${e.sequencia === 'continua' ? 'selected' : ''}>Um número por registro (1,2 · 3,4)</option></select></label>
+          <label class="field"><span class="lbl">Controle do cabeçalho (pos. 44–54) <span class="opt">11 caracteres</span></span><input id="eCtrl" maxlength="11" value="${esc(e.controle_cabecalho ?? 'N0500000117')}" placeholder="N0500000117"></label>
+          <label class="field"><span class="lbl">Numeração dos registros 02/03</span><select id="eSeq"><option value="continua" ${e.sequencia !== 'pareada' ? 'selected' : ''}>Um número por registro: 1,2 · 3,4 (modelo validado)</option><option value="pareada" ${e.sequencia === 'pareada' ? 'selected' : ''}>02 e 03 com o mesmo número: 1,1 · 2,2</option></select></label>
+          <label class="field"><span class="lbl">Codificação</span><select id="eBom"><option value="" ${e.bom ? '' : 'selected'}>Sem BOM (modelo validado)</option><option value="1" ${e.bom ? 'selected' : ''}>UTF-8 com BOM</option></select></label>
           <label class="field span"><span class="lbl">Complemento do registro 02 (pos. 28–150) <span class="opt">até 123 caracteres</span></span><input id="eComp" maxlength="123" value="${esc(e.complemento_02 || '')}" placeholder="em branco"></label>
         </div></details>
       <div class="row-actions"><button class="btn ${e.dominio_company_code ? 'ghost' : 'primary'}">Salvar dados da Domínio</button></div>
@@ -299,7 +300,7 @@
       toast('Empresa cadastrada. Agora importe o plano de contas.'); S.setupOpen = true; await loadCompanies(id);
     });
     on('fExport', async () => {
-      await api(M() + '/export-settings', { method: 'POST', json: { dominio_company_code: $('eCode').value.trim(), usuario: $('eUser').value, controle_cabecalho: $('eCtrl').value, complemento_02: $('eComp').value, sequencia: $('eSeq').value } });
+      await api(M() + '/export-settings', { method: 'POST', json: { dominio_company_code: $('eCode').value.trim(), usuario: $('eUser').value, controle_cabecalho: $('eCtrl').value, complemento_02: $('eComp').value, sequencia: $('eSeq').value, bom: !!$('eBom').value } });
       toast('Dados da Domínio salvos.'); await refreshConfig(); renderSetup(); if (S.motor) renderPanel();
     });
     const cancel = $('cancelNew'); if (cancel) cancel.onclick = () => loadCompanies(recall('cid'));
@@ -643,7 +644,7 @@
       ${vis.length ? `<table class="lanc"><thead><tr><th><input type="checkbox" id="lpAll" aria-label="Selecionar todos deste filtro" ${selectable.length && selectable.every(x => S.lpicked.has(x.bank_row)) ? 'checked' : ''}></th><th>Data</th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Por quê</th><th></th></tr></thead><tbody>${vis.map(lancRow).join('')}</tbody></table>`
         : '<p class="empty-state">Nada neste filtro.</p>'}
       ${rulesBox()}
-      <p class="flow-note"><b>Só os aprovados vão para o arquivo.</b> O que não for aprovado continua aqui: com a sugestão do motor em “Sugeridos a aprovar” ou em “Sem contrapartida”, e entra na próxima vez que você abrir este extrato. <b>Desaprovar</b> tira o lançamento do arquivo e o devolve para a sugestão do motor (ou para “Sem contrapartida”, se o motor não tinha conta). Arquivo TXT de largura fixa, registros 01/02/03, UTF-8 com BOM: o Hub confere tamanho de cada registro, sequência, período, contas e débito = crédito antes de gerar.</p>
+      <p class="flow-note"><b>Só os aprovados vão para o arquivo.</b> O que não for aprovado continua aqui: com a sugestão do motor em “Sugeridos a aprovar” ou em “Sem contrapartida”, e entra na próxima vez que você abrir este extrato. <b>Desaprovar</b> tira o lançamento do arquivo e o devolve para a sugestão do motor (ou para “Sem contrapartida”, se o motor não tinha conta). Arquivo TXT de largura fixa, registros 01/02/03, no mesmo formato de um arquivo já importado com sucesso no Domínio (histórico em maiúsculas, sem acento). O Hub confere tamanho de cada registro, sequência, período, contas e débito = crédito antes de gerar.</p>
     </section>`;
   }
   S._groups = [];

@@ -84,13 +84,17 @@ def _plan(db, cid):
     return plan
 
 
-EXPORT_PADRAO = {'dominio_company_code': '', 'controle_cabecalho': '', 'usuario': 'GERENTE',
-                 'complemento_02': '', 'sequencia': 'pareada'}
+# padrões tirados de um TXT importado com sucesso no Domínio (ver export_dominio_txt)
+EXPORT_PADRAO = {'dominio_company_code': '', 'controle_cabecalho': 'N0500000117', 'usuario': 'GERENTE',
+                 'complemento_02': '', 'sequencia': 'continua', 'bom': False, 'layout_v': 2}
 
 
 def _export_settings(db, cid):
     row = db.execute('SELECT settings_json FROM motor_export_v109 WHERE company_id=?', (cid,)).fetchone()
-    s = dict(EXPORT_PADRAO, **(json.loads(row[0]) if row else {}))
+    salvo = json.loads(row[0]) if row else {}
+    if salvo.get('layout_v') != 2:        # gravado na 1.0.9e, antes do modelo validado: só o código vale
+        salvo = {'dominio_company_code': salvo.get('dominio_company_code', ''), 'usuario': salvo.get('usuario') or 'GERENTE'}
+    s = dict(EXPORT_PADRAO, **salvo)
     if not s['dominio_company_code']:
         try:
             m = db.execute('SELECT dominio_company_code FROM v08_company_meta WHERE company_id=?', (cid,)).fetchone()
@@ -291,10 +295,12 @@ async def save_export_settings(company_id: str, req: Request):
     comp = str(obj.get('complemento_02') or '')
     if len(comp) > 123:
         raise HTTPException(422, 'Complemento do registro 02: no máximo 123 caracteres')
-    seq = obj.get('sequencia') or 'pareada'
+    seq = obj.get('sequencia') or 'continua'
     if seq not in ('pareada', 'continua'):
         raise HTTPException(422, 'Sequência inválida')
-    s = {'dominio_company_code': code, 'controle_cabecalho': ctrl, 'usuario': usuario, 'complemento_02': comp, 'sequencia': seq}
+    ctrl = ctrl if 'controle_cabecalho' in obj else EXPORT_PADRAO['controle_cabecalho']
+    s = {'dominio_company_code': code, 'controle_cabecalho': ctrl, 'usuario': usuario, 'complemento_02': comp,
+         'sequencia': seq, 'bom': bool(obj.get('bom')), 'layout_v': 2}
     with _db() as db:
         _schema(db); company_record(db, cid)
         db.execute('INSERT OR REPLACE INTO motor_export_v109 VALUES (?,?,?)', (cid, json.dumps(s), _now()))
@@ -589,7 +595,7 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
     try:
         body, info = gerar(cfg['dominio_company_code'], out['company']['cnpj'], datas[0], datas[-1], lancs, contas,
                            controle_cabecalho=cfg['controle_cabecalho'], usuario=cfg['usuario'],
-                           complemento_02=cfg['complemento_02'], sequencia=cfg['sequencia'])
+                           complemento_02=cfg['complemento_02'], sequencia=cfg['sequencia'], bom=cfg['bom'])
     except ValueError as e:
         raise HTTPException(422, str(e))
     return Response(body, media_type='text/plain; charset=utf-8',

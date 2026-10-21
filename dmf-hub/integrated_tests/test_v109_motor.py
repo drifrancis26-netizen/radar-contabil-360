@@ -146,18 +146,19 @@ def test_fluxo_completo_sugere_aprova_e_exporta_somente_aprovados(client):
     assert r.status_code == 422 and 'código da empresa' in r.json()['detail']       # sem código Domínio, sem arquivo
     assert t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h).status_code == 200
     raw = t.get(f'/api/v11/company/a/motor/export?{Q}').content
-    assert raw[:3] == b'\xef\xbb\xbf'
-    linhas = raw[3:].decode('utf-8').split('\r\n')
+    assert raw[:2] == b'01'                                                   # sem BOM, como o modelo validado
+    linhas = raw.decode('ascii').split('\r\n')
     assert linhas[-1] == '' and all(linhas[:-1])
     linhas = linhas[:-1]
-    assert linhas[0] == '01' + '0000546' + '11222333000181' + '10/07/2026' + '12/07/2026' + ' ' * 11
+    assert linhas[0] == '01' + '0000546' + '11222333000181' + '10/07/2026' + '12/07/2026' + 'N0500000117'
     assert [l[:2] for l in linhas] == ['01', '02', '03', '02', '03']
     assert [len(l) for l in linhas] == [54, 150, 664, 150, 664]
     assert linhas[1][:20] == '020000001X10/07/2026' and linhas[1][20:27] == 'GERENTE'
-    assert linhas[2][:38] == '03' + '0000001' + '0000009' + '0000504' + '000000000100000'
-    assert linhas[4][:38] == '03' + '0000002' + '0000880' + '0000009' + '000000000007700'
+    assert linhas[2][:38] == '03' + '0000002' + '0000009' + '0000504' + '000000000100000'
+    assert linhas[3][:9] == '020000003'                                       # numeração contínua 1,2 · 3,4
+    assert linhas[4][:38] == '03' + '0000004' + '0000880' + '0000009' + '000000000007700'
     assert linhas[2][557:564] == '0000000' and linhas[2][564:] == ' ' * 100
-    assert 'Tarifa' not in raw.decode('utf-8')                              # sugestão não aprovada fica fora
+    assert 'TARIFA' not in raw.decode('ascii')                              # sugestão não aprovada fica fora
     csv = t.get(f'/api/v11/company/a/motor/export?{Q}&formato=csv').text
     assert 'CLIENTES DIVERSOS' in csv and csv.count('\n') == 3
     from hub_api import _db
@@ -228,12 +229,14 @@ def test_layout_txt_validacoes():
     import export_dominio_txt as X
     ok = [{'date': '2026-07-10', 'debit': '546', 'credit': '909', 'value': '9472.62', 'history': 'H' * 600}]
     body, info = X.gerar('546', '11.222.333/0001-81', '2026-07-01', '2026-07-31', ok, {'546', '909'})
-    l = body[3:].decode('utf-8').split('\r\n')
+    l = body.decode('ascii').split('\r\n')
+    assert X.gerar('546', '11222333000181', '2026-07-01', '2026-07-31', ok, {'546', '909'}, bom=True)[0][:3] == b'\xef\xbb\xbf'
+    h = X.gerar('546', '11222333000181', '2026-07-01', '2026-07-31', [dict(ok[0], history='Adto nº 12 – Pagto Açúcar')], {'546', '909'})[0]
+    assert h.decode('ascii').split('\r\n')[2][45:70] == 'ADTO N. 12 - PAGTO ACUCAR'
     assert l[2][9:38] == '0000546' + '0000909' + '000000000947262' and len(l[2]) == 664   # exemplos do leiaute
     assert l[2][38:45] == ' ' * 7 and l[2][45:557] == 'H' * 512                          # histórico truncado em 512
-    _, i2 = X.gerar('1', '11222333000181', '2026-07-01', '2026-07-31', ok * 2, {'546', '909'}, sequencia='continua')
-    b2, _ = X.gerar('1', '11222333000181', '2026-07-01', '2026-07-31', ok * 2, {'546', '909'}, sequencia='continua')
-    assert [x[2:9] for x in b2[3:].decode().split('\r\n')[1:5]] == ['0000001', '0000002', '0000003', '0000004']
+    b2, _ = X.gerar('1', '11222333000181', '2026-07-01', '2026-07-31', ok * 2, {'546', '909'}, sequencia='pareada')
+    assert [x[2:9] for x in b2.decode().split('\r\n')[1:5]] == ['0000001', '0000001', '0000002', '0000002']
     ruins = [
         ([dict(ok[0], date='2026-08-01')], 'fora do período'),
         ([dict(ok[0], credit='777')], 'não existe'),
@@ -246,3 +249,27 @@ def test_layout_txt_validacoes():
             X.gerar('546', '11222333000181', '2026-07-01', '2026-07-31', lancs, {'546', '909'})
     with pytest.raises(ValueError, match='7 dígitos'):
         X.gerar('12345678', '11222333000181', '2026-07-01', '2026-07-31', ok, {'546', '909'})
+
+
+def test_reproduz_o_txt_validado_no_dominio():
+    """Opcional (arquivo de cliente, nunca versionado): DMF_TEST_DOCUMENTS/modelo_dominio.txt.
+    Lê o TXT que a Domínio aceitou, gera de novo a partir dos próprios lançamentos e compara."""
+    import os
+    from pathlib import Path
+    import export_dominio_txt as X
+    p = Path(os.environ.get('DMF_TEST_DOCUMENTS', '/nonexistent')) / 'modelo_dominio.txt'
+    if not p.exists():
+        pytest.skip('defina DMF_TEST_DOCUMENTS com modelo_dominio.txt')
+    raw = p.read_bytes(); L = [l for l in raw.decode('utf-8-sig').split('\r\n') if l]
+    iso = lambda d: f'{d[6:]}-{d[3:5]}-{d[:2]}'
+    lancs = [{'date': iso(a[10:20]), 'debit': str(int(b[9:16])), 'credit': str(int(b[16:23])),
+              'value': f'{int(b[23:38]) // 100}.{int(b[23:38]) % 100:02d}', 'history': b[45:557].rstrip()}
+             for a, b in zip(L[1::2], L[2::2])]
+    contas = {x[k] for x in lancs for k in ('debit', 'credit')}
+    h = L[0]
+    out, _ = X.gerar(h[2:9], h[9:23], iso(h[23:33]), iso(h[33:43]), lancs, contas)
+    mine = out.decode('ascii').split('\r\n')[:-1]
+    assert len(mine) == len(L)
+    iguais = sum(1 for a, b in zip(mine, L) if a == b)
+    assert all(a == b or b != X.limpar(b) for a, b in zip(mine, L))     # só difere onde o modelo tinha acento/símbolo
+    assert iguais / len(L) > 0.99

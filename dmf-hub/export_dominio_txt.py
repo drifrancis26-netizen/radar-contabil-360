@@ -11,11 +11,20 @@ sucedida no Domínio). Não vale automaticamente para outros leiautes.
                       (15), 7 espaços, histórico (512), '0000000', 100 espaços
 
 Ordem: 01, depois pares 02/03 (exatamente um 03 para cada 02). Sem registro 99.
-UTF-8 com BOM, quebras CRLF, sem linhas vazias. Toda falha de validação BLOQUEIA o
-arquivo (nunca gera um TXT que o Domínio recusaria ou importaria errado).
+Quebras CRLF, sem linhas vazias. Toda falha de validação BLOQUEIA o arquivo (nunca gera
+um TXT que o Domínio recusaria ou importaria errado).
+
+Conferido contra um arquivo importado com sucesso no Domínio (outra empresa, 1.761
+lançamentos), que fixou o que as regras escritas deixavam "conforme modelo":
+- controle do cabeçalho (pos. 44–54) = "N0500000117";
+- numeração contínua: cada registro tem o seu número (02=1, 03=2, 02=3, 03=4…);
+- registro 02: "GERENTE" e o restante em branco; 03: código de histórico em branco;
+- arquivo SEM BOM, histórico em MAIÚSCULAS sem acento (o modelo era de "históricos
+  limpos"). Aqui o histórico é reduzido a ASCII, então posição = caractere = byte.
 """
 from __future__ import annotations
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal
 
@@ -38,9 +47,20 @@ def _num(v, n):
     return s.zfill(n)
 
 
+CONTROLE_PADRAO = 'N0500000117'
+_TROCA = {'º': '.', '°': '.', 'ª': '.', '–': '-', '—': '-', '“': '"', '”': '"', '‘': "'", '’': "'"}
+
+
+def limpar(v):
+    """Maiúsculas, sem acento e só ASCII imprimível (como o modelo validado)."""
+    s = ''.join(_TROCA.get(c, c) for c in str(v or ''))
+    s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode('ascii')
+    s = re.sub(r'[^\x20-\x7e]', ' ', s).upper()
+    return re.sub(r'\s+', ' ', s).strip()
+
+
 def _txt(v, n):
-    s = re.sub(r'[\r\n\t]', ' ', str(v or ''))
-    return s[:n].ljust(n)
+    return limpar(v)[:n].ljust(n)
 
 
 def _centavos(valor):
@@ -51,12 +71,12 @@ def _centavos(valor):
 
 
 def gerar(codigo_empresa, cnpj, inicio, fim, lancamentos, contas_validas, *,
-          controle_cabecalho='', usuario='GERENTE', complemento_02='', sequencia='pareada'):
+          controle_cabecalho=CONTROLE_PADRAO, usuario='GERENTE', complemento_02='', sequencia='continua', bom=False):
     """
     lancamentos: [{'date': 'AAAA-MM-DD', 'debit', 'credit', 'value', 'history'}]
     contas_validas: conjunto de códigos reduzidos analíticos existentes na empresa
-    sequencia: 'pareada' (02 e 03 do mesmo lançamento com o mesmo nº: 1,1,2,2…) ou
-               'continua' (cada registro com o seu nº: 1,2,3,4…)
+    sequencia: 'continua' (cada registro com o seu nº: 1,2,3,4… — modelo validado) ou
+               'pareada' (02 e 03 do mesmo lançamento com o mesmo nº: 1,1,2,2…)
     Retorna (bytes_do_arquivo, resumo). Levanta ValueError com a lista de problemas.
     """
     erros = []
@@ -104,17 +124,43 @@ def gerar(codigo_empresa, cnpj, inicio, fim, lancamentos, contas_validas, *,
         except (ValueError, KeyError) as e:
             erros.append(f'{onde}: {e}')
     # validações estruturais do arquivo inteiro
-    for n, l in enumerate(linhas, 1):
-        if len(l) != TAM[l[:2]]:
-            erros.append(f'linha {n} (registro {l[:2]}) com {len(l)} caracteres; o leiaute exige {TAM[l[:2]]}')
-    q02 = sum(1 for l in linhas if l[:2] == '02'); q03 = sum(1 for l in linhas if l[:2] == '03')
-    if q02 != q03:
-        erros.append(f'{q02} registros 02 para {q03} registros 03')
+    if not erros:
+        erros += conferir(linhas, sequencia)
+    q02 = sum(1 for l in linhas if l[:2] == '02')
     if total_deb != total_cred:
         erros.append('total de débitos diferente do total de créditos')
     if erros:
         raise ValueError(f'{len(erros)} problema(s) — arquivo não gerado: ' + '; '.join(erros[:12]))
-    corpo = '\r\n'.join(linhas) + '\r\n'
-    return b'\xef\xbb\xbf' + corpo.encode('utf-8'), {
+    corpo = ('\r\n'.join(linhas) + '\r\n').encode('ascii')
+    return (b'\xef\xbb\xbf' if bom else b'') + corpo, {
         'lancamentos': q02, 'linhas': len(linhas), 'total': str(Decimal(total_deb) / 100),
         'periodo': f'{_br(ini)} a {_br(fi)}'}
+
+
+def conferir(linhas, sequencia='continua'):
+    """Validações estruturais do arquivo inteiro (também usadas contra o modelo validado)."""
+    erros = []
+    if not linhas or linhas[0][:2] != '01':
+        return ['o arquivo precisa começar pelo registro 01']
+    if sum(1 for l in linhas if l[:2] == '01') != 1:
+        erros.append('deve haver exatamente um registro 01')
+    for n, l in enumerate(linhas, 1):
+        t = l[:2]
+        if t not in TAM:
+            erros.append(f'linha {n}: tipo de registro "{t}" fora do leiaute'); continue
+        if len(l) != TAM[t]:
+            erros.append(f'linha {n} (registro {t}) com {len(l)} caracteres; o leiaute exige {TAM[t]}')
+        if not l.isascii():
+            erros.append(f'linha {n}: caractere fora do ASCII')
+    corpo = linhas[1:]
+    if len(corpo) % 2 or any(corpo[i][:2] != '02' or corpo[i + 1][:2] != '03' for i in range(0, len(corpo) - 1, 2)):
+        erros.append('depois do 01 os registros devem vir em pares 02/03')
+        return erros
+    esperado = 0
+    for i in range(0, len(corpo), 2):
+        a, b = int(corpo[i][2:9]), int(corpo[i + 1][2:9])
+        ok = (a, b) == ((esperado + 1, esperado + 2) if sequencia == 'continua' else (esperado + 1, esperado + 1))
+        if not ok:
+            erros.append(f'numeração fora de sequência no lançamento {i // 2 + 1}'); break
+        esperado = b
+    return erros

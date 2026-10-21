@@ -51,15 +51,23 @@
   regras técnicas do escritório: 01 (54 posições: empresa 7, CNPJ 14, período, controle 11),
   02 (150: sequência, "X", data, usuário 7, complemento 123), 03 (664: sequência, débito 7,
   crédito 7, valor em centavos 15, 7 espaços, histórico 512, "0000000", 100 espaços).
-  UTF-8 com BOM, CRLF, sem linha vazia, sem registro 99. O arquivo **não é gerado** se
+  CRLF, sem linha vazia, sem registro 99. O arquivo **não é gerado** se
   qualquer validação falhar: tamanho de cada registro, um 03 para cada 02, período, conta
   analítica existente, débito ≠ crédito, valor positivo que cabe em 15 dígitos, total de
   débitos = créditos. Período = primeiro e último dia do extrato.
+- **Homologado contra um TXT aceito pela Domínio** (1.761 lançamentos de outra empresa,
+  fornecido pelo escritório e não versionado): regerado a partir dos próprios lançamentos,
+  3.513 das 3.523 linhas saem idênticas byte a byte; as 10 restantes só diferem porque o
+  Hub troca "N°" por "N." (histórico só em ASCII). O modelo fixou os pontos em aberto:
+  controle do cabeçalho `N0500000117`, numeração contínua (02=1, 03=2, 02=3…), registro 02
+  com "GERENTE" e o resto em branco, código de histórico do 03 em branco e **arquivo sem
+  BOM** (as regras escritas pediam BOM; vale o arquivo que importou — a opção com BOM
+  continua no passo 1). Histórico em maiúsculas e sem acento, como no modelo.
+  Teste opcional: `DMF_TEST_DOCUMENTS/modelo_dominio.txt`.
 - **Dados da Domínio no passo 1**: código da empresa (obrigatório para o arquivo; usa o
   cadastrado na v1.0.8 se houver) e, em "Leiaute do arquivo", usuário do 02 (padrão
   GERENTE), controle do cabeçalho, complemento do 02 e numeração dos registros
-  (02/03 com o mesmo número ou um número por registro). **A homologar com o TXT do
-  modelo validado**: posições 44–54 do 01, 28–150 do 02 e a numeração.
+  (padrão: um número por registro) e codificação (padrão: sem BOM).
 
 ## Ordem de decisão do motor (`classifier_v109.py`, função pura)
 1. **Transferência**: o mesmo valor sai de uma conta e entra em **outra conta da empresa**
@@ -94,7 +102,7 @@ TARIFA PIX…) resolvem a maior parte do restante com poucas definições, que v
   rotas novas em `/api/v11`.
 
 ## Testes
-`test_v109_motor.py` (17: inclui leiaute 01/02/03, inclusão de conta e desaprovar), `test_fiscal_dominio.py` (4 + 1 com PDF real via
+`test_v109_motor.py` (18: inclui leiaute 01/02/03, inclusão de conta e desaprovar), `test_fiscal_dominio.py` (4 + 1 com PDF real via
 `DMF_TEST_DOCUMENTS`), `test_v108_residual.py` (9). Suíte: 136 passaram, 28 ignorados.
 
 ## Instalação para teste
