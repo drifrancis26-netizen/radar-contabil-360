@@ -115,3 +115,26 @@ body .header-new-company,body .company-switch,body .status-pill,body .avatar{dis
 body .brand-icon.brand-logo{background:none!important;box-shadow:none!important;width:37px;height:37px}
 body .brand-icon.brand-logo img{display:block;width:37px;height:37px;border-radius:10px}
 body .side .brand-title{color:#fff}
+/* v1.5: modo escuro na tela Fiscal × Contábil (layout antigo, cores fixas no workspace.css) */
+@media screen{
+:root[data-theme="dark"],:root[data-theme="dark"] body,:root[data-theme="dark"] .shell,:root[data-theme="dark"] main{background:var(--bg)!important;color:var(--ink)!important}
+:root[data-theme="dark"] .top-header{background:var(--glass)!important;border-color:var(--line)!important}
+:root[data-theme="dark"] .crumb,:root[data-theme="dark"] .crumb strong,:root[data-theme="dark"] #breadcrumb{color:var(--ink-2)!important}
+:root[data-theme="dark"] h1,:root[data-theme="dark"] h2,:root[data-theme="dark"] h3,:root[data-theme="dark"] strong{color:var(--ink)!important}
+:root[data-theme="dark"] section p,:root[data-theme="dark"] .muted,:root[data-theme="dark"] label{color:var(--ink-2)!important}
+:root[data-theme="dark"] .box,:root[data-theme="dark"] .tool-card,:root[data-theme="dark"] .v103-two-col>div,:root[data-theme="dark"] .recon-card,:root[data-theme="dark"] .financial-grid>div{background:var(--surface)!important;border-color:var(--line)!important;color:var(--ink)!important}
+:root[data-theme="dark"] th{background:var(--surface-2)!important;color:var(--muted)!important;border-color:var(--line)!important}
+:root[data-theme="dark"] td{border-color:var(--line)!important;color:var(--ink)}
+:root[data-theme="dark"] tr:hover td{background:var(--surface-2)!important}
+:root[data-theme="dark"] input:not([type='checkbox']):not([type='file']),:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{background:var(--surface-2)!important;border-color:var(--line-strong)!important;color:var(--ink)!important}
+:root[data-theme="dark"] input[type='file']{background:var(--surface-2)!important;border-color:var(--line-strong)!important;color:var(--ink-2)!important}
+:root[data-theme="dark"] input[type='file']::file-selector-button,:root[data-theme="dark"] button.secondary,:root[data-theme="dark"] .elite-outline,:root[data-theme="dark"] .header-new-company,:root[data-theme="dark"] .header-home{background:var(--surface)!important;border-color:var(--line-strong)!important;color:var(--ink)!important}
+:root[data-theme="dark"] button.primary,:root[data-theme="dark"] .btn-action{background:var(--solid)!important;border-color:var(--solid)!important;color:var(--on-solid)!important}
+:root[data-theme="dark"] button.primary:disabled,:root[data-theme="dark"] .btn-action:disabled{background:var(--surface-3)!important;border-color:var(--line-strong)!important;color:var(--muted)!important;opacity:1}
+:root[data-theme="dark"] .banner,:root[data-theme="dark"] .locked,:root[data-theme="dark"] .overview-context,:root[data-theme="dark"] .status-pill,:root[data-theme="dark"] .status-step,:root[data-theme="dark"] .empty-state,:root[data-theme="dark"] .empty-icon,:root[data-theme="dark"] .metric-icon{background:var(--surface-2)!important;border-color:var(--line)!important;color:var(--ink-2)!important}
+:root[data-theme="dark"] .banner.warn,:root[data-theme="dark"] .locked{background:var(--warn-soft)!important;border-color:var(--warn-line)!important;color:var(--warn)!important}
+:root[data-theme="dark"] .banner.err{background:var(--neg-soft)!important;border-color:var(--neg)!important;color:var(--neg)!important}
+:root[data-theme="dark"] .tag.amber{background:var(--warn-soft)!important;color:var(--warn)!important}
+:root[data-theme="dark"] .tag.critical{background:var(--neg-soft)!important;color:var(--neg)!important}
+}
+.sv-theme-btn{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r-md);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);cursor:pointer}

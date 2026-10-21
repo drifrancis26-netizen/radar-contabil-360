@@ -24,7 +24,7 @@
 .kpi{padding:18px 20px 16px;display:flex;flex-direction:column;gap:6px;min-width:0;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background .15s var(--ease)}
 .kpi+.kpi{border-left:1px solid var(--line)}
 .kpi:first-child{padding-left:0}
-.kpi:hover{background:rgba(255,255,255,.55)}
+.kpi:hover{background:color-mix(in srgb,var(--surface) 55%,transparent)}
 .kpi-label{font-size:var(--fs-sm);color:var(--muted);font-weight:500}
 .kpi-value{font:500 var(--fs-2xl)/1.1 var(--display);letter-spacing:-.02em;font-feature-settings:"lnum","tnum";white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi-value small{font:500 var(--fs-lg) var(--display);color:var(--muted);margin-left:2px}
@@ -193,7 +193,7 @@ table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .state{max-width:760px;margin:40px 0}
 .state h1{font:500 var(--fs-3xl)/1.12 var(--display);letter-spacing:-.022em;margin:0 0 16px}
 .state p{font:400 18px/1.6 var(--serif);color:var(--ink-2);margin:0 0 24px}
-.tip{position:fixed;z-index:90;pointer-events:none;background:var(--ink);color:#fff;border-radius:var(--r-md);padding:8px 11px;font-size:var(--fs-xs);line-height:1.45;box-shadow:var(--shadow-pop);max-width:280px}
+.tip{position:fixed;z-index:90;pointer-events:none;background:var(--solid);color:var(--on-solid);border-radius:var(--r-md);padding:8px 11px;font-size:var(--fs-xs);line-height:1.45;box-shadow:var(--shadow-pop);max-width:280px}
 .tip b{font-weight:600;font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
 .tip span{color:#B8C0D2}
 
@@ -207,7 +207,7 @@ body.present .subline{font-size:21px}
 body.present .kpi-value{font-size:38px}
 body.present .panel{box-shadow:none}
 body.present .hint-present{display:block}
-.hint-present{display:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:var(--fs-xs);padding:8px 14px;border-radius:var(--r-pill);z-index:70;opacity:.85}
+.hint-present{display:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--solid);color:var(--on-solid);font-size:var(--fs-xs);padding:8px 14px;border-radius:var(--r-pill);z-index:70;opacity:.85}
 
 /* ---------------------------------------------------------------- impressão (Exportar PDF) */
 @media print{

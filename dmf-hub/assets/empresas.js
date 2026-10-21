@@ -26,7 +26,7 @@
         <span class="co-meta">${esc(c.tax_regime || 'Regime não informado')}<br>${c.plan_count ? `Plano com ${c.plan_count} contas` : '<span class="warn">Plano de contas pendente</span>'}</span>
         <span class="co-when">Última atividade<br>${esc(br(c.last_activity))}</span>
         <span class="btn ghost">Entrar</span></li>`;
-    }).join('') : `<li class="empty-start">${all.length ? 'Nenhuma empresa encontrada.' : '<b>Nenhuma empresa cadastrada</b>Cadastre a primeira empresa para começar.'}</li>`;
+    }).join('') : `<li class="empty-start">${all.length ? 'Nenhuma empresa encontrada.' : '<img src="/assets/brand/saldovera-simbolo.svg" width="88" height="88" alt=""><b>Bem-vindo ao Saldovera</b>Cadastre a primeira empresa em <b style="display:inline;font:inherit;color:var(--ink)">Nova empresa</b> para começar.'}</li>`;
     $('list').querySelectorAll('.co-row').forEach(r => { r.onclick = () => enter(r.dataset.id); r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(r.dataset.id); } }; });
   }
   function openNew() { $('newPanel').hidden = false; $('btnNew').hidden = true; $('nCnpj').focus(); }

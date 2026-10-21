@@ -1,6 +1,10 @@
 /* Tela de entrada: lista de empresas. */
 main.start{max-width:1080px}
-.s-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin:16px 0 32px}
+.brand-hero{display:flex;align-items:center;gap:16px;margin:8px 0 36px;padding-bottom:28px;border-bottom:1px solid var(--line)}
+.brand-hero img{flex:none;border-radius:14px;box-shadow:0 10px 24px -10px rgba(47,75,216,.55)}
+.bh-name{margin:0;font:600 30px/1 var(--display);letter-spacing:-.015em;color:var(--ink)}
+.bh-tag{margin:6px 0 0;font-size:var(--fs-md);color:var(--muted)}
+.s-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin:0 0 32px}
 .s-head h1{margin:0;font:500 var(--fs-3xl)/1.1 var(--display);letter-spacing:-.024em}
 .lead{margin:12px 0 0;font:400 18px/1.6 var(--serif);color:var(--ink-2);max-width:42em}
 .s-actions{flex:none}
@@ -19,7 +23,7 @@ main.start{max-width:1080px}
 .companies{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
 .co-row{display:grid;grid-template-columns:44px minmax(0,1.6fr) minmax(0,1fr) minmax(0,.9fr) auto;gap:20px;align-items:center;padding:18px 8px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s var(--ease)}
 .co-row:hover{background:var(--surface)}
-.co-row:hover .btn{background:var(--ink);color:#fff;border-color:var(--ink)}
+.co-row:hover .btn{background:var(--solid);color:var(--on-solid);border-color:var(--solid)}
 .co-ini{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-ink);font:600 16px/1 var(--display);box-shadow:inset 0 0 0 1px var(--brand-line)}
 .co-name b{display:block;font:600 19px/1.25 var(--display);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .co-name span{color:var(--muted);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
@@ -28,6 +32,7 @@ main.start{max-width:1080px}
 .co-when{font-size:var(--fs-sm);color:var(--muted)}
 .empty-start{padding:48px 24px;text-align:center;color:var(--muted);border-bottom:1px solid var(--line)}
 .empty-start b{display:block;font:500 24px/1.3 var(--display);color:var(--ink);margin-bottom:8px}
+.empty-start img{display:block;margin:0 auto 18px;border-radius:20px;box-shadow:0 16px 32px -14px rgba(47,75,216,.6)}
 .s-foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:40px;font-size:var(--fs-sm);color:var(--muted)}
 .s-foot a{color:var(--brand);text-decoration:none;font-weight:500}
 @media (max-width:760px){

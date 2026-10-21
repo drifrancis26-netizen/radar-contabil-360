@@ -66,3 +66,13 @@
   da fonte instalada.
 - Barra superior com o símbolo novo; na tela Empresas aparece também "Conciliação e análise
   contábil". Ícone na aba do navegador em todas as telas e em `/favicon.ico`.
+
+## v1.6 — modo escuro
+- Botão claro/escuro na barra superior (e no Fiscal × Contábil). Sem escolha feita, segue o tema do
+  Windows; a escolha fica guardada neste computador e vale para todas as abas.
+- Cores do modo escuro definidas uma vez (tokens em `dmf_ds.css`); telas ajustadas onde havia cor
+  fixa (botões, destaques em amarelo, barra de progresso, diálogo, tela Fiscal). Impressão e PDF
+  saem sempre no claro.
+- Tela Empresas abre com a marca em destaque (símbolo, nome e "Conciliação e análise contábil");
+  com nenhuma empresa cadastrada, mostra "Bem-vindo ao Saldovera". Nas demais telas a marca segue
+  discreta na barra, para não tirar espaço dos números.
