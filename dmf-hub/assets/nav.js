@@ -26,16 +26,70 @@
   const SUN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
   const MOON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
   const THEME_BTN = '<button type="button" class="ab-theme" id="abTheme"></button>';
+  const FIND_BTN = '<button type="button" class="ab-find" id="abFind" title="Buscar um valor ou nome em todas as fontes da empresa (Ctrl+K)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Buscar</span><kbd>Ctrl K</kbd></button>';
   el.setAttribute('role', 'navigation');
   el.setAttribute('aria-label', 'Navegação');
   // dentro de uma ferramenta, voltar leva ao painel da empresa (as ferramentas); no painel, à lista de empresas
   const back = active === 'painel' ? ['/', 'Empresas', 'Voltar à lista de empresas'] : ['/empresa' + q(cid), 'Ferramentas', 'Voltar às ferramentas da empresa'];
   el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><img class="ab-mark" src="/assets/brand/saldovera-simbolo.svg" width="28" height="28" alt=""><span class="ab-name">${APP}</span></a>` +
     (home ? '' : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
-      <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</nav>`) + THEME_BTN;
+      <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
   const tb = document.getElementById('abTheme');
   const paintTheme = () => { const dark = window.SVTheme && SVTheme.get() === 'dark'; tb.innerHTML = dark ? SUN : MOON; tb.title = dark ? 'Modo claro' : 'Modo escuro'; tb.setAttribute('aria-label', tb.title); };
   if (tb) { paintTheme(); tb.onclick = () => { if (window.SVTheme) { SVTheme.toggle(); paintTheme(); } }; document.addEventListener('sv-theme', paintTheme); }
+  /* v1.9 — "onde está esse valor?": uma busca em extrato, financeiro, notas, Razão e Balancete */
+  if (!home) {
+    const FONTE = { extrato: 'Extrato', financeiro: 'Financeiro', nota_saidas: 'Nota de saída', nota_entradas: 'Nota de entrada', razao: 'Razão', balancete: 'Balancete' };
+    const money = v => v === null || v === undefined ? '' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const dtb = iso => /^\d{4}-\d{2}-\d{2}/.test(iso || '') ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
+    const box = document.createElement('div');
+    box.className = 'sv-find'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Buscar em todas as fontes');
+    box.innerHTML = `<div class="svf-panel"><div class="svf-q"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="svfIn" type="search" autocomplete="off" placeholder="Valor (4.725,00) ou nome, nº de nota, histórico…" aria-label="Buscar"><kbd>Esc</kbd></div>
+      <div class="svf-chips" id="svfChips"></div><div class="svf-list" id="svfList"><p class="svf-hint">Procura no extrato, no financeiro, nas notas da Domínio, no Razão e no Balancete desta empresa.<br>Valor acha o valor exato, com ou sem sinal; texto precisa ter todas as palavras.</p></div></div>`;
+    document.body.appendChild(box);
+    const inp = box.querySelector('#svfIn'), list = box.querySelector('#svfList'), chips = box.querySelector('#svfChips');
+    let last = null, filtro = '', seq = 0, tt;
+    const link = r => {
+      const base = q(cid);
+      if (r.link === 'conciliar') return '/conciliar' + base + (r.q ? '&q=' + encodeURIComponent(r.q) : '');
+      if (r.link === 'razao') return '/razao' + base + '&conta=' + encodeURIComponent(r.conta || '') + (r.q ? '&q=' + encodeURIComponent(Number(r.q).toLocaleString('pt-BR', { minimumFractionDigits: 2 })) : '');
+      if (r.link === 'demonstrativos') return '/demonstrativos' + base;
+      return '';
+    };
+    const paint = () => {
+      if (!last) return;
+      const res = last.resultados.filter(r => !filtro || r.fonte === filtro);
+      chips.innerHTML = last.total ? `<button type="button" data-f="" class="${filtro ? '' : 'on'}">Tudo <b>${last.total}</b></button>` +
+        Object.entries(last.por_fonte).map(([k, n]) => `<button type="button" data-f="${k}" class="${filtro === k ? 'on' : ''}">${esc(FONTE[k] || k)} <b>${n}</b></button>`).join('') : '';
+      list.innerHTML = res.length ? res.map(r => { const h = link(r); const tag = h ? 'a' : 'div';
+        return `<${tag} class="svf-row"${h ? ` href="${esc(h)}"` : ''}><span class="svf-src s-${esc(r.fonte)}">${esc(FONTE[r.fonte] || r.fonte)}</span><span class="svf-d">${esc(dtb(r.data))}</span>
+          <span class="svf-t"><b>${esc(r.descricao)}</b><small>${esc(r.fonte_nome)}${r.onde ? ' · ' + esc(String(r.onde).replace(/^[0-9a-f]{8}-/, '')) : ''}</small></span><span class="svf-v ${Number(r.valor) < 0 ? 'neg' : ''}">${esc(money(r.valor))}</span></${tag}>`; }).join('')
+        + (last.total > last.resultados.length ? `<p class="svf-hint">Mostrando ${last.resultados.length} de ${last.total}. Refine a busca.</p>` : '')
+        : `<p class="svf-hint">Nada encontrado para “${esc(last.q)}”${last.modo === 'valor' ? ' (valor exato R$ ' + esc(money(last.valor)) + ')' : ''}.</p>`;
+    };
+    const run = async () => {
+      const v = inp.value.trim(), my = ++seq;
+      if (v.length < 2) { last = null; chips.innerHTML = ''; return; }
+      list.innerHTML = '<p class="svf-hint">Procurando…</p>';
+      const r = await fetch('/api/v16/company/' + encodeURIComponent(cid) + '/busca?q=' + encodeURIComponent(v), { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+      if (my !== seq) return;
+      if (!r || !r.ok) { list.innerHTML = '<p class="svf-hint">Busca indisponível agora.</p>'; return; }
+      last = await r.json(); filtro = ''; paint();
+    };
+    const open = () => { box.hidden = false; document.body.classList.add('svf-open'); inp.focus(); inp.select(); };
+    const close = () => { box.hidden = true; document.body.classList.remove('svf-open'); };
+    inp.addEventListener('input', () => { clearTimeout(tt); tt = setTimeout(run, 220); });
+    chips.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filtro = b.dataset.f; paint(); } });
+    box.addEventListener('mousedown', e => { if (e.target === box) close(); });
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); box.hidden ? open() : close(); }
+      else if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); close(); }
+    });
+    const fb = document.getElementById('abFind'); if (fb) fb.onclick = open;
+    window.DMF.buscar = v => { open(); if (v) { inp.value = v; run(); } };
+  }
+
   // a sessão (cookie) nasce no /api/bootstrap que a própria página chama; aberta direto num link, a
   // lista de empresas pode responder 401 antes disso. Tenta de novo em vez de chamar outro bootstrap
   // (um segundo bootstrap trocaria o token CSRF que a página já guardou).

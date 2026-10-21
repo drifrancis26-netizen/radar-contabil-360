@@ -61,6 +61,7 @@
     if (reset) { clearSel(); S.mes = ''; }
     else { ['D', 'C'].forEach(l => S.sel[l].forEach(k => { if (!S.byK[k] || S.byK[k].conciliacao) S.sel[l].delete(k); })); }
     S.focus = null;
+    if (reset) { const q0 = new URLSearchParams(location.search).get('q'); if (q0 && !S.qUsed) { S.qUsed = true; $('q').value = q0; S.q = q0; } }
     header(); revInfo(); months(); render(); tray();
     $('btnXlsx').href = C() + '/abertos.xlsx';
   }
@@ -358,6 +359,21 @@
   $('selConta').addEventListener('change', e => { S.conta = e.target.value; loadConta(true); });
   $('segShow').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setShow(b.dataset.v); });
   $('selMes').addEventListener('change', e => { S.mes = e.target.value; render(); });
+  // v1.9: saldo em aberto por pessoa (cliente/fornecedor lido do histórico)
+  const filtra = termo => { $('q').value = termo; S.q = termo; setShow('open'); $('q').focus(); };
+  $('btnPes').addEventListener('click', async () => {
+    let d; try { d = await api(C() + '/pessoas'); } catch (e) { toast(e.message, true); return; }
+    const lado = d.lado_natural === 'D' ? 'débito' : 'crédito';
+    $('pesSub').textContent = `${d.pessoas.length} pessoa(s) com saldo em aberto. Idade no lado natural da conta (${lado}), em dias até ${dt(d.fim)}. Clique numa linha para ver só os lançamentos dela.`;
+    $('pesRows').innerHTML = d.pessoas.map(g => `<tr class="${g.busca ? 'go' : ''}" ${g.busca ? `data-busca="${esc(g.busca)}" tabindex="0"` : ''}>
+      <td title="${esc(g.nome)}">${g.anterior ? '<i>' : ''}${esc(g.nome)}${g.anterior ? '</i>' : ''}</td><td class="r">${g.itens}</td>
+      <td class="r ${Number(g.saldo) < 0 ? 'neg' : ''}">${brl(g.saldo)}</td><td class="r ${Number(g.faixas.mais90) ? 'old' : ''}">${Number(g.faixas.mais90) ? brl(g.faixas.mais90) : '–'}</td>
+      <td class="r">${g.mais_antigo ? dt(g.mais_antigo) : '–'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nada em aberto.</td></tr>';
+    $('dlgPes').showModal();
+  });
+  $('pesRows').addEventListener('click', e => { const tr = e.target.closest('tr[data-busca]'); if (!tr) return; $('dlgPes').close(); filtra(tr.dataset.busca); });
+  $('pesRows').addEventListener('keydown', e => { if (e.key !== 'Enter') return; const tr = e.target.closest('tr[data-busca]'); if (tr) { e.preventDefault(); $('dlgPes').close(); filtra(tr.dataset.busca); } });
+
   let qt; $('q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 160); });
   ['qD', 'qC'].forEach(id => { let t; $(id).addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => { S.qs[e.target.dataset.side] = e.target.value.trim(); render(); }, 160); }); });
   document.querySelectorAll('.sc-cols[data-side]').forEach(h => h.addEventListener('click', ev => {

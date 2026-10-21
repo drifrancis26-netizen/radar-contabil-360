@@ -549,6 +549,19 @@
     if (!aviso) { aviso = document.createElement('p'); aviso.id = 'closingMismatch'; aviso.className = 'mismatch'; $('closingPeriod').after(aviso); }
     aviso.hidden = !semComum;
     aviso.textContent = semComum ? `O extrato (${monthName(bm.start).replace(/^de /, '')}) e o financeiro (${monthName(fm.start).replace(/^de /, '')}) não têm nenhum dia em comum: a diferença abaixo compara meses diferentes. Escolha o financeiro do mesmo mês ou importe-o.` : '';
+    // v1.9: saldo final do extrato × saldo da conta no Balancete (o Balancete é a fonte do saldo)
+    let sal = $('closingSaldo');
+    if (!sal) { sal = document.createElement('p'); sal.id = 'closingSaldo'; sal.className = 'saldo-check'; aviso.after(sal); }
+    sal.hidden = true;
+    const comp = String(bm.end || bm.start || '').slice(0, 7), bid = r.bank_upload_id;
+    if (comp) fetch('/api/v16/company/' + enc(S.cid) + '/fechamento?competencia=' + enc(comp), { credentials: 'same-origin', cache: 'no-store' })
+      .then(x => x.ok ? x.json() : null).then(f => {
+        if (!f || S.review !== r) return;
+        const c = (f.saldos || []).find(x => x.extrato_id === bid); if (!c) return;
+        const T = { ok: ['ok', 'Saldo do banco confere com o Balancete.'], divergente: ['bad', 'Saldo do banco diferente do Balancete.'], sem_dado: ['', 'Saldo do banco × Balancete:'] }[c.status] || ['', ''];
+        sal.className = 'saldo-check ' + T[0]; sal.hidden = false;
+        sal.innerHTML = `<b>${esc(T[1])}</b> ${esc(c.detalhe)}`;
+      }).catch(() => {});
     $('netBank').textContent = money(nb); $('netFin').textContent = money(nf);
     const diffEl = $('netDiff'), note = $('netDiffNote');
     if (nb === null || nf === null) { diffEl.textContent = '—'; diffEl.className = 'num'; note.textContent = 'Um dos arquivos não informa o líquido do período.'; }
@@ -568,7 +581,7 @@
       const appr = L.filter(x => x.decision.status === 'APROVADO').length;
       const pend = L.filter(x => x.status === 'PENDENTE' && x.decision.status !== 'APROVADO').length;
       seg = [['c-strong', 'Cliente / fornecedor', cnt('CLIENTE', 'FORNECEDOR')], ['c-review', 'Transferência entre contas', cnt('TRANSFERENCIA', 'GRUPO')],
-             ['c-group', 'Regra', cnt('REGRA')], ['c-appr', 'Escolhida por você', L.filter(x => x.status === 'PENDENTE' && x.decision.status === 'APROVADO').length], ['c-due', 'Sem contrapartida', pend]];
+             ['c-group', 'Regra ou memória', cnt('REGRA', 'MEMORIA')], ['c-appr', 'Escolhida por você', L.filter(x => x.status === 'PENDENTE' && x.decision.status === 'APROVADO').length], ['c-due', 'Sem contrapartida', pend]];
       info = `${L.length - pend} de ${L.length} movimentos com contrapartida (${pct(L.length - pend, L.length)}) · ${appr} aprovados para exportar`;
     } else {
       const covered = total - d.onlyBank.length;
@@ -600,7 +613,7 @@
   function renderPanel() { $('panel').innerHTML = S.tab === 'lanc' ? panelLanc() : panelPending(derived()); wirePanel(); }
 
   /* ---------- Lançamentos ---------- */
-  const LAYER = { CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const LAYER = { CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
   const isDone = x => x.decision.status === 'APROVADO';
   const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
   // ainda sem contrapartida: nem sugerida pelo motor, nem digitada, nem aprovada
@@ -896,6 +909,8 @@
   $('company').addEventListener('change', e => (e.target.value === '__new' ? Promise.resolve(startNewCompany()) : loadCompany(e.target.value)).catch(err => toast(err.message, true)));
   $('bankAccount').addEventListener('change', e => loadBank(e.target.value).catch(err => toast(err.message, true)));
   $('setupToggle').addEventListener('click', () => { S.setupOpen = !S.setupOpen; renderSetup(); });
+  // v1.9: vindo da busca geral (?q=), já abre filtrado
+  { const q0 = new URLSearchParams(location.search).get('q'); if (q0) { $('search').value = q0; S.search = q0; } }
   let st; $('search').addEventListener('input', e => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value; if (S.review) renderPanel(); }, 120); });
   wireSlot('bank'); wireSlot('finance'); wireSlot('fiscal');
   boot().catch(e => notice(esc(e.message) + ' — confira se o Saldovera está aberto (ABRIR_SALDOVERA.bat).'));

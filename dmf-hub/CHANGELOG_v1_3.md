@@ -111,3 +111,27 @@ Inspirada no que ferramentas profissionais de conciliação fazem (Xero, FloQast
 - **Cópia diária automática do banco** ao abrir o Saldovera (guarda as 10 últimas em `copias_diarias`);
   o backup manual não leva essas cópias.
 - Testes: 172 passando (balanço, notas/revisão, Excel com anotações, cópia diária).
+
+## v1.9 — fechamento do mês, memória, busca geral e saldo por pessoa
+Primeira leva das propostas validadas (documento "Saldovera — propostas de melhoria para validar").
+- **Fechamento do mês (checklist) no painel da empresa**: 9 itens por competência — extrato, financeiro,
+  notas da Domínio, movimentos com decisão, Balancete, saldo do banco × Balancete, Razão revisado (conferidos
+  pelo Saldovera) e arquivo importado na Domínio / demonstrativos enviados (marcados por você). Cada item
+  pode ser marcado como feito ou "não se aplica", com responsável e observação; item com diferença ou fora
+  do mês exige explicação. Troca de mês no próprio quadro.
+- **Tela Empresas como painel da carteira**: cada empresa mostra o mês mais recente, quantos itens do
+  fechamento estão concluídos e se há diferença.
+- **Saldo do banco × Balancete**: o saldo final do extrato (último saldo diário do PDF ou LEDGERBAL do OFX,
+  que agora é guardado) é comparado com a conta banco no Balancete do mesmo mês. Aparece no checklist e no
+  quadro "Fechamento" da Conciliação.
+- **Memória das aprovações na Conciliação**: o que você aprovou em outro extrato da empresa (mesmo
+  histórico, mesmo sentido, sempre a mesma conta) vira sugestão "Memória" com o motivo; regra explícita
+  continua vencendo; histórico aprovado com contas diferentes não sugere nada. Nada é aprovado sozinho.
+- **Busca "onde está esse valor?" (Ctrl+K ou botão Buscar)**: procura valor exato ou palavras no extrato,
+  financeiro, notas de entrada/saída, Razão e Balancete da empresa; cada resultado leva à ferramenta já
+  filtrada.
+- **Razão — saldo em aberto por pessoa**: botão "Por pessoa" agrupa o que está em aberto por cliente ou
+  fornecedor lido do histórico (nome, CNPJ ou CPF), com saldo, valor com mais de 90 dias e data mais antiga;
+  clicar filtra os lançamentos. Nova aba "Por pessoa" no Excel em aberto.
+- Correção: a "última atividade" da lista de empresas passa a considerar os extratos importados.
+- Testes: 181 passando.

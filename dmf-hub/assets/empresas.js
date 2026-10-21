@@ -5,7 +5,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cnpjFmt = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
   const br = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
-  let csrf = '', all = [];
+  let csrf = '', all = [], cart = {};
   const enter = id => { try { localStorage.setItem('dmf_company_selected', id); localStorage.setItem('dmf.cid', id); } catch (_) {} location.href = '/empresa?c=' + encodeURIComponent(id); };
 
   async function boot() {
@@ -13,6 +13,20 @@
     all = ((await fetch('/api/v13/companies', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).companies) || [];
     render();
     if (!all.length) openNew();
+    // v1.9: andamento do fechamento de cada empresa (pode demorar um pouco com muitas empresas)
+    cart = ((await fetch('/api/v16/carteira', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))).carteira) || {};
+    render();
+  }
+  const ST = { ok: 'ok', feito: 'ok', na: 'na', divergente: 'bad', pendente: '' };
+  function fech(c) {
+    const f = cart[c.id];
+    if (!f) return `<span class="co-when">Última atividade<br>${esc(br(c.last_activity))}</span>`;
+    if (f.erro) return `<span class="co-when">Fechamento indisponível<br><small>${esc(f.erro)}</small></span>`;
+    const mes = f.mes.replace(' de ', '/');
+    return `<span class="co-when co-close" title="${esc(f.itens.map(i => (i.status === 'ok' || i.status === 'feito' ? '✓ ' : i.status === 'na' ? '– ' : i.status === 'divergente' ? '! ' : '○ ') + i.label).join('\n'))}">
+      <span class="cc-top"><b>${esc(mes[0].toUpperCase() + mes.slice(1))}</b> · ${f.fechado ? 'fechado' : `${f.feitos} de ${f.total}`}</span>
+      <span class="cc-dots" aria-label="${f.feitos} de ${f.total} itens do fechamento concluídos">${f.itens.map(i => `<i class="${ST[i.status] || ''}"></i>`).join('')}</span>
+      ${f.divergentes ? `<span class="cc-warn">${f.divergentes} item(ns) com diferença</span>` : ''}</span>`;
   }
   function render() {
     const q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
@@ -24,7 +38,7 @@
         <span class="co-ini" aria-hidden="true">${esc(ini)}</span>
         <span class="co-name"><b>${esc(c.name)}</b><span>CNPJ ${esc(cnpjFmt(c.cnpj))}</span></span>
         <span class="co-meta">${esc(c.tax_regime || 'Regime não informado')}<br>${c.plan_count ? `Plano com ${c.plan_count} contas` : '<span class="warn">Plano de contas pendente</span>'}</span>
-        <span class="co-when">Última atividade<br>${esc(br(c.last_activity))}</span>
+        ${fech(c)}
         <span class="btn ghost">Entrar</span></li>`;
     }).join('') : `<li class="empty-start">${all.length ? 'Nenhuma empresa encontrada.' : '<img src="/assets/brand/saldovera-simbolo.svg" width="88" height="88" alt=""><b>Bem-vindo ao Saldovera</b>Cadastre a primeira empresa em <b style="display:inline;font:inherit;color:var(--ink)">Nova empresa</b> para começar.'}</li>`;
     $('list').querySelectorAll('.co-row').forEach(r => { r.onclick = () => enter(r.dataset.id); r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(r.dataset.id); } }; });

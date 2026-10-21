@@ -23,7 +23,7 @@ def companies(req: Request):
         for cid, count, created in _q(db, 'SELECT company_id,count,created_at FROM plan_versions ORDER BY created_at'):
             plano[cid] = (count, created)
         ultima = {}
-        for sql in ('SELECT company_id,MAX(created_at) FROM uploads GROUP BY company_id',
+        for sql in ('SELECT company_id,MAX(imported_at) FROM uploads GROUP BY company_id',
                     'SELECT company_id,MAX(imported_at) FROM v08_sources GROUP BY company_id',
                     'SELECT company_id,MAX(created_at) FROM analysis_v1 GROUP BY company_id',
                     'SELECT company_id,MAX(created_at) FROM v082_movement_results GROUP BY company_id'):

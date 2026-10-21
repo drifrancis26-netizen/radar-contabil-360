@@ -10,7 +10,9 @@ Ordem das camadas — a primeira que decide vence:
      FORNECEDOR     saída no banco + pessoa consta nas notas de ENTRADA da Domínio
                     → conta única parametrizada ou conta analítica da exceção cadastrada
   4. REGRA          histórico contém todas as palavras de uma regra da empresa
-  5. PENDENTE       nada decidiu: o operador escolhe a conta (e pode virar regra)
+  5. MEMORIA        (v1.9) o mesmo histórico, no mesmo sentido, já foi aprovado em outro extrato
+                    desta empresa sempre com a mesma conta → sugere essa conta (precisa de clique)
+  6. PENDENTE       nada decidiu: o operador escolhe a conta (e pode virar regra)
 
 Cada sugestão traz o motivo e a confiança. NADA é aprovado aqui: a aprovação é humana
 e a exportação só leva lançamentos aprovados.
@@ -47,6 +49,14 @@ def nome_do_extrato(desc):
     n = norm(desc)
     m = PREFIXOS.match(n)
     return n[m.end():].strip() if m else n
+
+
+def chave_memoria(desc, positivo):
+    """Chave da memória de aprovações: sentido + nome/histórico do extrato sem números
+    ('Pix Enviado RUDI GERTZ 123' e 'PIX ENVIADO RUDI GERTZ' dão a mesma chave)."""
+    toks = [t for t in nome_do_extrato(desc).split() if not any(ch.isdigit() for ch in t) and len(t) > 1]
+    k = ' '.join(toks)
+    return (('+' if positivo else '-') + k) if len(k) >= 4 else ''
 
 
 def _tokens(n):
@@ -107,7 +117,7 @@ def _conta_parte(partes_cadastradas, papel, nome):
 
 
 def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_cadastradas=(),
-                clientes=None, fornecedores=None, regras=(), outros_bancos=(), empresa=None):
+                clientes=None, fornecedores=None, regras=(), outros_bancos=(), empresa=None, memoria=None):
     """
     movimentos: linhas do extrato [{'data','valor','descricao'}] (índice = bank_row)
     conta_banco: código reduzido Domínio da conta do extrato
@@ -119,7 +129,10 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
     regras: [{'id','pattern','sign': '+'|'-'|'*','account','label'}] em ordem de prioridade
     outros_bancos: [(data_iso, centavos)] movimentos das OUTRAS contas da mesma empresa
     empresa: {'name','cnpj'} da própria empresa
+    memoria: {chave_memoria: {'conta','vezes','ultima'}} aprovações de OUTROS extratos (só chaves
+             que sempre receberam a mesma conta)
     """
+    memoria = memoria or {}
     params = params or {}
     clientes = clientes or Partes([])
     fornecedores = fornecedores or Partes([])
@@ -200,8 +213,14 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                     decide(r.get('account'), 'REGRA', 'REGRA', f'Regra "{r.get("label") or r.get("pattern")}": histórico contém {", ".join(r["_p"].split())}.')
                     sug['rule_id'] = r.get('id')
                 else:
-                    sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins
-                                     else 'Pessoa não consta nas notas da Domínio e nenhuma regra se aplica.')
+                    m = memoria.get(chave_memoria(desc, c > 0))
+                    if m:
+                        vezes = m.get('vezes', 1)
+                        decide(m['conta'], 'MEMORIA', 'MEDIA' if vezes >= 2 else 'BAIXA',
+                               f'Memória: histórico igual aprovado com esta conta {vezes} vez(es), a última em {m.get("ultima") or "outro extrato"}.')
+                    else:
+                        sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins
+                                         else 'Pessoa não consta nas notas da Domínio e nenhuma regra se aplica.')
         sug['lines'] = _linhas(sug, c, conta_banco)
         saida.append(sug)
     return saida

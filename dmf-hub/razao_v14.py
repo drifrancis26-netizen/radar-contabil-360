@@ -338,6 +338,128 @@ def ver(company_id: str, conta: str, req: Request):
             'sugestoes': sug, 'resumo': resumo, 'trilha': historico, 'notas': notas, 'revisao': revisao}
 
 
+# ---------------------------------------------------------------- v1.9: saldo em aberto por pessoa
+
+_NF_NOME = re.compile(r'\bNF\.?\s*/?\s*\d+\s+([A-Z][A-Z0-9 .&/-]{2,})$')
+_TRACO = re.compile(r'^[A-Z]+(?:\s+[A-Z]+)?\s*-\s*(?:(?:RECEBID[OA]|ENVIAD[OA])\s*-?\s*)?(.{3,})$')
+_OPER = re.compile(r'^(?:PIX|TED|DOC)\s*-?\s*(?:RECEBID[OA]|ENVIAD[OA])\s*-?\s*([A-Z].{2,})$')
+_CREDITO = re.compile(r'CREDITO EM CONTA\s+([A-Z].{2,})$')
+_DOCNUM = re.compile(r'(?:CNPJ|CPF)?\s*(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})\b')
+_RESTO = re.compile(r'\s*(?:-\s*)?(?:CNPJ|CPF|NF|REF|CARGA)\b.*$')
+_GENERICO = re.compile(r'^(?:PIX|TED|DOC|VLR|VALOR|TRANSF|RECEBIMENTO|PAGAMENTO|PGTO|DEPOSITO|VENDAS?|DEVOLUCAO|ESTORNO|SALDO|LANCAMENTO|AJUSTE)\b')
+
+
+def _sem_acento(t):
+    import unicodedata
+    return unicodedata.normalize('NFKD', str(t or '').upper()).encode('ascii', 'ignore').decode()
+
+
+def _doc(t):
+    m = _DOCNUM.search(t)
+    if not m:
+        return ''
+    d = re.sub(r'\D', '', m.group(1))
+    if len(d) == 14:
+        return f'CNPJ {d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}'
+    if len(d) == 11:
+        return f'CPF {d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}'
+    return ''
+
+
+def _limpa(n):
+    n = _RESTO.sub('', n).strip(' .-')
+    n = re.sub(r'\s+(?:DE|DA|DO|E)$', '', n).strip(' .-')
+    return n if re.search(r'[A-Z]{3}', n) else ''
+
+
+def pessoa_do_historico(h):
+    """Nome (ou CPF/CNPJ) da pessoa no histórico do Razão da Domínio:
+    'VENDAS ... NF 11424 NUTRANE NUTRICAO ANIMAL LTDA' -> 'NUTRANE NUTRICAO ANIMAL LTDA';
+    'RECEBIMENTO - NUTRANE NUTRICAO ANIMAL - NF 12061' -> 'NUTRANE NUTRICAO ANIMAL';
+    'PIX RECEBIDO 45555840000159' -> 'CNPJ 45.555.840/0001-59'. Sem padrão conhecido: ''."""
+    t = re.sub(r'\s+', ' ', _sem_acento(h)).strip()
+    m = _NF_NOME.search(t)
+    if m and _limpa(m.group(1)):
+        return _limpa(m.group(1))
+    for rx in (_OPER, _CREDITO, _TRACO):
+        m = rx.search(t)
+        if m:
+            seg = m.group(1).split(' - ')[0]
+            nome = _limpa(seg)
+            if nome and not _GENERICO.match(nome):
+                return nome
+            d = _doc(m.group(1))
+            if d:
+                return d
+    if re.search(r'\b(?:PIX|TED|DOC|TRANSF\w*)\b', t):
+        d = _doc(t)
+        if d:
+            return d
+    if not re.search(r'\d', t) and not _GENERICO.match(t) and 2 <= len(t.split()) <= 7:
+        return t                                   # histórico que é só o nome ("NUTRANE NUTRICAO ANIMAL")
+    return ''
+
+
+def por_pessoa(c, itens):
+    """Agrupa o que está EM ABERTO por pessoa lida do histórico, com a idade do saldo (dias até o fim
+    do Razão) no lado natural da conta (débito para o ativo, crédito para o passivo)."""
+    from classifier_v109 import mesmo_nome
+    fim = _iso(c['fim']); natural = 'C' if str(c.get('classificacao') or '').startswith('2') else 'D'
+    try:
+        dfim = date.fromisoformat(fim)
+    except ValueError:
+        dfim = None
+    grupos = []
+    def grupo(nome):
+        if not nome:
+            nome = 'Sem nome no histórico'
+        for g in grupos:
+            nomes = (not nome.startswith(('CNPJ', 'CPF', 'Sem ')) and not g['nome'].startswith(('CNPJ', 'CPF', 'Sem ')))
+            curto, longo = sorted((nome, g['nome']), key=len)
+            um = nomes and ' ' not in curto and len(curto) >= 5 and longo.split()[0] == curto     # 'GUJAO' × 'GUJAO ALIMENTOS S/A'
+            if g['nome'] == nome or um or (nomes and mesmo_nome(g['nome'], nome)):
+                if len(nome) > len(g['nome']):
+                    g['nome'] = nome
+                return g
+        g = {'nome': nome, 'D': Z, 'C': Z, 'itens': 0, 'mais_antigo': '', 'faixas': {'ate30': Z, 'd31_60': Z, 'd61_90': Z, 'mais90': Z}}
+        grupos.append(g); return g
+    for x in itens:
+        if x.get('anterior'):
+            aberto = Decimal(x.get('restante', x['valor']))
+            if aberto == Z:
+                continue
+            g = grupo('Saldo anterior ao período'); g['anterior'] = True
+        else:
+            if x.get('conciliacao') is not None:
+                continue
+            aberto = Decimal(x['valor'])
+            g = grupo(pessoa_do_historico(x.get('historico')))
+        g[x['lado']] += aberto; g['itens'] += 1
+        if x['lado'] == natural:
+            if not g['mais_antigo'] or x['data'] < g['mais_antigo']:
+                g['mais_antigo'] = x['data']
+            dias = (dfim - date.fromisoformat(x['data'])).days if dfim and re.fullmatch(r'\d{4}-\d{2}-\d{2}', x['data'] or '') else 0
+            g['faixas']['ate30' if dias <= 30 else 'd31_60' if dias <= 60 else 'd61_90' if dias <= 90 else 'mais90'] += aberto
+    out = []
+    for g in grupos:
+        saldo = (g['D'] - g['C']) if natural == 'D' else (g['C'] - g['D'])
+        out.append({'nome': g['nome'], 'anterior': bool(g.get('anterior')), 'itens': g['itens'], 'debito_aberto': str(g['D']), 'credito_aberto': str(g['C']),
+                    'saldo': str(saldo), 'mais_antigo': g['mais_antigo'], 'faixas': {k: str(v) for k, v in g['faixas'].items()},
+                    'busca': '' if g.get('anterior') or g['nome'].startswith('Sem ') else (g['nome'].split(' ', 1)[1].replace('.', '').replace('/', '').replace('-', '') if g['nome'].startswith(('CNPJ', 'CPF')) else ' '.join([w for w in g['nome'].split() if len(w) > 2][:2] or g['nome'].split()[:1]))})
+    out.sort(key=lambda g: (g['anterior'], -abs(Decimal(g['saldo']))))
+    return {'lado_natural': natural, 'fim': fim, 'pessoas': out}
+
+
+@router.get('/company/{company_id}/razao/{conta}/pessoas')
+def pessoas(company_id: str, conta: str, req: Request):
+    _local(req, False); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    with _db() as db:
+        _schema(db)
+        c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
+    return por_pessoa(c, itens)
+
+
 SITUACOES = {'cliente': 'Aguardando o cliente', 'analise': 'Em análise', 'ajuste': 'Ajustar na Domínio', 'justificado': 'Justificado, permanece'}
 
 
@@ -533,6 +655,7 @@ def abertos_xlsx(company_id: str, conta: str, req: Request):
         c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
         notas, revisao = notas_e_revisao(db, cid, conta, resumo, len(ativas))
     validas = set(ocup.values())
-    conteudo = razao_excel.gerar(nome_emp, re.sub(r'\D', '', str(cnpj)), c, itens, [m for m in ativas if m['id'] in validas], resumo, notas, revisao)
+    conteudo = razao_excel.gerar(nome_emp, re.sub(r'\D', '', str(cnpj)), c, itens, [m for m in ativas if m['id'] in validas], resumo, notas, revisao,
+                                 por_pessoa(c, itens))
     nome = f"razao_{c['conta']}_em_aberto.xlsx"
     return Response(conteudo, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': f'attachment; filename="{nome}"'})

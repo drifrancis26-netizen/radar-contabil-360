@@ -55,8 +55,65 @@
     $('pfAct').onclick = atualizar;
   }
 
+  /* ---------- v1.9: fechamento do mês (checklist) ---------- */
+  const IR = { extrato: 'conciliar', financeiro: 'conciliar', notas: 'conciliar', conciliacao: 'conciliar', saldo_banco: 'conciliar', txt: 'conciliar',
+               balancete: 'demonstrativos', entrega: 'demonstrativos', razao: 'razao' };
+  const ICO = { ok: '✓', feito: '✓', na: '–', divergente: '!', pendente: '' };
+  const NOME = { ok: 'Conferido pelo Saldovera', feito: 'Marcado como feito', na: 'Não se aplica', divergente: 'Diferença', pendente: 'Pendente' };
+  let FX = null, FCID = '';
+  async function fechamento(cid, comp) {
+    FCID = cid;
+    const d = await get('/api/v16/company/' + enc(cid) + '/fechamento' + (comp ? '?competencia=' + enc(comp) : ''));
+    if (!d) return;
+    FX = d; pintaFechamento();
+  }
+  function pintaFechamento() {
+    const d = FX, q = '?c=' + enc(FCID);
+    $('close').hidden = false;
+    $('closeT').textContent = 'Fechamento de ' + d.mes;
+    $('closeSub').textContent = d.fechado ? 'Todos os itens concluídos.' : 'O Saldovera confere sozinho o que consegue; o resto você marca.';
+    $('closeCount').textContent = `${d.feitos} de ${d.total}`;
+    $('closeBar').style.width = Math.round(d.feitos / d.total * 100) + '%';
+    $('closeMes').innerHTML = d.competencias.map(c => `<option value="${esc(c.id)}"${c.id === d.competencia ? ' selected' : ''}>${esc(c.mes)}</option>`).join('');
+    $('closeList').innerHTML = d.itens.map(i => {
+      const m = i.marcacao, st = i.status;
+      const quem = m ? `${NOME[m.status] || ''}${m.responsavel ? ' por ' + esc(m.responsavel) : ''} em ${esc(br(String(m.em).slice(0, 10)))}${m.nota ? ' · ' + esc(m.nota) : ''}` : '';
+      const det = [i.detalhe ? esc(i.detalhe) : '', quem].filter(Boolean).join('<br>');
+      const acao = m ? `<button type="button" class="lnk" data-undo="${i.key}">Desfazer marcação</button>`
+        : (st === 'ok' ? '' : `<button type="button" class="lnk" data-mark="${i.key}">${i.tipo === 'manual' ? 'Marcar feito' : 'Marcar'}</button>`);
+      return `<li class="st-${st}"><span class="ck" title="${esc(NOME[st] || st)}">${ICO[st] || ''}</span>
+        <div><b>${esc(i.label)}</b>${det ? `<span>${det}</span>` : ''}</div>
+        <div class="acts">${acao}<a href="/${IR[i.key]}${q}">Abrir</a></div></li>`;
+    }).join('');
+  }
+  async function marca(item, status, responsavel, nota) {
+    const r = await fetch('/api/v16/company/' + enc(FCID) + '/fechamento', { method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'x-dmf-csrf': CSRF }, body: JSON.stringify({ competencia: FX.competencia, item, status, responsavel, nota }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) { const msg = d.detail || 'Não foi possível salvar.'; if ($('dlgMark').open) { $('mErr').textContent = msg; $('mErr').hidden = false; } else toast(msg); return false; }
+    const comps = FX.competencias; FX = d; FX.competencias = comps; pintaFechamento(); return true;
+  }
+  document.addEventListener('click', e => {
+    const u = e.target.closest('[data-undo]'); if (u) { marca(u.dataset.undo, '', '', ''); return; }
+    const b = e.target.closest('[data-mark]'); if (!b) return;
+    const it = FX.itens.find(x => x.key === b.dataset.mark);
+    $('markT').textContent = it.label; $('markSub').textContent = it.detalhe || '';
+    $('mStatus').value = 'feito'; $('mNota').value = ''; $('mErr').hidden = true;
+    try { $('mResp').value = localStorage.getItem('sv.responsavel') || ''; } catch (_) {}
+    $('dlgMark').dataset.item = it.key; $('dlgMark').showModal(); $('mResp').focus();
+  });
+  if ($('mCancel')) $('mCancel').onclick = () => $('dlgMark').close();
+  if ($('fMark')) $('fMark').onsubmit = async e => {
+    e.preventDefault();
+    const resp = $('mResp').value.trim();
+    try { if (resp) localStorage.setItem('sv.responsavel', resp); } catch (_) {}
+    if (await marca($('dlgMark').dataset.item, $('mStatus').value, resp, $('mNota').value.trim())) $('dlgMark').close();
+  };
+  if ($('closeMes')) $('closeMes').onchange = e => fechamento(FCID, e.target.value);
+
   async function load(cid) {
     remember(cid);
+    fechamento(cid);
     const C = '/api/v3/company/' + enc(cid);
     const [info, imports, docs] = await Promise.all([get(C), get('/api/v9/company/' + enc(cid) + '/imports'), get('/api/v5/company/' + enc(cid) + '/documents')]);
     const plan = info && info.plan, banks = (info && info.banks) || [];

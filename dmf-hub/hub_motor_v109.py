@@ -465,6 +465,44 @@ def _links(r):
     return links
 
 
+def memoria(db, cid, excluir=''):
+    """v1.9 — aprendizado com o que o operador já aprovou em OUTROS extratos da empresa.
+    Só entra a chave (sentido + histórico sem números) que sempre recebeu a MESMA conta; se a
+    mesma chave foi aprovada com contas diferentes, a memória fica calada (ambíguo = humano decide)."""
+    from classifier_v109 import chave_memoria, cents
+    contas = defaultdict(lambda: defaultdict(int)); ultima = {}
+    linhas = {}
+    for bid, row, lines_json, quando in db.execute(
+            "SELECT bank_upload_id,bank_row,lines_json,reviewed_at FROM motor_decisions_v109 WHERE company_id=? AND status='APROVADO' AND bank_upload_id<>?",
+            (cid, excluir)):
+        if bid not in linhas:
+            r = db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()
+            linhas[bid] = json.loads(r[0]) if r else []
+        mov = linhas[bid][row] if 0 <= row < len(linhas[bid]) else None
+        lines = json.loads(lines_json or '[]')
+        if not mov or len(lines) != 1:
+            continue
+        try:
+            positivo = cents(mov['valor']) > 0
+        except Exception:
+            continue
+        k = chave_memoria(mov.get('descricao', ''), positivo)
+        conta = str(lines[0].get('credit') if positivo else lines[0].get('debit') or '')
+        if not k or not conta:
+            continue
+        contas[k][conta] += 1
+        d = str(mov.get('data', ''))[:10]
+        if d > ultima.get(k, ''):
+            ultima[k] = d
+    out = {}
+    for k, por_conta in contas.items():
+        if len(por_conta) == 1:
+            conta, vezes = next(iter(por_conta.items()))
+            d = ultima.get(k, '')
+            out[k] = {'conta': conta, 'vezes': vezes, 'ultima': f'{d[8:10]}/{d[5:7]}/{d[:4]}' if len(d) == 10 else ''}
+    return out
+
+
 def _compute(db, cid, bank_upload_id, finance_source_id):
     from hub_review_v107 import _result
     from classifier_v109 import classificar, Partes, cents, resumo
@@ -497,7 +535,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
             except Exception:
                 continue
     sugs = classificar(braw, bank[0], _links(r), fraw, params, parties, Partes(clientes), Partes(fornecedores),
-                       rules, outros, {'name': name, 'cnpj': cnpj})
+                       rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid))
     dec = {row[0]: {'status': row[1], 'lines': json.loads(row[2]), 'rationale': row[3], 'reviewed_at': row[4]}
            for row in db.execute('SELECT bank_row,status,lines_json,rationale,reviewed_at FROM motor_decisions_v109 WHERE company_id=? AND bank_upload_id=?', (cid, bid))}
     plan = _plan(db, cid)

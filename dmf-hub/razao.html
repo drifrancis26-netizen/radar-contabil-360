@@ -66,6 +66,7 @@
         <select id="selMes" aria-label="Mês"></select>
         <select id="selSit" aria-label="Situação"><option value="">Todas as situações</option><option value="*">Com anotação</option><option value="-">Sem anotação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar na Domínio</option><option value="justificado">Justificado, permanece</option></select>
         <input type="search" id="q" placeholder="Buscar nos dois lados: histórico, número ou valor" aria-label="Buscar nos dois lados">
+        <button type="button" class="btn ghost" id="btnPes" title="Saldo em aberto agrupado por cliente ou fornecedor, com a idade">Por pessoa</button>
         <button type="button" class="btn ghost sug-btn" id="btnSug"><span>Sugestões</span><b id="sugN">0</b></button>
       </div>
       <p class="orfas" id="orfas" hidden></p>
@@ -106,6 +107,15 @@
     <h2 id="impT">Importar Razão</h2>
     <p class="muted small">PDF do Razão da Domínio, de uma ou mais contas. Reimportar a mesma conta com um período maior mantém tudo o que já foi conciliado.</p>
     <label class="drop" id="drop"><input type="file" accept=".pdf" id="file"><b>Escolher o PDF</b><span>A leitura confere o saldo linha a linha; arquivos grandes levam até um minuto.</span><em id="impStatus"></em></label>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgPes" class="dialog wide" aria-labelledby="pesT">
+  <form method="dialog">
+    <h2 id="pesT">Saldo em aberto por pessoa</h2>
+    <p class="muted small" id="pesSub">Pessoa lida do histórico de cada lançamento em aberto. Clique numa linha para ver só os lançamentos dela.</p>
+    <div class="sug-wrap"><table class="sug pes"><thead><tr><th>Pessoa</th><th class="r">Lanç.</th><th class="r">Saldo em aberto</th><th class="r">Mais de 90 dias</th><th class="r">Mais antigo</th></tr></thead><tbody id="pesRows"></tbody></table></div>
     <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
   </form>
 </dialog>

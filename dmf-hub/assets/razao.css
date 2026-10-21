@@ -171,3 +171,13 @@ table.sug td.r{white-space:nowrap;font-variant-numeric:tabular-nums}
 .dialog textarea{width:100%;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:8px 10px;font:inherit;background:var(--surface);color:var(--ink);resize:vertical}
 .dialog .fld{display:flex;flex-direction:column;gap:6px;margin:12px 0 0;font-size:var(--fs-sm);font-weight:500}
 .dialog .fld select,.dialog .fld input{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink)}
+/* v1.9: saldo em aberto por pessoa */
+table.sug.pes tr.go{cursor:pointer}
+table.sug.pes tr.go:hover td{background:var(--brand-soft)}
+table.sug.pes td.neg{color:var(--neg,#C2362B)}
+table.sug.pes td.old{color:var(--neg,#C2362B);font-weight:600}
+table.sug.pes td i{color:var(--muted)}
+table.sug.pes th:nth-child(1){width:auto}
+table.sug.pes th:nth-child(2){width:64px}table.sug.pes th:nth-child(3){width:150px}table.sug.pes th:nth-child(4){width:140px}table.sug.pes th:nth-child(5){width:104px}
+table.sug.pes th.r{text-align:right}
+table.sug.pes td:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

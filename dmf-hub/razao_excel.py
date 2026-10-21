@@ -79,7 +79,7 @@ def _imprimir(ws, linhas_titulo, paisagem=True):
     ws.oddFooter.left.size = ws.oddFooter.right.size = 8
 
 
-def gerar(empresa, cnpj, c, itens, ativas, resumo, notas=None, revisao=None):
+def gerar(empresa, cnpj, c, itens, ativas, resumo, notas=None, revisao=None, pessoas=None):
     from razao_v14 import SITUACOES
     notas = notas or {}
     cnpj_fmt = f'{cnpj[:2]}.{cnpj[2:5]}.{cnpj[5:8]}/{cnpj[8:12]}-{cnpj[12:]}' if len(cnpj) == 14 else cnpj
@@ -89,6 +89,7 @@ def gerar(empresa, cnpj, c, itens, ativas, resumo, notas=None, revisao=None):
     ab = wb.create_sheet('Em aberto')
     conc = wb.create_sheet('Conciliações')
     det = wb.create_sheet('Lançamentos conciliados')
+    pes = wb.create_sheet('Por pessoa', 2) if pessoas and pessoas.get('pessoas') else None
 
     # ------------------------------------------------------------------ Em aberto
     _cabecalho(ab, empresa, cnpj_fmt, c, 'Composição do saldo em aberto', 11)
@@ -312,6 +313,46 @@ def gerar(empresa, cnpj, c, itens, ativas, resumo, notas=None, revisao=None):
         td = Table(displayName='Conciliados', ref=f'A6:H{r - 1}'); td.tableStyleInfo = TableStyleInfo(name='TableStyleLight1', showRowStripes=True); det.add_table(td)
     for col, w in zip('ABCDEFGH', (11, 16, 11.5, 10, 64, 8, 15, 15)): det.column_dimensions[col].width = w
     det.freeze_panes = 'A7'; _imprimir(det, '6:6')
+
+    # ------------------------------------------------------------------ Por pessoa (v1.9)
+    if pes is not None:
+        _cabecalho(pes, empresa, cnpj_fmt, c, 'Saldo em aberto por cliente ou fornecedor', 11)
+        lado = 'débito' if pessoas['lado_natural'] == 'D' else 'crédito'
+        pes['A5'] = (f'Pessoa lida do histórico de cada lançamento em aberto. Idade calculada no lado natural da conta ({lado}), '
+                     'em dias até o fim do Razão. CPF/CNPJ sem nome no histórico aparecem como estão.')
+        pes['A5'].font = f(8.5, color=CINZA, italic=True)
+        cab = ['Pessoa', 'Lançamentos', 'Débitos em aberto', 'Créditos em aberto', 'Saldo', 'Mais antigo', 'Até 30 dias', '31 a 60', '61 a 90', 'Mais de 90', '% do saldo']
+        H = 6
+        for i, t in enumerate(cab, 1):
+            cell = pes.cell(H, i, t); cell.font = f(10, True, 'FFFFFF'); cell.fill = PatternFill('solid', fgColor=TINTA)
+            cell.alignment = Alignment(horizontal='left' if i == 1 else 'right', vertical='center', wrap_text=True)
+        pes.row_dimensions[H].height = 30
+        r = H + 1
+        lista = pessoas['pessoas']
+        for g in lista:
+            fx = g['faixas']
+            vals = [g['nome'], g['itens'], float(Decimal(g['debito_aberto'])), float(Decimal(g['credito_aberto'])), None,
+                    date.fromisoformat(g['mais_antigo']) if g['mais_antigo'] else None,
+                    float(Decimal(fx['ate30'])), float(Decimal(fx['d31_60'])), float(Decimal(fx['d61_90'])), float(Decimal(fx['mais90'])), None]
+            for i, v in enumerate(vals, 1):
+                cell = pes.cell(r, i, v); cell.font = f(10, italic=g['anterior'] and i == 1)
+                if i in (3, 4, 5, 7, 8, 9, 10): cell.number_format = MOEDA
+                if i == 6: cell.number_format = 'DD/MM/YYYY'
+            pes.cell(r, 5, f'=C{r}-D{r}' if pessoas['lado_natural'] == 'D' else f'=D{r}-C{r}').number_format = MOEDA
+            r += 1
+        ult = r - 1
+        for rr in range(H + 1, ult + 1):
+            x = pes.cell(rr, 11, f'=IF(SUM($E${H + 1}:$E${ult})=0,0,E{rr}/SUM($E${H + 1}:$E${ult}))'); x.number_format = '0.0%'; x.font = f(9, color=CINZA)
+        tp = Table(displayName='PorPessoa', ref=f'A{H}:K{ult}'); tp.tableStyleInfo = TableStyleInfo(name='TableStyleLight1', showRowStripes=True); pes.add_table(tp)
+        t = ult + 2
+        pes.cell(t, 1, 'Total (linhas visíveis)').font = f(10, True)
+        for col in (2, 3, 4, 5, 7, 8, 9, 10):
+            L = get_column_letter(col); x = pes.cell(t, col, f'=SUBTOTAL(109,{L}{H + 1}:{L}{ult})'); x.font = f(10, True)
+            x.number_format = MOEDA if col != 2 else '0'
+        for col in range(1, 12): pes.cell(t, col).border = Border(top=Side(style='medium', color=TINTA))
+        pes.conditional_formatting.add(f'J{H + 1}:J{ult}', CellIsRule(operator='greaterThan', formula=['0'], fill=PatternFill('solid', fgColor=VERMELHO_SUAVE)))
+        for col, w in zip('ABCDEFGHIJK', (46, 12, 17, 17, 17, 12, 15, 15, 15, 15, 10)): pes.column_dimensions[col].width = w
+        pes.freeze_panes = f'B{H + 1}'; _imprimir(pes, f'{H}:{H}')
 
     wb.active = 0
     for ws in wb.worksheets: ws.sheet_view.zoomScale = 100

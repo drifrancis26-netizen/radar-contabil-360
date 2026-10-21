@@ -43,3 +43,14 @@ main.start{max-width:1080px}
   .co-meta,.co-when{display:none}
   .search input{width:100%}
 }
+
+/* v1.9: andamento do fechamento por empresa */
+.co-close{display:flex;flex-direction:column;gap:6px}
+.co-close .cc-top{color:var(--ink-2)}
+.co-close .cc-top b{color:var(--ink);font-weight:600}
+.cc-dots{display:flex;gap:4px}
+.cc-dots i{width:14px;height:6px;border-radius:3px;background:var(--line-strong)}
+.cc-dots i.ok{background:var(--brand)}
+.cc-dots i.na{background:var(--faint,#B9C0CC)}
+.cc-dots i.bad{background:var(--neg,#C2362B)}
+.cc-warn{color:var(--neg,#C2362B);font-size:var(--fs-xs)}

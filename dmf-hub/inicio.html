@@ -22,6 +22,18 @@
       <div id="pfMeta" class="pf-meta"></div>
     </section>
 
+    <section class="close" id="close" aria-labelledby="closeT" hidden>
+      <header class="close-h">
+        <div><h2 id="closeT">Fechamento</h2><p class="muted small" id="closeSub"></p></div>
+        <div class="close-r">
+          <div class="close-meter" aria-hidden="true"><span id="closeBar"></span></div>
+          <b id="closeCount"></b>
+          <select id="closeMes" aria-label="Mês do fechamento"></select>
+        </div>
+      </header>
+      <ul class="close-list" id="closeList"></ul>
+    </section>
+
     <section class="tools" aria-label="Ferramentas">
       <a class="tool" href="/conciliar" id="tConc">
         <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h11m0 0-3-3m3 3-3 3M19 16H8m0 0 3-3m-3 3 3 3"/></svg></span>
@@ -68,6 +80,17 @@
     </div>
   </main>
 </div>
+<dialog id="dlgMark" class="dialog" aria-labelledby="markT">
+  <form method="dialog" id="fMark">
+    <h2 id="markT">Marcar item</h2>
+    <p class="muted small" id="markSub"></p>
+    <label class="fld">Situação<select id="mStatus"><option value="feito">Feito</option><option value="na">Não se aplica a este mês</option></select></label>
+    <label class="fld">Responsável<input id="mResp" maxlength="80" placeholder="Quem fez"></label>
+    <label class="fld">Observação<textarea id="mNota" maxlength="500" rows="3" placeholder="Obrigatória quando há diferença ou quando o item não se aplica"></textarea></label>
+    <p class="m-err" id="mErr" role="alert" hidden></p>
+    <div class="dialog-actions"><button type="button" class="btn ghost" id="mCancel">Cancelar</button><button class="btn primary" id="mSave">Salvar</button></div>
+  </form>
+</dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/nav.js"></script>
 <script src="/assets/inicio.js"></script>

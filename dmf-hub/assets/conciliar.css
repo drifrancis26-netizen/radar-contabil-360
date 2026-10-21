@@ -356,3 +356,9 @@ table.banks tr.editing td{background:var(--warn-soft)}
 .meter span.c-strong{background:var(--brand)}
 .picker[hidden]{display:none}
 .mismatch{flex-basis:100%;margin:8px 0 0;padding:8px 12px;border-radius:var(--r-md);background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn-line);font-size:var(--fs-sm)}
+
+/* v1.9: saldo do banco × Balancete */
+.saldo-check{flex-basis:100%;margin:2px 0 0;font-size:var(--fs-sm);color:var(--ink-2)}
+.saldo-check b{font-weight:600;color:var(--ink)}
+.saldo-check.ok b{color:var(--pos,#1F8A5B)}
+.saldo-check.bad b,.saldo-check.bad{color:var(--neg,#C2362B)}

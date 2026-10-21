@@ -332,3 +332,44 @@ def test_financeiro_csv_guarda_o_vinculo_com_a_conta(client):
     assert r.status_code == 200 and r.json()['metadata']['bank_id'] == 'bk'
     fin = t.get('/api/v9/company/a/imports').json()['sources']['finance']
     assert any(x['bank_id'] == 'bk' and x['filename'] == 'fin.csv' for x in fin)   # aparece no confronto da conta
+
+
+# ------------------------------------------------------------------ v1.9: memória das aprovações
+
+def test_chave_da_memoria_ignora_numeros_e_respeita_sentido():
+    assert C.chave_memoria('Pix Enviado RUDI GERTZ 12345', False) == C.chave_memoria('PIX ENVIADO RUDI GERTZ', False) == '-RUDI GERTZ'
+    assert C.chave_memoria('Pix Recebido RUDI GERTZ', True) == '+RUDI GERTZ'
+    assert C.chave_memoria('PIX 123', False) == ''                       # sem nome, sem memória
+
+
+def test_memoria_sugere_depois_da_regra_e_nunca_aprova():
+    mem = {C.chave_memoria('Pix Enviado DESCONHECIDO', False): {'conta': '880', 'vezes': 3, 'ultima': '12/06/2026'}}
+    out = C.classificar([mov('-77,00', 'Pix Enviado DESCONHECIDO 991'), mov('77,00', 'Pix Recebido DESCONHECIDO')], '9', {}, [], PARAMS, [],
+                        CLIENTES, FORNECEDORES, [], [], None, mem)
+    assert out[0]['layer'] == 'MEMORIA' and out[0]['contra'] == '880' and out[0]['confidence'] == 'MEDIA'
+    assert '3 vez(es)' in out[0]['reason'] and out[0]['status'] == 'SUGERIDO'
+    assert out[1]['layer'] == 'PENDENTE'                                   # outro sentido não herda
+    # regra explícita vence a memória
+    r = C.classificar([mov('-77,00', 'Pix Enviado DESCONHECIDO')], '9', {}, [], PARAMS, [], CLIENTES, FORNECEDORES,
+                      [{'id': 'r', 'pattern': 'DESCONHECIDO', 'sign': '-', 'account': '506'}], [], None, mem)
+    assert r[0]['layer'] == 'REGRA'
+
+
+def test_memoria_aprende_com_outro_extrato_e_cala_quando_ambigua(client):
+    t, h = client
+    t.post('/api/v11/company/a/motor/params', json=PARAMS, headers=h)
+    base = {'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR'}
+    assert t.post('/api/v11/company/a/motor/decision', json=dict(base, items=[{'bank_row': 1, 'contra': '880'}, {'bank_row': 2, 'contra': '880'}]), headers=h).status_code == 200
+    from hub_api import _db
+    import hub_motor_v109 as M
+    with _db() as db:
+        mem = M.memoria(db, 'a', 'outro')
+        assert mem['-TARIFA AVULSA ENVIO PIX']['conta'] == '880' and mem['-TARIFA AVULSA ENVIO PIX']['ultima'] == '11/07/2026'
+        assert M.memoria(db, 'a', 'up') == {}                                # o próprio extrato não ensina a si mesmo
+        # mesma chave aprovada com outra conta em outro extrato: ambígua, fica de fora
+        bank2 = [{'data': '2026-08-11', 'valor': '-2,96', 'descricao': 'Tarifa Avulsa Envio Pix'}]
+        db.execute('INSERT INTO uploads VALUES (?,?,?,?,?,?,?,?)', ('up2', 'a', 'bank', 'd' * 64, 'b2.pdf', 1, '2026-08-31', json.dumps({'bank_id': 'bk'})))
+        db.execute('INSERT INTO extractions VALUES (?,?,?)', ('up2', 'a', json.dumps(bank2)))
+        db.execute('INSERT INTO motor_decisions_v109 VALUES (?,?,?,?,?,?,?)', ('a', 'up2', 0, 'APROVADO', json.dumps([{'debit': '506', 'credit': '9', 'value': '2.96'}]), 'x', '2026-09-01'))
+        assert '-TARIFA AVULSA ENVIO PIX' not in M.memoria(db, 'a', 'nenhum')
+        assert '-DESCONHECIDO' in M.memoria(db, 'a', 'nenhum')

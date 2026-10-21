@@ -343,7 +343,15 @@ def parse_bank_ofx(raw:bytes):
           'valor':br(val),'referencia':fitid,'natureza':'C' if val>=0 else 'D','conta_bancaria':account,
           'bank_id_ofx':bankid,'estorno':'NAO','pagina':0})
     if not rows:raise ValueError('Nenhum movimento OFX reconhecido')
-    return {'kind':'bank','rows':rows,'metadata':{'bank':'OFX','account':account,'bank_id_ofx':bankid,'compe':bankid,'cnpj':tag(txt,'TAXID'),'company_detected':tag(txt,'ORGNAME'),'branch':tag(txt,'BRANCHID'),'count':len(rows),
+    # v1.9: saldo final informado pelo banco (LEDGERBAL), para conferir com o Balancete
+    saldo_final=None
+    lb=re.search(r'<LEDGERBAL>(.*?)(?:</LEDGERBAL>|(?=<AVAILBAL>)|(?=</STMTRS>))',txt,re.I|re.S)
+    if lb:
+        amt,asof=tag(lb.group(1),'BALAMT'),tag(lb.group(1),'DTASOF')
+        if re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amt) and re.fullmatch(r'\d{8}.*',asof):
+            try:saldo_final={'data':datetime.strptime(asof[:8],'%Y%m%d').strftime('%Y-%m-%d'),'valor':br(dec(amt))}
+            except ValueError:saldo_final=None
+    return {'kind':'bank','rows':rows,'metadata':{'saldo_final':saldo_final,'bank':'OFX','account':account,'bank_id_ofx':bankid,'compe':bankid,'cnpj':tag(txt,'TAXID'),'company_detected':tag(txt,'ORGNAME'),'branch':tag(txt,'BRANCHID'),'count':len(rows),
             'start':min(r['data'] for r in rows),'end':max(r['data'] for r in rows),'warnings':['OFX: conferir a conta e natureza das transações; sinais seguem TRNAMT.']}}
 
 def _process_sem_cache(raw,filename,kind):

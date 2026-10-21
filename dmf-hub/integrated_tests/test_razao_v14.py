@@ -188,7 +188,7 @@ def test_rotas_do_conciliador(client):
     # Excel do saldo em aberto
     x = t.get('/api/v14/company/a/razao/504/abertos.xlsx')
     wb = load_workbook(io.BytesIO(x.content))
-    assert wb.sheetnames == ['Resumo', 'Em aberto', 'Conciliações', 'Lançamentos conciliados']
+    assert wb.sheetnames == ['Resumo', 'Em aberto', 'Por pessoa', 'Conciliações', 'Lançamentos conciliados']
     ab = wb['Em aberto']
     assert ab['D7'].value == 'Saldo anterior ainda não abatido' and ab['F7'].value == 1000 and ab['D8'].value.startswith('PIX RECEBIDO 1234')
     assert ab['J7'].value == 'Saldo anterior ao período' and isinstance(ab['C8'].value, int)   # número como número, não texto
@@ -294,3 +294,23 @@ def test_anotacoes_e_revisao_da_conta(client):
     assert t.delete('/api/v14/company/a/razao/504/revisao', headers=h).json() == {'desfeita': True}
     assert t.post('/api/v14/company/a/razao/504/nota', json={'k': k, 'status': '', 'nota': ''}, headers=h).json() == {'salvo': True}
     assert t.get('/api/v14/company/a/razao/504').json()['notas'] == {}
+
+
+def test_pessoa_do_historico_e_saldo_por_pessoa(client):
+    from razao_v14 import pessoa_do_historico as P
+    assert P('VENDAS DE MERCADORIAS NESTA DATAVLR REF NF 11424 NUTRANE NUTRICAO ANIMAL LTDA') == 'NUTRANE NUTRICAO ANIMAL LTDA'
+    assert P('RECEBIMENTO - NUTRANE NUTRICAO ANIMAL - NF 12061') == 'NUTRANE NUTRICAO ANIMAL'
+    assert P('PIX RECEBIDO 45555840000159') == 'CNPJ 45.555.840/0001-59'
+    assert P('RECEBIMENTO FRETE - FUTURO LOGISTICA LTDA - CNPJ 19.171.528/0001-51') == 'FUTURO LOGISTICA LTDA'
+    assert P('TED RECEBIDA - 123.456.789-01') == 'CPF 123.456.789-01'
+    assert P('Ted Recebida') == '' and P('VLR. REF. AJUSTE 2') == ''
+    t, h = client
+    t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', razao_pdf())}, headers=h)
+    d = t.get('/api/v14/company/a/razao/504/pessoas').json()
+    assert d['lado_natural'] == 'D' and d['pessoas']
+    total = sum(Decimal(g['saldo']) for g in d['pessoas'])
+    r = t.get('/api/v14/company/a/razao/504').json()['resumo']
+    assert total == Decimal(r['diferenca_aberta'])                     # o agrupamento não perde nem duplica valor
+    assert d['pessoas'][-1]['anterior'] is True                         # saldo anterior fica por último, separado
+    wb = load_workbook(io.BytesIO(t.get('/api/v14/company/a/razao/504/abertos.xlsx').content))
+    assert 'Por pessoa' in wb.sheetnames

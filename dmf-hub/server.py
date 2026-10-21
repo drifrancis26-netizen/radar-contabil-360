@@ -456,6 +456,10 @@ app.include_router(razao_v14_router)
 from perfil_v15 import router as perfil_v15_router
 app.include_router(perfil_v15_router)
 
+# v1.9 — fechamento do mês (checklist, saldo do banco × Balancete, carteira) e busca em todas as fontes.
+from fechamento_v19 import router as fechamento_v19_router
+app.include_router(fechamento_v19_router)
+
 @app.get("/razao")
 async def razao_page():
     return FileResponse(ROOT/"razao.html",media_type="text/html")
