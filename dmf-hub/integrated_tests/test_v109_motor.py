@@ -160,3 +160,21 @@ def test_conta_inexistente_na_aprovacao_recusada(client):
     r = t.post('/api/v11/company/a/motor/decision', json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR',
                'items': [{'bank_row': 2, 'contra': '99999'}], 'rationale': 'Conta escolhida pelo operador.'}, headers=h)
     assert r.status_code == 422 and 'não existe' in r.json()['detail']
+
+
+def test_editar_conta_bancaria_e_exclusao_protegida(client):
+    t, h = client
+    # corrige número digitado errado; só nome e conta no plano são obrigatórios
+    r = t.post('/api/v11/company/a/motor/banks/bk', json={'name': 'BANCO', 'compe': '', 'branch': '', 'account_number': '', 'dominio_code': '9'}, headers=h)
+    assert r.status_code == 200, r.text
+    assert t.post('/api/v11/company/a/motor/banks/bk', json={'name': '', 'dominio_code': '9'}, headers=h).status_code == 422
+    assert t.post('/api/v11/company/a/motor/banks/bk', json={'name': 'BANCO', 'dominio_code': '12'}, headers=h).status_code == 422  # sintética
+    assert t.post('/api/v11/company/a/motor/banks/bk', json={'name': 'BANCO', 'dominio_code': '9'}).status_code == 403            # sem CSRF
+    banks = t.get('/api/v3/company/a').json()['banks']
+    assert banks[0]['account_number'] == '' and banks[0]['dominio_code'] == '9'
+    # conta com extrato importado não pode ser excluída
+    r = t.delete('/api/v11/company/a/motor/banks/bk', headers=h)
+    assert r.status_code == 409 and 'importado' in r.json()['detail']
+    assert t.post('/api/v3/company/a/banks', json={'name': 'OUTRO BANCO', 'compe': '001', 'dominio_code': '9'}, headers=h).status_code == 200
+    novo = [b for b in t.get('/api/v3/company/a').json()['banks'] if b['id'] != 'bk'][0]['id']
+    assert t.delete(f'/api/v11/company/a/motor/banks/{novo}', headers=h).status_code == 200

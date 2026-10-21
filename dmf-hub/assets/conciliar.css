@@ -183,6 +183,17 @@ table.mini small{color:var(--muted)}
 .slot-fiscal-inline,#slot-fiscal{box-shadow:none}
 .step #slot-fiscal{border-style:dashed;background:#FBFCFB}
 
+/* Contas bancárias */
+.lbl{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.req{font-size:11px;font-weight:600;color:var(--due);margin-left:0}
+.opt{font-size:11px;font-weight:400;color:var(--muted)}
+.bank-form .span{grid-column:1/-1;margin:0}
+.bank-form.is-edit{background:var(--warn-soft);border-radius:var(--radius-s);padding:12px}
+.form-title{grid-column:1/-1;margin:0;font-weight:600;font-size:13px}
+table.banks tr.editing td{background:var(--warn-soft)}
+.btn.link.edit-link{color:var(--brand)}
+.link-note{margin:0;font-size:13px;background:#fff;border:1px solid var(--rule);border-radius:var(--radius-s);padding:8px 10px}
+
 /* Lançamentos */
 .acc-btn{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid transparent;background:none;border-radius:var(--radius-s);padding:3px 22px 3px 5px;margin:-4px -6px;cursor:pointer;text-align:left;position:relative;color:inherit;font:inherit}
 .acc-btn small{color:var(--muted);font-size:11.5px;max-width:170px}

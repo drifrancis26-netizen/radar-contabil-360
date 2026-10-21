@@ -10,7 +10,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const S = { csrf: '', companies: [], cid: '', detail: null, cfg: null, bankId: '', newCompany: false,
               sources: { bank: [], finance: [] }, sel: { bank: '', finance: '' }, review: null, motor: null, motorErr: '',
-              tab: 'lanc', lfilter: 'todos', search: '', lpicked: new Set(), busy: {}, setupOpen: null, accNames: {}, editing: null };
+              tab: 'lanc', lfilter: 'todos', bankEdit: null, search: '', lpicked: new Set(), busy: {}, setupOpen: null, accNames: {}, editing: null };
 
   /* ---------------- formatos ---------------- */
   function toNum(v) {
@@ -70,14 +70,19 @@
     Object.assign(S, { newCompany: false, cid, review: null, motor: null }); remember('cid', cid); hideResults();
     await refreshConfig();
     const banks = S.detail.banks || [];
-    $('bankAccount').innerHTML = banks.length ? banks.map(b => `<option value="${esc(b.id)}">${esc(b.name)} · ${esc(b.account_number || 'sem número')}</option>`).join('') : '<option value="">Nenhuma conta</option>';
+    renderBankSelect();
     const ready = !!(S.detail.plan && banks.length && S.cfg && S.cfg.ready);
     if (S.setupOpen === null || !ready) S.setupOpen = !ready;
     renderSetup(); disableSlots(!(S.detail.plan && banks.length));
-    if (!banks.length) return;
+    if (!banks.length) { S.bankId = ''; S.busy.bank = S.busy.finance = false; S.sources = { bank: [], finance: [] }; S.sel = { bank: '', finance: '' }; renderSaved('bank'); renderSaved('finance'); return; }
     const want = recall('bank:' + cid);
     $('bankAccount').value = banks.some(b => b.id === want) ? want : banks[0].id;
     await loadBank($('bankAccount').value);
+  }
+  function renderBankSelect() {
+    const banks = (S.detail && S.detail.banks) || [], sel = $('bankAccount'), cur = S.bankId;
+    sel.innerHTML = banks.length ? banks.map(b => `<option value="${esc(b.id)}">${esc(b.name)} · ${esc(b.account_number || 'sem número')}</option>`).join('') : '<option value="">Nenhuma conta</option>';
+    if (banks.some(b => b.id === cur)) sel.value = cur;
   }
   async function refreshConfig() {
     S.detail = await api(C());
@@ -87,9 +92,12 @@
     for (const k of Object.keys(n)) if (S.cfg.params[k]) S.accNames[S.cfg.params[k]] = n[k];
     for (const p of S.cfg.parties) { if (p.account_in) S.accNames[p.account_in] = p.account_in_name; if (p.account_out) S.accNames[p.account_out] = p.account_out_name; }
     for (const r of S.cfg.rules) S.accNames[r.account] = r.account_name;
-    for (const b of S.cfg.banks) if (b.dominio_code && !S.accNames[b.dominio_code]) S.accNames[b.dominio_code] = b.name;
+    for (const b of S.cfg.banks) if (b.dominio_code && b.dominio_name) S.accNames[b.dominio_code] = b.dominio_name;
   }
-  async function loadBank(bankId) { S.bankId = bankId; remember('bank:' + S.cid, bankId); await refreshSources(); autoRun(); }
+  async function loadBank(bankId) {
+    if (bankId !== S.bankId) { S.busy.bank = false; S.busy.finance = false; }   // prévia era de outra conta
+    S.bankId = bankId; remember('bank:' + S.cid, bankId); await refreshSources(); autoRun();
+  }
 
   /* ---------------- campo de conta com lista própria ---------------- */
   function acct(id, value, label, opts = {}) {
@@ -183,16 +191,10 @@
         <div class="row-actions"><label class="btn ghost">Escolher arquivo<input type="file" id="planFile" accept=".pdf,.csv,.xlsx" hidden></label><span id="planStatus" class="small muted"></span></div>`,
         S.cid ? '' : 'Cadastre a empresa primeiro.'),
       step('bancos', 3, 'Contas bancárias', st.bancos, `
-        ${banks.length ? `<table class="mini"><tbody>${banks.map(b => `<tr><td>${esc(b.name)}</td><td>ag. ${esc(b.branch || '—')}</td><td>c/c ${esc(b.account_number || '—')}</td><td>conta ${esc(b.dominio_code)} · ${esc(S.accNames[b.dominio_code] || '')}</td></tr>`).join('')}</tbody></table>
+        ${banks.length ? `<table class="mini banks"><thead><tr><th>Banco</th><th>COMPE</th><th>Agência</th><th>Conta</th><th>Conta no plano</th><th></th></tr></thead><tbody>${banks.map(b => `<tr class="${S.bankEdit === b.id ? 'editing' : ''}"><td>${esc(b.name)}</td><td>${esc(b.compe || '—')}</td><td>${esc(b.branch || '—')}</td><td>${b.account_number ? esc(b.account_number) : '<span class="muted">vincula no 1º extrato</span>'}</td><td>${esc(b.dominio_code)} · ${esc(S.accNames[b.dominio_code] || '')}</td>
+            <td class="act"><button type="button" class="btn link edit-link" data-bank-edit="${esc(b.id)}">Editar</button><button type="button" class="btn link" data-bank-del="${esc(b.id)}">Excluir</button></td></tr>`).join('')}</tbody></table>
           <p class="small muted">Com mais de uma conta, o motor reconhece transferências: o mesmo valor saindo de uma e entrando na outra no mesmo dia.</p>` : ''}
-        <form class="grid5" id="fBank">
-          <label class="field">Banco<input id="bName" required placeholder="Santander"></label>
-          <label class="field">COMPE<input id="bCompe" maxlength="3" inputmode="numeric" placeholder="033"></label>
-          <label class="field">Agência<input id="bBranch" placeholder="1788"></label>
-          <label class="field">Conta com dígito<input id="bNumber" required placeholder="130024260"></label>
-          ${acct('bCode', '', 'Conta no plano (código reduzido)')}
-          <div class="row-actions"><button class="btn ${banks.length ? 'ghost' : 'primary'}">Adicionar conta bancária</button></div>
-        </form>`, st.plano ? '' : 'Importe o plano de contas primeiro.'),
+        ${bankForm(banks.find(b => b.id === S.bankEdit))}`, st.plano ? '' : 'Importe o plano de contas primeiro.'),
       step('notas', 4, 'Notas da Domínio (Entradas e Saídas)', st.notas, `
         <p class="small muted">Saídas trazem os clientes e Entradas os fornecedores. Importe antes das contrapartidas: é com elas que o motor reconhece quem é cliente e quem é fornecedor no extrato. Pode ser o ano todo de uma vez.</p>
         <div data-fiscal-host></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
@@ -215,6 +217,20 @@
     syncAnalytic();
     wireSetup();
   }
+  function bankForm(b) {
+    const v = k => esc(b ? (b[k] || '') : '');
+    return `<form class="grid5 bank-form${b ? ' is-edit' : ''}" id="fBank">
+      ${b ? `<p class="form-title">Editando ${esc(b.name)} · ${esc(b.account_number || 'sem número')}</p>` : ''}
+      <label class="field"><span class="lbl">Banco <span class="req">obrigatório</span></span><input id="bName" required value="${v('name')}" placeholder="Santander"></label>
+      <label class="field"><span class="lbl">COMPE <span class="opt">opcional</span></span><input id="bCompe" maxlength="3" inputmode="numeric" value="${v('compe')}" placeholder="033"></label>
+      <label class="field"><span class="lbl">Agência <span class="opt">opcional</span></span><input id="bBranch" value="${v('branch')}" placeholder="1788"></label>
+      <label class="field"><span class="lbl">Conta com dígito <span class="opt">opcional</span></span><input id="bNumber" value="${v('account_number')}" placeholder="130024260"></label>
+      <label class="field acct"><span class="lbl">Conta no plano <span class="req">obrigatório</span></span><input id="bCode" data-acct required value="${v('dominio_code')}" autocomplete="off" placeholder="Código reduzido ou nome"><small data-acct-for="bCode">${esc(b ? (S.accNames[b.dominio_code] || '') : '')}</small></label>
+      <p class="small muted span">Sem o número da conta, ele é preenchido pelo primeiro extrato importado: você confere na prévia antes de salvar.</p>
+      <div class="row-actions">${b ? '<button class="btn primary">Salvar alterações</button><button type="button" class="btn ghost" id="bankCancel">Cancelar</button>'
+        : `<button class="btn ${(S.detail && (S.detail.banks || []).length) ? 'ghost' : 'primary'}">Adicionar conta bancária</button>`}</div>
+    </form>`;
+  }
   function syncAnalytic() {
     const f = $('fParams'); if (!f) return;
     const set = (name, id) => { const an = f[name].value === 'analitica'; const inp = $(id); inp.disabled = an; inp.placeholder = an ? 'definida por cliente/fornecedor' : 'Código ou nome da conta'; if (an) inp.value = ''; showAccName(inp); };
@@ -230,8 +246,16 @@
     const cancel = $('cancelNew'); if (cancel) cancel.onclick = () => loadCompanies(recall('cid'));
     const pf = $('planFile'); if (pf) pf.onchange = () => planImport(pf.files[0]);
     on('fBank', async () => {
-      await api(C() + '/banks', { method: 'POST', json: { name: $('bName').value.trim(), compe: $('bCompe').value.trim(), branch: $('bBranch').value.trim(), account_number: $('bNumber').value.trim(), dominio_code: $('bCode').value.trim() } });
-      toast('Conta bancária cadastrada.'); await loadCompany(S.cid);
+      const data = { name: $('bName').value.trim(), compe: $('bCompe').value.trim(), branch: $('bBranch').value.trim(), account_number: $('bNumber').value.trim(), dominio_code: $('bCode').value.trim() };
+      if (S.bankEdit) { await api(M() + '/banks/' + enc(S.bankEdit), { method: 'POST', json: data }); toast('Conta bancária atualizada.'); }
+      else { await api(C() + '/banks', { method: 'POST', json: data }); toast('Conta bancária cadastrada.'); }
+      S.bankEdit = null; await loadCompany(S.cid);
+    });
+    document.querySelectorAll('[data-bank-edit]').forEach(b => b.onclick = () => { S.bankEdit = b.dataset.bankEdit; renderSetup(); const n = $('bNumber'); if (n) n.focus(); });
+    const bc = $('bankCancel'); if (bc) bc.onclick = () => { S.bankEdit = null; renderSetup(); };
+    document.querySelectorAll('[data-bank-del]').forEach(b => b.onclick = async () => {
+      try { await api(M() + '/banks/' + enc(b.dataset.bankDel), { method: 'DELETE' }); toast('Conta bancária excluída.'); S.bankEdit = null; await loadCompany(S.cid); }
+      catch (e) { toast(e.message, true); }
     });
     const fp = $('fParams');
     if (fp) fp.querySelectorAll('input[type=radio]').forEach(r => r.onchange = syncAnalytic);
@@ -301,29 +325,48 @@
     part(kind, 'body').querySelector('[data-act=back]').onclick = () => { S.busy[kind] = false; back(); };
     S.busy[kind] = false;
   }
+  const ocupado = kind => S.busy[kind] === 'lendo' || S.busy[kind] === 'salvando';
   async function preview(kind, file) {
-    if (S.busy[kind]) return; S.busy[kind] = true;
+    if (ocupado(kind)) return; S.busy[kind] = 'lendo';      // prévia aberta é substituída pelo novo arquivo
     busyBody(kind, `Lendo "${file.name}"…`);
     try {
       let meta, count, sha = '';
       const f = new FormData(); f.append('file', file);
       if (kind === 'bank') { f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('action', 'preview');
-        const r = await api(C() + '/upload', { method: 'POST', body: f }); meta = r.metadata || {}; count = (r.rows || []).length; sha = r.sha256; }
+        const r = await api(C() + '/upload', { method: 'POST', body: f }); meta = r.metadata || {}; count = (r.rows || []).length; sha = r.sha256; meta._link = !!r.requires_bank_link; }
       else { const r = await api('/api/v7/company/' + enc(S.cid) + '/finance/inspect', { method: 'POST', body: f });
         if (!r.valid) throw new Error(r.reason || 'Leitura não homologada para este arquivo.'); meta = r.metadata || {}; count = r.rows_count || 0; }
       renderPreview(kind, file, meta, count, sha);
-    } catch (e) { failBody(kind, e, () => renderSummary(kind)); }
+    } catch (e) {
+      failBody(kind, e, () => renderSummary(kind));
+      // cadastro com número errado: oferece corrigir pelo número que o extrato mostra
+      const m = /o PDF identifica ([\w.\/-]+), mas o cadastro selecionado é ([\w.\/-]+)/.exec(e.message || '');
+      const b = (S.detail.banks || []).find(x => x.id === S.bankId);
+      if (kind === 'bank' && m && b) {
+        const box = part(kind, 'body').querySelector('.row-actions');
+        box.insertAdjacentHTML('afterbegin', `<button type="button" class="btn primary small" data-act="fix">Corrigir cadastro para ${esc(m[1])}</button>`);
+        box.querySelector('[data-act=fix]').onclick = async () => {
+          try {
+            await api(M() + '/banks/' + enc(b.id), { method: 'POST', json: { name: b.name, compe: b.compe || '', branch: b.branch || '', account_number: m[1], dominio_code: b.dominio_code } });
+            toast(`Cadastro corrigido para a conta ${m[1]}.`); S.detail = await api(C()); renderBankSelect(); renderSetup(); preview(kind, file);
+          } catch (x) { toast(x.message, true); }
+        };
+      }
+    }
   }
   function renderPreview(kind, file, meta, count, sha) {
     const net = kind === 'bank' ? meta.netMovement : meta.liquido_movimento;
     const period = meta.start && meta.end ? `${dateFull(meta.start)} a ${dateFull(meta.end)}` : '—';
     const who = [meta.company_detected, meta.bank, meta.account || meta.account_printed].filter(Boolean).join(' · ');
     const warns = (meta.warnings || []).filter(w => !/^Identificador GMX|^Gerente MAX: movimenta/.test(w));
-    const okText = kind === 'bank' ? 'Conferi titular, conta e período no extrato original.' : 'Conferi banco, agência e conta no relatório e autorizo o vínculo com a conta selecionada.';
-    const body = part(kind, 'body');
+    const link = kind === 'bank' && meta._link;
+    const okText = link ? `Conferi o extrato e autorizo gravar a conta ${meta.account || ''}${meta.branch ? ' (ag. ' + meta.branch + ')' : ''} no cadastro desta conta bancária.`
+      : kind === 'bank' ? 'Conferi titular, conta e período no extrato original.' : 'Conferi banco, agência e conta no relatório e autorizo o vínculo com a conta selecionada.';
+    const body = part(kind, 'body'); S.busy[kind] = 'previa';
     body.innerHTML = `<div class="preview"><h3>Prévia de "${esc(file.name)}" (ainda não salva)</h3>
       <dl class="facts"><div><dt>Período</dt><dd>${esc(period)}</dd></div><div><dt>Movimentos</dt><dd>${esc(count)}</dd></div><div><dt>Líquido</dt><dd class="num">${esc(money(net))}</dd></div></dl>
       ${who ? `<p class="small muted">${esc(who)}</p>` : ''}${warns.length ? `<ul class="alerts">${warns.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+      ${link ? `<p class="link-note">A conta bancária foi cadastrada sem número. O extrato identifica a conta <b>${esc(meta.account || '')}</b>${meta.branch ? `, agência <b>${esc(meta.branch)}</b>` : ''}: ao salvar, esse número fica gravado no cadastro.</p>` : ''}
       <label class="check"><input type="checkbox" data-role="ok"> <span>${esc(okText)}</span></label>
       <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>Salvar ${kind === 'bank' ? 'extrato' : 'financeiro'}</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
     const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]');
@@ -331,10 +374,16 @@
     body.querySelector('[data-act=cancel]').onclick = () => { S.busy[kind] = false; renderSummary(kind); };
     save.onclick = async () => {
       if (save.disabled) return; save.disabled = true; ok.disabled = true;
-      busyBody(kind, 'Salvando…');
+      S.busy[kind] = 'salvando'; busyBody(kind, 'Salvando…');
       try {
         const f = new FormData(); f.append('file', file); let r, newId;
-        if (kind === 'bank') { f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('confirmed_hash', sha); r = await api(C() + '/upload', { method: 'POST', body: f }); newId = r.upload_id; }
+        if (kind === 'bank') {
+          if (link) {   // grava o número da conta a partir do extrato conferido (rota de vínculo existente)
+            const lf = new FormData(); lf.append('file', file); lf.append('confirmed_link', 'true'); lf.append('confirmed_hash', sha);
+            await api(C() + '/banks/' + enc(S.bankId) + '/link-statement', { method: 'POST', body: lf });
+            S.detail = await api(C()); renderBankSelect(); renderSetup();
+          }
+          f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('confirmed_hash', sha); r = await api(C() + '/upload', { method: 'POST', body: f }); newId = r.upload_id; }
         else { f.append('confirm_company', 'true'); f.append('bank_id', S.bankId); f.append('confirm_bank_link', 'true'); r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f }); newId = r.source_id; }
         S.busy[kind] = false; await refreshSources({ [kind]: newId });
         toast(r.duplicate ? 'Este arquivo já estava salvo. Ele foi selecionado.' : (kind === 'bank' ? 'Extrato salvo.' : 'Financeiro salvo.'));
@@ -352,13 +401,13 @@
     body.innerHTML = row('saidas', 'Saídas', 'clientes') + row('entradas', 'Entradas', 'fornecedores');
   }
   async function previewFiscal(kind, file) {
-    if (S.busy.fiscal) return; S.busy.fiscal = true;
+    if (ocupado('fiscal')) return; S.busy.fiscal = 'lendo';
     busyBody('fiscal', `Lendo "${file.name}" e conferindo os totais impressos…`);
     try {
       const f = new FormData(); f.append('file', file);
       const r = await api(M() + '/fiscal/inspect', { method: 'POST', body: f });
       const m = r.metadata || {}, label = r.tipo === 'saidas' ? 'Saídas (clientes)' : 'Entradas (fornecedores)';
-      const body = part('fiscal', 'body');
+      const body = part('fiscal', 'body'); S.busy.fiscal = 'previa';
       body.innerHTML = `<div class="preview"><h3>${label}: prévia (ainda não salva)</h3>
         <dl class="facts"><div><dt>Período</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Notas</dt><dd>${esc(m.count)}</dd></div><div><dt>Total geral</dt><dd class="num">${esc(money(m.total_geral))}</dd></div></dl>
         <p class="small muted">${esc(m.parties)} ${r.tipo === 'saidas' ? 'clientes' : 'fornecedores'} · a soma das notas confere com o total impresso e com ${esc(m.blocos_conferidos)} subtotais.</p>
@@ -368,7 +417,7 @@
       ok.onchange = () => { save.disabled = !ok.checked; };
       body.querySelector('[data-act=cancel]').onclick = () => { S.busy.fiscal = false; renderFiscal(); };
       save.onclick = async () => {
-        if (save.disabled) return; save.disabled = true; busyBody('fiscal', 'Salvando notas…');
+        if (save.disabled) return; save.disabled = true; S.busy.fiscal = 'salvando'; busyBody('fiscal', 'Salvando notas…');
         try { const f2 = new FormData(); f2.append('file', file); f2.append('confirmed_hash', r.sha256); const s = await api(M() + '/fiscal/save', { method: 'POST', body: f2 });
               S.busy.fiscal = false; toast(s.duplicate ? 'Este relatório já estava salvo.' : 'Notas salvas.'); await reloadAll(); }
         catch (e) { failBody('fiscal', e, renderFiscal); toast(e.message, true); }

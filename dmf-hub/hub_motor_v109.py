@@ -117,6 +117,8 @@ def config(company_id: str, req: Request):
         p['account_in_name'] = names.get(p['account_in'], ''); p['account_out_name'] = names.get(p['account_out'], '')
     for r in rules:
         r['account_name'] = names.get(r['account'], '')
+    for b in banks:
+        b['dominio_name'] = names.get(b['dominio_code'], '')
     pnames = {k: names.get(v, '') for k, v in params.items() if k.endswith('_account')}
     return {'company': {'id': cid, 'cnpj': cnpj, 'name': name}, 'plan_count': len(plan), 'banks': banks,
             'params': params, 'params_names': pnames, 'parties': parties, 'rules': rules, 'fiscal': fiscal,
@@ -203,6 +205,57 @@ def del_rule(company_id: str, rule_id: str, req: Request):
         n = db.execute('DELETE FROM motor_rules_v109 WHERE company_id=? AND id=?', (cid, rule_id)).rowcount
     if not n:
         raise HTTPException(404, 'Regra não encontrada nesta empresa')
+    return {'deleted': True}
+
+
+# ------------------------------------------------------------------ contas bancárias (edição)
+
+@router.post('/company/{company_id}/motor/banks/{bank_id}')
+async def update_bank(company_id: str, bank_id: str, req: Request):
+    """Corrige o cadastro de uma conta bancária. Obrigatórios: nome do banco e conta no
+    plano (código reduzido analítico). COMPE, agência e número são opcionais: sem número,
+    ele é vinculado a partir do primeiro extrato, com confirmação na prévia."""
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    o = await req.json()
+    name = re.sub(r'\s+', ' ', str(o.get('name') or '')).strip()
+    compe = re.sub(r'\D', '', str(o.get('compe') or ''))
+    branch = str(o.get('branch') or '').strip()
+    number = str(o.get('account_number') or '').strip()
+    if not 3 <= len(name) <= 110:
+        raise HTTPException(422, 'Informe o nome do banco (obrigatório)')
+    if compe and not re.fullmatch(r'\d{3}', compe):
+        raise HTTPException(422, 'COMPE deve ter 3 dígitos (ou fique em branco)')
+    if branch and not re.fullmatch(r'[\dXx.-]{1,20}', branch):
+        raise HTTPException(422, 'Agência inválida (ou deixe em branco)')
+    if number and not re.fullmatch(r'[\dXx.-]{1,35}', number):
+        raise HTTPException(422, 'Número da conta inválido (ou deixe em branco)')
+    import sqlite3
+    with _db() as db:
+        _schema(db); company_record(db, cid); plan = _plan(db, cid)
+        code = _check_account(plan, o.get('dominio_code'), 'Conta no plano (código reduzido)')
+        if not db.execute('SELECT 1 FROM bank_accounts WHERE company_id=? AND id=?', (cid, bank_id)).fetchone():
+            raise HTTPException(404, 'Conta bancária não encontrada nesta empresa')
+        try:
+            db.execute('UPDATE bank_accounts SET name=?,compe=?,branch=?,account_number=?,dominio_code=? WHERE company_id=? AND id=?',
+                       (name, compe, branch, number, code, cid, bank_id))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, 'Já existe outra conta bancária com estes dados nesta empresa')
+    return {'saved': True}
+
+
+@router.delete('/company/{company_id}/motor/banks/{bank_id}')
+def delete_bank(company_id: str, bank_id: str, req: Request):
+    """Remove uma conta cadastrada por engano — só se nenhum arquivo estiver vinculado a ela."""
+    _local(req); cid = only(company_id)
+    with _db() as db:
+        _schema(db)
+        usos = sum(1 for (m,) in db.execute('SELECT metadata_json FROM uploads WHERE company_id=?', (cid,)) if json.loads(m).get('bank_id') == bank_id)
+        usos += sum(1 for (m,) in db.execute('SELECT metadata_json FROM v08_sources WHERE company_id=?', (cid,)) if json.loads(m).get('bank_id') == bank_id)
+        if usos:
+            raise HTTPException(409, f'Esta conta já tem {usos} arquivo(s) importado(s); corrija os dados em vez de excluir')
+        n = db.execute('DELETE FROM bank_accounts WHERE company_id=? AND id=?', (cid, bank_id)).rowcount
+    if not n:
+        raise HTTPException(404, 'Conta bancária não encontrada nesta empresa')
     return {'deleted': True}
 
 
