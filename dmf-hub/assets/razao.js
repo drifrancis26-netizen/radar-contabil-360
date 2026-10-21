@@ -12,8 +12,9 @@
   const val = x => x.anterior ? x.restante : x.valor;      // saldo anterior vale pelo que ainda não foi abatido
   const antSel = () => ['D', 'C'].map(l => [...S.sel[l]].map(k => S.byK[k]).find(x => x && x.anterior)).find(Boolean);
   const dt = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
+  const SIT = { cliente: 'Aguardando o cliente', analise: 'Em análise', ajuste: 'Ajustar na Domínio', justificado: 'Justificado' };
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  const S = { csrf: '', cid: '', contas: [], conta: '', d: null, byK: {}, matches: {}, show: 'open', mes: '', q: '', sel: { D: new Set(), C: new Set() }, last: { D: null, C: null }, origem: 'manual', focus: null, sugChecked: new Set(), qs: { D: '', C: '' }, sort: { D: { col: '', dir: 1 }, C: { col: '', dir: 1 } } };
+  const S = { csrf: '', cid: '', contas: [], conta: '', d: null, byK: {}, matches: {}, show: 'open', mes: '', q: '', sel: { D: new Set(), C: new Set() }, last: { D: null, C: null }, origem: 'manual', focus: null, sugChecked: new Set(), qs: { D: '', C: '' }, sort: { D: { col: '', dir: 1 }, C: { col: '', dir: 1 } }, sit: '' };
   let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
   const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('dmf.razao.' + k); localStorage.setItem('dmf.razao.' + k, v); } catch (_) { return null; } };
 
@@ -60,7 +61,7 @@
     if (reset) { clearSel(); S.mes = ''; }
     else { ['D', 'C'].forEach(l => S.sel[l].forEach(k => { if (!S.byK[k] || S.byK[k].conciliacao) S.sel[l].delete(k); })); }
     S.focus = null;
-    header(); months(); render(); tray();
+    header(); revInfo(); months(); render(); tray();
     $('btnXlsx').href = C() + '/abertos.xlsx';
   }
 
@@ -94,6 +95,7 @@
     if (S.mes && x.data.slice(0, 7) !== S.mes) return false;
     if (S.q && !busca(x, S.q)) return false;
     if (S.qs[x.lado] && !busca(x, S.qs[x.lado])) return false;
+    if (S.sit) { const n = (S.d.notas || {})[x.k]; if (S.sit === '*' ? !n : S.sit === '-' ? !!n : !n || n.status !== S.sit) return false; }
     return true;
   }
 
@@ -158,9 +160,13 @@
     const focus = S.focus && m && S.focus === m.id;
     const tag = m ? `<span class="tag${Number(m.diferenca) ? ' dif' : ''}">${m.tipo === 'automatica' ? 'automática' : m.tipo === 'sugestao' ? 'sugestão' : m.tipo === 'combinacao' ? 'combinação' : 'manual'}${m.debitos.length + m.creditos.length > 2 ? ` ${m.debitos.length}×${m.creditos.length}` : ''}</span>` : '';
     const cls = ['row', m ? 'done' : '', x.anterior ? 'ant' : '', !m && hint ? 'hint' : '', focus ? 'focus' : ''].filter(Boolean).join(' ');
-    const sub = x.anterior ? `${Number(x.abatido) ? `abatido R$ ${brl(x.abatido)} de R$ ${brl(x.valor)}` : 'selecione com lançamentos do outro lado para abater'}`
-      : `nº ${esc(x.numero)}${x.contrapartida ? ' · c/p ' + esc(x.contrapartida) : ''}${tag}`;
-    return `<li class="${cls}" role="option" aria-selected="${sel}" data-k="${esc(x.k)}" title="${esc(x.historico)}"><span class="ck" aria-hidden="true"></span><span class="dt">${dt(x.data)}</span><span class="hs"><b>${esc(x.anterior ? 'Saldo anterior' : x.historico || '—')}</b><span>${sub}</span></span><span class="vl">${brl(val(x))}</span></li>`;
+    const nt = (S.d.notas || {})[x.k];
+    const sit = nt && nt.status ? `<span class="sit sit-${esc(nt.status)}">${esc(SIT[nt.status] || '')}</span>` : '';
+    const obs = nt && nt.nota ? `<span class="obs" title="${esc(nt.nota)}">${esc(nt.nota)}</span>` : '';
+    const sub = x.anterior ? `${Number(x.abatido) ? `abatido R$ ${brl(x.abatido)} de R$ ${brl(x.valor)}` : 'selecione com lançamentos do outro lado para abater'}${sit}`
+      : `nº ${esc(x.numero)}${x.contrapartida ? ' · c/p ' + esc(x.contrapartida) : ''}${tag}${sit}`;
+    const ann = m ? '' : `<button type="button" class="ann${nt ? ' on' : ''}" data-ann="${esc(x.k)}" title="${nt ? 'Ver ou mudar a anotação' : 'Anotar (situação, observação)'}" aria-label="Anotar lançamento"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>`;
+    return `<li class="${cls}${nt ? ' noted' : ''}" role="option" aria-selected="${sel}" data-k="${esc(x.k)}" title="${esc(x.historico)}"><span class="ck" aria-hidden="true"></span><span class="dt">${dt(x.data)}</span><span class="hs"><b>${esc(x.anterior ? 'Saldo anterior' : x.historico || '—')}</b><span>${sub}</span>${obs}</span><span class="vl">${brl(val(x))}${ann}</span></li>`;
   }
 
   function render() {
@@ -292,7 +298,63 @@
   }
 
   // eventos
-  ['listD', 'listC'].forEach(id => $(id).addEventListener('click', ev => { const li = ev.target.closest('.row'); if (li) clickRow(li, ev); }));
+  ['listD', 'listC'].forEach(id => $(id).addEventListener('click', ev => {
+    const a = ev.target.closest('[data-ann]'); if (a) { ev.stopPropagation(); openAnn(a.dataset.ann); return; }
+    const li = ev.target.closest('.row'); if (li) clickRow(li, ev);
+  }));
+  $('selSit').addEventListener('change', e => { S.sit = e.target.value; render(); });
+
+  /* anotação de um lançamento em aberto */
+  let annK = '';
+  function openAnn(k) {
+    const x = S.byK[k]; if (!x) return; annK = k;
+    const nt = (S.d.notas || {})[k] || {};
+    $('annWhat').textContent = `${dt(x.data)} · ${x.anterior ? 'Saldo anterior' : (x.historico || '').slice(0, 90)} · R$ ${brl(val(x))} (${x.lado === 'D' ? 'débito' : 'crédito'})`;
+    $('annSit').value = nt.status || ''; $('annTxt').value = nt.nota || ''; $('annDel').hidden = !nt.status && !nt.nota;
+    $('dlgAnn').showModal(); setTimeout(() => $('annSit').focus(), 30);
+  }
+  async function saveAnn(status, nota) {
+    try { await api(C() + '/nota', { method: 'POST', json: { k: annK, status, nota } }); $('dlgAnn').close(); await loadConta(false); toast(status || nota ? 'Anotação salva.' : 'Anotação removida.'); }
+    catch (e) { toast(e.message, true); }
+  }
+  $('fAnn').addEventListener('submit', ev => { if (ev.submitter && ev.submitter.value === 'ok') { ev.preventDefault(); saveAnn($('annSit').value, $('annTxt').value.trim()); } });
+  $('annDel').addEventListener('click', () => saveAnn('', ''));
+
+  /* revisão da conta */
+  function revInfo() {
+    const r = S.d.revisao, el = $('revInfo');
+    el.hidden = !r; if (!r) { $('mReview').textContent = 'Marcar conta como revisada'; return; }
+    const em = new Date(r.em); const quando = isNaN(em) ? r.em : em.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    el.className = 'rev' + (r.mudou ? ' changed' : '');
+    el.innerHTML = r.mudou ? `<b>Revisada por ${esc(r.revisor)}</b> em ${esc(quando)} · <b>houve mudanças depois</b> (na revisão: saldo em aberto ${sld(r.saldo_aberto)}, ${r.itens_abertos} em aberto). <button type="button" class="link" id="revAgain">Revisar de novo</button>`
+      : `<b>Revisada por ${esc(r.revisor)}</b> em ${esc(quando)} · saldo em aberto ${sld(r.saldo_aberto)}${r.nota ? ' · ' + esc(r.nota) : ''}`;
+    const again = $('revAgain'); if (again) again.onclick = openRev;
+    $('mReview').textContent = 'Revisão da conta…';
+  }
+  function openRev() {
+    const r = S.d.resumo; $('menuMore').hidden = true;
+    $('revWhat').textContent = `Conta ${S.d.conta.conta} · ${S.d.conta.nome} · saldo em aberto ${sld(r.diferenca_aberta)} · ${r.itens_abertos} lançamento(s) em aberto`;
+    $('revName').value = (S.d.revisao && S.d.revisao.revisor) || pref('revisor') || ''; $('revNote').value = '';
+    $('revDel').hidden = !S.d.revisao; $('dlgRev').showModal(); setTimeout(() => $('revName').focus(), 30);
+  }
+  $('mReview').addEventListener('click', openRev);
+  $('fRev').addEventListener('submit', async ev => {
+    if (!ev.submitter || ev.submitter.value !== 'ok') return; ev.preventDefault();
+    const nome = $('revName').value.trim(); if (nome.length < 2) { $('revName').focus(); return; }
+    try { await api(C() + '/revisao', { method: 'POST', json: { revisor: nome, nota: $('revNote').value.trim() } }); pref('revisor', nome); $('dlgRev').close(); await loadConta(false); toast('Conta marcada como revisada.'); }
+    catch (e) { toast(e.message, true); }
+  });
+  $('revDel').addEventListener('click', async () => { try { await api(C() + '/revisao', { method: 'DELETE' }); $('dlgRev').close(); await loadConta(false); toast('Revisão desfeita.'); } catch (e) { toast(e.message, true); } });
+
+  /* atalhos: Enter concilia a seleção, Esc limpa, / vai para a busca */
+  document.addEventListener('keydown', ev => {
+    if (document.querySelector('dialog[open]')) return;
+    const t = ev.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if (ev.key === '/' && !typing) { ev.preventDefault(); $('q').focus(); return; }
+    if (typing) return;
+    if (ev.key === 'Enter' && !$('tray').hidden && !$('btnMatch').disabled) { ev.preventDefault(); $('btnMatch').click(); }
+    else if (ev.key === 'Escape' && (S.sel.D.size || S.sel.C.size)) { ev.preventDefault(); clearSel(); render(); tray(); }
+  });
   $('selConta').addEventListener('change', e => { S.conta = e.target.value; loadConta(true); });
   $('segShow').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setShow(b.dataset.v); });
   $('selMes').addEventListener('change', e => { S.mes = e.target.value; render(); });

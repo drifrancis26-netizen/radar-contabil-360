@@ -10,11 +10,29 @@ def create_backup():
         with hub_api._db() as src,sqlite3.connect(path) as dst:src.backup(dst)
         output=io.BytesIO();manifest={}
         with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
-            for p in [path]+[x for x in hub_api.STORE.rglob('*') if x.is_file() and x.name not in ('arquivos.db','arquivos.db-wal','arquivos.db-shm')]:
+            for p in [path]+[x for x in hub_api.STORE.rglob('*') if x.is_file() and x.name not in ('arquivos.db','arquivos.db-wal','arquivos.db-shm') and 'copias_diarias' not in x.relative_to(hub_api.STORE).parts]:
                 name='arquivos.db' if p==path else p.relative_to(hub_api.STORE).as_posix()
                 raw=p.read_bytes();manifest[name]=hashlib.sha256(raw).hexdigest();z.writestr(name,raw)
             z.writestr('manifest.json',json.dumps(manifest))
         return output.getvalue()
+
+def copia_diaria(manter=10):
+    """Uma cópia do banco por dia, feita ao abrir o Saldovera, em <dados>/copias_diarias.
+    Guarda as últimas `manter` (os originais importados já ficam na pasta de dados).
+    Nunca impede a aplicação de abrir: qualquer falha só é registrada."""
+    from datetime import date
+    try:
+        if not hub_api.DB.exists():return None
+        pasta=hub_api.STORE/'copias_diarias';pasta.mkdir(parents=True,exist_ok=True)
+        alvo=pasta/f'arquivos_{date.today().isoformat()}.db'
+        if not alvo.exists():
+            tmp=alvo.with_suffix('.tmp')
+            with sqlite3.connect(hub_api.DB) as src,sqlite3.connect(tmp) as dst:src.backup(dst)
+            tmp.replace(alvo)
+        for velho in sorted(pasta.glob('arquivos_*.db'))[:-manter]:velho.unlink()
+        return alvo
+    except Exception as e:
+        print('[AVISO] cópia diária do banco não foi feita:',e,flush=True);return None
 
 def restore(file,target):
     target=Path(target)

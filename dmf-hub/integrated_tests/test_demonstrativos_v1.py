@@ -141,3 +141,39 @@ def test_reclassificacao_da_dre_vale_no_radar(client):
     assert radar['custos'] == '2450.00' and 'despesas' not in radar
     assert dre['Custo das mercadorias, produtos e serviços vendidos'] == '-2450.00'
     assert radar['lucro_bruto'] == dre['Lucro bruto'] == '440.00'
+
+
+def test_balanco_patrimonial_rota_e_excel(client):
+    t, h = client
+    assert t.get('/api/v13/company/a/balanco').status_code == 409          # sem Balancete
+    from hub_api import _db
+    import demonstrativos_v1
+    with _db() as db:
+        demonstrativos_v1._schema(db)
+        version = db.execute('SELECT id FROM plan_versions WHERE company_id=?', ('a',)).fetchone()[0]
+        _grava(db, version, 'q1', BALANCETE, '2026-04-10')
+    d = t.get('/api/v13/company/a/balanco?nivel=2').json()['balanco']
+    assert d['end'] == '31/03/2026' and d['nivel'] == 2
+    assert all(l['level'] <= 2 for l in d['linhas'])
+    assert d['total_ativo']['curr'] is not None and 'ok' in d['check']
+    # o resultado do período (grupos 3 e 4 sem encerramento) entra à parte para o balanço fechar
+    assert d['resultado']['curr'] is not None
+    x = t.get('/api/v13/company/a/balanco.xlsx?nivel=3')
+    assert x.status_code == 200
+    wb = load_workbook(io.BytesIO(x.content))
+    assert wb.sheetnames == ['Balanço'] and wb['Balanço']['A4'].value == 'Balanço Patrimonial'
+    assert wb['Balanço'].page_setup.fitToHeight == 1
+    textos = [str(c.value) for row in wb['Balanço'].iter_rows() for c in row if c.value]
+    assert 'Total do ativo' in textos and 'Total do passivo e patrimônio líquido' in textos
+
+
+def test_balanco_confere_ativo_com_passivo_mais_resultado():
+    reg = {'metadata': {'start': '01/01/2026', 'end': '31/03/2026'}, 'rows': [
+        {'classificacao': '1', 'descricao': 'ATIVO', 'saldo_anterior_relatorio': '100', 'saldo_atual': '150'},
+        {'classificacao': '2', 'descricao': 'PASSIVO', 'saldo_anterior_relatorio': '-100', 'saldo_atual': '-120'},
+        {'classificacao': '3', 'descricao': 'RECEITAS', 'saldo_anterior_relatorio': '0', 'saldo_atual': '-50'},
+        {'classificacao': '4', 'descricao': 'DESPESAS', 'saldo_anterior_relatorio': '0', 'saldo_atual': '20'}]}
+    b = M.balanco(reg, 3)
+    assert b['resultado']['curr'] == '30.00' and b['total_passivo_pl']['curr'] == '150.00' and b['check']['ok'] is True
+    reg['rows'][0]['saldo_atual'] = '160'
+    assert M.balanco(reg, 3)['check'] == {'ok': False, 'diferenca': '10.00'}

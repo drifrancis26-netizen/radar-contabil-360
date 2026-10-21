@@ -267,3 +267,30 @@ def test_razao_com_milhar_em_ponto():
     c = d['contas'][0]
     assert c['saldo_anterior'] == Decimal('22763087.23') and c['lancamentos'][0]['debito'] == Decimal('1500.00')
     assert c['saldo_final'] == Decimal('22763087.23')
+
+
+def test_anotacoes_e_revisao_da_conta(client):
+    t, h = client
+    t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', razao_pdf())}, headers=h)
+    d = t.get('/api/v14/company/a/razao/504').json()
+    k = next(x['k'] for x in d['itens'] if x['numero'] == '1001')
+    assert d['notas'] == {} and d['revisao'] is None
+    assert t.post('/api/v14/company/a/razao/504/nota', json={'k': k, 'status': 'cliente'}).status_code == 403
+    assert t.post('/api/v14/company/a/razao/504/nota', json={'k': k, 'status': 'xx'}, headers=h).status_code == 422
+    assert t.post('/api/v14/company/a/razao/504/nota', json={'k': 'inexistente', 'status': 'cliente'}, headers=h).status_code == 404
+    assert t.post('/api/v14/company/a/razao/504/nota', json={'k': k, 'status': 'cliente', 'nota': '  pediu comprovante  '}, headers=h).json() == {'salvo': True}
+    n = t.get('/api/v14/company/a/razao/504').json()['notas'][k]
+    assert n['status'] == 'cliente' and n['nota'] == 'pediu comprovante'
+    # revisão exige o nome de quem revisou e avisa quando algo muda depois
+    assert t.post('/api/v14/company/a/razao/504/revisao', json={'revisor': ''}, headers=h).status_code == 422
+    assert t.post('/api/v14/company/a/razao/504/revisao', json={'revisor': 'Maria'}, headers=h).json() == {'revisada': True}
+    r = t.get('/api/v14/company/a/razao/504').json()['revisao']
+    assert r['revisor'] == 'Maria' and r['mudou'] is False
+    t.post('/api/v14/company/a/razao/504/desfazer-automaticas', headers=h)
+    assert t.get('/api/v14/company/a/razao/504').json()['revisao']['mudou'] is True
+    # a anotação sai no Excel
+    wb = load_workbook(io.BytesIO(t.get('/api/v14/company/a/razao/504/abertos.xlsx').content))
+    assert any('pediu comprovante' in str(c.value) for row in wb['Em aberto'].iter_rows() for c in row)
+    assert t.delete('/api/v14/company/a/razao/504/revisao', headers=h).json() == {'desfeita': True}
+    assert t.post('/api/v14/company/a/razao/504/nota', json={'k': k, 'status': '', 'nota': ''}, headers=h).json() == {'salvo': True}
+    assert t.get('/api/v14/company/a/razao/504').json()['notas'] == {}

@@ -111,3 +111,25 @@ table.map .tagc{font-size:11px;color:var(--violet);font-weight:600;margin-left:6
 .sh-incomplete b{font-weight:600}
 .btn.off{opacity:.42}
 @media print{.sh-incomplete{display:none}}
+/* v1.8: balanço patrimonial */
+table.st.bp tr.bp-sec td{padding-top:18px;font:600 13px/1.3 var(--font);font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+table.st.bp tr.bp-g2 td{border-top:0;padding-top:12px}
+table.st.bp tr.bp-l3 td:first-child{padding-left:20px}
+table.st.bp tr.bp-l4 td:first-child{padding-left:40px;font-size:13.5px;color:var(--ink-2)}
+table.st.bp tr.bp-l5 td:first-child{padding-left:60px;font-size:13px;color:var(--muted)}
+table.st.bp tr.bp-res td{font-style:italic;color:var(--ink-2)}
+table.st.bp tr.final td{padding-top:10px}
+.dre-only[hidden],.bp-only[hidden]{display:none!important}
+@media print{
+  /* balanço tem mais linhas que a DRE: mais compacto para caber numa folha com as assinaturas */
+  .sheet:has(table.bp){padding:10mm 14mm 8mm}
+  table.st.bp{font-size:11.5px}
+  table.st.bp td{padding-top:2px;padding-bottom:2px}
+  table.st.bp td.av{font-size:10px;padding-top:3px}
+  table.st.bp tr.bp-sec td{padding-top:8px}
+  table.st.bp tr.bp-g2 td{padding-top:5px}
+  table.st.bp tr.final td{padding-top:5px}
+  .sheet:has(table.bp) .sh-head{margin-bottom:10px}
+  .sheet:has(table.bp) .sh-foot{margin-top:12px}
+  .sheet:has(table.bp) .sh-date{margin-bottom:24px}
+}

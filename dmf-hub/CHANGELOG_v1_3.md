@@ -95,3 +95,19 @@
   recente que tem os dois arquivos; se extrato e financeiro forem de meses diferentes, aparece um
   aviso (antes a diferença comparava agosto com julho sem avisar).
 - Painel: regime tributário pode ser escolhido ou alterado na "Base da empresa".
+
+## v1.8 — varredura de melhorias nas ferramentas
+Inspirada no que ferramentas profissionais de conciliação fazem (Xero, FloQast/BlackLine, Omie, NetSuite).
+- **Razão — situação e observação por lançamento**: lápis em cada linha para marcar "Aguardando o cliente",
+  "Em análise", "Ajustar na Domínio" ou "Justificado, permanece", com observação livre. Filtro por
+  situação e as duas colunas saem no Excel em aberto. Fica na trilha.
+- **Razão — revisão da conta**: botão "Marcar como revisada" guarda quem revisou, quando e com que saldo em
+  aberto; se algo mudar depois (novo saldo ou outra quantidade de itens), a tela avisa que a revisão
+  ficou desatualizada.
+- **Demonstrativos — Balanço Patrimonial**: nova aba ao lado da DRE, a partir do Balancete: ativo e
+  passivo + PL em circulante/não circulante, saldo final × saldo inicial, análise vertical (% do ativo),
+  detalhe de 2 a 5 níveis, conferência ativo = passivo + PL (com o resultado do período em linha própria
+  quando o Balancete não está encerrado), assinaturas, impressão numa folha e Excel.
+- **Cópia diária automática do banco** ao abrir o Saldovera (guarda as 10 últimas em `copias_diarias`);
+  o backup manual não leva essas cópias.
+- Testes: 172 passando (balanço, notas/revisão, Excel com anotações, cópia diária).

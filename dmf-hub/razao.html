@@ -24,6 +24,7 @@
       <div class="menu" id="menuMore" role="menu" hidden>
         <button type="button" role="menuitem" id="mAuto">Conciliar automáticos de novo</button>
         <button type="button" role="menuitem" id="mUndoAuto">Desfazer conciliações automáticas</button>
+        <button type="button" role="menuitem" id="mReview">Marcar conta como revisada</button>
         <button type="button" role="menuitem" id="mTrail">Histórico desta conta</button>
         <button type="button" role="menuitem" class="danger" id="mDelete">Excluir este Razão</button>
       </div>
@@ -52,6 +53,7 @@
           <div><dt>Saldo final</dt><dd class="num" id="nFim"></dd></div>
           <div class="open"><dt>Saldo em aberto</dt><dd class="num" id="nOpen"></dd></div>
         </dl>
+        <p class="rev" id="revInfo" hidden></p>
         <div class="lh-prog" aria-label="Andamento"><div class="bar"><i id="pBar"></i></div><span id="pTxt" class="small"></span></div>
       </section>
 
@@ -62,6 +64,7 @@
           <button type="button" role="radio" aria-checked="false" data-v="all">Todos</button>
         </div>
         <select id="selMes" aria-label="Mês"></select>
+        <select id="selSit" aria-label="Situação"><option value="">Todas as situações</option><option value="*">Com anotação</option><option value="-">Sem anotação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar na Domínio</option><option value="justificado">Justificado, permanece</option></select>
         <input type="search" id="q" placeholder="Buscar nos dois lados: histórico, número ou valor" aria-label="Buscar nos dois lados">
         <button type="button" class="btn ghost sug-btn" id="btnSug"><span>Sugestões</span><b id="sugN">0</b></button>
       </div>
@@ -132,6 +135,28 @@
     <p class="muted" id="noteTxt"></p>
     <label class="fld">Justificativa<input id="noteIn" maxlength="500" required minlength="5" placeholder="Ex.: desconto concedido, juros recebidos, tarifa"></label>
     <div class="dialog-actions"><button value="close" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn brand">Conciliar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgAnn" class="dialog" aria-labelledby="annT">
+  <form method="dialog" id="fAnn">
+    <h2 id="annT">Anotação do lançamento</h2>
+    <p class="muted small" id="annWhat"></p>
+    <label class="fld">Situação<select id="annSit"><option value="">Sem situação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar na Domínio</option><option value="justificado">Justificado, permanece</option></select></label>
+    <label class="fld">Observação<textarea id="annTxt" rows="3" maxlength="500" placeholder="Ex.: cliente vai enviar o comprovante; recebimento em outra conta…"></textarea></label>
+    <p class="muted small">Vai para a coluna "Situação / observação" do Excel em aberto.</p>
+    <div class="dialog-actions"><button type="button" class="btn ghost danger" id="annDel">Remover anotação</button><button value="close" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn brand">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgRev" class="dialog" aria-labelledby="revT">
+  <form method="dialog" id="fRev">
+    <h2 id="revT">Marcar conta como revisada</h2>
+    <p class="muted small" id="revWhat"></p>
+    <label class="fld">Revisada por<input id="revName" required maxlength="80" autocomplete="name"></label>
+    <label class="fld">Observação <span class="muted small">(opcional)</span><input id="revNote" maxlength="300"></label>
+    <p class="muted small">Fica registrado quem revisou, quando e com qual saldo em aberto. Se uma conciliação mudar depois, a conta mostra que mudou desde a revisão.</p>
+    <div class="dialog-actions"><button type="button" class="btn ghost danger" id="revDel" hidden>Desfazer revisão</button><button value="close" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn brand">Marcar como revisada</button></div>
   </form>
 </dialog>
 

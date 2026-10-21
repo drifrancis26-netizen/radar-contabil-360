@@ -327,6 +327,139 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
     }
 
 
+# ------------------------------------------------------------------ Balanço patrimonial
+
+def balanco(registro, nivel=3):
+    """Balanço patrimonial do Balancete: grupos 1 (ativo) e 2 (passivo e PL) até o nível pedido, no
+    início (saldo anterior do relatório) e no fim do período. O resultado do período que ainda não foi
+    levado ao PL (Balancete sem encerramento) entra numa linha própria, para o balanço fechar."""
+    rows = registro.get('rows') or []
+    nat = lambda cls, v: None if v is None else (v if cls.split('.')[0] in ('1', '4') else -v)
+    linhas, by = [], {}
+    for r in rows:
+        cls = str(r.get('classificacao') or '')
+        if not cls: continue
+        by[cls] = r
+    def par(cls):
+        r = by.get(cls)
+        if not r: return None, None
+        return nat(cls, D(r.get('saldo_anterior_relatorio'))), nat(cls, D(r.get('saldo_atual')))
+    clss = sorted(by, key=lambda c: [int(x) if x.isdigit() else x for x in c.split('.')])
+    for cls in clss:
+        g = cls.split('.')[0]
+        if g not in ('1', '2'): continue
+        lvl = cls.count('.') + 1
+        if lvl > nivel: continue
+        a, b = par(cls)
+        if not (a or b): continue          # sem saldo no início nem no fim
+        linhas.append({'cls': cls, 'desc': by[cls].get('descricao', ''), 'level': lvl, 'prev': a, 'curr': b,
+                       'leaf': not any(c.startswith(cls + '.') and c.count('.') + 1 <= nivel for c in clss)})
+    r3, r4 = par('3'), par('4')
+    resultado = tuple((x or Z) - (y or Z) for x, y in zip(r3, r4))
+    ativo, passivo = par('1'), par('2')
+    total_ppl = tuple((p or Z) + r for p, r in zip(passivo, resultado))
+    ok = all(a is not None and abs(a - t) < Decimal('0.01') for a, t in zip(ativo, total_ppl))
+    def av(v, t): return None if v is None or not t else (v / t * 100).quantize(Decimal('0.01'))
+    for l in linhas:
+        l['av_prev'], l['av_curr'] = av(l['prev'], ativo[0]), av(l['curr'], ativo[1])
+    meta = registro.get('metadata') or {}
+    return {'start': meta.get('start'), 'end': meta.get('end'), 'nivel': nivel,
+            'linhas': [{**l, 'prev': _s(l['prev']), 'curr': _s(l['curr']), 'av_prev': _s(l['av_prev']), 'av_curr': _s(l['av_curr'])} for l in linhas],
+            'resultado': {'prev': _s(resultado[0]), 'curr': _s(resultado[1])},
+            'total_ativo': {'prev': _s(ativo[0]), 'curr': _s(ativo[1])},
+            'total_passivo_pl': {'prev': _s(total_ppl[0]), 'curr': _s(total_ppl[1])},
+            'check': {'ok': ok, 'diferenca': _s((ativo[1] or Z) - total_ppl[1])}}
+
+
+@router.get('/company/{company_id}/balanco')
+def balanco_rota(company_id: str, req: Request, balancete: str = '', nivel: int = 3):
+    _local(req, False); cid = only(company_id); version = ensure_plan(cid)['version_id']
+    nivel = max(1, min(int(nivel), 6))
+    with _db() as db:
+        _schema(db)
+        cnpj, nome = company_record(db, cid)
+        base, comp, mapa, bals = _ctx(db, cid, version, balancete, '')
+        st = db.execute('SELECT settings_json FROM dre_settings_v1 WHERE company_id=?', (cid,)).fetchone()
+    if not base:
+        raise HTTPException(409, 'Importe um Balancete para montar o balanço')
+    return {'company': {'name': nome, 'cnpj': cnpj}, 'base': {k: v for k, v in base.items() if k != '_data'},
+            'balanco': balanco(base['_data'], nivel), 'settings': json.loads(st[0]) if st else {}}
+
+
+@router.get('/company/{company_id}/balanco.xlsx')
+def balanco_xlsx(company_id: str, req: Request, balancete: str = '', nivel: int = 3):
+    d = balanco_rota(company_id, req, balancete, nivel)
+    b = d['balanco']
+    from datetime import date as _date
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    F = lambda size=10, bold=False, color='121A2B', italic=False: Font(name='Arial', size=size, bold=bold, color=color, italic=italic)
+    tinta, suave = '121A2B', '636C80'
+    wb = Workbook(); ws = wb.active; ws.title = 'Balanço'; ws.sheet_view.showGridLines = False
+    cn = d['company']['cnpj']
+    for row, txt, font in ((1, d['company']['name'], F(14, True)), (2, f'CNPJ {cn[:2]}.{cn[2:5]}.{cn[5:8]}/{cn[8:12]}-{cn[12:]}', F(9, color=suave)),
+                           (4, 'Balanço Patrimonial', F(13, True)), (5, f'Posição em {b["end"]}, comparada com {b["start"]}', F(10)),
+                           (6, 'Valores expressos em reais (R$)', F(9, italic=True, color=suave))):
+        ws.merge_cells(f'A{row}:E{row}'); x = ws.cell(row, 1, txt); x.font = font; x.alignment = Alignment(horizontal='center')
+    H = 8
+    for j, h in enumerate(['Descrição', b['end'], 'AV %', b['start'], 'AV %'], 1):
+        x = ws.cell(H, j, h); x.font = F(9.5, True, 'FFFFFF'); x.fill = PatternFill('solid', fgColor=tinta)
+        x.alignment = Alignment(horizontal='left' if j == 1 else 'right', vertical='center')
+    ws.row_dimensions[H].height = 24
+    fmt = '#,##0.00;(#,##0.00);"–"'; pct = '0.0"%";(0.0"%");"–"'
+    r = H + 1
+    def put(label, vals, bold=False, indent=0, italic=False, top=False, double=False):
+        nonlocal r
+        x = ws.cell(r, 1, label); x.font = F(10, bold, italic=italic); x.alignment = Alignment(indent=indent)
+        for j, v in enumerate(vals, 2):
+            c = ws.cell(r, j, float(D(v)) if v is not None else None)
+            c.number_format = fmt if j in (2, 4) else pct; c.font = F(10 if j in (2, 4) else 9, bold, suave if j in (3, 5) else tinta)
+        if top:
+            for j in range(1, 6):
+                ws.cell(r, j).border = Border(top=Side(style='thin', color=tinta), bottom=Side(style='double', color=tinta) if double else Side())
+        r += 1
+    pc_ = lambda v, t: None if v is None or not D(t) else float(D(v) / D(t) * 100)
+    for g, titulo in (('1', 'ATIVO'), ('2', 'PASSIVO E PATRIMÔNIO LÍQUIDO')):
+        x = ws.cell(r, 1, titulo); x.font = F(10, True, suave, True); r += 1
+        for l in b['linhas']:
+            if l['cls'].split('.')[0] != g or l['level'] < 2: continue
+            put(l['desc'], [l['curr'], l['av_curr'], l['prev'], l['av_prev']], bold=l['level'] == 2, indent=0 if l['level'] == 2 else l['level'] - 2)
+        if g == '1':
+            put('Total do ativo', [b['total_ativo']['curr'], 100, b['total_ativo']['prev'], 100], True, top=True, double=True)
+        else:
+            if D(b['resultado']['curr']) or D(b['resultado']['prev']):
+                put('Resultado do período (ainda não levado ao patrimônio líquido)',
+                    [b['resultado']['curr'], pc_(b['resultado']['curr'], b['total_ativo']['curr']), b['resultado']['prev'], pc_(b['resultado']['prev'], b['total_ativo']['prev'])], italic=True)
+            t = b['total_passivo_pl']
+            put('Total do passivo e patrimônio líquido', [t['curr'], pc_(t['curr'], b['total_ativo']['curr']), t['prev'], pc_(t['prev'], b['total_ativo']['prev'])], True, top=True, double=True)
+        r += 1
+    ws.cell(r, 1, 'Conferência: ' + ('o balanço fecha (ativo = passivo + PL).' if b['check']['ok'] else f'NÃO FECHA — diferença de {b["check"]["diferenca"]}.')).font = F(9, italic=True, color=suave if b['check']['ok'] else 'B42318')
+    r += 2
+    st = d.get('settings') or {}
+    MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+    hoje = _date.today()
+    ws.merge_cells(f'A{r}:E{r}')
+    x = ws.cell(r, 1, f"{(st.get('local') + ', ') if st.get('local') else ''}{hoje.day} de {MES[hoje.month - 1]} de {hoje.year}."); x.font = F(10); x.alignment = Alignment(horizontal='right')
+    r += 4
+    sig = [(st.get('responsavel') or '', st.get('cargo') or 'Responsável pela empresa'),
+           (st.get('contador') or '', ' · '.join(v for v in ('Contador', st.get('crc') or '') if v))]
+    for rr in (r, r + 1, r + 2): ws.merge_cells(f'B{rr}:E{rr}')
+    for k, (nome_s, papel) in enumerate(sig):
+        col = 1 if k == 0 else 2
+        t = ws.cell(r, col, '_' * (38 if k == 0 else 30)); t.font = F(10); t.alignment = Alignment(horizontal='center')
+        a = ws.cell(r + 1, col, nome_s or None); a.font = F(10, True); a.alignment = Alignment(horizontal='center')
+        c = ws.cell(r + 2, col, papel); c.font = F(9, color=suave); c.alignment = Alignment(horizontal='center')
+    ws.column_dimensions['A'].width = 58
+    for col, wd in zip('BCDE', (20, 9, 20, 9)): ws.column_dimensions[col].width = wd
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4; ws.page_setup.orientation = 'portrait'
+    ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1; ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_options.horizontalCentered = True; ws.page_margins.left = ws.page_margins.right = 0.6
+    buf = io.BytesIO(); wb.save(buf)
+    nome = f'Balanco_{cn}_{(b["end"] or "").replace("/", "")}.xlsx'
+    return Response(buf.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="{nome}"'})
+
+
 @router.post('/company/{company_id}/dre/map')
 async def dre_map(company_id: str, req: Request):
     _local(req); cid = only(company_id)

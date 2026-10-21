@@ -31,6 +31,12 @@ from engine import (MAX_UPLOAD_BYTES, ValidationError, read_table, list_sheets,
 ROOT=Path(__file__).resolve().parent
 app=FastAPI(title="Saldovera — API local", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount('/assets',StaticFiles(directory=ROOT/'assets'),name='assets')
+
+@app.on_event('startup')
+def _copia_diaria():
+    # v1.8: uma cópia do banco por dia (últimas 10), sem depender de alguém lembrar do backup
+    from backup_v1 import copia_diaria
+    copia_diaria()
 SESSION_TTL=60*60*3
 REPORT_TTL=60*30
 MAX_REPORTS=4

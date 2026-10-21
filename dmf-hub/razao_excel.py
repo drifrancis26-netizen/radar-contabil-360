@@ -79,7 +79,9 @@ def _imprimir(ws, linhas_titulo, paisagem=True):
     ws.oddFooter.left.size = ws.oddFooter.right.size = 8
 
 
-def gerar(empresa, cnpj, c, itens, ativas, resumo):
+def gerar(empresa, cnpj, c, itens, ativas, resumo, notas=None, revisao=None):
+    from razao_v14 import SITUACOES
+    notas = notas or {}
     cnpj_fmt = f'{cnpj[:2]}.{cnpj[2:5]}.{cnpj[5:8]}/{cnpj[8:12]}-{cnpj[12:]}' if len(cnpj) == 14 else cnpj
     fim = date.fromisoformat('-'.join(reversed(c['fim'].split('/'))))
     wb = Workbook()
@@ -90,7 +92,7 @@ def gerar(empresa, cnpj, c, itens, ativas, resumo):
 
     # ------------------------------------------------------------------ Em aberto
     _cabecalho(ab, empresa, cnpj_fmt, c, 'Composição do saldo em aberto', 11)
-    cab = ['Data', 'Mês', 'Número', 'Histórico', 'C/Part.', 'Débito', 'Crédito', 'Saldo acumulado', 'Dias em aberto', 'Idade', 'Observação (para preencher)']
+    cab = ['Data', 'Mês', 'Número', 'Histórico', 'C/Part.', 'Débito', 'Crédito', 'Saldo acumulado', 'Dias em aberto', 'Idade', 'Situação / observação']
     H = 6
     ab['A5'] = 'Saldo acumulado = saldo anterior ainda não abatido + débitos − créditos em aberto, na ordem das datas. Dias em aberto contados até o fim do Razão.'
     ab['A5'].font = f(8.5, color=CINZA, italic=True)
@@ -110,6 +112,8 @@ def gerar(empresa, cnpj, c, itens, ativas, resumo):
         ab.cell(r, 6, v if x['lado'] == 'D' else None); ab.cell(r, 7, v if x['lado'] == 'C' else None)
         ab.cell(r, 8, f'=F{r}-G{r}' if r == H + 1 else f'=H{r - 1}+F{r}-G{r}')
         ab.cell(r, 9, None if x.get('anterior') else dias); ab.cell(r, 10, ANTERIOR if x.get('anterior') else _faixa(dias))
+        nt = notas.get(x['k'])
+        if nt: ab.cell(r, 11, ' – '.join(v for v in (SITUACOES.get(nt['status'], ''), nt['nota']) if v))
         if x.get('anterior'):
             for col in range(1, 12): ab.cell(r, col).font = f(10, True)
         r += 1
@@ -235,6 +239,18 @@ def gerar(empresa, cnpj, c, itens, ativas, resumo):
         res.cell(row, 5).number_format = INTEIRO; res.cell(row, 5).font = f(10, row == r)
         for col in range(1, 6): res.cell(row, col).border = Border(bottom=fino, top=grosso if row == r else None)
     r += 2
+    if revisao:
+        em = revisao['em']
+        try: em = datetime.fromisoformat(em).astimezone().strftime('%d/%m/%Y %H:%M')
+        except (ValueError, TypeError): pass
+        res.cell(r, 1, f"Revisada por {revisao['revisor']} em {em}" + (' — houve mudanças depois da revisão' if revisao.get('mudou') else '')).font = f(10, True, 'C8372D' if revisao.get('mudou') else VERDE)
+        r += 1
+    if notas:
+        cont = {}
+        for nt in notas.values(): cont[nt['status'] or 'sem'] = cont.get(nt['status'] or 'sem', 0) + 1
+        res.cell(r, 1, 'Lançamentos anotados: ' + ' · '.join(f"{SITUACOES.get(k, 'só observação')} {v}" for k, v in cont.items())).font = f(10)
+        r += 1
+    r += 1
     res.cell(r, 1, 'Conciliações feitas no Saldovera: nenhum lançamento foi alterado na Domínio.').font = f(8.5, color=CINZA, italic=True)
     _imprimir(res, None, paisagem=False)
 

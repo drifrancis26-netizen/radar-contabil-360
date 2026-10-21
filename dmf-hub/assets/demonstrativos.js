@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const enc = encodeURIComponent;
-  const S = { csrf: '', cid: '', d: null, base: '', comp: '', open: new Set(), accounts: false, av: true };
+  const S = { csrf: '', cid: '', d: null, base: '', comp: '', open: new Set(), accounts: false, av: true, doc: 'dre', nivel: 3, bp: null };
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // convenção dos demonstrativos: negativo entre parênteses, zero como traço
   const acc = v => { if (v === null || v === undefined) return ''; const n = Number(v); if (!n) return '–'; return n < 0 ? `(${BRL.format(-n)})` : BRL.format(n); };
@@ -30,6 +30,7 @@
     S.cid = window.DMF && window.DMF.cid; if (!S.cid) return;
     S.accounts = pref('accounts') === '1'; S.av = pref('av') !== '0';
     $('optAccounts').checked = S.accounts; $('optAv').checked = S.av;
+    S.doc = pref('doc') === 'bp' ? 'bp' : 'dre'; S.nivel = Number(pref('nivel')) || 3; $('selNivel').value = String(S.nivel);
     await load();
   }
   async function load() {
@@ -42,16 +43,81 @@
     }
     S.base = S.d.base.id; S.comp = S.d.compare ? S.d.compare.id : '';
     $('empty').hidden = true; $('grid').hidden = false;
-    renderSelects(); renderSheet(); renderCheck(); renderSign();
-    const x = new URLSearchParams({ balancete: S.base }); if (S.comp) x.set('compare', S.comp);
-    if (S.d.complete) { $('btnXlsx').href = A() + '/dre.xlsx?' + x; $('btnXlsx').classList.remove('off'); }
-    else { $('btnXlsx').removeAttribute('href'); $('btnXlsx').classList.add('off'); }
-    $('btnPrint').disabled = !S.d.complete;
+    renderSelects(); renderSign();
+    await showDoc();
   }
   function showEmpty(t, p) {
     $('grid').hidden = true; $('empty').hidden = false;
     $('empty').innerHTML = `<h2>${esc(t)}</h2><p>${p}</p><button type="button" class="btn primary" id="emptyImport">Importar Balancete</button>`;
     $('emptyImport').onclick = openBal; $('btnXlsx').removeAttribute('href');
+  }
+
+  /* ---------- DRE × Balanço patrimonial ---------- */
+  async function showDoc() {
+    const bp = S.doc === 'bp';
+    document.querySelectorAll('#segDoc [data-doc]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.doc === S.doc)));
+    document.querySelectorAll('.dre-only').forEach(e => { e.hidden = bp; });
+    document.querySelectorAll('.bp-only').forEach(e => { e.hidden = !bp; });
+    $('avLbl').textContent = bp ? 'Análise vertical (% do ativo total)' : 'Análise vertical (% da receita líquida)';
+    $('basis').textContent = bp ? 'Estrutura conforme a Lei 6.404/76, art. 178, e o CPC 26 (R1): ativo e passivo separados em circulante e não circulante.' : 'Estrutura conforme a Lei 6.404/76, art. 187, e o CPC 26 (R1), item 82, com despesas classificadas por função.';
+    $('sheet').setAttribute('aria-label', bp ? 'Balanço patrimonial' : 'Demonstração do Resultado do Exercício');
+    if (bp) {
+      try { S.bp = await api(A() + '/balanco?' + new URLSearchParams({ balancete: S.base, nivel: S.nivel })); }
+      catch (e) { toast(e.message, true); return; }
+      renderBP(); renderCheckBP();
+      $('btnXlsx').href = A() + '/balanco.xlsx?' + new URLSearchParams({ balancete: S.base, nivel: S.nivel }); $('btnXlsx').classList.remove('off');
+      $('btnPrint').disabled = false;
+    } else {
+      renderSheet(); renderCheck();
+      const x = new URLSearchParams({ balancete: S.base }); if (S.comp) x.set('compare', S.comp);
+      if (S.d.complete) { $('btnXlsx').href = A() + '/dre.xlsx?' + x; $('btnXlsx').classList.remove('off'); }
+      else { $('btnXlsx').removeAttribute('href'); $('btnXlsx').classList.add('off'); }
+      $('btnPrint').disabled = !S.d.complete;
+    }
+  }
+  $('segDoc').addEventListener('click', e => { const b = e.target.closest('[data-doc]'); if (!b || b.dataset.doc === S.doc) return; S.doc = b.dataset.doc; pref('doc', S.doc); if (S.d && S.d.statement) showDoc(); });
+  $('selNivel').onchange = e => { S.nivel = Number(e.target.value); pref('nivel', String(S.nivel)); showDoc(); };
+
+  function footSign() {
+    const st = (S.d && S.d.settings) || {};
+    const hoje = new Date(), data = `${hoje.getDate()} de ${MES[hoje.getMonth()]} de ${hoje.getFullYear()}`;
+    return `<footer class="sh-foot"><p class="sh-date">${esc(st.local ? st.local + ', ' : '')}${data}.</p>
+        <div class="signs"><div class="sig"><b>${esc(st.responsavel || ' ')}</b><span>${esc(st.cargo || 'Responsável pela empresa')}</span></div>
+        <div class="sig"><b>${esc(st.contador || ' ')}</b><span>Contador${st.crc ? ' · ' + esc(st.crc) : ''}</span></div></div></footer>`;
+  }
+  function renderBP() {
+    const d = S.bp, b = d.balanco, av = S.av, colsN = av ? 5 : 3;
+    const head = `<tr><th></th><th>${esc(b.end)}</th>${av ? '<th class="av">AV</th>' : ''}<th>${esc(b.start)}</th>${av ? '<th class="av">AV</th>' : ''}</tr>`;
+    const cell = (v, a) => `<td>${acc(v)}</td>${av ? `<td class="av">${pc(a)}</td>` : ''}`;
+    const pct = (v, t) => v === null || v === undefined || !Number(t) ? null : Number(v) / Number(t) * 100;
+    let rows = '';
+    const secao = (g, titulo, fechamento) => {
+      const top = b.linhas.find(l => l.cls === g);
+      rows += `<tr class="title bp-sec"><td colspan="${colsN}">${esc(titulo)}</td></tr>`;
+      for (const l of b.linhas.filter(l => l.cls.split('.')[0] === g && l.level > 1)) {
+        const cls = l.level === 2 ? 'total bp-g2' : `line bp-l${Math.min(l.level, 5)}`;
+        rows += `<tr class="${cls}"><td>${esc(l.desc)}</td>${cell(l.curr, l.av_curr)}${cell(l.prev, l.av_prev)}</tr>`;
+      }
+      fechamento(top);
+    };
+    secao('1', 'Ativo', top => { rows += `<tr class="total final"><td>Total do ativo</td>${cell(b.total_ativo.curr, 100)}${cell(b.total_ativo.prev, 100)}</tr>`; });
+    secao('2', 'Passivo e patrimônio líquido', top => {
+      if (Number(b.resultado.curr) || Number(b.resultado.prev))
+        rows += `<tr class="line bp-res"><td>Resultado do período (ainda não levado ao patrimônio líquido)</td>${cell(b.resultado.curr, pct(b.resultado.curr, b.total_ativo.curr))}${cell(b.resultado.prev, pct(b.resultado.prev, b.total_ativo.prev))}</tr>`;
+      rows += `<tr class="total final"><td>Total do passivo e patrimônio líquido</td>${cell(b.total_passivo_pl.curr, pct(b.total_passivo_pl.curr, b.total_ativo.curr))}${cell(b.total_passivo_pl.prev, pct(b.total_passivo_pl.prev, b.total_ativo.prev))}</tr>`;
+    });
+    $('sheet').innerHTML = `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
+        <h2 class="sh-title">Balanço Patrimonial</h2>
+        <p class="sh-period">Posição em ${esc(b.end)}, comparada com ${esc(b.start)}</p>
+        <p class="sh-unit">Valores expressos em reais (R$)</p></header>
+      <table class="st bp"><thead>${head}</thead><tbody>${rows}</tbody></table>` + footSign();
+  }
+  function renderCheckBP() {
+    const b = S.bp.balanco, items = [];
+    items.push(b.check.ok ? `<div class="ck"><i>✓</i><span><b>O balanço fecha.</b> Ativo ${acc(b.total_ativo.curr)} = passivo e patrimônio líquido ${acc(b.total_passivo_pl.curr)}${Number(b.resultado.curr) ? `, incluindo o resultado do período ${acc(b.resultado.curr)}` : ''}.</span></div>`
+      : `<div class="ck bad"><i>!</i><span><b>O balanço não fecha.</b> Diferença de ${acc(b.check.diferenca)} entre o ativo e o passivo + PL. Confira se o Balancete foi importado completo.</span></div>`);
+    if (Number(b.resultado.curr)) items.push(`<div class="ck warn"><i>!</i><span>O Balancete está sem o encerramento do resultado: o lucro ou prejuízo do período aparece numa linha própria, antes do total do passivo e PL.</span></div>`);
+    $('checkBox').innerHTML = items.join('');
   }
 
   /* ---------- seletores ---------- */
@@ -66,7 +132,7 @@
   $('selBase').onchange = e => { S.base = e.target.value; if (S.comp === S.base) S.comp = ''; load(); };
   $('selComp').onchange = e => { S.comp = e.target.value; load(); };
   $('optAccounts').onchange = e => { S.accounts = e.target.checked; pref('accounts', S.accounts ? '1' : '0'); S.open.clear(); renderSheet(); };
-  $('optAv').onchange = e => { S.av = e.target.checked; pref('av', S.av ? '1' : '0'); renderSheet(); };
+  $('optAv').onchange = e => { S.av = e.target.checked; pref('av', S.av ? '1' : '0'); S.doc === 'bp' ? renderBP() : renderSheet(); };
 
   /* ---------- a folha ---------- */
   function renderSheet() {
@@ -120,7 +186,7 @@
     e.preventDefault();
     try {
       const r = await api(A() + '/dre/settings', { method: 'POST', json: { responsavel: $('sResp').value, cargo: $('sCargo').value, contador: $('sCont').value, crc: $('sCrc').value, local: $('sLocal').value } });
-      S.d.settings = r.settings; renderSheet(); toast('Assinaturas salvas.');
+      S.d.settings = r.settings; S.doc === 'bp' ? renderBP() : renderSheet(); toast('Assinaturas salvas.');
     } catch (x) { toast(x.message, true); }
   };
 
@@ -173,8 +239,8 @@
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
-  $('btnPrint').onclick = () => { if (S.d && S.d.statement && S.d.complete) window.print(); else toast(S.d && S.d.statement ? 'DRE incompleta: importe o Balancete com todos os grupos de resultado.' : 'Importe um Balancete primeiro.', true); };
-  $('btnXlsx').addEventListener('click', e => { if (!$('btnXlsx').getAttribute('href')) { e.preventDefault(); toast('DRE incompleta: o Excel só é gerado com receitas e custos/despesas do período.', true); } });
+  $('btnPrint').onclick = () => { if (S.doc === 'bp' && S.bp) { window.print(); return; } if (S.d && S.d.statement && S.d.complete) window.print(); else toast(S.d && S.d.statement ? 'DRE incompleta: importe o Balancete com todos os grupos de resultado.' : 'Importe um Balancete primeiro.', true); };
+  $('btnXlsx').addEventListener('click', e => { if (S.doc !== 'bp' && !$('btnXlsx').getAttribute('href')) { e.preventDefault(); toast('DRE incompleta: o Excel só é gerado com receitas e custos/despesas do período.', true); } });
 
   boot().catch(e => showEmpty('O Saldovera não respondeu', esc(e.message)));
 })();

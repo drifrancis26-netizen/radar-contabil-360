@@ -55,6 +55,14 @@ def _schema(db):
         debitos_json TEXT NOT NULL, creditos_json TEXT NOT NULL, diferenca TEXT NOT NULL,
         nota TEXT NOT NULL, criado_em TEXT NOT NULL, desfeito_em TEXT)''')
     db.execute('CREATE INDEX IF NOT EXISTS razao_v14_conc_idx ON razao_v14_conciliacoes(company_id, conta, desfeito_em)')
+    # v1.8: anotação de cada lançamento em aberto (situação + texto) e revisão da conta
+    db.execute('''CREATE TABLE IF NOT EXISTS razao_v18_notas (
+        company_id TEXT NOT NULL, conta TEXT NOT NULL, k TEXT NOT NULL, status TEXT NOT NULL, nota TEXT NOT NULL,
+        em TEXT NOT NULL, PRIMARY KEY(company_id, conta, k))''')
+    db.execute('''CREATE TABLE IF NOT EXISTS razao_v18_revisao (
+        company_id TEXT NOT NULL, conta TEXT NOT NULL, revisor TEXT NOT NULL, em TEXT NOT NULL,
+        saldo_aberto TEXT NOT NULL, itens_abertos INTEGER NOT NULL, conciliacoes INTEGER NOT NULL, nota TEXT NOT NULL,
+        PRIMARY KEY(company_id, conta))''')
     db.execute('''CREATE TABLE IF NOT EXISTS razao_v14_trilha (
         id INTEGER PRIMARY KEY AUTOINCREMENT, company_id TEXT NOT NULL, conta TEXT NOT NULL,
         acao TEXT NOT NULL, detalhe_json TEXT NOT NULL, em TEXT NOT NULL)''')
@@ -323,10 +331,75 @@ def ver(company_id: str, conta: str, req: Request):
         c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
         sug = sugestoes(itens, ocup)
         historico = [dict(zip(('acao', 'detalhe', 'em'), (a, json.loads(d), em))) for a, d, em in db.execute('SELECT acao,detalhe_json,em FROM razao_v14_trilha WHERE company_id=? AND conta=? ORDER BY id DESC LIMIT 30', (cid, conta))]
+        notas, revisao = notas_e_revisao(db, cid, conta, resumo, len(ativas))
     usadas = set(ocup.values())
     return {'empresa': nome_emp, 'conta': {k: c[k] for k in ('conta', 'classificacao', 'nome', 'inicio', 'fim', 'filename', 'imported_at')},
             'itens': itens, 'conciliacoes': [m for m in ativas if m['id'] in usadas], 'orfas': orfas,
-            'sugestoes': sug, 'resumo': resumo, 'trilha': historico}
+            'sugestoes': sug, 'resumo': resumo, 'trilha': historico, 'notas': notas, 'revisao': revisao}
+
+
+SITUACOES = {'cliente': 'Aguardando o cliente', 'analise': 'Em análise', 'ajuste': 'Ajustar na Domínio', 'justificado': 'Justificado, permanece'}
+
+
+def notas_e_revisao(db, cid, conta, resumo, n_conc):
+    notas = {k: {'status': st, 'nota': nt, 'em': em} for k, st, nt, em in
+             db.execute('SELECT k,status,nota,em FROM razao_v18_notas WHERE company_id=? AND conta=?', (cid, conta))}
+    r = db.execute('SELECT revisor,em,saldo_aberto,itens_abertos,conciliacoes,nota FROM razao_v18_revisao WHERE company_id=? AND conta=?', (cid, conta)).fetchone()
+    revisao = None
+    if r:
+        revisao = dict(zip(('revisor', 'em', 'saldo_aberto', 'itens_abertos', 'conciliacoes', 'nota'), r))
+        # mudou depois da revisão: outro saldo em aberto ou outra quantidade de itens em aberto
+        revisao['mudou'] = revisao['saldo_aberto'] != resumo['diferenca_aberta'] or revisao['itens_abertos'] != resumo['itens_abertos']
+    return notas, revisao
+
+
+@router.post('/company/{company_id}/razao/{conta}/nota')
+async def anotar(company_id: str, conta: str, req: Request):
+    """Situação e anotação de um lançamento (ex.: aguardando o cliente). Vazio apaga."""
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    obj = await _json(req)
+    k = str(obj.get('k') or '')[:200]; st = str(obj.get('status') or ''); nt = re.sub(r'\s+', ' ', str(obj.get('nota') or '')).strip()[:500]
+    if st and st not in SITUACOES: raise HTTPException(422, 'Situação desconhecida')
+    with _db() as db:
+        _schema(db); c = _conta(db, cid, conta)
+        validos = {x['k'] for x in c['itens']} | ({item_anterior(c['saldo_anterior'], c['inicio'])['k']} if item_anterior(c['saldo_anterior'], c['inicio']) else set())
+        if k not in validos: raise HTTPException(404, 'Lançamento não encontrado nesta conta')
+        if not st and not nt:
+            db.execute('DELETE FROM razao_v18_notas WHERE company_id=? AND conta=? AND k=?', (cid, conta, k))
+        else:
+            db.execute('INSERT OR REPLACE INTO razao_v18_notas VALUES (?,?,?,?,?,?)', (cid, conta, k, st, nt, agora()))
+        _trilha(db, cid, conta, 'anotacao', {'k': k, 'status': st, 'nota': nt[:80]})
+    return {'salvo': True}
+
+
+@router.post('/company/{company_id}/razao/{conta}/revisao')
+async def revisar(company_id: str, conta: str, req: Request):
+    """Marca a conta como revisada (quem, quando e com que saldo em aberto). Uma revisão por conta."""
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    obj = await _json(req)
+    revisor = re.sub(r'\s+', ' ', str(obj.get('revisor') or '')).strip()[:80]
+    if len(revisor) < 2: raise HTTPException(422, 'Informe quem revisou')
+    nota = re.sub(r'\s+', ' ', str(obj.get('nota') or '')).strip()[:300]
+    with _db() as db:
+        _schema(db)
+        c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
+        db.execute('INSERT OR REPLACE INTO razao_v18_revisao VALUES (?,?,?,?,?,?,?,?)',
+                   (cid, conta, revisor, agora(), resumo['diferenca_aberta'], resumo['itens_abertos'], len(set(ocup.values())), nota))
+        _trilha(db, cid, conta, 'revisada', {'revisor': revisor, 'saldo_aberto': resumo['diferenca_aberta']})
+    return {'revisada': True}
+
+
+@router.delete('/company/{company_id}/razao/{conta}/revisao')
+def desfazer_revisao(company_id: str, conta: str, req: Request):
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    with _db() as db:
+        _schema(db)
+        n = db.execute('DELETE FROM razao_v18_revisao WHERE company_id=? AND conta=?', (cid, conta)).rowcount
+        if n: _trilha(db, cid, conta, 'revisao_desfeita', {})
+    return {'desfeita': bool(n)}
 
 
 async def _json(req):
@@ -458,7 +531,8 @@ def abertos_xlsx(company_id: str, conta: str, req: Request):
         _schema(db)
         cnpj, nome_emp = company_record(db, cid)
         c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
+        notas, revisao = notas_e_revisao(db, cid, conta, resumo, len(ativas))
     validas = set(ocup.values())
-    conteudo = razao_excel.gerar(nome_emp, re.sub(r'\D', '', str(cnpj)), c, itens, [m for m in ativas if m['id'] in validas], resumo)
+    conteudo = razao_excel.gerar(nome_emp, re.sub(r'\D', '', str(cnpj)), c, itens, [m for m in ativas if m['id'] in validas], resumo, notas, revisao)
     nome = f"razao_{c['conta']}_em_aberto.xlsx"
     return Response(conteudo, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': f'attachment; filename="{nome}"'})

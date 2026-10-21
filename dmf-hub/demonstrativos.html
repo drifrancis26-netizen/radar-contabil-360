@@ -16,7 +16,7 @@
 <div class="page">
   <header class="topline">
     <h1 class="tl">Demonstrativos</h1>
-    <div class="seg" role="tablist" aria-label="Demonstrativo"><button type="button" role="tab" aria-checked="true">DRE</button></div>
+    <div class="seg" role="tablist" aria-label="Demonstrativo" id="segDoc"><button type="button" role="tab" aria-checked="true" data-doc="dre">DRE</button><button type="button" role="tab" aria-checked="false" data-doc="bp">Balanço patrimonial</button></div>
     <div class="top-actions">
       <button type="button" class="btn ghost" id="btnBal">Balancetes</button>
       <a class="btn ghost" id="btnXlsx" href="#">Excel</a>
@@ -30,14 +30,15 @@
       <aside class="side" aria-label="Opções">
         <section class="s-box">
           <label class="fld">Balancete do período<select id="selBase"></select></label>
-          <label class="fld">Comparar com<select id="selComp"></select></label>
+          <label class="fld dre-only">Comparar com<select id="selComp"></select></label>
+          <label class="fld bp-only" hidden>Detalhe<select id="selNivel"><option value="2">Grupos (circulante, não circulante, PL)</option><option value="3" selected>Subgrupos</option><option value="4">Contas sintéticas</option><option value="5">Até as analíticas</option></select></label>
           <div class="opts">
-            <label class="tg"><input type="checkbox" id="optAccounts"> Mostrar as contas de cada linha</label>
-            <label class="tg"><input type="checkbox" id="optAv" checked> Análise vertical (% da receita líquida)</label>
+            <label class="tg dre-only"><input type="checkbox" id="optAccounts"> Mostrar as contas de cada linha</label>
+            <label class="tg"><input type="checkbox" id="optAv" checked> <span id="avLbl">Análise vertical (% da receita líquida)</span></label>
           </div>
         </section>
         <section class="s-box" id="checkBox"></section>
-        <section class="s-box">
+        <section class="s-box dre-only">
           <h2>Classificação das contas</h2>
           <p class="muted small">Cada conta analítica de resultado entra numa linha da DRE pela hierarquia do plano. Você pode mudar a linha de qualquer conta; a escolha vale para os próximos balancetes desta empresa.</p>
           <button type="button" class="btn ghost" id="btnMap">Revisar classificação</button>
@@ -53,7 +54,7 @@
             <button class="btn ghost">Salvar assinaturas</button>
           </form>
         </section>
-        <p class="basis">Estrutura conforme a Lei 6.404/76, art. 187, e o CPC 26 (R1), item 82, com despesas classificadas por função.</p>
+        <p class="basis" id="basis">Estrutura conforme a Lei 6.404/76, art. 187, e o CPC 26 (R1), item 82, com despesas classificadas por função.</p>
       </aside>
     </div>
   </main>
