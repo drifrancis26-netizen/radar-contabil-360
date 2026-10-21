@@ -4,6 +4,9 @@ chcp 65001 >nul
 cd /d "%~dp0"
 title Saldovera
 rem quem ja usava a versao anterior continua com os mesmos dados
+rem com um backup junto, usa a pasta nova do Saldovera (a pasta antiga, se existir, fica intacta)
+if not defined DMF_DATA_DIR if exist "Saldovera_backup.zip" set "DMF_DATA_DIR=%LOCALAPPDATA%\Saldovera"
+if not defined DMF_DATA_DIR if exist "DMF_backup.zip" set "DMF_DATA_DIR=%LOCALAPPDATA%\Saldovera"
 if not defined DMF_DATA_DIR if exist "%LOCALAPPDATA%\DMF_Contabil_Hub_Avaliacao\arquivos.db" set "DMF_DATA_DIR=%LOCALAPPDATA%\DMF_Contabil_Hub_Avaliacao"
 if not defined DMF_DATA_DIR set "DMF_DATA_DIR=%LOCALAPPDATA%\Saldovera"
 echo ==========================================================

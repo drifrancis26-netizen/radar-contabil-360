@@ -26,7 +26,8 @@ PARA COMECAR
 DADOS ENVIADOS JUNTO (opcional)
 - Se voce recebeu tambem um arquivo Saldovera_backup.zip (ou DMF_backup.zip),
   coloque-o nesta mesma pasta ANTES da primeira abertura: as empresas dele sao carregadas
-  automaticamente.
+  automaticamente, numa pasta de dados nova (%LOCALAPPDATA%\Saldovera). Dados de uma
+  versao anterior ficam guardados na pasta antiga, sem alteracao.
 
 IMPORTANTE
 - Tudo fica somente neste computador, na pasta
