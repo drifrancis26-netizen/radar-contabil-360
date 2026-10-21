@@ -81,14 +81,30 @@ table.map .tagc{font-size:11px;color:var(--violet);font-weight:600;margin-left:6
 @media (max-width:1100px){.d-grid{grid-template-columns:1fr}.side{position:static}.sheet{padding:36px 28px}}
 @media (max-width:640px){.sheet{padding:24px 16px}table.st{font-size:13px}table.st td.av,table.st th.av{display:none}.signs{grid-template-columns:1fr}}
 @media print{
-  @page{size:A4 portrait;margin:16mm}
-  body.app{background:#fff}
-  .topline,.side,.toast{display:none!important}
-  main.demo{padding:0;max-width:none}
-  .d-grid{display:block}
-  .sheet{border:0;box-shadow:none;padding:0;max-width:none}
+  /* margem zero na página: o navegador não imprime endereço, data e "1/2" por cima da DRE;
+     a margem real fica no padding da folha */
+  @page{size:A4 portrait;margin:0}
+  html,body.app{background:#fff}
+  .appbar,.topline,.side,.toast{display:none!important}
+  main.demo{padding:0;margin:0;max-width:none}
+  .d-grid{display:block;margin:0}
+  .sheet{border:0;border-radius:0;box-shadow:none;padding:14mm 16mm 12mm;max-width:none}
+  /* mais compacta no papel, para a DRE e as assinaturas caberem na mesma folha */
+  .sh-head{margin-bottom:18px}
+  .sh-cnpj{margin-bottom:12px}
+  .sh-title{font-size:21px}
+  table.st{font-size:12.5px}
+  table.st td{padding-top:4px;padding-bottom:4px}
+  table.st td.av{font-size:11px;padding-top:5px}
+  table.st tr.title td{padding-top:9px}
+  table.st tr.total td{padding-top:5px}
+  table.st tr.acc td{font-size:11px;padding-top:2px;padding-bottom:2px}
   table.st tr.line.has-acc td:first-child::before{content:""}
   table.st tr{break-inside:avoid}
+  /* data e assinaturas nunca se separam, e não ficam sozinhas numa página nova */
+  .sh-foot{margin-top:22px;break-inside:avoid;page-break-inside:avoid;break-before:avoid;page-break-before:avoid}
+  .sh-date{margin:0 0 34px}
+  .signs{gap:40px}
 }
 
 .sh-incomplete{margin:-24px -24px 32px;padding:14px 18px;border-radius:var(--r-md);background:var(--neg-soft);color:var(--neg);font:400 14px/1.5 var(--font)}

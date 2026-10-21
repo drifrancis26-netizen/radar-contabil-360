@@ -76,3 +76,8 @@
 - Tela Empresas abre com a marca em destaque (símbolo, nome e "Conciliação e análise contábil");
   com nenhuma empresa cadastrada, mostra "Bem-vindo ao Saldovera". Nas demais telas a marca segue
   discreta na barra, para não tirar espaço dos números.
+
+## v1.6.1
+- DRE impressa: data e assinaturas ficam na mesma folha da demonstração (folha mais compacta no
+  papel; o bloco de assinaturas nunca é separado nem vai sozinho para uma página nova). A impressão
+  não traz mais o endereço da página, a data e "1/2" do navegador por cima do documento.
