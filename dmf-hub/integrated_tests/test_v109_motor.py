@@ -142,11 +142,22 @@ def test_fluxo_completo_sugere_aprova_e_exporta_somente_aprovados(client):
     base = {'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR'}
     ok = dict(base, items=[{'bank_row': 0}, {'bank_row': 2, 'contra': '880'}])          # sem justificativa
     assert t.post('/api/v11/company/a/motor/decision', json=ok, headers=h).status_code == 200
-    txt = t.get(f'/api/v11/company/a/motor/export?{Q}').content.decode('cp1252')
-    linhas = txt.strip().split('\r\n')
-    assert linhas[0] == '|0000|11222333000181|'
-    assert '|6100|10/07/2026|9|504|1000,00|' in txt and '|6100|12/07/2026|880|9|77,00|' in txt
-    assert 'Tarifa' not in txt                                               # sugestão não aprovada fica fora
+    r = t.get(f'/api/v11/company/a/motor/export?{Q}')
+    assert r.status_code == 422 and 'código da empresa' in r.json()['detail']       # sem código Domínio, sem arquivo
+    assert t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h).status_code == 200
+    raw = t.get(f'/api/v11/company/a/motor/export?{Q}').content
+    assert raw[:3] == b'\xef\xbb\xbf'
+    linhas = raw[3:].decode('utf-8').split('\r\n')
+    assert linhas[-1] == '' and all(linhas[:-1])
+    linhas = linhas[:-1]
+    assert linhas[0] == '01' + '0000546' + '11222333000181' + '10/07/2026' + '12/07/2026' + ' ' * 11
+    assert [l[:2] for l in linhas] == ['01', '02', '03', '02', '03']
+    assert [len(l) for l in linhas] == [54, 150, 664, 150, 664]
+    assert linhas[1][:20] == '020000001X10/07/2026' and linhas[1][20:27] == 'GERENTE'
+    assert linhas[2][:38] == '03' + '0000001' + '0000009' + '0000504' + '000000000100000'
+    assert linhas[4][:38] == '03' + '0000002' + '0000880' + '0000009' + '000000000007700'
+    assert linhas[2][557:564] == '0000000' and linhas[2][564:] == ' ' * 100
+    assert 'Tarifa' not in raw.decode('utf-8')                              # sugestão não aprovada fica fora
     csv = t.get(f'/api/v11/company/a/motor/export?{Q}&formato=csv').text
     assert 'CLIENTES DIVERSOS' in csv and csv.count('\n') == 3
     from hub_api import _db
@@ -191,3 +202,47 @@ def test_lancamentos_aparecem_sem_contrapartidas_e_parametros_opcionais(client):
                   'supplier_mode': 'unica', 'supplier_account': '', 'transit_account': ''}, headers=h).status_code == 200
     L = t.get(f'/api/v11/company/a/motor/lancamentos?{Q}').json()
     assert L['params_ok'] is True and L['items'][0]['contra'] == '504'
+
+
+def test_incluir_conta_criada_na_dominio_e_aprovar(client):
+    t, h = client
+    base = {'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR', 'items': [{'bank_row': 2, 'contra': '4321'}]}
+    assert t.post('/api/v11/company/a/motor/decision', json=base, headers=h).status_code == 422
+    assert t.post('/api/v11/company/a/motor/plan/accounts', json={'code': '4321', 'description': 'X'}).status_code == 403
+    assert t.post('/api/v11/company/a/motor/plan/accounts', json={'code': '504', 'description': 'X'}, headers=h).status_code == 409
+    assert t.post('/api/v11/company/a/motor/plan/accounts', json={'code': '12', 'description': 'X'}, headers=h).status_code == 409
+    r = t.post('/api/v11/company/a/motor/plan/accounts', json={'code': '4321', 'class_code': '4.2.2.08.050',
+               'description': 'PIX DIVERSOS'}, headers=h)
+    assert r.status_code == 200, r.text
+    assert t.post('/api/v11/company/a/motor/decision', json=base, headers=h).status_code == 200
+    accs = t.get('/api/v3/company/a/plan/search?q=4321').json()['accounts']
+    assert any(a['code'] == '4321' for a in accs)
+    # desaprovar devolve o movimento para a sugestão do motor e tira do arquivo
+    reab = dict(base, action='REABRIR', items=[{'bank_row': 2}])
+    assert t.post('/api/v11/company/a/motor/decision', json=reab, headers=h).status_code == 200
+    L = t.get(f'/api/v11/company/a/motor/lancamentos?{Q}').json()
+    assert L['items'][2]['decision']['status'] == 'PENDENTE' and L['approved'] == 0
+
+
+def test_layout_txt_validacoes():
+    import export_dominio_txt as X
+    ok = [{'date': '2026-07-10', 'debit': '546', 'credit': '909', 'value': '9472.62', 'history': 'H' * 600}]
+    body, info = X.gerar('546', '11.222.333/0001-81', '2026-07-01', '2026-07-31', ok, {'546', '909'})
+    l = body[3:].decode('utf-8').split('\r\n')
+    assert l[2][9:38] == '0000546' + '0000909' + '000000000947262' and len(l[2]) == 664   # exemplos do leiaute
+    assert l[2][38:45] == ' ' * 7 and l[2][45:557] == 'H' * 512                          # histórico truncado em 512
+    _, i2 = X.gerar('1', '11222333000181', '2026-07-01', '2026-07-31', ok * 2, {'546', '909'}, sequencia='continua')
+    b2, _ = X.gerar('1', '11222333000181', '2026-07-01', '2026-07-31', ok * 2, {'546', '909'}, sequencia='continua')
+    assert [x[2:9] for x in b2[3:].decode().split('\r\n')[1:5]] == ['0000001', '0000002', '0000003', '0000004']
+    ruins = [
+        ([dict(ok[0], date='2026-08-01')], 'fora do período'),
+        ([dict(ok[0], credit='777')], 'não existe'),
+        ([dict(ok[0], value='0')], 'positivo'),
+        ([dict(ok[0], value='99999999999999')], 'não cabe'),
+        ([dict(ok[0], credit='546')], 'mesma conta'),
+    ]
+    for lancs, msg in ruins:
+        with pytest.raises(ValueError, match=msg):
+            X.gerar('546', '11222333000181', '2026-07-01', '2026-07-31', lancs, {'546', '909'})
+    with pytest.raises(ValueError, match='7 dígitos'):
+        X.gerar('12345678', '11222333000181', '2026-07-01', '2026-07-31', ok, {'546', '909'})

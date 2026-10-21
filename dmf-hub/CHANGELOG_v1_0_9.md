@@ -26,9 +26,40 @@
   daquele cliente/fornecedor** para os próximos meses.
 - **Lista de contas própria** (substitui a lista nativa do navegador): código em destaque,
   descrição e classificação, navegação por teclado, só contas analíticas.
-- **Exportação**: "Leiaute Domínio Sistemas com Separador" (0000/6000/6100, dd/mm/aaaa,
-  valor com vírgula, CP-1252) e planilha CSV; só lançamentos aprovados. Ordem do 6100
-  **a homologar** com um arquivo pequeno no Domínio do escritório.
+- **Exportação**: TXT de largura fixa (registros 01/02/03, ver 1.0.9e) e planilha CSV;
+  só lançamentos aprovados.
+
+## 1.0.9e — ajustes pedidos no teste
+- **Sugestor só oferece o que está sem contrapartida**: lançamentos com conta sugerida pelo
+  motor, preenchida ou aprovada não aparecem mais na janela de parecidos.
+- **Conta que existe na Domínio mas não no Hub**: quando a aprovação, uma regra ou a
+  configuração esbarra em "conta X não existe no Plano de Contas", abre uma janela para
+  incluir a conta (código, classificação opcional, descrição) e o trabalho continua na
+  mesma tela. Também aparece na lista de contas ao digitar um código inexistente.
+  Rota `POST /api/v11/company/{id}/motor/plan/accounts`; tabela aditiva
+  `motor_plan_extra_v109` (a conta continua valendo se um plano novo for importado sem ela);
+  registro na auditoria (`INCLUIR_CONTA`). Conta sintética existente é recusada.
+- **Preencher e aprovar em lote**: caixa de seleção em todos os lançamentos; "Preencher com
+  a conta" coloca a mesma conta nos selecionados (sem aprovar, para conferir) e
+  "Aprovar selecionados"; "Aprovar todos com conta (n)" aprova de uma vez o que o filtro
+  mostra com conta sugerida ou preenchida. Conta digitada fica guardada ao trocar de filtro.
+- **Desaprovar**: botão em cada aprovado e "Desaprovar selecionados" no filtro Aprovados.
+  Ao desaprovar um, o Hub oferece desaprovar os aprovados com a mesma conta e histórico
+  parecido. Desaprovado sai do arquivo e volta para a sugestão do motor (ou para "Sem
+  contrapartida"). Não aprovado nunca vai para o arquivo e continua na tela.
+- **Arquivo Domínio no leiaute de largura fixa** (`export_dominio_txt.py`), conforme as
+  regras técnicas do escritório: 01 (54 posições: empresa 7, CNPJ 14, período, controle 11),
+  02 (150: sequência, "X", data, usuário 7, complemento 123), 03 (664: sequência, débito 7,
+  crédito 7, valor em centavos 15, 7 espaços, histórico 512, "0000000", 100 espaços).
+  UTF-8 com BOM, CRLF, sem linha vazia, sem registro 99. O arquivo **não é gerado** se
+  qualquer validação falhar: tamanho de cada registro, um 03 para cada 02, período, conta
+  analítica existente, débito ≠ crédito, valor positivo que cabe em 15 dígitos, total de
+  débitos = créditos. Período = primeiro e último dia do extrato.
+- **Dados da Domínio no passo 1**: código da empresa (obrigatório para o arquivo; usa o
+  cadastrado na v1.0.8 se houver) e, em "Leiaute do arquivo", usuário do 02 (padrão
+  GERENTE), controle do cabeçalho, complemento do 02 e numeração dos registros
+  (02/03 com o mesmo número ou um número por registro). **A homologar com o TXT do
+  modelo validado**: posições 44–54 do 01, 28–150 do 02 e a numeração.
 
 ## Ordem de decisão do motor (`classifier_v109.py`, função pura)
 1. **Transferência**: o mesmo valor sai de uma conta e entra em **outra conta da empresa**
@@ -63,7 +94,7 @@ TARIFA PIX…) resolvem a maior parte do restante com poucas definições, que v
   rotas novas em `/api/v11`.
 
 ## Testes
-`test_v109_motor.py` (13), `test_fiscal_dominio.py` (4 + 1 com PDF real via
+`test_v109_motor.py` (17: inclui leiaute 01/02/03, inclusão de conta e desaprovar), `test_fiscal_dominio.py` (4 + 1 com PDF real via
 `DMF_TEST_DOCUMENTS`), `test_v108_residual.py` (9). Suíte: 136 passaram, 28 ignorados.
 
 ## Instalação para teste

@@ -10,7 +10,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const S = { csrf: '', companies: [], cid: '', detail: null, cfg: null, bankId: '', newCompany: false,
               sources: { bank: [], finance: [] }, sel: { bank: '', finance: '' }, review: null, motor: null, motorErr: '',
-              tab: 'lanc', lfilter: 'todos', bankEdit: null, search: '', lpicked: new Set(), busy: {}, setupOpen: null, accNames: {}, editing: null };
+              tab: 'lanc', lfilter: 'todos', bankEdit: null, search: '', lpicked: new Set(), busy: {}, setupOpen: null, accNames: {}, editing: null, draft: {} };
 
   /* ---------------- formatos ---------------- */
   function toNum(v) {
@@ -131,17 +131,27 @@
     pop.innerHTML = Pop.items.length ? Pop.items.map((a, i) => `<div class="acct-opt${i === Pop.idx ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === Pop.idx}">
         <b class="num">${esc(a.code)}</b><span>${esc(a.description)}</span><small>${esc(a.class_code)}</small></div>`).join('')
       : '<div class="acct-empty">Nenhuma conta analítica encontrada</div>';
+    const q = inp.value.trim();
+    if (/^\d{1,7}$/.test(q) && !Pop.items.some(a => a.code === q))
+      pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add" data-add="${esc(q)}">+ Incluir a conta ${esc(q)} no plano (já criada na Domínio)</button>`);
     pop.hidden = false;
     pop.querySelectorAll('.acct-opt').forEach(o => o.onmousedown = e => { e.preventDefault(); popPick(+o.dataset.i); });
+    const add = pop.querySelector('[data-add]');
+    if (add) add.onmousedown = async e => {
+      e.preventDefault(); const target = inp; popClose();
+      if (await askAddAccount(add.dataset.add)) { target.value = add.dataset.add; setDraft(target); showAccName(target); target.focus(); }
+    };
   }
   function popPick(i) {
     const a = Pop.items[i], inp = Pop.input; if (!a || !inp) return;
-    inp.value = a.code; S.accNames[a.code] = a.description; showAccName(inp); popClose();
+    inp.value = a.code; S.accNames[a.code] = a.description; setDraft(inp); showAccName(inp); popClose();
   }
+  // conta digitada numa linha de lançamento: guardada até aprovar (sobrevive a filtros e re-render)
+  function setDraft(inp) { const m = /^ct(\d+)$/.exec(inp.id || ''); if (m) { const v = inp.value.trim(); if (v) S.draft[+m[1]] = v; else delete S.draft[+m[1]]; } }
   function popClose() { $('acctPop').hidden = true; Pop.input = null; Pop.items = []; }
   function showAccName(inp) { const s = document.querySelector(`[data-acct-for="${inp.id}"]`); if (s) s.textContent = S.accNames[inp.value.trim()] || ''; }
   document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input[data-acct]') && S.cid) popOpen(e.target); });
-  document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-acct]')) { showAccName(e.target); if (S.cid) popOpen(e.target); } });
+  document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-acct]')) { setDraft(e.target); showAccName(e.target); if (S.cid) popOpen(e.target); } });
   document.addEventListener('focusout', e => { if (e.target === Pop.input) setTimeout(() => { if (document.activeElement !== Pop.input) popClose(); }, 120); });
   document.addEventListener('keydown', e => {
     if (!Pop.input || e.target !== Pop.input || $('acctPop').hidden) return;
@@ -152,6 +162,36 @@
   }, true);
   window.addEventListener('scroll', () => { if (Pop.input) popRender(); }, true);
   window.addEventListener('resize', () => { if (Pop.input) popRender(); });
+
+  /* ---------------- conta que existe na Domínio mas não no plano do Hub ---------------- */
+  const FALTA_CONTA = /conta (\d{1,7}) não existe no Plano de Contas/;
+  function askAddAccount(code) {
+    return new Promise(resolve => {
+      const d = $('acctDialog'), f = $('acctForm'); let ok = false;
+      $('adCode').value = code || ''; $('adClass').value = ''; $('adDesc').value = ''; $('adErr').hidden = true;
+      $('acctText').textContent = code ? `A conta ${code} não está no plano de contas do Hub. Se ela já foi criada na Domínio, inclua aqui e o trabalho continua desta tela.`
+        : 'Inclua uma conta que já existe na Domínio mas ainda não está no plano do Hub.';
+      f.onsubmit = async e => {
+        if (e.submitter && e.submitter.value === 'cancel') return;
+        e.preventDefault();
+        try {
+          const r = await api(M() + '/plan/accounts', { method: 'POST', json: { code: $('adCode').value.trim(), class_code: $('adClass').value.trim(), description: $('adDesc').value.trim() } });
+          S.accNames[r.account.code] = r.account.description; ok = true; d.close('ok');
+          toast(`Conta ${r.account.code} · ${r.account.description} incluída no plano.`);
+          if (S.cfg) S.cfg.plan_count = (S.cfg.plan_count || 0) + 1;
+        } catch (x) { $('adErr').textContent = x.message; $('adErr').hidden = false; }
+      };
+      d.onclose = () => resolve(ok);
+      d.showModal(); setTimeout(() => $(code ? 'adDesc' : 'adCode').focus(), 30);
+    });
+  }
+  // executa fn; se a conta não existir no plano, pergunta se inclui e tenta de novo
+  async function comConta(fn) {
+    for (let i = 0; ; i++) {
+      try { return await fn(); }
+      catch (e) { const m = FALTA_CONTA.exec(e.message || ''); if (!m || i > 5 || !(await askAddAccount(m[1]))) throw e; }
+    }
+  }
 
   /* ---------------- configuração da empresa ---------------- */
   function stepState() {
@@ -185,7 +225,7 @@
           <label class="field">Razão social<input id="nName" required maxlength="250"></label>
           <label class="field">Regime<select id="nTax"><option>Lucro Real</option><option>Lucro Presumido</option><option>Simples Nacional</option><option>Outro / confirmar</option></select></label>
           <div class="row-actions"><button class="btn primary">Cadastrar empresa</button>${S.companies.length ? '<button type="button" class="btn ghost" id="cancelNew">Cancelar</button>' : ''}</div>
-        </form>` : `<p class="small">${esc(d.company?.name || '')} · CNPJ ${esc(fmtCnpj(d.company?.cnpj))}</p>`),
+        </form>` : `<p class="small">${esc(d.company?.name || '')} · CNPJ ${esc(fmtCnpj(d.company?.cnpj))}</p>${exportForm()}`),
       step('plano', 2, 'Plano de contas da Domínio', st.plano, `
         ${st.plano ? `<p class="small">Ativo: ${esc(S.cfg?.plan_count || '')} contas. Importe de novo só se o plano mudar.</p>` : '<p class="small muted">PDF "Plano de Contas" da Domínio, CSV ou XLSX. As contas analíticas viram as opções de contrapartida.</p>'}
         <div class="row-actions"><label class="btn ghost">Escolher arquivo<input type="file" id="planFile" accept=".pdf,.csv,.xlsx" hidden></label><span id="planStatus" class="small muted"></span></div>`,
@@ -217,6 +257,21 @@
     syncAnalytic();
     wireSetup();
   }
+  function exportForm() {
+    if (!S.cfg) return '';
+    const e = S.cfg.export || {};
+    return `<form class="grid3" id="fExport">
+      <label class="field"><span class="lbl">Código da empresa na Domínio <span class="req">obrigatório para o arquivo</span></span><input id="eCode" inputmode="numeric" maxlength="7" value="${esc(e.dominio_company_code || '')}" placeholder="ex.: 546"></label>
+      <details class="export-adv"><summary>Leiaute do arquivo de importação (reproduz o modelo validado na Domínio)</summary>
+        <div class="grid3">
+          <label class="field"><span class="lbl">Usuário/origem do registro 02 <span class="opt">7 caracteres</span></span><input id="eUser" maxlength="7" value="${esc(e.usuario || 'GERENTE')}"></label>
+          <label class="field"><span class="lbl">Controle do cabeçalho (pos. 44–54) <span class="opt">11 caracteres</span></span><input id="eCtrl" maxlength="11" value="${esc(e.controle_cabecalho || '')}" placeholder="em branco"></label>
+          <label class="field"><span class="lbl">Numeração dos registros 02/03</span><select id="eSeq"><option value="pareada" ${e.sequencia !== 'continua' ? 'selected' : ''}>02 e 03 com o mesmo número (1,1 · 2,2)</option><option value="continua" ${e.sequencia === 'continua' ? 'selected' : ''}>Um número por registro (1,2 · 3,4)</option></select></label>
+          <label class="field span"><span class="lbl">Complemento do registro 02 (pos. 28–150) <span class="opt">até 123 caracteres</span></span><input id="eComp" maxlength="123" value="${esc(e.complemento_02 || '')}" placeholder="em branco"></label>
+        </div></details>
+      <div class="row-actions"><button class="btn ${e.dominio_company_code ? 'ghost' : 'primary'}">Salvar dados da Domínio</button></div>
+    </form>`;
+  }
   function bankForm(b) {
     const v = k => esc(b ? (b[k] || '') : '');
     return `<form class="grid5 bank-form${b ? ' is-edit' : ''}" id="fBank">
@@ -237,11 +292,15 @@
     set('cm', 'pClient'); set('sm', 'pSupplier');
   }
   function wireSetup() {
-    const on = (id, fn) => { const f = $(id); if (f) f.onsubmit = async e => { e.preventDefault(); const btn = f.querySelector('button:not([type=button])'); if (btn.disabled) return; btn.disabled = true; try { await fn(f); } catch (x) { toast(x.message, true); } finally { btn.disabled = false; } }; };
+    const on = (id, fn) => { const f = $(id); if (f) f.onsubmit = async e => { e.preventDefault(); const btn = f.querySelector('button:not([type=button])'); if (btn.disabled) return; btn.disabled = true; try { await comConta(() => fn(f)); } catch (x) { toast(x.message, true); } finally { btn.disabled = false; } }; };
     on('fCompany', async () => {
       const cn = $('nCnpj').value.replace(/\D/g, ''), id = 'company_' + cn;
       await api('/api/v4/company/upsert', { method: 'POST', json: { company_id: id, cnpj: cn, name: $('nName').value.trim(), tax_regime: $('nTax').value } });
       toast('Empresa cadastrada. Agora importe o plano de contas.'); S.setupOpen = true; await loadCompanies(id);
+    });
+    on('fExport', async () => {
+      await api(M() + '/export-settings', { method: 'POST', json: { dominio_company_code: $('eCode').value.trim(), usuario: $('eUser').value, controle_cabecalho: $('eCtrl').value, complemento_02: $('eComp').value, sequencia: $('eSeq').value } });
+      toast('Dados da Domínio salvos.'); await refreshConfig(); renderSetup(); if (S.motor) renderPanel();
     });
     const cancel = $('cancelNew'); if (cancel) cancel.onclick = () => loadCompanies(recall('cid'));
     const pf = $('planFile'); if (pf) pf.onchange = () => planImport(pf.files[0]);
@@ -517,6 +576,10 @@
   /* ---------- Lançamentos ---------- */
   const LAYER = { CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
   const isDone = x => x.decision.status === 'APROVADO';
+  const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
+  // ainda sem contrapartida: nem sugerida pelo motor, nem digitada, nem aprovada
+  const semConta = x => !isDone(x) && !x.contra && !S.draft[x.bank_row];
+  const contaEfetiva = x => S.draft[x.bank_row] || x.contra || '';
   const contraOf = x => { if (isDone(x)) { const ln = x.lines[0] || {}; return toNum(x.amount) < 0 ? ln.debit : ln.credit; } return x.contra; };
   const rowWords = x => new Set(normTxt([x.description, x.party, x.fin_description].join(' ')).split(' '));
   const PREFIXO_BANCO = /^(PIX|TED|DOC|TEF|TRANSF(ERENCIA)?|PAGAMENTO|PAG|PGTO|BOLETO|DEPOSITO|DEP)( (ENVIAD[OA]|RECEBID[OA]|PAGO|PAGA|EFETUAD[OA]|AGENDAD[OA]|EMITID[OA]))?( (DE|PARA|A))?\s+/;
@@ -533,14 +596,15 @@
   }
   const ruleHits = (pattern, sgn, except) => {
     const need = normTxt(pattern).split(' ').filter(Boolean); if (!need.length) return [];
-    return S.motor.items.filter(x => x !== except && !isDone(x) && (toNum(x.amount) > 0 ? '+' : '-') === sgn && need.every(w => rowWords(x).has(w)));
+    return S.motor.items.filter(x => x !== except && semConta(x) && sgnOf(x) === sgn && need.every(w => rowWords(x).has(w)));
   };
   function accCell(x, out) {
     const ln = (x.lines || [])[0] || {}, bank = S.motor.bank_code;
     const contra = contraOf(x), bankSide = out ? (ln.credit || bank) : (ln.debit || bank);
     const accTxt = c => c ? `<b class="num">${esc(c)}</b><small>${esc(S.accNames[c] || '')}</small>` : '';
-    const editable = S.editing === x.bank_row || !contra;
-    const contraHtml = editable ? acct('ct' + x.bank_row, S.editing === x.bank_row ? contra : '', '', { placeholder: 'Conta' })
+    const draft = S.draft[x.bank_row];
+    const editable = S.editing === x.bank_row || !contra || (!isDone(x) && draft);
+    const contraHtml = editable ? acct('ct' + x.bank_row, draft || (S.editing === x.bank_row ? contra : ''), '', { placeholder: 'Conta' })
       : `<button type="button" class="acc-btn" data-edit="${x.bank_row}" title="Alterar conta">${accTxt(contra)}<span class="pencil" aria-hidden="true">✎</span></button>`;
     return out ? [contraHtml, accTxt(bankSide)] : [accTxt(bankSide), contraHtml];
   }
@@ -554,24 +618,32 @@
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
                 sug: ['Sugeridos a aprovar', x => x.status === 'SUGERIDO' && !isDone(x)], apr: ['Aprovados', isDone] };
     const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.party, x.history, x.amount, x.contra));
-    const appr = L.filter(isDone).length, sel = vis.filter(x => !isDone(x) && x.contra);
+    const appr = L.filter(isDone).length;
+    const selectable = S.lfilter === 'apr' ? vis.filter(isDone) : vis.filter(x => !isDone(x));
+    const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
+    const pickedDone = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && isDone(x); });
+    const prontos = vis.filter(x => !isDone(x) && contaEfetiva(x));
+    const semCodigo = !(S.cfg && S.cfg.export && S.cfg.export.dominio_company_code);
     const groups = S.lfilter === 'pend' ? groupPending(L.filter(F.pend[1])) : [];
     return `<section class="block"><div class="batch">
         <div class="chips">${Object.entries(F).map(([k, [lab, fn]]) => `<button type="button" class="chip${S.lfilter === k ? ' on' : ''}" data-lf="${k}">${esc(lab)} <span class="num">${L.filter(fn).length}</span></button>`).join('')}</div>
         <div class="row-actions">
-          <button type="button" class="btn primary" id="approvePicked" ${S.lpicked.size ? '' : 'disabled'}>Aprovar selecionados (${S.lpicked.size})</button>
-          <a class="btn ghost ${appr ? '' : 'disabled'}" href="${appr ? M() + '/export?' + S.q : '#'}" ${appr ? 'download' : 'aria-disabled="true"'}>Arquivo Domínio (${appr})</a>
-          <a class="btn ghost ${appr ? '' : 'disabled'}" href="${appr ? M() + '/export?' + S.q + '&formato=csv' : '#'}" ${appr ? 'download' : 'aria-disabled="true"'}>Planilha</a>
+          <button type="button" class="btn primary" id="approveReady" ${prontos.length ? '' : 'disabled'} title="Aprova de uma vez todos os lançamentos deste filtro que já têm conta (sugerida ou preenchida)">Aprovar todos com conta (${prontos.length})</button>
+          <button type="button" class="btn ghost" data-export="dominio" ${appr ? '' : 'disabled'}>Arquivo Domínio (${appr})</button>
+          <button type="button" class="btn ghost" data-export="csv" ${appr ? '' : 'disabled'}>Planilha</button>
         </div></div>
+      ${pickedOpen.length ? `<div class="bulk"><b>${pickedOpen.length} selecionado(s)</b><span>Preencher com a conta</span>${acct('bulkAcc', '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" id="bulkFill">Preencher</button><button type="button" class="btn primary small" id="approvePicked">Aprovar selecionados (${pickedOpen.length})</button><button type="button" class="btn link muted-link" id="pickClear">Limpar seleção</button></div>` : ''}
+      ${pickedDone.length ? `<div class="bulk"><b>${pickedDone.length} aprovado(s) selecionado(s)</b><button type="button" class="btn ghost small" id="unapprovePicked">Desaprovar selecionados</button><button type="button" class="btn link muted-link" id="pickClear">Limpar seleção</button></div>` : ''}
+      ${semCodigo && appr ? `<div class="hint-bar"><span>Para gerar o arquivo da Domínio, informe o código da empresa na Domínio (passo 1).</span><button type="button" class="btn ghost small" data-go="empresa">Informar código</button></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
         <div class="nat-grid">${groups.slice(0, 9).map((g, i) => `<div class="nat"><div class="nat-txt"><b>${esc(g.key)}</b><small>${g.items.length} movimentos · ${money(g.total / 100)} · ${g.sign === '+' ? 'entradas' : 'saídas'}</small><small class="muted">ex.: ${esc(g.items[0].description)}</small></div>
           <div class="nat-act">${acct('nat' + i, '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" data-nat="${i}">Definir</button></div></div>`).join('')}</div></div>` : ''}
-      ${vis.length ? `<table class="lanc"><thead><tr><th><input type="checkbox" id="lpAll" aria-label="Selecionar todos com conta" ${sel.length && sel.every(x => S.lpicked.has(x.bank_row)) ? 'checked' : ''}></th><th>Data</th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Por quê</th><th></th></tr></thead><tbody>${vis.map(lancRow).join('')}</tbody></table>`
+      ${vis.length ? `<table class="lanc"><thead><tr><th><input type="checkbox" id="lpAll" aria-label="Selecionar todos deste filtro" ${selectable.length && selectable.every(x => S.lpicked.has(x.bank_row)) ? 'checked' : ''}></th><th>Data</th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Por quê</th><th></th></tr></thead><tbody>${vis.map(lancRow).join('')}</tbody></table>`
         : '<p class="empty-state">Nada neste filtro.</p>'}
       ${rulesBox()}
-      <p class="small muted pad">Arquivo no "Leiaute Domínio Sistemas com Separador" (registros 0000/6000/6100). Antes do primeiro uso, importe na Domínio um arquivo com poucos lançamentos para homologar.</p>
+      <p class="flow-note"><b>Só os aprovados vão para o arquivo.</b> O que não for aprovado continua aqui: com a sugestão do motor em “Sugeridos a aprovar” ou em “Sem contrapartida”, e entra na próxima vez que você abrir este extrato. <b>Desaprovar</b> tira o lançamento do arquivo e o devolve para a sugestão do motor (ou para “Sem contrapartida”, se o motor não tinha conta). Arquivo TXT de largura fixa, registros 01/02/03, UTF-8 com BOM: o Hub confere tamanho de cada registro, sequência, período, contas e débito = crédito antes de gerar.</p>
     </section>`;
   }
   S._groups = [];
@@ -597,16 +669,16 @@
     const manual = done && (x.status === 'PENDENTE' || contraOf(x) !== x.contra);
     const [lab, cls] = manual ? [x.status === 'PENDENTE' ? 'Escolhida por você' : 'Alterada por você', 'ok'] : (LAYER[x.layer] || [x.layer, 'info']);
     const [deb, cred] = accCell(x, out);
-    const editing = S.editing === x.bank_row || (!x.contra && !done);
+    const editing = S.editing === x.bank_row || (!done && (!x.contra || S.draft[x.bank_row]));
     return `<tr class="${done ? 'is-done' : ''}" data-row="${x.bank_row}">
-      <td class="sel">${!done && x.contra && S.editing !== x.bank_row ? `<input type="checkbox" data-lpick="${x.bank_row}" ${S.lpicked.has(x.bank_row) ? 'checked' : ''} aria-label="Selecionar">` : ''}</td>
+      <td class="sel">${(S.lfilter === 'apr') === done ? `<input type="checkbox" data-lpick="${x.bank_row}" ${S.lpicked.has(x.bank_row) ? 'checked' : ''} aria-label="Selecionar">` : ''}</td>
       <td class="d">${date(x.date)}</td>
       <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small></td>
       <td class="acc">${deb}</td><td class="acc">${cred}</td>
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
       <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(x.confidence.toLowerCase()) : ''}</span><small>${esc(manual ? (x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</small></td>
       <td class="act">${editing ? `<button type="button" class="btn primary small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
-        : done ? '<span class="tag ok">Aprovado</span>' : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}</td></tr>`;
+        : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}</td></tr>`;
   }
 
   /* ---------- Pendências do confronto ---------- */
@@ -638,8 +710,20 @@
     p.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { S.lfilter = b.dataset.lf; S.lpicked.clear(); S.editing = null; renderPanel(); });
     p.querySelectorAll('[data-lpick]').forEach(cb => cb.onchange = () => { const k = +cb.dataset.lpick; cb.checked ? S.lpicked.add(k) : S.lpicked.delete(k); syncBtn(); });
     const la = $('lpAll'); if (la) la.onchange = () => { p.querySelectorAll('[data-lpick]').forEach(cb => { cb.checked = la.checked; const k = +cb.dataset.lpick; la.checked ? S.lpicked.add(k) : S.lpicked.delete(k); }); syncBtn(); };
-    const ap = $('approvePicked'); if (ap) ap.onclick = () => approve([...S.lpicked].map(r => ({ bank_row: r })));
-    p.querySelectorAll('[data-one]').forEach(b => b.onclick = () => approve([{ bank_row: +b.dataset.one }]));
+    const ap = $('approvePicked'); if (ap) ap.onclick = () => approveRows([...S.lpicked].filter(r => !isDone(byRow(r))));
+    const ar = $('approveReady'); if (ar) ar.onclick = () => {
+      const vis = p.querySelectorAll('tr[data-row]'); approveRows([...vis].map(t => +t.dataset.row).filter(r => { const x = byRow(r); return x && !isDone(x) && contaEfetiva(x); }));
+    };
+    const bf = $('bulkFill'); if (bf) bf.onclick = () => {
+      const v = ($('bulkAcc').value || '').trim(); if (!v) { toast('Escolha a conta para preencher.', true); $('bulkAcc').focus(); return; }
+      let n = 0; for (const r of S.lpicked) { const x = byRow(r); if (x && !isDone(x)) { S.draft[r] = v; n++; } }
+      renderPanel(); toast(`Conta ${v} preenchida em ${n} lançamento(s). Confira e aprove.`);
+    };
+    p.querySelectorAll('#pickClear').forEach(b => b.onclick = () => { S.lpicked.clear(); renderPanel(); });
+    const up = $('unapprovePicked'); if (up) up.onclick = () => unapproveRows([...S.lpicked].filter(r => isDone(byRow(r))));
+    p.querySelectorAll('[data-unapprove]').forEach(b => b.onclick = () => unapproveOne(+b.dataset.unapprove));
+    p.querySelectorAll('[data-export]').forEach(b => b.onclick = () => download(b.dataset.export, b));
+    p.querySelectorAll('[data-one]').forEach(b => b.onclick = () => approve([{ bank_row: +b.dataset.one, contra: S.draft[+b.dataset.one] || undefined }]));
     p.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { S.editing = +b.dataset.edit; renderPanel(); const i = $('ct' + S.editing); if (i) { i.focus(); i.select(); } });
     p.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { S.editing = null; renderPanel(); });
     p.querySelectorAll('[data-save]').forEach(b => b.onclick = () => saveManual(+b.dataset.save));
@@ -648,17 +732,74 @@
     p.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.setupOpen = true; renderSetup(); const st = document.querySelector(`[data-step=${b.dataset.go}]`); if (st) st.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     p.querySelectorAll('[data-del-rule]').forEach(b => b.onclick = async () => { try { await api(M() + '/rules/' + enc(b.dataset.delRule), { method: 'DELETE' }); toast('Regra removida.'); await reloadAll(); } catch (e) { toast(e.message, true); } });
   }
-  function syncBtn() { const b = $('approvePicked'); if (b) { b.disabled = !S.lpicked.size; b.textContent = `Aprovar selecionados (${S.lpicked.size})`; } }
+  const byRow = r => S.motor.items.find(i => i.bank_row === r);
+  function syncBtn() { renderPanel(); }
+  async function decide(action, items) {
+    for (let i = 0; i < items.length; i += 500) await api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action, items: items.slice(i, i + 500) } });
+  }
   async function approve(items, quiet) {
     try {
-      for (let i = 0; i < items.length; i += 500) await api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action: 'APROVAR', items: items.slice(i, i + 500) } });
+      await comConta(() => decide('APROVAR', items));
       if (!quiet) toast(`${items.length} lançamento(s) aprovado(s).`);
+      for (const it of items) delete S.draft[it.bank_row];
       S.lpicked.clear(); S.editing = null; await autoRun(true); return true;
-    } catch (e) { toast(e.message, true); return false; }
+    } catch (e) { toast(e.message, true); await autoRun(true); return false; }
+  }
+  async function approveRows(rows) {
+    const com = rows.filter(r => contaEfetiva(byRow(r))), sem = rows.length - com.length;
+    if (!com.length) { toast('Nenhum dos selecionados tem conta. Use "Preencher com a conta" primeiro.', true); return; }
+    if (await approve(com.map(r => ({ bank_row: r, contra: S.draft[r] || undefined })), true))
+      toast(`${com.length} lançamento(s) aprovado(s)` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'));
+  }
+  async function unapproveRows(rows, quiet) {
+    if (!rows.length) return false;
+    try { await decide('REABRIR', rows.map(r => ({ bank_row: r }))); }
+    catch (e) { toast(e.message, true); return false; }
+    if (!quiet) toast(`${rows.length} lançamento(s) desaprovado(s): saíram do arquivo e voltaram para a sugestão do motor.`);
+    S.lpicked.clear(); S.editing = null; await autoRun(true); return true;
+  }
+  async function unapproveOne(row) {
+    const x = byRow(row); if (!x) return;
+    const pat = patternOf(x), sg = sgnOf(x), contra = contraOf(x), party = normTxt(x.party);
+    if (!(await unapproveRows([row], true))) return;
+    toast('Lançamento desaprovado: saiu do arquivo e voltou para a sugestão do motor.');
+    const parecidos = S.motor.items.filter(i => isDone(i) && i.bank_row !== row && sgnOf(i) === sg && contraOf(i) === contra
+      && ((pat.length >= 3 && patternOf(i) === pat) || (party && normTxt(i.party) === party)));
+    if (!parecidos.length) return;
+    const escolhidos = await listDialog(`Desaprovar também ${parecidos.length} lançamento(s) parecido(s)?`,
+      `Aprovados com a mesma conta <b>${esc(contra)} · ${esc(S.accNames[contra] || '')}</b> e histórico parecido com "${esc(x.description)}".`, parecidos, 'Desaprovar selecionados');
+    if (escolhidos.length) await unapproveRows(escolhidos);
+  }
+  // lista com caixas de seleção no diálogo do sugestor; devolve as linhas marcadas
+  function listDialog(title, text, rows, okLabel) {
+    return new Promise(resolve => {
+      const dlg = $('smartDialog');
+      $('smartTitle').textContent = title; $('smartText').innerHTML = text; $('smartRule').innerHTML = '';
+      $('smartList').innerHTML = `<label class="check all"><input type="checkbox" id="smAll" checked> <span>Selecionar todos</span></label><table class="mini smart"><tbody>${rows.map(h => `<tr><td><input type="checkbox" data-sm="${h.bank_row}" checked aria-label="Incluir"></td><td class="d">${date(h.date)}</td><td>${esc(h.description)}<small> ${esc(h.party)}</small></td><td class="v ${sign(h.amount)}">${money(h.amount)}</td><td class="muted small">${esc(contraOf(h))}</td></tr>`).join('')}</tbody></table>`;
+      $('smAll').onchange = () => $('smartList').querySelectorAll('[data-sm]').forEach(c => { c.checked = $('smAll').checked; });
+      $('smartOk').textContent = okLabel;
+      dlg.returnValue = ''; dlg.showModal();
+      dlg.onclose = () => resolve(dlg.returnValue === 'ok' ? [...$('smartList').querySelectorAll('[data-sm]:checked')].map(c => +c.dataset.sm) : []);
+    });
+  }
+  async function download(fmt, btn) {
+    btn.disabled = true;
+    try {
+      const r = await fetch(M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : ''), { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok) {
+        const b = await r.json().catch(() => ({})); const msg = typeof b.detail === 'string' ? b.detail : 'Não foi possível gerar o arquivo';
+        if (/código da empresa/i.test(msg)) { S.setupOpen = true; renderSetup(); const st = document.querySelector('[data-step=empresa]'); if (st) st.scrollIntoView({ behavior: 'smooth' }); const i = $('eCode'); if (i) i.focus(); }
+        toast(msg, true); return;
+      }
+      const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      toast(fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${r.headers.get('x-dmf-lancamentos') || ''} lançamento(s), conferido antes de baixar.`);
+    } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {
     const inp = $('ct' + row), x = S.motor.items.find(i => i.bank_row === row);
-    const contra = (inp && inp.value || '').trim();
+    const contra = (inp && inp.value || S.draft[row] || '').trim();
     if (!contra) { toast('Escolha a conta de contrapartida.', true); if (inp) inp.focus(); return; }
     const changed = contra !== (x.contra || '');
     if (!(await approve([{ bank_row: row, contra }], true))) return;
@@ -668,7 +809,6 @@
   function natDefine(i) {
     const g = S._groups[i], inp = $('nat' + i), contra = (inp && inp.value || '').trim();
     if (!g || !contra) { toast('Escolha a conta para este grupo.', true); return; }
-    if (!S.accNames[contra]) { toast('Escolha a conta na lista do plano.', true); return; }
     smartSuggest(g.items[0], contra, g.key, true);
   }
 
@@ -685,11 +825,11 @@
       : `<div class="smart-rule"><label class="check"><input type="checkbox" id="smRule" checked> <span>Criar regra para os próximos meses: ${sgn === '+' ? 'entradas' : 'saídas'} com histórico contendo</span></label>
          <input id="smPattern" value="${esc(pat)}" aria-label="Palavras da regra"></div>`;
     const draw = () => {
-      const hits = analytic ? S.motor.items.filter(i => i !== x && !isDone(i) && normTxt(i.party) === normTxt(x.party) && (toNum(i.amount) > 0 ? '+' : '-') === sgn)
+      const hits = analytic ? S.motor.items.filter(i => i !== x && semConta(i) && normTxt(i.party) === normTxt(x.party) && sgnOf(i) === sgn)
                             : ruleHits(pat, sgn, includeSelf ? null : x);
       $('smartTitle').textContent = hits.length ? `Usar a mesma conta em ${hits.length} lançamento(s) parecido(s)?` : 'Guardar para os próximos meses?';
-      $('smartList').innerHTML = hits.length ? `<label class="check all"><input type="checkbox" id="smAll" checked> <span>Selecionar todos</span></label><table class="mini smart"><tbody>${hits.map(h => `<tr><td><input type="checkbox" data-sm="${h.bank_row}" checked aria-label="Incluir"></td><td class="d">${date(h.date)}</td><td>${esc(h.description)}<small> ${esc(h.party)}</small></td><td class="v ${sign(h.amount)}">${money(h.amount)}</td><td class="muted small">${h.contra ? 'hoje: ' + esc(h.contra) : 'sem conta'}</td></tr>`).join('')}</tbody></table>`
-        : '<p class="small muted">Nenhum outro lançamento pendente com esse histórico neste extrato.</p>';
+      $('smartList').innerHTML = hits.length ? `<label class="check all"><input type="checkbox" id="smAll" checked> <span>Selecionar todos</span></label><table class="mini smart"><tbody>${hits.map(h => `<tr><td><input type="checkbox" data-sm="${h.bank_row}" checked aria-label="Incluir"></td><td class="d">${date(h.date)}</td><td>${esc(h.description)}<small> ${esc(h.party)}</small></td><td class="v ${sign(h.amount)}">${money(h.amount)}</td><td class="muted small">sem conta</td></tr>`).join('')}</tbody></table>`
+        : '<p class="small muted">Nenhum outro lançamento sem contrapartida com esse histórico neste extrato.</p>';
       const all = $('smAll'); if (all) all.onchange = () => $('smartList').querySelectorAll('[data-sm]').forEach(c => { c.checked = all.checked; });
       $('smartOk').textContent = hits.length ? 'Aplicar e aprovar' : 'Salvar';
     };
@@ -701,10 +841,10 @@
       const rows = [...$('smartList').querySelectorAll('[data-sm]:checked')].map(c => ({ bank_row: +c.dataset.sm, contra }));
       const ruleOn = $('smRule') && $('smRule').checked;
       try {
-        if (ruleOn) {
+        if (ruleOn) await comConta(async () => {
           if (analytic) await api(M() + '/parties', { method: 'POST', json: { role: papel, name: x.party, account_in: contra, account_out: contra } });
           else if (normTxt(pat).length >= 3) await api(M() + '/rules', { method: 'POST', json: { pattern: normTxt(pat), sign: sgn, account: contra, label: '' } });
-        }
+        });
         if (rows.length) await approve(rows, true);
         toast(`${rows.length ? rows.length + ' lançamento(s) aprovado(s)' : 'Nenhum lançamento alterado'}${ruleOn ? ' e regra salva para os próximos meses' : ''}.`);
         await reloadAll();

@@ -126,6 +126,24 @@
   </form>
 </dialog>
 
+<dialog id="acctDialog" class="dialog" aria-labelledby="acctTitle">
+  <form method="dialog" id="acctForm">
+    <h2 id="acctTitle">Incluir conta no plano de contas?</h2>
+    <p id="acctText" class="muted"></p>
+    <div class="grid2">
+      <label class="field">Código reduzido<input id="adCode" inputmode="numeric" maxlength="7" required autocomplete="off"></label>
+      <label class="field"><span class="lbl">Classificação <span class="opt">opcional</span></span><input id="adClass" placeholder="4.2.2.08.009" autocomplete="off"></label>
+      <label class="field span">Descrição (como está na Domínio)<input id="adDesc" required maxlength="120" autocomplete="off"></label>
+    </div>
+    <p class="small muted">A conta entra no plano do Hub como analítica e pode ser usada na hora. Confira que ela já existe na Domínio com este código: se não existir, a Domínio recusa o arquivo.</p>
+    <p id="adErr" class="err small" hidden></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
+      <button value="ok" class="btn primary">Incluir conta</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/conciliar.js"></script>
 </body>

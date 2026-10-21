@@ -261,3 +261,18 @@ table.lanc tr.is-done td{background:#FAFCFB}
   .ledger strong{font-size:22px}
 }
 @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
+
+/* v1.0.9e — inclusão de conta, preenchimento em lote, desaprovar */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.grid2 .span,.grid3 .span{grid-column:1/-1}
+.bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;background:var(--brand-soft);border-bottom:1px solid var(--rule);font-size:13px}
+.bulk .acct-inline input{width:150px}
+.bulk b{font-weight:600}
+.done-cell{display:flex;align-items:center;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.acct-add{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--rule);background:var(--brand-soft);padding:9px 12px;font:inherit;font-weight:600;color:var(--brand);cursor:pointer}
+.acct-add:hover{filter:brightness(.97)}
+.export-adv{grid-column:1/-1;font-size:13px}
+.export-adv summary{cursor:pointer;color:var(--muted)}
+.export-adv .grid3{margin-top:8px}
+.flow-note{margin:0;padding:10px 14px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted);line-height:1.5}
+.flow-note b{color:inherit;font-weight:600}

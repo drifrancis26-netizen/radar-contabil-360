@@ -59,6 +59,11 @@ def _schema(db):
         id TEXT PRIMARY KEY, company_id TEXT NOT NULL, bank_upload_id TEXT NOT NULL, bank_row INTEGER NOT NULL,
         action TEXT NOT NULL, lines_json TEXT NOT NULL, rationale TEXT NOT NULL, reviewed_at TEXT NOT NULL,
         reviewer TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_plan_extra_v109 (
+        company_id TEXT NOT NULL, code TEXT NOT NULL, class_code TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(company_id,code))''')
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_export_v109 (
+        company_id TEXT PRIMARY KEY, settings_json TEXT NOT NULL, updated_at TEXT NOT NULL)''')
     db.execute('CREATE INDEX IF NOT EXISTS idx_motor_parties_v109 ON motor_parties_v109(company_id,role)')
     db.execute('CREATE INDEX IF NOT EXISTS idx_motor_rules_v109 ON motor_rules_v109(company_id,priority)')
 
@@ -67,8 +72,32 @@ def _plan(db, cid):
     v = db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1', (cid,)).fetchone()
     if not v:
         return {}
-    return {r[0]: {'description': r[1], 'analytical': bool(r[2]), 'class_code': r[3]} for r in db.execute(
+    plan = {r[0]: {'description': r[1], 'analytical': bool(r[2]), 'class_code': r[3]} for r in db.execute(
         'SELECT code,description,analytical,class_code FROM plan_accounts WHERE company_id=? AND version_id=?', (cid, v[0]))}
+    # contas criadas na Domínio e incluídas pelo operador nesta tela: valem mesmo depois de
+    # um novo plano importado que ainda não as traga
+    try:
+        for code, cls, desc in db.execute('SELECT code,class_code,description FROM motor_plan_extra_v109 WHERE company_id=?', (cid,)):
+            plan.setdefault(code, {'description': desc, 'analytical': True, 'class_code': cls, 'extra': True})
+    except Exception:
+        pass
+    return plan
+
+
+EXPORT_PADRAO = {'dominio_company_code': '', 'controle_cabecalho': '', 'usuario': 'GERENTE',
+                 'complemento_02': '', 'sequencia': 'pareada'}
+
+
+def _export_settings(db, cid):
+    row = db.execute('SELECT settings_json FROM motor_export_v109 WHERE company_id=?', (cid,)).fetchone()
+    s = dict(EXPORT_PADRAO, **(json.loads(row[0]) if row else {}))
+    if not s['dominio_company_code']:
+        try:
+            m = db.execute('SELECT dominio_company_code FROM v08_company_meta WHERE company_id=?', (cid,)).fetchone()
+            s['dominio_company_code'] = (m[0] or '') if m else ''
+        except Exception:
+            pass
+    return s
 
 
 def _check_account(plan, code, campo, obrigatoria=True):
@@ -114,6 +143,7 @@ def config(company_id: str, req: Request):
         plan = _plan(db, cid)
         banks = [dict(zip(('id', 'name', 'account_number', 'dominio_code'), r)) for r in db.execute(
             'SELECT id,name,account_number,dominio_code FROM bank_accounts WHERE company_id=? ORDER BY name', (cid,))]
+        export_cfg = _export_settings(db, cid)
     names = {k: v['description'] for k, v in plan.items()}
     for p in parties:
         p['account_in_name'] = names.get(p['account_in'], ''); p['account_out_name'] = names.get(p['account_out'], '')
@@ -123,6 +153,7 @@ def config(company_id: str, req: Request):
         b['dominio_name'] = names.get(b['dominio_code'], '')
     pnames = {k: names.get(v, '') for k, v in params.items() if k.endswith('_account')}
     return {'company': {'id': cid, 'cnpj': cnpj, 'name': name}, 'plan_count': len(plan), 'banks': banks,
+            'export': export_cfg,
             'params': params, 'params_names': pnames, 'parties': parties, 'rules': rules, 'fiscal': fiscal,
             'ready': bool(plan and banks and params.get('saved'))}
 
@@ -211,6 +242,64 @@ def del_rule(company_id: str, rule_id: str, req: Request):
 
 
 # ------------------------------------------------------------------ contas bancárias (edição)
+
+@router.post('/company/{company_id}/motor/plan/accounts')
+async def add_plan_account(company_id: str, req: Request):
+    """Inclui no plano do Hub uma conta analítica que já existe na Domínio mas não veio no
+    plano importado. Fica no plano ativo e numa tabela própria (auditável e preservada
+    se um novo plano for importado sem ela)."""
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    obj = await req.json()
+    code = re.sub(r'\D', '', str(obj.get('code') or ''))
+    desc = re.sub(r'\s+', ' ', str(obj.get('description') or '')).strip()[:120]
+    cls = re.sub(r'[^0-9.]', '', str(obj.get('class_code') or ''))[:40]
+    if not code or len(code) > 7:
+        raise HTTPException(422, 'Código reduzido: só números, até 7 dígitos')
+    if not desc:
+        raise HTTPException(422, 'Informe a descrição da conta (como está na Domínio)')
+    with _db() as db:
+        _schema(db)
+        v = db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1', (cid,)).fetchone()
+        if not v:
+            raise HTTPException(409, 'Importe o plano de contas da empresa primeiro')
+        atual = _plan(db, cid).get(code)
+        if atual and not atual.get('extra'):
+            if atual['analytical']:
+                raise HTTPException(409, f'A conta {code} já existe no plano: {atual["description"]}')
+            raise HTTPException(409, f'A conta {code} existe no plano como sintética ({atual["description"]}); corrija na Domínio e reimporte o plano')
+        db.execute('INSERT OR REPLACE INTO motor_plan_extra_v109 VALUES (?,?,?,?,?)', (cid, code, cls, desc, _now()))
+        db.execute('INSERT OR REPLACE INTO plan_accounts VALUES (?,?,?,?,?,?)', (v[0], cid, code, cls, desc, 1))
+        db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, '', 0,
+                   'INCLUIR_CONTA', json.dumps({'code': code, 'class_code': cls, 'description': desc}),
+                   'Conta incluída no plano do Hub pelo operador', _now(), 'OPERADOR_LOCAL'))
+    return {'saved': True, 'account': {'code': code, 'class_code': cls, 'description': desc, 'analytical': True}}
+
+
+@router.post('/company/{company_id}/motor/export-settings')
+async def save_export_settings(company_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    obj = await req.json()
+    code = re.sub(r'\D', '', str(obj.get('dominio_company_code') or ''))
+    if not code or len(code) > 7:
+        raise HTTPException(422, 'Código da empresa na Domínio: só números, até 7 dígitos')
+    ctrl = str(obj.get('controle_cabecalho') or '')
+    if len(ctrl) > 11:
+        raise HTTPException(422, 'Controle do cabeçalho: no máximo 11 caracteres')
+    usuario = str(obj.get('usuario') or 'GERENTE').strip()
+    if len(usuario) > 7:
+        raise HTTPException(422, 'Usuário/origem: no máximo 7 caracteres')
+    comp = str(obj.get('complemento_02') or '')
+    if len(comp) > 123:
+        raise HTTPException(422, 'Complemento do registro 02: no máximo 123 caracteres')
+    seq = obj.get('sequencia') or 'pareada'
+    if seq not in ('pareada', 'continua'):
+        raise HTTPException(422, 'Sequência inválida')
+    s = {'dominio_company_code': code, 'controle_cabecalho': ctrl, 'usuario': usuario, 'complemento_02': comp, 'sequencia': seq}
+    with _db() as db:
+        _schema(db); company_record(db, cid)
+        db.execute('INSERT OR REPLACE INTO motor_export_v109 VALUES (?,?,?)', (cid, json.dumps(s), _now()))
+    return {'saved': True, 'export': s}
+
 
 @router.post('/company/{company_id}/motor/banks/{bank_id}')
 async def update_bank(company_id: str, bank_id: str, req: Request):
@@ -449,7 +538,7 @@ async def decision(company_id: str, req: Request):
                 contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
                 c = Decimal(s['amount'])
                 deb, cred = (out['bank_code'], contra) if c > 0 else (contra, out['bank_code'])
-                hist = re.sub(r'[|\r\n]', ' ', str(it.get('history') or s['history']))[:250]
+                hist = re.sub(r'[|\r\n]', ' ', str(it.get('history') or s['history']))[:512]
                 lines = [{'debit': deb, 'credit': cred, 'value': str(abs(c)), 'history': hist}]
                 status = 'APROVADO'
             else:
@@ -474,7 +563,7 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
            formato: str = 'dominio', valor: str = 'virgula'):
     _local(req, False); cid = only(company_id); ensure_plan(cid)
     with _db() as db:
-        out, _ = _compute(db, cid, bank_upload_id, finance_source_id)
+        out, plan = _compute(db, cid, bank_upload_id, finance_source_id)
     aprovados = [s for s in out['items'] if s['decision']['status'] == 'APROVADO']
     if not aprovados:
         raise HTTPException(409, 'Nenhum lançamento aprovado para exportar')
@@ -490,17 +579,22 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
                             _fmt_valor(ln['value'], 'virgula'), ln['history'], s['layer'], s['confidence'], s['description']])
         return Response('﻿' + buf.getvalue(), media_type='text/csv; charset=utf-8',
                         headers={'Content-Disposition': f'attachment; filename="{base}.csv"'})
-    # Leiaute Domínio Sistemas com Separador (pipe): 0000 empresa; 6000 lote; 6100 lançamento.
-    # Ordem do 6100 a HOMOLOGAR no Domínio do escritório com um arquivo de teste.
-    lines = [f'|0000|{out["company"]["cnpj"]}|']
-    for s in aprovados:
-        for ln in s['lines']:
-            hist = re.sub(r'[|\r\n]', ' ', ln['history'])[:250]
-            lines.append('|6000|X||||')
-            lines.append(f'|6100|{_br(s["date"])}|{ln["debit"]}|{ln["credit"]}|{_fmt_valor(ln["value"], valor)}||{hist}||||')
-    body = ('\r\n'.join(lines) + '\r\n').encode('cp1252', errors='replace')
-    return Response(body, media_type='text/plain; charset=windows-1252',
-                    headers={'Content-Disposition': f'attachment; filename="{base}_dominio.txt"'})
+    # Leiaute de largura fixa 01/02/03 (regras técnicas do escritório) — export_dominio_txt
+    from export_dominio_txt import gerar
+    with _db() as db:
+        cfg = _export_settings(db, cid)
+    datas = sorted(s['date'] for s in out['items'] if s.get('date'))
+    lancs = [{'date': s['date'], **ln} for s in aprovados for ln in s['lines']]
+    contas = {k for k, v in plan.items() if v['analytical']}
+    try:
+        body, info = gerar(cfg['dominio_company_code'], out['company']['cnpj'], datas[0], datas[-1], lancs, contas,
+                           controle_cabecalho=cfg['controle_cabecalho'], usuario=cfg['usuario'],
+                           complemento_02=cfg['complemento_02'], sequencia=cfg['sequencia'])
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return Response(body, media_type='text/plain; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="{base}_dominio.txt"',
+                             'X-DMF-Lancamentos': str(info['lancamentos'])})
 
 
 def _br(iso):
