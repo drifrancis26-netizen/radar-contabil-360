@@ -1,35 +1,39 @@
-DMF CONTABIL HUB - COMO USAR
-============================
+SALDOVERA - COMO USAR
+=====================
 
 PRIMEIRA VEZ (leva alguns minutos, precisa de internet)
 1. Clique com o botao direito no ZIP e escolha "Extrair tudo". Use uma pasta
-   fixa, por exemplo Documentos\DMF_Hub. Nao abra direto de dentro do ZIP.
-2. Abra a pasta extraida e de dois cliques em ABRIR_DMF_HUB.bat.
+   fixa, por exemplo Documentos\Saldovera. Nao abra direto de dentro do ZIP.
+2. Abra a pasta extraida e de dois cliques em ABRIR_SALDOVERA.bat.
    - Se o Windows mostrar "O Windows protegeu o computador", clique em
      "Mais informacoes" e depois em "Executar assim mesmo".
    - Se o computador nao tiver Python, o arquivo instala o Python 3.12
      sozinho (aceite a confirmacao que aparecer).
 3. O navegador abre na tela de Empresas. Deixe a janela preta aberta
-   enquanto usa; fechar a janela encerra o Hub.
+   enquanto usa; fechar a janela encerra o Saldovera.
 
 DEPOIS
-- E so dar dois cliques em ABRIR_DMF_HUB.bat de novo. Abre em segundos.
+- E so dar dois cliques em ABRIR_SALDOVERA.bat de novo. Abre em segundos.
 
 PARA COMECAR
 - "Nova empresa": informe o CNPJ (os dados sao buscados automaticamente).
-- Entre na empresa. O painel mostra as ferramentas:
+- Entre na empresa. O painel mostra a atividade da empresa (CNAE, consultado
+  uma vez no cadastro publico do CNPJ) e as ferramentas:
   Conciliacao, Razao, Radar 360, Demonstrativos e Fiscal x Contabil.
 - Conciliador de Razao: no Dominio, Relatorios > Contabilidade > Razao,
   escolha UMA conta e o periodo, salve em PDF e importe em "Importar Razao".
 
 DADOS ENVIADOS JUNTO (opcional)
-- Se voce recebeu tambem um arquivo DMF_backup.zip, coloque-o nesta mesma
-  pasta ANTES da primeira abertura: as empresas dele sao carregadas
+- Se voce recebeu tambem um arquivo Saldovera_backup.zip (ou DMF_backup.zip),
+  coloque-o nesta mesma pasta ANTES da primeira abertura: as empresas dele sao carregadas
   automaticamente.
 
 IMPORTANTE
 - Tudo fica somente neste computador, na pasta
-  %LOCALAPPDATA%\DMF_Contabil_Hub_Avaliacao. Nada e enviado para fora.
-- O Hub nao lanca, nao baixa e nao altera nada na Dominio.
+  %LOCALAPPDATA%\Saldovera (quem ja usava a versao anterior continua em
+  %LOCALAPPDATA%\DMF_Contabil_Hub_Avaliacao). Os documentos e conciliacoes
+  nao saem daqui; so o CNPJ e consultado na internet (BrasilAPI) para
+  trazer a atividade e o municipio da empresa.
+- O Saldovera nao lanca, nao baixa e nao altera nada na Dominio.
 - Problemas: envie uma foto da janela preta ou o arquivo
   instalacao_diagnostico.log desta pasta.

@@ -1,4 +1,4 @@
-/* DMF Hub — Conciliador de Razão: débitos × créditos de uma conta, conciliação automática
+/* Saldovera — Conciliador de Razão: débitos × créditos de uma conta, conciliação automática
    (mesma data e valor, sem dúvida), sugestões, combinações e conciliação manual N×M. */
 (function () {
   'use strict';

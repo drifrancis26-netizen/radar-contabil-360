@@ -28,12 +28,12 @@ def main():
     with socket.socket() as check:
         check.settimeout(0.6)
         if check.connect_ex((HOST, PORT)) == 0:
-            print("[ERRO] A porta 8501 ja esta ocupada: uma versao antiga do Hub pode estar aberta.", flush=True)
+            print("[ERRO] A porta 8501 ja esta ocupada: uma versao antiga do Saldovera pode estar aberta.", flush=True)
             print("Feche a janela do aplicativo antigo (Ctrl+C) e execute novamente.", flush=True)
             sys.exit(2)
-    print("DMF CONTABIL HUB", flush=True)
+    print("SALDOVERA", flush=True)
     print(f"Local: {URL}", flush=True)
-    print("Uso exclusivo neste computador. Mantenha esta janela aberta enquanto usa o Hub; para encerrar, feche-a ou pressione Ctrl+C.", flush=True)
+    print("Uso exclusivo neste computador. Mantenha esta janela aberta enquanto usa o Saldovera; para encerrar, feche-a ou pressione Ctrl+C.", flush=True)
     threading.Thread(target=open_when_ready, daemon=True).start()
     import uvicorn
     uvicorn.run("server:app", host=HOST, port=PORT, log_level="warning", access_log=False)

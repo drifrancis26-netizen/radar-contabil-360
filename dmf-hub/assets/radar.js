@@ -1,7 +1,7 @@
-/* DMF Hub — Radar 360 v2. Painel para o contador apresentar os números ao cliente.
+/* Saldovera — Radar 360 v2. Painel para o contador apresentar os números ao cliente.
    Um estado só (empresa, mês, visão, métrica, conta) liga tudo: escolher um mês na régua, numa
    barra ou no cabeçalho da DRE move o painel inteiro; clicar numa conta abre a gaveta da conta.
-   Gráficos em SVG próprio (o Hub roda sem internet). Somente leitura. */
+   Gráficos em SVG próprio (o Saldovera roda sem internet). Somente leitura. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -419,7 +419,7 @@
   }
 
   /* ---------------- pontos para revisar ---------------- */
-  const RULE = { NATUREZA_INVERTIDA: 'Saldo com natureza invertida', SEM_MOVIMENTO: 'Saldo parado no período', COMPOSICAO_SINTETICA: 'Soma das contas não confere', CONCENTRACAO_GRUPO: 'Concentração no grupo', CONTA_FORA_PLANO: 'Conta fora do plano do Hub', VARIACAO: 'Variação forte no mês' };
+  const RULE = { NATUREZA_INVERTIDA: 'Saldo com natureza invertida', SEM_MOVIMENTO: 'Saldo parado no período', COMPOSICAO_SINTETICA: 'Soma das contas não confere', CONCENTRACAO_GRUPO: 'Concentração no grupo', CONTA_FORA_PLANO: 'Conta fora do plano do Saldovera', VARIACAO: 'Variação forte no mês' };
   function renderAlerts() {
     const el = $('cAlerts'), b = B(), ck = S.data.check, list = [];
     if (C() && S.idx > 0) for (const l of C().lines) {
@@ -433,7 +433,7 @@
     list.sort((p, q) => ORDEM.indexOf(p.rule) - ORDEM.indexOf(q.rule));
     const head = ck ? (ck.status === 'OK' ? `<div class="check-ok"><span>✓</span><span><b>Comparativo e Balancete conferem.</b> ${ck.items.map(i => `${esc(i.label)}: ${esc(money(N(i.comparativo)))} nos dois relatórios.`).join(' ')}</span></div>`
       : `<div class="check-ok bad"><span>!</span><span><b>Os relatórios não conferem.</b> ${esc(ck.detail || ck.items.map(i => `${i.label}: Comparativo ${money(N(i.comparativo))}, Balancete ${money(N(i.balancete))}.`).join(' '))}</span></div>`) : '';
-    const warns = [...(C() ? C().warnings : []), ...(b && b.unmapped ? [`${b.unmapped} conta(s) do Balancete não estão no plano de contas do Hub: atualize o plano para que entrem nas análises por conta.`] : [])];
+    const warns = [...(C() ? C().warnings : []), ...(b && b.unmapped ? [`${b.unmapped} conta(s) do Balancete não estão no plano de contas do Saldovera: atualize o plano para que entrem nas análises por conta.`] : [])];
     $('alertsSub').textContent = list.length ? `${list.length} ponto(s): variações fortes do mês e regras de consistência do Balancete. Nada aqui é erro por si só.` : 'Nenhum ponto de atenção.';
     const shown = S.showAllAlerts ? list : list.slice(0, 9);
     el.innerHTML = head + (warns.length ? `<p class="st-note" style="margin-bottom:14px">${warns.map(esc).join(' ')}</p>` : '') +
@@ -554,5 +554,5 @@
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (S.data) render(); }, 150); });
   window.addEventListener('beforeprint', () => { if (S.data) render(); });
 
-  boot().catch(e => showState('O Hub não respondeu', esc(e.message) + ' — confira se o DMF Hub está aberto (iniciar_windows.bat).', ''));
+  boot().catch(e => showState('O Saldovera não respondeu', esc(e.message) + ' — confira se o Saldovera está aberto (ABRIR_SALDOVERA.bat).', ''));
 })();

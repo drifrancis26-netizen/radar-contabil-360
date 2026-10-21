@@ -29,7 +29,7 @@ from engine import (MAX_UPLOAD_BYTES, ValidationError, read_table, list_sheets,
                     reconcile, export_zip, GRAOS_PRESET, validate_rules)
 
 ROOT=Path(__file__).resolve().parent
-app=FastAPI(title="DMF Hub — API local", docs_url=None, redoc_url=None, openapi_url=None)
+app=FastAPI(title="Saldovera — API local", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount('/assets',StaticFiles(directory=ROOT/'assets'),name='assets')
 SESSION_TTL=60*60*3
 REPORT_TTL=60*30
@@ -441,6 +441,10 @@ app.include_router(empresas_v1_router)
 # v1.3 — Conciliador de Razão: débitos × créditos de uma conta a partir do Razão da Domínio.
 from razao_v14 import router as razao_v14_router
 app.include_router(razao_v14_router)
+
+# v1.4 — perfil público da empresa (CNAE/atividade) para o painel.
+from perfil_v15 import router as perfil_v15_router
+app.include_router(perfil_v15_router)
 
 @app.get("/razao")
 async def razao_page():

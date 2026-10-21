@@ -2,10 +2,12 @@
 setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
 cd /d "%~dp0"
-title DMF Contabil Hub
-if not defined DMF_DATA_DIR set "DMF_DATA_DIR=%LOCALAPPDATA%\DMF_Contabil_Hub_Avaliacao"
+title Saldovera
+rem quem ja usava a versao anterior continua com os mesmos dados
+if not defined DMF_DATA_DIR if exist "%LOCALAPPDATA%\DMF_Contabil_Hub_Avaliacao\arquivos.db" set "DMF_DATA_DIR=%LOCALAPPDATA%\DMF_Contabil_Hub_Avaliacao"
+if not defined DMF_DATA_DIR set "DMF_DATA_DIR=%LOCALAPPDATA%\Saldovera"
 echo ==========================================================
-echo                 DMF CONTABIL HUB
+echo                        SALDOVERA
 echo ==========================================================
 echo Programa: %CD%
 echo Dados:    %DMF_DATA_DIR%
@@ -49,10 +51,10 @@ if not defined PY (
     pause
     exit /b 1
 )
-echo [1/3] Preparando o ambiente do Hub com %PY% ...
+echo [1/3] Preparando o ambiente do Saldovera com %PY% ...
 if "%PY:~0,3%"=="py " (%PY% -m venv ".venv") else ("%PY%" -m venv ".venv")
 if not exist ".venv\Scripts\python.exe" (
-    echo [ERRO] Nao foi possivel criar o ambiente do Hub.
+    echo [ERRO] Nao foi possivel criar o ambiente do Saldovera.
     pause
     exit /b 1
 )
@@ -70,19 +72,22 @@ if errorlevel 1 (
 )
 
 rem ---------- 3. Dados de exemplo enviados junto (opcional) ----------
-if exist "DMF_backup.zip" if not exist "%DMF_DATA_DIR%\arquivos.db" (
-    echo [3/3] Carregando os dados do arquivo DMF_backup.zip...
+set "BACKUP="
+if exist "DMF_backup.zip" set "BACKUP=DMF_backup.zip"
+if exist "Saldovera_backup.zip" set "BACKUP=Saldovera_backup.zip"
+if defined BACKUP if not exist "%DMF_DATA_DIR%\arquivos.db" (
+    echo [3/3] Carregando os dados do arquivo %BACKUP%...
     if not exist "%LOCALAPPDATA%" mkdir "%LOCALAPPDATA%"
-    ".venv\Scripts\python.exe" backup_v1.py "DMF_backup.zip" --servidor-fechado
+    ".venv\Scripts\python.exe" backup_v1.py "%BACKUP%" --servidor-fechado
     if errorlevel 1 (
-        echo [AVISO] Nao foi possivel carregar o backup. O Hub abre vazio.
+        echo [AVISO] Nao foi possivel carregar o backup. O Saldovera abre vazio.
     )
 )
 
-echo [3/3] Abrindo o Hub no navegador. Mantenha esta janela aberta enquanto usa.
+echo [3/3] Abrindo o Saldovera no navegador. Mantenha esta janela aberta enquanto usa.
 echo.
 ".venv\Scripts\python.exe" -u start.py
 echo.
-echo Hub encerrado.
+echo Saldovera encerrado.
 pause
 exit /b 0

@@ -1,4 +1,4 @@
-/* DMF Hub — tela de entrada: escolher a empresa ou cadastrar uma nova. */
+/* Saldovera — tela de entrada: escolher a empresa ou cadastrar uma nova. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);

@@ -14,8 +14,9 @@ main.rz{max-width:1560px;padding-top:28px;padding-bottom:140px}
 .rz-empty h2{margin:0;font:500 var(--fs-3xl)/1.1 var(--display);letter-spacing:-.024em;text-wrap:balance}
 .rz-empty p{font:400 18px/1.6 var(--serif);color:var(--ink-2);margin:18px 0 0}
 .how{margin:26px 0 30px;padding:0;list-style:none;counter-reset:n;border-top:2px solid var(--ink)}
-.how li{counter-increment:n;display:grid;grid-template-columns:36px 1fr;padding:14px 0;border-bottom:1px solid var(--line);font-size:var(--fs-md);color:var(--ink-2)}
-.how li::before{content:counter(n);font:600 20px/1.2 var(--display);color:var(--brand)}
+/* o texto do passo mistura texto e <b>: com grid, cada pedaço virava uma célula e se sobrepunha */
+.how li{counter-increment:n;position:relative;padding:14px 0 14px 36px;line-height:1.55;border-bottom:1px solid var(--line);font-size:var(--fs-md);color:var(--ink-2)}
+.how li::before{content:counter(n);position:absolute;left:0;top:13px;font:600 20px/1.2 var(--display);color:var(--brand)}
 
 /* cabeçalho da conta */
 .ledger-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 32px;align-items:end;padding-bottom:22px;border-bottom:2px solid var(--ink)}

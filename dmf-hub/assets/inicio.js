@@ -1,4 +1,4 @@
-/* DMF Hub — Início: o estado da empresa em uma frase, as ferramentas e a base de cadastro. */
+/* Saldovera — Painel da empresa: o que a empresa faz (CNAE), as ferramentas e a base de cadastro. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -17,9 +17,41 @@
   const remember = cid => { try { localStorage.setItem('dmf.cid', cid); localStorage.setItem('dmf.conciliar.cid', cid); localStorage.setItem('dmf_company_selected', cid); } catch (_) {} };
   const recall = () => { try { return localStorage.getItem('dmf_company_selected') || localStorage.getItem('dmf.cid') || ''; } catch (_) { return ''; } };
 
+  let CSRF = '';
   async function boot() {
-    await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' });
+    CSRF = ((await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({}))) || {}).csrf || '';
     if (window.DMF && window.DMF.cid) await load(window.DMF.cid);
+  }
+
+  const sessionStorageFlag = (cid, v) => { try { const k = 'sv.perfil.' + cid; if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, '1'); } catch (_) { return '1'; } };
+  const cap = t => String(t || '').toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, w => w.toLowerCase());
+  const minus = t => t ? t[0].toLowerCase() + t.slice(1) : '';
+
+  /* Cabeçalho do painel: CNPJ, regime, cidade e tempo de atividade numa linha; a atividade
+     principal (CNAE) como frase; as secundárias resumidas, com a lista completa ao abrir. */
+  function perfil(pf, co, semPlano, atualizar) {
+    const p = pf && pf.perfil, regime = pf && pf.regime;
+    const anos = p && /^\d{4}/.test(p.inicio_atividade || '') ? new Date().getFullYear() - +p.inicio_atividade.slice(0, 4) : null;
+    $('coId').innerHTML = ['CNPJ ' + esc(cnpj(co.cnpj)), regime && esc(regime), p && p.municipio && esc(cap(p.municipio) + '/' + p.uf),
+      p && anos !== null && (anos >= 1 ? `desde ${esc(p.inicio_atividade.slice(0, 4))} (${anos} ${anos === 1 ? 'ano' : 'anos'})` : `desde ${esc(br(p.inicio_atividade))}`),
+      p && p.situacao && p.situacao.toUpperCase() !== 'ATIVA' && `<span class="warn">Situação: ${esc(cap(p.situacao))}</span>`].filter(Boolean).join('<span class="sep">·</span>');
+    const nota = semPlano ? ' <span class="next">Para começar, importe o <b>plano de contas da Domínio</b>: ele é a base de todas as ferramentas.</span>' : '';
+    if (!p) {
+      $('lead').innerHTML = `<span class="pf-none">A atividade da empresa aparece aqui depois da consulta ao cadastro público do CNPJ.</span>${nota}`;
+      $('pfMeta').innerHTML = `<button type="button" class="link" id="pfAct">Consultar atividade (CNAE)</button><span id="pfMsg" class="pf-msg"></span>`;
+    } else {
+      const sec = p.secundarias || [];
+      // na frase, as secundárias vão pelo núcleo da descrição oficial ("Transporte rodoviário de carga,
+      // exceto produtos perigosos…" → "transporte rodoviário de carga"); a lista completa fica ao lado
+      const curto = t => minus(String(t).split(/,| - | exceto /)[0].replace(/\s+n[ãa]o especificad[oa]s anteriormente/i, '').trim());
+      const tamb = [...new Set(sec.map(x => curto(x.descricao)))].filter(t => t && t.length <= 70).slice(0, 3);
+      const lista = tamb.length > 1 ? tamb.slice(0, -1).join(', ') + ' e ' + tamb[tamb.length - 1] : tamb[0];
+      $('lead').innerHTML = `${esc(p.atividade)}.${tamb.length ? ` <span class="also">Também ${esc(lista)}.</span>` : ''}${nota}`;
+      $('pfMeta').innerHTML = `<span>CNAE principal <b>${esc(p.cnae)}</b></span>` +
+        (sec.length ? `<details class="pf-sec"><summary>${sec.length} ${sec.length === 1 ? 'atividade secundária' : 'atividades secundárias'}</summary><ul>${sec.map(x => `<li><span class="num">${esc(x.codigo)}</span>${esc(x.descricao)}</li>`).join('')}</ul></details>` : '') +
+        `<span class="pf-src">Cadastro na Receita, consultado em ${esc(br(String(pf.consultado_em || '').slice(0, 10)))}</span><button type="button" class="link" id="pfAct">Atualizar</button><span id="pfMsg" class="pf-msg"></span>`;
+    }
+    $('pfAct').onclick = atualizar;
   }
 
   async function load(cid) {
@@ -32,23 +64,23 @@
     const co = info ? info.company : { name: '', cnpj: '' };
     $('title').textContent = co.name;
     $('coId').textContent = 'CNPJ ' + cnpj(co.cnpj);
-    document.title = `${co.name} · DMF Hub`;
+    document.title = `${co.name} · Saldovera`;
 
     const src = (imports && imports.sources) || {};
     const last = k => (src[k] || []).slice().sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')))[0];
-    const bank = last('bank'), fin = last('finance');
+    const bank = last('bank');
     const bal = radar && radar.balancete, cmp = radar && radar.comparativo;
-    const lead = [];
-    if (!plan) lead.push('Comece pelo <b>plano de contas da Domínio</b>: ele é a base de todas as ferramentas.');
-    else {
-      if (bank) lead.push(`Extrato de <b>${mes(bank.end)}</b> (${bank.count} movimentos)${fin ? ` e financeiro de <b>${mes(fin.end)}</b>` : ''} na conciliação.`);
-      else lead.push('Nenhum extrato importado ainda.');
-      if (bal || cmp) {
-        const res = bal && bal.dre_ytd && bal.dre_ytd.resultado !== undefined ? Number(bal.dre_ytd.resultado) : null;
-        lead.push(`No Radar, ${bal ? `Balancete de ${esc(bal.start)} a ${esc(bal.end)}` : ''}${bal && cmp ? ' e ' : ''}${cmp ? `Comparativo de ${mes(cmp.periods[0] + '-01')} a ${mes(cmp.periods[cmp.periods.length - 1] + '-01')}` : ''}${res !== null ? `, com resultado de <b>${short(res)}</b> no período` : ''}.`);
-      } else lead.push('O Radar espera o Balancete e o Comparativo de Movimento.');
-    }
-    $('lead').innerHTML = lead.join(' ');
+    const P = '/api/v15/company/' + enc(cid) + '/perfil';
+    let pf = await get(P);
+    const pinta = () => perfil(pf, co, !plan, async () => {
+      $('pfAct').disabled = true; $('pfAct').textContent = 'Consultando…';
+      const r = await fetch(P, { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': CSRF } });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { pf = d; pinta(); } else { $('pfAct').disabled = false; $('pfAct').textContent = 'Tentar de novo'; $('pfMsg').textContent = d.detail || 'Consulta indisponível.'; }
+    });
+    pinta();
+    // primeira visita: busca a atividade na consulta pública uma única vez (fica guardada)
+    if (pf && !pf.perfil && !sessionStorageFlag(cid)) { sessionStorageFlag(cid, true); $('pfAct') && $('pfAct').click(); }
 
     const state = (k, html) => { const e = document.querySelector(`[data-state="${k}"]`); if (e) e.innerHTML = html; };
     state('conc', bank ? `<span class="dot ok"></span><b>${esc(mes(bank.end))}</b> · ${esc(bank.bank_name || '')}` : `<span class="dot wait"></span>Importar o extrato do mês`);

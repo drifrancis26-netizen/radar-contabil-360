@@ -1,4 +1,4 @@
-/* DMF Hub — Demonstrativos: DRE a partir do Balancete escolhido, com comparação, análise vertical
+/* Saldovera — Demonstrativos: DRE a partir do Balancete escolhido, com comparação, análise vertical
    e horizontal, contas por linha, reclassificação, assinaturas, impressão e Excel. */
 (function () {
   'use strict';
@@ -37,7 +37,7 @@
     try { S.d = await api(A() + '/dre?' + q); }
     catch (e) { showEmpty('Não foi possível montar a DRE', esc(e.message)); return; }
     if (!S.d.statement) {
-      showEmpty('Demonstração do Resultado a partir do Balancete', 'Importe o Balancete do período que você quer demonstrar — o mês, o trimestre, o semestre, o ano ou outro intervalo. O Hub classifica cada conta de resultado na linha certa da DRE, confere o total com o Balancete e monta o documento pronto para assinar, imprimir ou levar ao Excel.');
+      showEmpty('Demonstração do Resultado a partir do Balancete', 'Importe o Balancete do período que você quer demonstrar — o mês, o trimestre, o semestre, o ano ou outro intervalo. O Saldovera classifica cada conta de resultado na linha certa da DRE, confere o total com o Balancete e monta o documento pronto para assinar, imprimir ou levar ao Excel.');
       return;
     }
     S.base = S.d.base.id; S.comp = S.d.compare ? S.d.compare.id : '';
@@ -176,5 +176,5 @@
   $('btnPrint').onclick = () => { if (S.d && S.d.statement && S.d.complete) window.print(); else toast(S.d && S.d.statement ? 'DRE incompleta: importe o Balancete com todos os grupos de resultado.' : 'Importe um Balancete primeiro.', true); };
   $('btnXlsx').addEventListener('click', e => { if (!$('btnXlsx').getAttribute('href')) { e.preventDefault(); toast('DRE incompleta: o Excel só é gerado com receitas e custos/despesas do período.', true); } });
 
-  boot().catch(e => showEmpty('O Hub não respondeu', esc(e.message)));
+  boot().catch(e => showEmpty('O Saldovera não respondeu', esc(e.message)));
 })();

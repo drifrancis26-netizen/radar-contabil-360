@@ -34,3 +34,17 @@
 - Razão exportado com milhar em ponto (2.763.087,23) não era lido ("Não foi possível ler o PDF
   como Razão da Domínio"). Agora aceita milhar com espaço ou com ponto; os dois formatos do mesmo
   Razão dão exatamente os mesmos lançamentos e saldos, e as conciliações valem para ambos.
+
+## v1.4 — Saldovera
+- Novo nome do produto: **Saldovera** (antes "DMF Hub"; DMF é o nome do escritório). Barra superior,
+  títulos das telas, inicializador (`ABRIR_SALDOVERA.bat`) e instruções. Quem já usava continua com a
+  mesma pasta de dados (`%LOCALAPPDATA%\DMF_Contabil_Hub_Avaliacao`); instalação nova usa
+  `%LOCALAPPDATA%\Saldovera`. Chaves internas (`dmf.*`, `x-dmf-csrf`, `DMF_DATA_DIR`) não mudaram.
+- Voltar dentro de uma ferramenta (Conciliação, Razão, Radar, Demonstrativos, Fiscal) leva às
+  ferramentas da empresa, não à lista de empresas. No painel, voltar continua indo para Empresas.
+- Painel da empresa: o subtítulo passou a dizer o que a empresa faz — atividade principal (CNAE),
+  resumo das secundárias, regime, município e tempo de atividade — a partir do cadastro público do
+  CNPJ (BrasilAPI). A consulta é feita uma vez e guardada; "Atualizar" consulta de novo. Sem internet
+  o painel funciona e mostra "Tentar de novo".
+- Conciliador de Razão: o passo 1 da tela inicial ("Relatórios › Contabilidade › Razão") se
+  sobrepunha ao número do passo; corrigido.

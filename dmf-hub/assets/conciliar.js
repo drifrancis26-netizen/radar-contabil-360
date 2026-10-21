@@ -1,4 +1,4 @@
-/* DMF Hub — Conciliação e lançamentos (v1.0.9). Ferramenta única.
+/* Saldovera — Conciliação e lançamentos (v1.0.9). Ferramenta única.
    Configuração (empresa → plano → bancos → notas Domínio → contrapartidas) →
    extrato + financeiro do mês → contrapartida sugerida para cada movimento →
    aprovação (com edição livre da conta) → arquivo Domínio.
@@ -164,14 +164,14 @@
   window.addEventListener('scroll', () => { if (Pop.input) popRender(); }, true);
   window.addEventListener('resize', () => { if (Pop.input) popRender(); });
 
-  /* ---------------- conta que existe na Domínio mas não no plano do Hub ---------------- */
+  /* ---------------- conta que existe na Domínio mas não no plano do Saldovera ---------------- */
   const FALTA_CONTA = /conta (\d{1,7}) não existe no Plano de Contas/;
   function askAddAccount(code) {
     return new Promise(resolve => {
       const d = $('acctDialog'), f = $('acctForm'); let ok = false;
       $('adCode').value = code || ''; $('adClass').value = ''; $('adDesc').value = ''; $('adErr').hidden = true;
-      $('acctText').textContent = code ? `A conta ${code} não está no plano de contas do Hub. Se ela já foi criada na Domínio, inclua aqui e o trabalho continua desta tela.`
-        : 'Inclua uma conta que já existe na Domínio mas ainda não está no plano do Hub.';
+      $('acctText').textContent = code ? `A conta ${code} não está no plano de contas do Saldovera. Se ela já foi criada na Domínio, inclua aqui e o trabalho continua desta tela.`
+        : 'Inclua uma conta que já existe na Domínio mas ainda não está no plano do Saldovera.';
       f.onsubmit = async e => {
         if (e.submitter && e.submitter.value === 'cancel') return;
         e.preventDefault();
@@ -648,7 +648,7 @@
       ${vis.length ? `<table class="lanc"><thead><tr><th><input type="checkbox" id="lpAll" aria-label="Selecionar todos deste filtro" ${selectable.length && selectable.every(x => S.lpicked.has(x.bank_row)) ? 'checked' : ''}></th><th>Data</th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Por quê</th><th></th></tr></thead><tbody>${vis.map(lancRow).join('')}</tbody></table>`
         : '<p class="empty-state">Nada neste filtro.</p>'}
       ${rulesBox()}
-      <p class="flow-note"><b>Só os aprovados vão para o arquivo.</b> O que não for aprovado continua aqui: com a sugestão do motor em “Sugeridos a aprovar” ou em “Sem contrapartida”, e entra na próxima vez que você abrir este extrato. <b>Desaprovar</b> tira o lançamento do arquivo e o devolve para a sugestão do motor (ou para “Sem contrapartida”, se o motor não tinha conta). Arquivo TXT de largura fixa, registros 01/02/03, no mesmo formato de um arquivo já importado com sucesso no Domínio (histórico em maiúsculas, sem acento). O Hub confere tamanho de cada registro, sequência, período, contas e débito = crédito antes de gerar.</p>
+      <p class="flow-note"><b>Só os aprovados vão para o arquivo.</b> O que não for aprovado continua aqui: com a sugestão do motor em “Sugeridos a aprovar” ou em “Sem contrapartida”, e entra na próxima vez que você abrir este extrato. <b>Desaprovar</b> tira o lançamento do arquivo e o devolve para a sugestão do motor (ou para “Sem contrapartida”, se o motor não tinha conta). Arquivo TXT de largura fixa, registros 01/02/03, no mesmo formato de um arquivo já importado com sucesso no Domínio (histórico em maiúsculas, sem acento). O Saldovera confere tamanho de cada registro, sequência, período, contas e débito = crédito antes de gerar.</p>
     </section>`;
   }
   S._groups = [];
@@ -874,5 +874,5 @@
   $('setupToggle').addEventListener('click', () => { S.setupOpen = !S.setupOpen; renderSetup(); });
   let st; $('search').addEventListener('input', e => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value; if (S.review) renderPanel(); }, 120); });
   wireSlot('bank'); wireSlot('finance'); wireSlot('fiscal');
-  boot().catch(e => notice(esc(e.message) + ' — confira se o Hub está aberto (iniciar_windows.bat).'));
+  boot().catch(e => notice(esc(e.message) + ' — confira se o Saldovera está aberto (ABRIR_SALDOVERA.bat).'));
 })();
