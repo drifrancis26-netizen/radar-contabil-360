@@ -246,7 +246,7 @@ async def importar(company_id: str, req: Request):
     try:
         lido = await run_in_threadpool(razao_dominio.ler, raw)   # leitura longa não trava as outras telas
     except Exception:
-        raise HTTPException(422, 'Não foi possível ler o PDF como Razão da Domínio')
+        raise HTTPException(422, 'Não foi possível ler o PDF como Razão da Domínio. Confira se é o relatório Razão (não o Balancete nem o Comparativo), salvo em PDF pela própria Domínio.')
     with _db() as db:
         cnpj, _ = company_record(db, cid)
         if lido['metadata']['cnpj'] and lido['metadata']['cnpj'] != cnpj:

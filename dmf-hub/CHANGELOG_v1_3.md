@@ -29,3 +29,8 @@
 ## Testes
 - `integrated_tests/test_razao_v14.py` (7): PDF sintético gerado no teste, com a camada cinza.
 - Conferido no Razão real da conta 504 (1.860 lançamentos, saldo final batendo) — arquivo não versionado.
+
+## v1.3.1
+- Razão exportado com milhar em ponto (2.763.087,23) não era lido ("Não foi possível ler o PDF
+  como Razão da Domínio"). Agora aceita milhar com espaço ou com ponto; os dois formatos do mesmo
+  Razão dão exatamente os mesmos lançamentos e saldos, e as conciliações valem para ambos.

@@ -20,7 +20,8 @@ from decimal import Decimal
 
 Z = Decimal(0)
 DATA = re.compile(r'^\d{2}/\d{2}/\d{4}$')
-VALOR = re.compile(r'^\d{1,3}(?: \d{3})*,\d{2}([DC])?$')
+# milhar com espaço ("2 763 087,23") ou ponto ("2.763.087,23"), conforme a configuração da Domínio
+VALOR = re.compile(r'^\d{1,3}(?:([ .])\d{3}(?:\1\d{3})*)?,\d{2}([DC])?$')
 CONTA = re.compile(r'^Conta:\s*(\d+)\s*-\s*([\d.]+)\s+(.+)$')
 CINZA = ((0.91,), [0.91], (0.91, 0.91, 0.91), [0.91, 0.91, 0.91])
 
@@ -29,7 +30,7 @@ def valor(txt: str) -> Decimal:
     """'2 763 087,23D' → Decimal('2763087.23'); 'C' devolve negativo."""
     t = txt.strip()
     lado = t[-1] if t[-1] in 'DC' else ''
-    n = Decimal(t.rstrip('DC').replace(' ', '').replace(',', '.'))
+    n = Decimal(t.rstrip('DC').replace(' ', '').replace('.', '').replace(',', '.'))
     return -n if lado == 'C' else n
 
 

@@ -19,9 +19,11 @@ def _larg(s, size):
     return sum(W.get(ch, .5) for ch in s) * size
 
 
+MILHAR = [' ']
+
+
 def _br(v):
-    s = f'{abs(v):,.2f}'.replace(',', ' ').replace('.', ',')
-    return s
+    return f'{abs(v):,.2f}'.replace(',', '#').replace('.', ',').replace('#', MILHAR[0])
 
 
 def _sld(v):
@@ -245,3 +247,18 @@ def test_mesma_data_e_valor_com_nomes_diferentes_nao_e_automatico():
     itens = V.chaves(lanc); k = {x['numero']: x['k'] for x in itens}
     assert V.automaticas(itens, {}) == [(k['3003'], k['3004'])]
     assert {(s['debito'], s['credito']) for s in V.sugestoes(itens, {})} >= {(k['3001'], k['3002'])}
+
+
+def test_razao_com_milhar_em_ponto():
+    """Algumas instalações da Domínio exportam 2.763.087,23 em vez de 2 763 087,23."""
+    MILHAR[0] = '.'
+    try:
+        raw = razao_pdf(anterior=Decimal('22763087.23'))
+    finally:
+        MILHAR[0] = ' '
+    assert b'22.763.087,23D' in raw
+    d = R.ler(raw)
+    assert d['conferido'], d['avisos']
+    c = d['contas'][0]
+    assert c['saldo_anterior'] == Decimal('22763087.23') and c['lancamentos'][0]['debito'] == Decimal('1500.00')
+    assert c['saldo_final'] == Decimal('22763087.23')
