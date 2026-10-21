@@ -30,7 +30,7 @@ if not defined PY (
     python -c "import sys; assert (3,11) <= sys.version_info[:2] <= (3,14)" >nul 2>nul && set "PY=python"
 )
 if not defined PY (
-    for %%D in (Python313 Python312 Python311) do (
+    for %%D in (Python314 Python313 Python312 Python311) do (
         if not defined PY if exist "%LOCALAPPDATA%\Programs\Python\%%D\python.exe" set "PY=%LOCALAPPDATA%\Programs\Python\%%D\python.exe"
     )
 )
