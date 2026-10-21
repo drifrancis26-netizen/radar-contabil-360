@@ -1,0 +1,31 @@
+# DMF Contábil Hub v1.3 — Conciliador de Razão
+
+## Nova ferramenta: Conciliador de Razão (`/razao`, API `/api/v14`)
+- Importa o **Razão em PDF da Domínio** (uma ou mais contas). A camada de texto cinza duplicada
+  é descartada; débito e crédito são decididos pela coluna (borda direita do valor) e **cada
+  lançamento é conferido pela equação de saldo** (saldo anterior + D − C = Saldo-Exercício).
+  Se não fechar, nada é gravado e os avisos aparecem. CNPJ diferente do cadastro é recusado.
+- Histórico completo (linhas de continuação, inclusive na página seguinte), número, contrapartida e filial.
+- Tela com **débitos de um lado e créditos do outro**, filtros (em aberto/conciliados/todos, mês,
+  busca por texto ou valor), destaque no lado oposto dos valores iguais ao total selecionado.
+- **Automática**: mesma data e mesmo valor, somente quando o par é único nos dois lados e os
+  históricos não citam nomes diferentes (venda para A × devolução de B fica como sugestão).
+- **Sugestões**: mesmo valor em até 120 dias, priorizando nome/CPF/CNPJ em comum; aceite em lote.
+- **Conciliação manual N×M** (ex.: R$ 1.000 + R$ 500 contra a venda de R$ 1.500); diferença só
+  com justificativa obrigatória.
+- **Procurar combinação**: conjuntos de até 5 lançamentos do outro lado com a mesma soma.
+- **Saldo anterior** vira um item que pode ser abatido aos poucos (recebimentos de vendas do ano anterior).
+- Saldo em aberto = saldo final, conferido. **Excel do saldo em aberto** (composição + conciliações).
+- Desfazer (individual ou todas as automáticas), trilha por conta, exclusão do Razão.
+  Reimportar a conta com período maior mantém o que já foi conciliado (chave por data/número/lado/valor);
+  conciliações de lançamentos que sumiram ficam guardadas como "órfãs".
+- Ferramenta no painel da empresa e na barra superior.
+
+## Correções
+- Abrir uma ferramenta direto pelo link (sem passar pela lista) devolvia para a tela de empresas
+  por falta de sessão; a barra agora espera a sessão da página, sem trocar o token CSRF.
+- Leitura de PDF longa roda fora do laço do servidor (as outras telas não travam).
+
+## Testes
+- `integrated_tests/test_razao_v14.py` (7): PDF sintético gerado no teste, com a camada cinza.
+- Conferido no Razão real da conta 504 (1.860 lançamentos, saldo final batendo) — arquivo não versionado.

@@ -1,0 +1,247 @@
+"""Conciliador de Razão — leitura do PDF da Domínio (com a camada cinza duplicada), conferência
+do saldo, conciliação automática, sugestões, combinações, conciliação manual N×M, desfazer e
+reimportação. PDF sintético gerado aqui mesmo (sem dados de clientes)."""
+import io
+from decimal import Decimal
+
+import pytest
+from openpyxl import load_workbook
+
+import razao_dominio as R
+import razao_v14 as V
+from test_radar_v2 import client  # noqa: F401
+
+W = {**{d: .556 for d in '0123456789'}, ' ': .278, ',': .278, '.': .278, 'D': .722, 'C': .722}
+ALTURA = 841.89
+
+
+def _larg(s, size):
+    return sum(W.get(ch, .5) for ch in s) * size
+
+
+def _br(v):
+    s = f'{abs(v):,.2f}'.replace(',', ' ').replace('.', ',')
+    return s
+
+
+def _sld(v):
+    return _br(v) + ('D' if v >= 0 else 'C')
+
+
+def _pdf(paginas):
+    """Cada página: lista de (x, top, tamanho, texto, alinhar_direita). Gera texto preto e a
+    camada fantasma cinza 0,91 que a Domínio grava por cima."""
+    objs, kids = [], []
+    font_id = 3
+    objs.append(None); objs.append(None)
+    objs.append(b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>')
+    for linhas in paginas:
+        ops = []
+        for cor in ('0.91 g', '0 g'):
+            ops.append(cor)
+            for x, top, size, txt, direita in linhas:
+                x0 = x - _larg(txt, size) if direita else x
+                y = ALTURA - top - size * .8
+                t = txt.replace('\\', '\\\\').replace('(', '\\(').replace(')', '\\)')
+                ops.append(f'BT /F1 {size} Tf 1 0 0 1 {x0:.2f} {y:.2f} Tm ({t}) Tj ET')
+        stream = '\n'.join(ops).encode('cp1252')
+        objs.append(b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'\nendstream')
+        content_id = len(objs)
+        objs.append(f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.27 841.89] /Contents {content_id} 0 R /Resources << /Font << /F1 {font_id} 0 R >> >> >>'.encode())
+        kids.append(len(objs))
+    objs[0] = b'<< /Type /Catalog /Pages 2 0 R >>'
+    objs[1] = f'<< /Type /Pages /Kids [{" ".join(f"{k} 0 R" for k in kids)}] /Count {len(kids)} >>'.encode()
+    out = io.BytesIO(); out.write(b'%PDF-1.4\n'); offs = []
+    for i, o in enumerate(objs, 1):
+        offs.append(out.tell()); out.write(f'{i} 0 obj\n'.encode() + o + b'\nendobj\n')
+    xref = out.tell()
+    out.write(f'xref\n0 {len(objs) + 1}\n0000000000 65535 f \n'.encode() + ''.join(f'{o:010d} 00000 n \n' for o in offs).encode())
+    out.write(f'trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF'.encode())
+    return out.getvalue()
+
+
+# (data, número, histórico em linhas, contrapartida, débito, crédito)
+LANC = [
+    ('05/01/2026', '1001', ['VENDAS DE MERCADORIAS NESTA DATA', 'REF NF 1 CLIENTE ALFA'], '408', Decimal('1500'), None),
+    ('05/01/2026', '1002', ['PIX RECEBIDO 12345678000199'], '9', None, Decimal('300')),
+    ('10/01/2026', '1003', ['PIX RECEBIDO ALFA'], '9', None, Decimal('1000')),
+    ('12/01/2026', '1004', ['PIX RECEBIDO ALFA'], '9', None, Decimal('500')),
+    ('20/01/2026', '1005', ['VENDAS DE MERCADORIAS NESTA DATA', 'REF NF 2 GAMA'], '408', Decimal('250'), None),
+    ('20/01/2026', '1006', ['TED RECEBIDA GAMA'], '9', None, Decimal('250')),
+    ('25/01/2026', '1007', ['VENDAS DE MERCADORIAS NESTA DATA', 'REF NF 3 BETA COMERCIO'], '408', Decimal('800'), None),
+    ('02/02/2026', '1008', ['RECEBIMENTO BETA COMERCIO'], '9', None, Decimal('800')),
+    ('03/02/2026', '1009', ['VENDAS DE MERCADORIAS NESTA DATA', 'REF NF 4 DELTA'], '408', Decimal('300'), None),
+]
+
+
+def razao_pdf(lanc=LANC, anterior=Decimal('1000'), cnpj='11.222.333/0001-81', quebra=7, estraga=None):
+    def cab(folha):
+        return [(10, 20, 7.68, f'Empresa: EMPRESA TESTE LTDA', False), (500, 20, 7.68, f'Folha: {folha:04d}', False),
+                (10, 30, 7.68, f'C.N.P.J.: {cnpj}', False), (10, 40, 7.68, 'Período: 01/01/2026 - 28/02/2026', False),
+                (250, 50, 7.68, 'RAZÃO', False),
+                (10, 70, 7.68, 'Data', False), (50, 70, 7.68, 'Número', False), (81, 70, 7.68, 'Histórico', False),
+                (273, 70, 7.68, 'Cta.C.Part.', True), (304, 70, 7.68, 'Filial', True), (359, 70, 7.68, 'Débito', True),
+                (413, 70, 7.68, 'Crédito', True), (490, 70, 7.68, 'Saldo', True), (565, 70, 7.68, 'Saldo-Exercício', True),
+                (10, 82, 7.68, 'Conta: 504 - 1.1.2.01.001 CLIENTES DIVERSOS', False)]
+    paginas, linhas, top, folha = [], cab(1), 100, 1
+    linhas.append((81, top, 6.72, 'SALDO ANTERIOR', False)); linhas.append((565, top, 6.72, _sld(anterior), True)); top += 12
+    saldo, acum = anterior, Decimal(0)
+    for n, (data, num, hist, cp, d, c) in enumerate(LANC if lanc is None else lanc):
+        if n == quebra:
+            linhas.append((10, 800, 6.72, 'Sistema licenciado para DMF SERVICOS LTDA', False))
+            paginas.append(linhas); folha += 1; linhas = cab(folha); top = 100
+        saldo += (d or 0) - (c or 0); acum += (d or 0) - (c or 0)
+        mostrado = saldo + (Decimal('0.10') if estraga == n else 0)
+        linhas += [(81, top - 1, 6.72, hist[0], False), (10, top, 6.72, data, False), (77, top, 6.72, num, True), (273, top, 6.72, cp, True),
+                   (307, top + 1, 6.72, '743', True)]
+        if d: linhas.append((359, top, 6.72, _br(d), True))
+        if c: linhas.append((413, top, 6.72, _br(c), True))
+        linhas += [(490, top + 1, 6.72, _sld(acum), True), (565, top, 6.72, _sld(mostrado), True)]
+        top += 9
+        for h in hist[1:]:
+            linhas.append((81, top, 6.72, h, False)); top += 9
+    linhas.append((10, 800, 6.72, 'Sistema licenciado para DMF SERVICOS LTDA', False))
+    paginas.append(linhas)
+    return _pdf(paginas)
+
+
+def test_leitura_do_razao_confere_saldo_e_junta_historico():
+    d = R.ler(razao_pdf())
+    assert d['conferido'], d['avisos']
+    assert d['metadata'] == {'empresa': 'EMPRESA TESTE LTDA', 'cnpj': '11222333000181', 'inicio': '01/01/2026', 'fim': '28/02/2026'}
+    c = d['contas'][0]
+    assert (c['codigo'], c['classificacao'], c['nome']) == ('504', '1.1.2.01.001', 'CLIENTES DIVERSOS')
+    assert c['saldo_anterior'] == Decimal('1000') and len(c['lancamentos']) == 9
+    e = c['lancamentos'][0]
+    assert e['historico'] == 'VENDAS DE MERCADORIAS NESTA DATA REF NF 1 CLIENTE ALFA'
+    assert (e['debito'], e['credito'], e['contrapartida'], e['filial'], e['numero']) == (Decimal('1500.00'), 0, '408', '743', '1001')
+    assert c['lancamentos'][1]['credito'] == Decimal('300.00') and c['lancamentos'][1]['debito'] == 0
+    # histórico que continua na página seguinte não se perde; camada cinza não duplica texto
+    assert c['lancamentos'][6]['historico'] == 'VENDAS DE MERCADORIAS NESTA DATA REF NF 3 BETA COMERCIO'
+    assert c['total_debito'] == Decimal('2850') and c['total_credito'] == Decimal('2850') and c['saldo_final'] == Decimal('1000')
+
+
+def test_saldo_que_nao_fecha_vira_aviso():
+    d = R.ler(razao_pdf(estraga=3))
+    assert not d['conferido'] and 'difere do calculado' in d['avisos'][0]
+    assert R.valor('2 763 087,23D') == Decimal('2763087.23') and R.valor('20 000,00C') == Decimal('-20000.00')
+
+
+def test_motor_automatico_sugestoes_e_combinacoes():
+    itens = V.chaves(R.ler(razao_pdf())['contas'][0]['lancamentos'])
+    k = {x['numero']: x['k'] for x in itens}
+    # 05/01 tem débito 1.500 e crédito 300: valores diferentes, nada automático; 20/01 tem par único
+    assert V.automaticas(itens, {}) == [(k['1005'], k['1006'])]
+    oc = {k['1005']: 1, k['1006']: 1}
+    sug = V.sugestoes(itens, oc)
+    pares = {(s['debito'], s['credito']) for s in sug}
+    assert (k['1007'], k['1008']) in pares and (k['1009'], k['1002']) in pares
+    beta = next(s for s in sug if s['debito'] == k['1007'])
+    assert beta['afinidade'] >= 1 and beta['dias'] == 8
+    # 1.500 = 1.000 + 500 (e não 1.000 + 300 + ...)
+    alvo = [x for x in itens if x['k'] == k['1001']]
+    outros = [x for x in itens if x['lado'] == 'C' and x['k'] not in oc]
+    comb = V.combinacoes(alvo, outros, af=V.afinidade(itens))
+    assert comb[0] == [k['1003'], k['1004']]
+
+
+def test_rotas_do_conciliador(client):
+    t, h = client
+    assert t.get('/api/v14/company/a/razao').json() == {'contas': []}
+    pdf = razao_pdf()
+    assert t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', pdf)}).status_code == 403
+    r = t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', pdf)}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()['contas'][0]['automaticas'] == 1 and r.json()['contas'][0]['lancamentos'] == 9
+    # outro CNPJ e saldo que não fecha não entram
+    assert t.post('/api/v14/company/a/razao', files={'file': ('x.pdf', razao_pdf(cnpj='99.999.999/0001-99'))}, headers=h).status_code == 409
+    ruim = t.post('/api/v14/company/a/razao', files={'file': ('x.pdf', razao_pdf(estraga=2))}, headers=h)
+    assert ruim.status_code == 422 and ruim.json()['detail']['avisos']
+
+    d = t.get('/api/v14/company/a/razao/504').json()
+    k = {x['numero']: x['k'] for x in d['itens']}
+    assert d['resumo']['itens_abertos'] == 7 and d['resumo']['debito_aberto'] == '3600.00'   # inclui o saldo anterior
+    # 1.000 + 500 contra a venda de 1.500
+    m = t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [k['1001']], 'creditos': [k['1003'], k['1004']]}, headers=h)
+    assert m.status_code == 200 and m.json()['diferenca'] == '0.00'
+    # lançamento já conciliado não entra de novo
+    assert t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [k['1001']], 'creditos': [k['1002']]}, headers=h).status_code == 409
+    # diferença exige justificativa
+    assert t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [k['1009']], 'creditos': [k['1002'], k['1008']]}, headers=h).status_code == 422
+    # combinação procurada pelo servidor
+    comb = t.post('/api/v14/company/a/razao/504/combinar', json={'chaves': [k['1007']]}, headers=h).json()
+    assert comb['lado_alvo'] == 'D' and [k['1008']] in comb['combinacoes']
+    # sugestões aceitas em lote (par inválido é ignorado)
+    s = t.post('/api/v14/company/a/razao/504/sugestoes', json={'pares': [{'debito': k['1007'], 'credito': k['1008']}, {'debito': k['1009'], 'credito': k['1003']}]}, headers=h).json()
+    assert s == {'conciliados': 1}
+    m2 = t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [k['1009']], 'creditos': [k['1002']], 'nota': 'mesmo valor, conferido'}, headers=h)
+    d = t.get('/api/v14/company/a/razao/504').json()
+    assert d['resumo']['itens_abertos'] == 0 and d['sugestoes'] == []
+    assert {m['tipo'] for m in d['conciliacoes']} == {'automatica', 'manual', 'sugestao'}
+    # desfazer volta para em aberto, com trilha
+    assert t.delete(f"/api/v14/company/a/razao/504/conciliacao/{m2.json()['id']}", headers=h).json() == {'desfeita': True}
+    assert t.delete(f"/api/v14/company/a/razao/504/conciliacao/{m2.json()['id']}", headers=h).status_code == 404
+    d = t.get('/api/v14/company/a/razao/504').json()
+    assert d['resumo']['itens_abertos'] == 2 and d['trilha'][0]['acao'] == 'desfeita'
+    # Excel do saldo em aberto
+    x = t.get('/api/v14/company/a/razao/504/abertos.xlsx')
+    wb = load_workbook(io.BytesIO(x.content))
+    assert wb.sheetnames == ['Em aberto', 'Conciliações'] and wb['Em aberto']['C6'].value == 'Saldo anterior ainda não abatido' and wb['Em aberto']['E6'].value == 1000 and wb['Em aberto']['C7'].value.startswith('PIX RECEBIDO 1234')
+    # reimportar (mesmo Razão) mantém o que foi conciliado; excluir e reimportar também
+    assert t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', pdf)}, headers=h).json()['contas'][0]['automaticas'] == 0
+    assert t.delete('/api/v14/company/a/razao/504', headers=h).json() == {'excluido': True}
+    assert t.get('/api/v14/company/a/razao/504').status_code == 404
+    t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', pdf)}, headers=h)
+    assert t.get('/api/v14/company/a/razao/504').json()['resumo']['itens_abertos'] == 2
+    # desfazer automáticas
+    assert t.post('/api/v14/company/a/razao/504/desfazer-automaticas', headers=h).json() == {'desfeitas': 1}
+    lst = t.get('/api/v14/company/a/razao').json()['contas'][0]
+    assert lst['lancamentos'] == 9 and lst['conciliados'] == 5
+    assert t.get('/razao').status_code == 200 and 'razao.js' in t.get('/razao').text
+
+
+def test_conciliacao_de_lancamento_que_sumiu_fica_guardada(client):
+    t, h = client
+    t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', razao_pdf())}, headers=h)
+    k = {x['numero']: x['k'] for x in t.get('/api/v14/company/a/razao/504').json()['itens']}
+    t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [k['1001']], 'creditos': [k['1003'], k['1004']]}, headers=h)
+    # Razão novo sem o lançamento 1004 (ex.: excluído na Domínio): a conciliação vira "órfã", não some
+    menor = [l for l in LANC if l[1] != '1004']
+    menor = [l if l[1] != '1009' else (l[0], l[1], l[2], l[3], Decimal('800'), None) for l in menor]
+    t.post('/api/v14/company/a/razao', files={'file': ('r2.pdf', razao_pdf(menor))}, headers=h)
+    d = t.get('/api/v14/company/a/razao/504').json()
+    assert len(d['orfas']) == 1 and next(x for x in d['itens'] if x['numero'] == '1001')['conciliacao'] is None
+
+
+def test_saldo_anterior_abatido_aos_poucos(client):
+    t, h = client
+    t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', razao_pdf())}, headers=h)
+    d = t.get('/api/v14/company/a/razao/504').json()
+    ant = d['itens'][0]; k = {x['numero']: x['k'] for x in d['itens']}
+    assert ant['anterior'] and ant['k'] == 'ANT|2026-01-01' and ant['lado'] == 'D' and ant['restante'] == '1000.00'
+    assert all(s['debito'] != ant['k'] for s in d['sugestoes'])
+    # recebimentos de janeiro de vendas do ano anterior: 300 e depois 500, sem exigir diferença zero
+    assert t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [ant['k']], 'creditos': [k['1002']]}, headers=h).status_code == 200
+    assert t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [ant['k'], k['1001']], 'creditos': [k['1004']]}, headers=h).status_code == 422
+    assert t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [ant['k']], 'creditos': [k['1003']]}, headers=h).status_code == 422   # 1.000 > 700
+    assert t.post('/api/v14/company/a/razao/504/conciliar', json={'debitos': [ant['k']], 'creditos': [k['1004']]}, headers=h).json()['diferenca'] == '0'
+    d = t.get('/api/v14/company/a/razao/504').json()
+    a = d['itens'][0]
+    assert a['restante'] == '200.00' and a['abatido'] == '800.00' and a['conciliacao'] is None
+    r = d['resumo']
+    # saldo em aberto = saldo final (sem diferenças justificadas)
+    from decimal import Decimal as D
+    assert D(r['debito_aberto']) - D(r['credito_aberto']) == D(r['saldo_final']) and r['anterior_restante'] == '200.00'
+    assert t.post('/api/v14/company/a/razao/504/combinar', json={'chaves': [ant['k']]}, headers=h).status_code == 422
+
+
+def test_mesma_data_e_valor_com_nomes_diferentes_nao_e_automatico():
+    base = [('10/03/2026', str(2000 + i), [f'VENDAS DE MERCADORIAS REF NF {i} CLIENTE{chr(65 + i % 20)}XYZ'], '408', Decimal(100 + i), None) for i in range(40)]
+    base += [('15/03/2026', '3001', ['VENDAS REF NF 90 ANTONIO CARLOS MACIEL'], '408', Decimal('513.59'), None),
+             ('15/03/2026', '3002', ['DEVOLUCAO REF NF 91 FARIAS COMERCIO'], '417', None, Decimal('513.59')),
+             ('16/03/2026', '3003', ['VENDAS REF NF 92 AVIGRO AGROINDUSTRIA'], '408', Decimal('77.00'), None),
+             ('16/03/2026', '3004', ['DEVOLUCAO REF NF 93 AVIGRO AGROINDUSTRIAL'], '417', None, Decimal('77.00'))]
+    lanc = [{'data': d, 'numero': n, 'historico': h[0], 'contrapartida': cp, 'filial': '', 'debito': db or Decimal(0), 'credito': cr or Decimal(0)} for d, n, h, cp, db, cr in base]
+    itens = V.chaves(lanc); k = {x['numero']: x['k'] for x in itens}
+    assert V.automaticas(itens, {}) == [(k['3003'], k['3004'])]
+    assert {(s['debito'], s['credito']) for s in V.sugestoes(itens, {})} >= {(k['3001'], k['3002'])}

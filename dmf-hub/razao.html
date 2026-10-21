@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conciliador de Razão · DMF Hub</title>
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/razao.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="razao"></div>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Conciliador de Razão</h1>
+    <label class="acc-pick" id="accWrap" hidden><span class="sr-only">Conta</span><select id="selConta"></select></label>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="btnImport">Importar Razão</button>
+      <a class="btn ghost" id="btnXlsx" href="#" hidden title="Composição do saldo em aberto">Excel em aberto</a>
+      <button type="button" class="btn ghost" id="btnMore" hidden aria-haspopup="menu" aria-expanded="false">Mais</button>
+      <div class="menu" id="menuMore" role="menu" hidden>
+        <button type="button" role="menuitem" id="mAuto">Conciliar automáticos de novo</button>
+        <button type="button" role="menuitem" id="mUndoAuto">Desfazer conciliações automáticas</button>
+        <button type="button" role="menuitem" id="mTrail">Histórico desta conta</button>
+        <button type="button" role="menuitem" class="danger" id="mDelete">Excluir este Razão</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="rz">
+    <section id="empty" class="rz-empty" hidden>
+      <h2>Débitos de um lado, créditos do outro</h2>
+      <p>Importe o <b>Razão em PDF</b> de uma conta exportado da Domínio — clientes, fornecedores, adiantamentos, uma conta transitória. O Hub separa débitos e créditos, concilia sozinho o que tem <b>mesma data e mesmo valor</b> sem nenhuma dúvida, sugere os pares de mesmo valor em datas próximas e deixa você juntar vários lançamentos de um lado com um ou vários do outro — por exemplo, dois recebimentos de R$ 1.000,00 e R$ 500,00 contra a venda de R$ 1.500,00.</p>
+      <ol class="how">
+        <li>Na Domínio: <b>Relatórios › Contabilidade › Razão</b>, escolha uma conta e o período, e salve em PDF.</li>
+        <li>Importe aqui. A leitura confere cada lançamento com o saldo do relatório; se não fechar, nada é gravado.</li>
+        <li>O que fica em aberto é a composição do saldo — sai em Excel para conferir ou enviar ao cliente.</li>
+      </ol>
+      <button type="button" class="btn brand" id="btnImport2">Importar Razão</button>
+    </section>
+
+    <div id="work" hidden>
+      <section class="ledger-head" aria-label="Resumo da conta">
+        <div class="lh-acc"><span class="lh-code num" id="hCode"></span><h2 id="hName"></h2><span class="muted small" id="hPeriod"></span></div>
+        <dl class="lh-nums">
+          <div><dt>Saldo anterior</dt><dd class="num" id="nAnt"></dd></div>
+          <div><dt>Débitos</dt><dd class="num" id="nDeb"></dd></div>
+          <div><dt>Créditos</dt><dd class="num" id="nCre"></dd></div>
+          <div><dt>Saldo final</dt><dd class="num" id="nFim"></dd></div>
+          <div class="open"><dt>Saldo em aberto</dt><dd class="num" id="nOpen"></dd></div>
+        </dl>
+        <div class="lh-prog" aria-label="Andamento"><div class="bar"><i id="pBar"></i></div><span id="pTxt" class="small"></span></div>
+      </section>
+
+      <div class="toolbar">
+        <div class="seg" role="radiogroup" aria-label="Mostrar" id="segShow">
+          <button type="button" role="radio" aria-checked="true" data-v="open">Em aberto</button>
+          <button type="button" role="radio" aria-checked="false" data-v="done">Conciliados</button>
+          <button type="button" role="radio" aria-checked="false" data-v="all">Todos</button>
+        </div>
+        <select id="selMes" aria-label="Mês"></select>
+        <input type="search" id="q" placeholder="Buscar histórico, número, valor…" aria-label="Buscar">
+        <button type="button" class="btn ghost sug-btn" id="btnSug"><span>Sugestões</span><b id="sugN">0</b></button>
+      </div>
+      <p class="orfas" id="orfas" hidden></p>
+
+      <div class="sides">
+        <section class="side-col" aria-labelledby="tD">
+          <header class="sc-head"><h3 id="tD">Débitos</h3><span class="num" id="sumD"></span><button type="button" class="link" data-all="D">Selecionar visíveis</button></header>
+          <div class="sc-cols" aria-hidden="true"><span></span><span>Data</span><span>Histórico</span><span class="r">Valor</span></div>
+          <ul class="list" id="listD" role="listbox" aria-multiselectable="true" aria-label="Débitos"></ul>
+        </section>
+        <section class="side-col" aria-labelledby="tC">
+          <header class="sc-head"><h3 id="tC">Créditos</h3><span class="num" id="sumC"></span><button type="button" class="link" data-all="C">Selecionar visíveis</button></header>
+          <div class="sc-cols" aria-hidden="true"><span></span><span>Data</span><span>Histórico</span><span class="r">Valor</span></div>
+          <ul class="list" id="listC" role="listbox" aria-multiselectable="true" aria-label="Créditos"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="tray" id="tray" hidden>
+    <div class="t-sum"><span>Débitos <b class="num" id="tD1"></b></span><span>Créditos <b class="num" id="tC1"></b></span><span class="t-dif"><span id="tDifL">Diferença</span> <b class="num" id="tDif"></b></span></div>
+    <div class="t-act">
+      <button type="button" class="btn ghost" id="btnClear">Limpar</button>
+      <button type="button" class="btn ghost" id="btnComb">Procurar combinação</button>
+      <button type="button" class="btn brand" id="btnMatch">Conciliar</button>
+    </div>
+  </div>
+  <div class="tray info" id="trayInfo" hidden>
+    <div class="t-sum" id="infoTxt"></div>
+    <div class="t-act"><button type="button" class="btn ghost" id="btnInfoClose">Fechar</button><button type="button" class="btn danger" id="btnUndo">Desfazer conciliação</button></div>
+  </div>
+</div>
+
+<dialog id="dlgImport" class="dialog" aria-labelledby="impT">
+  <form method="dialog">
+    <h2 id="impT">Importar Razão</h2>
+    <p class="muted small">PDF do Razão da Domínio, de uma ou mais contas. Reimportar a mesma conta com um período maior mantém tudo o que já foi conciliado.</p>
+    <label class="drop" id="drop"><input type="file" accept=".pdf" id="file"><b>Escolher o PDF</b><span>A leitura confere o saldo linha a linha; arquivos grandes levam até um minuto.</span><em id="impStatus"></em></label>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgSug" class="dialog wide" aria-labelledby="sugT">
+  <form method="dialog">
+    <h2 id="sugT">Sugestões de mesmo valor</h2>
+    <p class="muted small">Débito e crédito de mesmo valor com até 120 dias de distância, cada lançamento em uma sugestão só. As marcadas <span class="tagname">mesmo nome</span> têm nome, CPF ou CNPJ em comum no histórico. Confira e aceite as que fazem sentido.</p>
+    <div class="sug-tools"><label class="tg"><input type="checkbox" id="sugAll"> Marcar todas</label><span class="muted small" id="sugSel"></span></div>
+    <div class="sug-wrap"><table class="sug"><thead><tr><th></th><th>Débito</th><th>Crédito</th><th class="r">Valor</th><th class="r">Dias</th></tr></thead><tbody id="sugRows"></tbody></table></div>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button><button type="button" class="btn brand" id="sugOk">Conciliar marcadas</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgComb" class="dialog wide" aria-labelledby="combT">
+  <form method="dialog">
+    <h2 id="combT">Combinações possíveis</h2>
+    <p class="muted small" id="combTxt"></p>
+    <ol class="combs" id="combList"></ol>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgNote" class="dialog" aria-labelledby="noteT">
+  <form method="dialog" id="fNote">
+    <h2 id="noteT">Conciliar com diferença</h2>
+    <p class="muted" id="noteTxt"></p>
+    <label class="fld">Justificativa<input id="noteIn" maxlength="500" required minlength="5" placeholder="Ex.: desconto concedido, juros recebidos, tarifa"></label>
+    <div class="dialog-actions"><button value="close" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn brand">Conciliar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgTrail" class="dialog wide" aria-labelledby="trT">
+  <form method="dialog">
+    <h2 id="trT">Histórico desta conta</h2>
+    <ul class="rep-list" id="trail"></ul>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/nav.js"></script>
+<script src="/assets/razao.js"></script>
+</body>
+</html>

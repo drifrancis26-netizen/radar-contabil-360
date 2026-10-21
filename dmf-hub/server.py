@@ -437,3 +437,11 @@ async def empresa_page():
     return FileResponse(ROOT/"inicio.html",media_type="text/html")
 from empresas_v1 import router as empresas_v1_router
 app.include_router(empresas_v1_router)
+
+# v1.3 — Conciliador de Razão: débitos × créditos de uma conta a partir do Razão da Domínio.
+from razao_v14 import router as razao_v14_router
+app.include_router(razao_v14_router)
+
+@app.get("/razao")
+async def razao_page():
+    return FileResponse(ROOT/"razao.html",media_type="text/html")

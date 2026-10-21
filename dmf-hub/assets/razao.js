@@ -1,0 +1,318 @@
+/* DMF Hub — Conciliador de Razão: débitos × créditos de uma conta, conciliação automática
+   (mesma data e valor, sem dúvida), sugestões, combinações e conciliação manual N×M. */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const enc = encodeURIComponent;
+  const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const brl = v => BRL.format(Number(v || 0));
+  const sld = v => { const n = Number(v || 0); return n ? BRL.format(Math.abs(n)) + (n > 0 ? ' D' : ' C') : '0,00'; };
+  const cents = v => Math.round(Number(v || 0) * 100);
+  const val = x => x.anterior ? x.restante : x.valor;      // saldo anterior vale pelo que ainda não foi abatido
+  const antSel = () => ['D', 'C'].map(l => [...S.sel[l]].map(k => S.byK[k]).find(x => x && x.anterior)).find(Boolean);
+  const dt = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const S = { csrf: '', cid: '', contas: [], conta: '', d: null, byK: {}, matches: {}, show: 'open', mes: '', q: '', sel: { D: new Set(), C: new Set() }, last: { D: null, C: null }, origem: 'manual', focus: null, sugChecked: new Set() };
+  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
+  const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('dmf.razao.' + k); localStorage.setItem('dmf.razao.' + k, v); } catch (_) { return null; } };
+
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    if (opts.method && opts.method !== 'GET') headers['x-dmf-csrf'] = S.csrf;
+    if (opts.json !== undefined) { headers['content-type'] = 'application/json'; opts = { ...opts, body: JSON.stringify(opts.json) }; }
+    const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const d = b.detail; const e = new Error(typeof d === 'string' ? d : (d && d.mensagem) || 'Não foi possível concluir a operação');
+      e.avisos = d && d.avisos; throw e;
+    }
+    return b;
+  }
+  const A = () => '/api/v14/company/' + enc(S.cid) + '/razao';
+  const C = () => A() + '/' + enc(S.conta);
+
+  async function boot() {
+    S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+    S.cid = window.DMF && window.DMF.cid; if (!S.cid) return;
+    await loadList(new URLSearchParams(location.search).get('conta') || pref('conta:' + S.cid));
+  }
+
+  async function loadList(prefer) {
+    const r = await api(A()).catch(e => { toast(e.message, true); return { contas: [] }; });
+    S.contas = r.contas || [];
+    const has = S.contas.length > 0;
+    $('empty').hidden = has; $('work').hidden = !has; $('btnXlsx').hidden = !has; $('btnMore').hidden = !has;
+    $('accWrap').hidden = S.contas.length < 2;
+    if (!has) { S.conta = ''; return; }
+    $('selConta').innerHTML = S.contas.map(c => `<option value="${esc(c.conta)}">${esc(c.classificacao)} · ${esc(c.nome)} (${esc(c.conta)})</option>`).join('');
+    S.conta = S.contas.some(c => c.conta === prefer) ? prefer : S.contas[0].conta;
+    $('selConta').value = S.conta;
+    await loadConta(true);
+  }
+
+  async function loadConta(reset) {
+    try { S.d = await api(C()); } catch (e) { toast(e.message, true); return; }
+    pref('conta:' + S.cid, S.conta);
+    const u = new URLSearchParams(location.search); u.set('conta', S.conta); history.replaceState(null, '', location.pathname + '?' + u + location.hash);
+    S.byK = {}; S.d.itens.forEach(x => { S.byK[x.k] = x; });
+    S.matches = {}; S.d.conciliacoes.forEach(m => { S.matches[m.id] = m; });
+    if (reset) { clearSel(); S.mes = ''; }
+    else { ['D', 'C'].forEach(l => S.sel[l].forEach(k => { if (!S.byK[k] || S.byK[k].conciliacao) S.sel[l].delete(k); })); }
+    S.focus = null;
+    header(); months(); render(); tray();
+    $('btnXlsx').href = C() + '/abertos.xlsx';
+  }
+
+  function header() {
+    const c = S.d.conta, r = S.d.resumo;
+    $('hCode').textContent = `Conta ${c.conta} · ${c.classificacao}`;
+    $('hName').textContent = c.nome; $('hName').title = c.nome;
+    $('hPeriod').textContent = `Razão de ${c.inicio} a ${c.fim} · ${r.itens} lançamentos · importado de ${c.filename}`;
+    $('nAnt').textContent = sld(r.saldo_anterior); $('nDeb').textContent = brl(r.total_debito); $('nCre').textContent = brl(r.total_credito);
+    $('nFim').textContent = sld(r.saldo_final); $('nOpen').textContent = sld(r.diferenca_aberta);
+    const done = r.itens - r.itens_abertos, pct = r.itens ? Math.round(done / r.itens * 1000) / 10 : 0;
+    $('pBar').style.width = pct + '%';
+    $('nOpen').title = 'Saldo anterior ainda não abatido + débitos em aberto − créditos em aberto' + (Number(r.diferencas_justificadas) ? ' + diferenças justificadas' : '');
+    $('pTxt').innerHTML = `<b>${done.toLocaleString('pt-BR')}</b> de ${r.itens.toLocaleString('pt-BR')} lançamentos conciliados (${pct.toLocaleString('pt-BR')}%)` +
+      (Number(r.diferencas_justificadas) ? ` · diferenças justificadas ${sld(r.diferencas_justificadas)}` : '');
+    $('sugN').textContent = S.d.sugestoes.length; $('btnSug').disabled = !S.d.sugestoes.length;
+    const o = S.d.orfas || [];
+    $('orfas').hidden = !o.length;
+    $('orfas').textContent = o.length ? `${o.length} conciliação(ões) feitas antes referem-se a lançamentos que não estão neste Razão (período menor ou lançamento alterado na Domínio). Elas ficam guardadas e voltam se o lançamento reaparecer.` : '';
+  }
+
+  function months() {
+    const ms = [...new Set(S.d.itens.map(x => x.data.slice(0, 7)))].sort();
+    $('selMes').innerHTML = '<option value="">Todo o período</option>' + ms.map(m => `<option value="${m}">${MES[+m.slice(5) - 1]}/${m.slice(0, 4)}</option>`).join('');
+    $('selMes').value = S.mes;
+  }
+
+  function visible(x) {
+    if (S.show === 'open' && x.conciliacao) return false;
+    if (S.show === 'done' && !x.conciliacao) return false;
+    if (S.mes && x.data.slice(0, 7) !== S.mes) return false;
+    if (S.q) {
+      const q = S.q.toLowerCase(), num = q.replace(/[^\d,.]/g, '');
+      const val = num && /\d/.test(num) ? (num.includes(',') ? num.replace(/\./g, '').replace(',', '.') : num) : null;
+      const hay = (x.historico + ' ' + x.numero + ' ' + x.contrapartida + ' ' + dt(x.data)).toLowerCase();
+      if (!hay.includes(q) && !(val && (x.valor === val || x.valor.startsWith(val + '.') || x.valor === Number(val).toFixed(2)))) return false;
+    }
+    return true;
+  }
+
+  function hintSet() {
+    // um lado selecionado: destaca no outro lado o valor igual ao total da seleção (ou a um item dela)
+    const d = S.sel.D.size, c = S.sel.C.size;
+    if ((d && c) || (!d && !c)) return { side: '', vals: new Set() };
+    const side = d ? 'C' : 'D', from = d ? S.sel.D : S.sel.C, vals = new Set();
+    let tot = 0; from.forEach(k => { const v = cents(val(S.byK[k])); tot += v; vals.add(v); });
+    vals.add(tot);
+    return { side, vals };
+  }
+
+  function rowHtml(x, hint) {
+    const m = x.conciliacao && S.matches[x.conciliacao];
+    const sel = S.sel[x.lado].has(x.k);
+    const focus = S.focus && m && S.focus === m.id;
+    const tag = m ? `<span class="tag${Number(m.diferenca) ? ' dif' : ''}">${m.tipo === 'automatica' ? 'automática' : m.tipo === 'sugestao' ? 'sugestão' : m.tipo === 'combinacao' ? 'combinação' : 'manual'}${m.debitos.length + m.creditos.length > 2 ? ` ${m.debitos.length}×${m.creditos.length}` : ''}</span>` : '';
+    const cls = ['row', m ? 'done' : '', x.anterior ? 'ant' : '', !m && hint ? 'hint' : '', focus ? 'focus' : ''].filter(Boolean).join(' ');
+    const sub = x.anterior ? `${Number(x.abatido) ? `abatido R$ ${brl(x.abatido)} de R$ ${brl(x.valor)}` : 'selecione com lançamentos do outro lado para abater'}`
+      : `nº ${esc(x.numero)}${x.contrapartida ? ' · c/p ' + esc(x.contrapartida) : ''}${tag}`;
+    return `<li class="${cls}" role="option" aria-selected="${sel}" data-k="${esc(x.k)}" title="${esc(x.historico)}"><span class="ck" aria-hidden="true"></span><span class="dt">${dt(x.data)}</span><span class="hs"><b>${esc(x.anterior ? 'Saldo anterior' : x.historico || '—')}</b><span>${sub}</span></span><span class="vl">${brl(val(x))}</span></li>`;
+  }
+
+  function render() {
+    const h = hintSet();
+    ['D', 'C'].forEach(l => {
+      const rows = S.d.itens.filter(x => x.lado === l && visible(x));
+      const list = $('list' + l), top = list.scrollTop;
+      list.innerHTML = rows.length ? rows.map(x => rowHtml(x, h.side === l && h.vals.has(cents(x.valor)))).join('') : `<li class="none">${S.show === 'open' ? 'Nada em aberto' : 'Nenhum lançamento'} com esses filtros.</li>`;
+      list.scrollTop = top;
+      const tot = rows.reduce((s, x) => s + cents(val(x)), 0) / 100;
+      $('sum' + l).textContent = `${rows.length.toLocaleString('pt-BR')} · R$ ${brl(tot)}`;
+    });
+  }
+
+  function tray() {
+    const d = [...S.sel.D].reduce((s, k) => s + cents(val(S.byK[k])), 0), c = [...S.sel.C].reduce((s, k) => s + cents(val(S.byK[k])), 0);
+    const any = S.sel.D.size + S.sel.C.size > 0, both = S.sel.D.size && S.sel.C.size, ant = antSel();
+    $('tray').hidden = !any; if (any) $('trayInfo').hidden = true;
+    $('tD1').textContent = `${S.sel.D.size} · ${brl(d / 100)}`; $('tC1').textContent = `${S.sel.C.size} · ${brl(c / 100)}`;
+    const dif = d - c; $('tDif').textContent = brl(dif / 100);
+    const outro = ant ? (ant.lado === 'D' ? c : d) : 0, cabe = ant && outro <= cents(ant.restante) && S.sel[ant.lado].size === 1;
+    $('tDif').parentElement.className = 't-dif' + (both ? (dif === 0 || cabe ? ' zero' : ' diff') : '');
+    $('tDifL').textContent = ant && both ? 'Restará no saldo anterior' : 'Diferença';
+    if (ant && both) $('tDif').textContent = brl((cents(ant.restante) - outro) / 100);
+    $('btnMatch').disabled = !both || (ant && !cabe);
+    $('btnMatch').textContent = ant ? (cabe || !both ? 'Abater do saldo anterior' : 'Excede o saldo anterior') : both && dif !== 0 ? 'Conciliar com diferença' : 'Conciliar';
+    $('btnComb').disabled = !((S.sel.D.size > 0) !== (S.sel.C.size > 0)) || !!ant;
+  }
+
+  function clearSel() { S.sel.D.clear(); S.sel.C.clear(); S.origem = 'manual'; }
+
+  function clickRow(li, ev) {
+    const x = S.byK[li.dataset.k]; if (!x) return;
+    if (x.conciliacao) { showMatch(x.conciliacao); return; }
+    S.focus = null; $('trayInfo').hidden = true; S.origem = 'manual';
+    const set = S.sel[x.lado];
+    if (ev.shiftKey && S.last[x.lado]) {
+      const keys = [...$('list' + x.lado).querySelectorAll('.row:not(.done)')].map(e => e.dataset.k);
+      const a = keys.indexOf(S.last[x.lado]), b = keys.indexOf(x.k);
+      if (a >= 0 && b >= 0) keys.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(k => set.add(k));
+    } else if (set.has(x.k)) set.delete(x.k); else set.add(x.k);
+    S.last[x.lado] = x.k;
+    render(); tray();
+  }
+
+  function showMatch(id) {
+    const m = S.matches[id]; if (!m) return;
+    S.focus = id; clearSel(); render(); tray();
+    const fmt = ks => ks.map(k => S.byK[k]).filter(Boolean).map(x => x.anterior ? 'saldo anterior' : `${dt(x.data)} R$ ${brl(x.valor)}`).join(', ');
+    const tipo = { automatica: 'Automática (mesma data e valor)', sugestao: 'Sugestão aceita', combinacao: 'Combinação', manual: 'Manual', saldo_anterior: 'Abatimento do saldo anterior' }[m.tipo] || m.tipo;
+    $('infoTxt').innerHTML = `<b style="color:#fff">${esc(tipo)}</b> · ${esc(m.criado_em.slice(0, 16).replace('T', ' '))}<br>Débitos: ${esc(fmt(m.debitos))}<br>Créditos: ${esc(fmt(m.creditos))}` +
+      (Number(m.diferenca) ? `<br>Diferença ${brl(m.diferenca)} — ${esc(m.nota)}` : '');
+    $('trayInfo').hidden = false;
+    // traz para a vista os lançamentos da conciliação nos dois lados
+    ['D', 'C'].forEach(l => { const el = $('list' + l).querySelector('.row.focus'); if (el) el.scrollIntoView({ block: 'nearest' }); });
+  }
+
+  async function match() {
+    const deb = [...S.sel.D], cre = [...S.sel.C];
+    const dif = deb.reduce((s, k) => s + cents(val(S.byK[k])), 0) - cre.reduce((s, k) => s + cents(val(S.byK[k])), 0);
+    let nota = '';
+    if (dif !== 0 && !antSel()) {
+      $('noteTxt').textContent = `Débitos e créditos selecionados diferem em R$ ${brl(Math.abs(dif) / 100)} (${dif > 0 ? 'débitos maiores' : 'créditos maiores'}). A conciliação fica registrada com essa diferença e a justificativa.`;
+      $('noteIn').value = ''; $('dlgNote').showModal();
+      const ok = await new Promise(res => $('dlgNote').addEventListener('close', () => res($('dlgNote').returnValue === 'ok'), { once: true }));
+      if (!ok) return; nota = $('noteIn').value.trim();
+    }
+    try {
+      await api(C() + '/conciliar', { method: 'POST', json: { debitos: deb, creditos: cre, nota, origem: S.origem } });
+      toast(antSel() ? 'Abatido do saldo anterior.' : `Conciliado: ${deb.length} débito(s) × ${cre.length} crédito(s).`);
+      clearSel(); await loadConta(false);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function combine() {
+    const side = S.sel.D.size ? 'D' : 'C', keys = [...S.sel[side]];
+    const tot = keys.reduce((s, k) => s + cents(S.byK[k].valor), 0) / 100;
+    let r; try { r = await api(C() + '/combinar', { method: 'POST', json: { chaves: keys } }); } catch (e) { toast(e.message, true); return; }
+    const other = side === 'D' ? 'créditos' : 'débitos';
+    $('combTxt').innerHTML = r.combinacoes.length
+      ? `Conjuntos de ${other} em aberto que somam exatamente <b>R$ ${brl(tot)}</b>, até 180 dias de distância. Os que têm nome em comum no histórico aparecem primeiro. Coincidência de soma não prova que é o mesmo título — confira antes de conciliar.`
+      : `Nenhum conjunto de até 5 ${other} em aberto soma exatamente R$ ${brl(tot)} em 180 dias. Selecione os lançamentos manualmente ou concilie com diferença justificada.`;
+    $('combList').innerHTML = r.combinacoes.map((ks, i) => `<li><ul>${ks.map(k => { const x = S.byK[k]; return `<li><span>${dt(x.data)}</span><span title="${esc(x.historico)}">${esc(x.historico)}</span><span>${brl(x.valor)}</span></li>`; }).join('')}</ul><button type="button" class="btn ghost small" data-i="${i}">Selecionar</button></li>`).join('');
+    $('combList').onclick = ev => {
+      const b = ev.target.closest('button[data-i]'); if (!b) return;
+      const ks = r.combinacoes[+b.dataset.i], o = side === 'D' ? 'C' : 'D';
+      S.sel[o].clear(); ks.forEach(k => S.sel[o].add(k)); S.origem = 'combinacao';
+      if (S.show === 'done') setShow('open');
+      $('dlgComb').close(); render(); tray();
+      const el = $('list' + o).querySelector('.row[aria-selected="true"]'); if (el) el.scrollIntoView({ block: 'center' });
+    };
+    $('dlgComb').showModal();
+  }
+
+  function openSug() {
+    const s = S.d.sugestoes;
+    // já vêm marcadas só as mais seguras: mesma data, ou nome/CPF/CNPJ em comum no histórico
+    S.sugChecked = new Set(s.map((p, i) => (p.afinidade > 0 || p.dias === 0) ? i : -1).filter(i => i >= 0));
+    $('sugRows').innerHTML = s.map((p, i) => {
+      const d = S.byK[p.debito], c = S.byK[p.credito];
+      return `<tr><td><input type="checkbox" data-i="${i}"${S.sugChecked.has(i) ? ' checked' : ''} aria-label="Conciliar este par"></td><td>${dt(d.data)}<small title="${esc(d.historico)}">${esc(d.historico)}</small></td><td>${dt(c.data)}<small title="${esc(c.historico)}">${esc(c.historico)}</small></td><td class="r">${brl(d.valor)}${p.afinidade ? '<br><span class="tagname">mesmo nome</span>' : ''}</td><td class="r">${p.dias}</td></tr>`;
+    }).join('');
+    sugCount(); $('dlgSug').showModal();
+  }
+  function sugCount() {
+    const n = S.sugChecked.size; $('sugSel').textContent = `${n} de ${S.d.sugestoes.length} marcada(s)`; $('sugOk').disabled = !n;
+    $('sugAll').checked = n === S.d.sugestoes.length && n > 0;
+  }
+
+  function setShow(v) {
+    S.show = v; [...$('segShow').children].forEach(b => b.setAttribute('aria-checked', String(b.dataset.v === v)));
+    render();
+  }
+
+  async function upload(file) {
+    if (!file) return;
+    const st = $('impStatus'); st.className = ''; st.textContent = `Lendo ${file.name}… a conferência do saldo linha a linha pode levar até um minuto.`;
+    const fd = new FormData(); fd.append('file', file);
+    try {
+      const r = await api(A(), { method: 'POST', body: fd });
+      const c = r.contas[0];
+      st.textContent = r.contas.map(c => `Conta ${c.conta} – ${c.nome}: ${c.lancamentos} lançamentos, ${c.automaticas} conciliados automaticamente.`).join('\n');
+      toast('Razão importado e conferido com os saldos do relatório.');
+      setTimeout(() => $('dlgImport').close(), 900);
+      await loadList(c && c.conta);
+    } catch (e) {
+      st.className = 'err'; st.textContent = e.message + (e.avisos && e.avisos.length ? '\n' + e.avisos.slice(0, 4).join('\n') : '');
+    } finally { $('file').value = ''; }
+  }
+
+  // eventos
+  ['listD', 'listC'].forEach(id => $(id).addEventListener('click', ev => { const li = ev.target.closest('.row'); if (li) clickRow(li, ev); }));
+  $('selConta').addEventListener('change', e => { S.conta = e.target.value; loadConta(true); });
+  $('segShow').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setShow(b.dataset.v); });
+  $('selMes').addEventListener('change', e => { S.mes = e.target.value; render(); });
+  let qt; $('q').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value.trim(); render(); }, 160); });
+  document.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
+    const l = b.dataset.all; S.origem = 'manual'; S.focus = null;
+    $('list' + l).querySelectorAll('.row:not(.done)').forEach(e => S.sel[l].add(e.dataset.k)); render(); tray();
+  }));
+  $('btnClear').addEventListener('click', () => { clearSel(); render(); tray(); });
+  $('btnMatch').addEventListener('click', match);
+  $('btnComb').addEventListener('click', combine);
+  $('btnInfoClose').addEventListener('click', () => { S.focus = null; $('trayInfo').hidden = true; render(); });
+  $('btnUndo').addEventListener('click', async () => {
+    if (!S.focus) return;
+    try { await api(C() + '/conciliacao/' + enc(S.focus), { method: 'DELETE' }); toast('Conciliação desfeita. Os lançamentos voltaram para em aberto.'); $('trayInfo').hidden = true; await loadConta(false); }
+    catch (e) { toast(e.message, true); }
+  });
+  $('btnSug').addEventListener('click', openSug);
+  $('sugRows').addEventListener('change', e => { const i = +e.target.dataset.i; if (e.target.checked) S.sugChecked.add(i); else S.sugChecked.delete(i); sugCount(); });
+  $('sugAll').addEventListener('change', e => { S.sugChecked = new Set(e.target.checked ? S.d.sugestoes.map((_, i) => i) : []); $('sugRows').querySelectorAll('input').forEach(x => { x.checked = e.target.checked; }); sugCount(); });
+  $('sugOk').addEventListener('click', async () => {
+    const pares = [...S.sugChecked].map(i => S.d.sugestoes[i]).map(p => ({ debito: p.debito, credito: p.credito }));
+    try { const r = await api(C() + '/sugestoes', { method: 'POST', json: { pares } }); $('dlgSug').close(); toast(`${r.conciliados} par(es) conciliado(s).`); await loadConta(false); }
+    catch (e) { toast(e.message, true); }
+  });
+  const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); };
+  $('btnImport').addEventListener('click', openImport); $('btnImport2').addEventListener('click', openImport);
+  $('file').addEventListener('change', e => upload(e.target.files[0]));
+  const drop = $('drop');
+  ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => upload(e.dataTransfer.files[0]));
+  const menu = $('menuMore');
+  $('btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; $('btnMore').setAttribute('aria-expanded', String(!menu.hidden)); });
+  document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) { menu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });
+  $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); toast(r.conciliados ? `${r.conciliados} par(es) de mesma data e valor conciliado(s).` : 'Nenhum par novo de mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { toast(e.message, true); } });
+  $('mUndoAuto').addEventListener('click', async () => {
+    menu.hidden = true; if (!confirm('Desfazer todas as conciliações automáticas desta conta? As manuais e as sugestões aceitas ficam.')) return;
+    try { const r = await api(C() + '/desfazer-automaticas', { method: 'POST' }); toast(`${r.desfeitas} conciliação(ões) automática(s) desfeita(s).`); await loadConta(false); } catch (e) { toast(e.message, true); }
+  });
+  $('mDelete').addEventListener('click', async () => {
+    menu.hidden = true; if (!confirm('Excluir o Razão importado desta conta? As conciliações ficam guardadas e voltam se você importar o Razão de novo.')) return;
+    try { await api(C(), { method: 'DELETE' }); toast('Razão excluído.'); await loadList(''); } catch (e) { toast(e.message, true); }
+  });
+  const ACAO = { importacao: 'Razão importado', automatica: 'Conciliação automática', conciliacao: 'Conciliação', sugestoes_aceitas: 'Sugestões aceitas', desfeita: 'Conciliação desfeita', automaticas_desfeitas: 'Automáticas desfeitas', razao_excluido: 'Razão excluído' };
+  $('mTrail').addEventListener('click', () => {
+    menu.hidden = true;
+    const t = S.d.trilha || [];
+    $('trail').innerHTML = t.length ? t.map(h => {
+      const d = h.detalhe || {}; let txt = '';
+      if (h.acao === 'importacao') txt = `${esc(d.arquivo)} · ${d.lancamentos} lançamentos · ${esc((d.periodo || []).join(' a '))}`;
+      else if (h.acao === 'conciliacao') txt = `${esc(d.tipo)} · ${d.debitos} D × ${d.creditos} C${Number(d.diferenca) ? ` · diferença ${brl(d.diferenca)} — ${esc(d.nota)}` : ''}`;
+      else if (d.pares !== undefined) txt = `${d.pares} par(es)`;
+      else if (d.quantidade !== undefined) txt = `${d.quantidade}`;
+      return `<li><div><b>${esc(ACAO[h.acao] || h.acao)}</b><br><span>${txt}</span></div><span>${esc(h.em.slice(0, 16).replace('T', ' '))}</span></li>`;
+    }).join('') : '<li class="rep-empty">Sem registros.</li>';
+    $('dlgTrail').showModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { clearSel(); S.focus = null; $('trayInfo').hidden = true; render(); tray(); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('btnMatch').disabled && !$('tray').hidden) match();
+  });
+  boot();
+})();

@@ -1,0 +1,142 @@
+"""Leitura do relatório "Razão" da Domínio (PDF) — uma ou mais contas, cada lançamento com
+data, número, histórico completo, contrapartida, filial, débito/crédito e os dois saldos.
+
+O PDF da Domínio traz uma segunda camada de texto em cinza claro (cor 0,91) que duplica os
+caracteres; ela é descartada antes da leitura. Débito e crédito não têm sinal no texto: a coluna
+é decidida pela borda direita do número (os valores são alinhados à direita), e a leitura é
+conferida lançamento a lançamento pela equação de saldo:
+
+    saldo anterior + débitos − créditos = Saldo-Exercício          (D positivo, C negativo)
+
+Qualquer divergência vira aviso; o arquivo não é aceito como conferido se houver divergência.
+Decimal sempre; nada é arredondado.
+"""
+from __future__ import annotations
+
+import io
+import re
+from collections import defaultdict
+from decimal import Decimal
+
+Z = Decimal(0)
+DATA = re.compile(r'^\d{2}/\d{2}/\d{4}$')
+VALOR = re.compile(r'^\d{1,3}(?: \d{3})*,\d{2}([DC])?$')
+CONTA = re.compile(r'^Conta:\s*(\d+)\s*-\s*([\d.]+)\s+(.+)$')
+CINZA = ((0.91,), [0.91], (0.91, 0.91, 0.91), [0.91, 0.91, 0.91])
+
+
+def valor(txt: str) -> Decimal:
+    """'2 763 087,23D' → Decimal('2763087.23'); 'C' devolve negativo."""
+    t = txt.strip()
+    lado = t[-1] if t[-1] in 'DC' else ''
+    n = Decimal(t.rstrip('DC').replace(' ', '').replace(',', '.'))
+    return -n if lado == 'C' else n
+
+
+def _sem_fantasma(page):
+    return [c for c in page.chars if c.get('non_stroking_color') not in CINZA]
+
+
+def _linhas(chars):
+    """Agrupa caracteres em linhas (tolerância de 3 pt: a Domínio desloca 1 pt partes da mesma
+    linha) e cada linha em blocos separados por espaço maior que 3,2 pt."""
+    chars = sorted((c for c in chars if c['text'].strip() or c['text'] == ' '), key=lambda c: (c['top'], c['x0']))
+    grupos, atual, topo = [], [], None
+    for c in chars:
+        if topo is None or c['top'] - topo <= 3:
+            atual.append(c); topo = c['top'] if topo is None else topo
+        else:
+            grupos.append(atual); atual = [c]; topo = c['top']
+    if atual: grupos.append(atual)
+    out = []
+    for g in grupos:
+        g = sorted(g, key=lambda c: c['x0'])
+        blocos, cur = [], [g[0]]
+        for a, b in zip(g, g[1:]):
+            if b['x0'] - a['x1'] > 3.2:
+                blocos.append(cur); cur = [b]
+            else:
+                cur.append(b)
+        blocos.append(cur)
+        out.append({'top': min(c['top'] for c in g), 'runs': [(b[0]['x0'], b[-1]['x1'], ''.join(c['text'] for c in b).strip()) for b in blocos if ''.join(c['text'] for c in b).strip()]})
+    return out
+
+
+def _colunas(runs):
+    """Bordas direitas das colunas numéricas a partir do cabeçalho."""
+    pos = {t: x1 for x0, x1, t in runs}
+    if 'Débito' not in pos or 'Crédito' not in pos: return None
+    return {'debito': pos['Débito'], 'credito': pos['Crédito'], 'saldo': pos.get('Saldo', pos['Crédito'] + 80)}
+
+
+def ler(raw: bytes) -> dict:
+    import pdfplumber
+    meta = {'empresa': '', 'cnpj': '', 'inicio': '', 'fim': ''}
+    contas, conta, ultimo, col = [], None, None, None
+    with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        for pagina in pdf.pages:
+            dentro = False
+            for ln in _linhas(_sem_fantasma(pagina)):
+                runs = ln['runs']; texto = ' '.join(t for _, _, t in runs)
+                if texto.startswith('Empresa:'):
+                    meta['empresa'] = re.sub(r'\s*Folha:.*$', '', texto[8:]).strip(); continue
+                if texto.startswith('C.N.P.J.:'):
+                    meta['cnpj'] = re.sub(r'\D', '', texto); continue
+                m = re.match(r'^Per[ií]odo:\s*(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})', texto)
+                if m: meta['inicio'], meta['fim'] = m.groups(); continue
+                if texto.startswith('Data ') and 'Débito' in texto:
+                    col = _colunas(runs) or col; dentro = True; continue
+                if not dentro or texto.startswith('Sistema licenciado'): continue
+                m = CONTA.match(texto)
+                if m:
+                    codigo, classif, nome = m.groups()
+                    if not conta or conta['codigo'] != codigo:
+                        conta = {'codigo': codigo, 'classificacao': classif, 'nome': nome.strip(), 'saldo_anterior': Z, 'lancamentos': [], 'totais': None}
+                        contas.append(conta); ultimo = None
+                    continue
+                if conta is None: continue
+                if texto.upper().startswith('SALDO ANTERIOR'):
+                    conta['saldo_anterior'] = valor(runs[-1][2]); continue
+                if re.match(r'^(TOTAL|Total)', texto):
+                    nums = [valor(t) for _, _, t in runs if VALOR.match(t)]
+                    conta['totais'] = nums; ultimo = None; continue
+                data = next((t for x0, _, t in runs if x0 < 45 and DATA.match(t)), None)
+                if data:
+                    e = {'data': data, 'numero': '', 'historico': [], 'contrapartida': '', 'filial': '', 'debito': Z, 'credito': Z, 'saldo': None, 'saldo_exercicio': None}
+                    for x0, x1, t in runs:
+                        if x0 < 45 and DATA.match(t): continue
+                        if VALOR.match(t) and col:
+                            v = valor(t)
+                            if t[-1] not in 'DC':
+                                if x1 <= col['debito'] + 8: e['debito'] = v
+                                elif x1 <= col['credito'] + 8: e['credito'] = v
+                            elif x1 <= col['saldo'] + 8: e['saldo'] = v
+                            else: e['saldo_exercicio'] = v
+                        elif x0 < 80 and t.isdigit() and not e['numero']: e['numero'] = t
+                        elif t.isdigit() and x1 > 240 and x1 < (col['debito'] - 30 if col else 330):
+                            if x1 < 280 and not e['contrapartida']: e['contrapartida'] = t
+                            else: e['filial'] = t
+                        else: e['historico'].append(t)
+                    conta['lancamentos'].append(e); ultimo = e
+                elif ultimo is not None and not any(VALOR.match(t) for _, _, t in runs):
+                    ultimo['historico'].append(texto)
+    avisos = []
+    for c in contas:
+        s = c['saldo_anterior']; acum = Z
+        for i, e in enumerate(c['lancamentos']):
+            e['historico'] = re.sub(r'\s{2,}', ' ', ' '.join(e['historico'])).strip()
+            acum += e['debito'] - e['credito']; s += e['debito'] - e['credito']
+            if e['saldo_exercicio'] is not None and e['saldo_exercicio'] != s:
+                avisos.append(f"Conta {c['codigo']}, {e['data']} nº {e['numero']}: saldo lido {e['saldo_exercicio']} difere do calculado {s}.")
+                s = e['saldo_exercicio']
+            if e['saldo'] is not None and e['saldo'] != acum:
+                acum = e['saldo']
+        c['total_debito'] = sum((e['debito'] for e in c['lancamentos']), Z)
+        c['total_credito'] = sum((e['credito'] for e in c['lancamentos']), Z)
+        c['saldo_final'] = c['saldo_anterior'] + c['total_debito'] - c['total_credito']
+        if not c['lancamentos']: avisos.append(f"Conta {c['codigo']} sem lançamentos no período.")
+        for e in c['lancamentos']:
+            if (e['debito'] == Z) == (e['credito'] == Z):
+                avisos.append(f"Conta {c['codigo']}, {e['data']} nº {e['numero']}: valor sem coluna de débito/crédito definida.")
+    if not contas: avisos.append('Nenhuma conta encontrada: o arquivo não parece um Razão da Domínio.')
+    return {'metadata': meta, 'contas': contas, 'avisos': avisos, 'conferido': not avisos}

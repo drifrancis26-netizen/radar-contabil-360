@@ -28,6 +28,7 @@
     const [info, imports, docs] = await Promise.all([get(C), get('/api/v9/company/' + enc(cid) + '/imports'), get('/api/v5/company/' + enc(cid) + '/documents')]);
     const plan = info && info.plan, banks = (info && info.banks) || [];
     const [cfg, radar] = plan ? await Promise.all([get('/api/v11/company/' + enc(cid) + '/motor/config'), get('/api/v12/company/' + enc(cid) + '/radar')]) : [null, null];
+    const razao = await get('/api/v14/company/' + enc(cid) + '/razao');
     const co = info ? info.company : { name: '', cnpj: '' };
     $('title').textContent = co.name;
     $('coId').textContent = 'CNPJ ' + cnpj(co.cnpj);
@@ -52,8 +53,13 @@
     const state = (k, html) => { const e = document.querySelector(`[data-state="${k}"]`); if (e) e.innerHTML = html; };
     state('conc', bank ? `<span class="dot ok"></span><b>${esc(mes(bank.end))}</b> · ${esc(bank.bank_name || '')}` : `<span class="dot wait"></span>Importar o extrato do mês`);
     const q = '?c=' + enc(cid);
-    ['tConc', 'tRadar', 'tDemo'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
+    ['tConc', 'tRazao', 'tRadar', 'tDemo'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
     const tf = $('tFiscal'); if (tf) tf.href = '/workspace' + q + '#fiscal';
+    const rz = (razao && razao.contas) || [];
+    if (rz.length) {
+      const it = rz.reduce((s, c) => s + c.lancamentos, 0), ok = rz.reduce((s, c) => s + c.conciliados, 0);
+      state('razao', `<span class="dot ${ok === it ? 'ok' : 'wait'}"></span><b>${rz.length === 1 ? esc(rz[0].nome) : rz.length + ' contas'}</b> · ${it ? Math.round(ok / it * 100) : 0}% conciliado`);
+    } else state('razao', `<span class="dot"></span>Importar o Razão de uma conta`);
     state('demo', bal ? `<span class="dot ok"></span>Balancete de <b>${esc(bal.start)}</b> a <b>${esc(bal.end)}</b>` : `<span class="dot wait"></span>Importar um Balancete`);
     state('radar', bal || cmp ? `<span class="dot ok"></span>${cmp ? `<b>${cmp.periods.length} meses</b> de movimento` : ''}${bal && cmp ? ' · ' : ''}${bal ? `balancete até <b>${esc(bal.end)}</b>` : ''}` : `<span class="dot wait"></span>Importar Balancete e Comparativo`);
 

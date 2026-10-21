@@ -1,0 +1,499 @@
+"""Conciliador de Razão — confronta débitos e créditos de uma conta a partir do Razão da Domínio.
+
+Fluxo: o contador importa o PDF do Razão de uma conta (ex.: Clientes, Fornecedores, Adiantamentos);
+os débitos ficam de um lado e os créditos do outro. O sistema:
+
+  * concilia sozinho apenas o que é inequívoco: mesma data e mesmo valor, um para um, sem
+    outro candidato possível em nenhum dos lados;
+  * sugere pares de mesmo valor em datas próximas (o contador aceita ou ignora);
+  * procura combinações (vários de um lado somando um do outro) quando pedido;
+  * aceita conciliação manual N×M: diferença zero, ou diferença com justificativa obrigatória.
+
+Nada é lançado nem baixado na Domínio. Cada conciliação guarda os lançamentos pela chave
+(data|número|lado|valor|ocorrência), então reimportar um Razão maior (mais meses) mantém o que já
+foi conciliado. Desfazer não apaga: marca a conciliação como desfeita, com data, na trilha.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import re
+import uuid
+from collections import defaultdict
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+
+import hub_api
+from hub_api import _db, _local
+from hub_setup import only, company_record
+
+router = APIRouter(prefix='/api/v14')
+Z = Decimal(0)
+JANELA_SUGESTAO = 120          # dias entre lançamentos de mesmo valor para virar sugestão
+JANELA_COMBINACAO = 180
+MAX_BYTES = 25 * 1024 * 1024
+SAFE_CONTA = re.compile(r'^\d{1,10}$')
+
+
+def agora():
+    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+def _schema(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS razao_v14_contas (
+        company_id TEXT NOT NULL, conta TEXT NOT NULL, classificacao TEXT NOT NULL, nome TEXT NOT NULL,
+        inicio TEXT NOT NULL, fim TEXT NOT NULL, sha256 TEXT NOT NULL, filename TEXT NOT NULL,
+        saldo_anterior TEXT NOT NULL, total_debito TEXT NOT NULL, total_credito TEXT NOT NULL,
+        saldo_final TEXT NOT NULL, lancamentos_json TEXT NOT NULL, imported_at TEXT NOT NULL,
+        PRIMARY KEY(company_id, conta))''')
+    db.execute('''CREATE TABLE IF NOT EXISTS razao_v14_conciliacoes (
+        id TEXT PRIMARY KEY, company_id TEXT NOT NULL, conta TEXT NOT NULL, tipo TEXT NOT NULL,
+        debitos_json TEXT NOT NULL, creditos_json TEXT NOT NULL, diferenca TEXT NOT NULL,
+        nota TEXT NOT NULL, criado_em TEXT NOT NULL, desfeito_em TEXT)''')
+    db.execute('CREATE INDEX IF NOT EXISTS razao_v14_conc_idx ON razao_v14_conciliacoes(company_id, conta, desfeito_em)')
+    db.execute('''CREATE TABLE IF NOT EXISTS razao_v14_trilha (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, company_id TEXT NOT NULL, conta TEXT NOT NULL,
+        acao TEXT NOT NULL, detalhe_json TEXT NOT NULL, em TEXT NOT NULL)''')
+
+
+def _trilha(db, cid, conta, acao, detalhe):
+    db.execute('INSERT INTO razao_v14_trilha(company_id,conta,acao,detalhe_json,em) VALUES (?,?,?,?,?)', (cid, conta, acao, json.dumps(detalhe, ensure_ascii=False), agora()))
+
+
+def _iso(d):
+    dd, mm, aa = d.split('/'); return f'{aa}-{mm}-{dd}'
+
+
+def _dias(a, b):
+    return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
+
+
+def chaves(lancamentos):
+    """Lançamentos do parser → itens com chave estável e valor positivo por lado."""
+    vistos, itens = defaultdict(int), []
+    for i, e in enumerate(lancamentos):
+        lado = 'D' if e['debito'] != Z else 'C'
+        v = e['debito'] if lado == 'D' else e['credito']
+        base = f"{_iso(e['data'])}|{e['numero']}|{lado}|{v}"
+        vistos[base] += 1
+        itens.append({'k': f'{base}|{vistos[base]}', 'i': i, 'data': _iso(e['data']), 'numero': e['numero'], 'lado': lado,
+                      'valor': str(v), 'historico': e['historico'], 'contrapartida': e['contrapartida'], 'filial': e['filial']})
+    return itens
+
+
+def item_anterior(saldo_anterior, inicio):
+    """O saldo anterior não vem detalhado no Razão; entra como um item do seu lado que pode ser
+    abatido aos poucos (ex.: recebimentos de janeiro de vendas do ano anterior)."""
+    v = Decimal(saldo_anterior)
+    if v == Z: return None
+    return {'k': f'ANT|{_iso(inicio)}', 'i': -1, 'data': _iso(inicio), 'numero': '', 'lado': 'D' if v > 0 else 'C', 'valor': str(abs(v)),
+            'historico': 'SALDO ANTERIOR (não detalhado neste Razão)', 'contrapartida': '', 'filial': '', 'anterior': True}
+
+
+# ---------------------------------------------------------------- motor de conciliação (puro)
+
+def _tokens(h):
+    return {t for t in re.findall(r'[A-Z0-9]{4,}', (h or '').upper()) if not t.isdigit() or len(t) >= 11}
+
+
+def _raras(itens):
+    """Palavras raras do histórico (nome do cliente/fornecedor, CNPJ/CPF, número da nota): as que
+    aparecem em até 10% dos lançamentos (palavras como VENDAS, PIX, LTDA ficam de fora)."""
+    freq = defaultdict(int)
+    for x in itens:
+        for t in _tokens(x['historico']): freq[t] += 1
+    teto = max(3, len(itens) * 0.10)
+    return {x['k']: {t for t in _tokens(x['historico']) if freq[t] <= teto and not t.isdigit()} for x in itens}
+
+
+def _comum(ra, rb):
+    """Palavras em comum, aceitando variação de final (AGROINDUSTRIA × AGROINDUSTRIAL)."""
+    return sum(1 for a in ra if any(a == b or (min(len(a), len(b)) >= 5 and (a.startswith(b) or b.startswith(a))) for b in rb))
+
+
+def afinidade(itens):
+    """Quantas palavras raras dois lançamentos têm em comum. Serve para ordenar candidatos."""
+    raras = _raras(itens)
+    return lambda a, b: _comum(raras.get(a, set()), raras.get(b, set()))
+
+def automaticas(itens, ocupadas):
+    """Pares mesma data + mesmo valor, somente quando únicos nos dois lados e sem nomes diferentes
+    nos históricos (ex.: venda para A e devolução de B no mesmo dia e valor ficam como sugestão)."""
+    raras = _raras(itens)
+    abertos = [x for x in itens if x['k'] not in ocupadas and not x.get('anterior')]
+    grupo = defaultdict(lambda: {'D': [], 'C': []})
+    for x in abertos: grupo[(x['data'], x['valor'])][x['lado']].append(x)
+    def conflito(a, b):
+        ra, rb = raras.get(a, set()), raras.get(b, set())
+        return bool(ra) and bool(rb) and not _comum(ra, rb)
+    return [(g['D'][0]['k'], g['C'][0]['k']) for g in grupo.values() if len(g['D']) == 1 and len(g['C']) == 1 and not conflito(g['D'][0]['k'], g['C'][0]['k'])]
+
+
+def sugestoes(itens, ocupadas, janela=JANELA_SUGESTAO):
+    """Mesmo valor em datas diferentes (até `janela` dias), pareados pelo menor intervalo; cada
+    lançamento entra em no máximo uma sugestão."""
+    abertos = [x for x in itens if x['k'] not in ocupadas and not x.get('anterior')]
+    por_valor = defaultdict(lambda: {'D': [], 'C': []})
+    for x in abertos: por_valor[x['valor']][x['lado']].append(x)
+    af = afinidade(itens)
+    cand = []
+    for g in por_valor.values():
+        for d in g['D']:
+            for c in g['C']:
+                dias = _dias(d['data'], c['data'])
+                if dias <= janela: cand.append((-af(d['k'], c['k']), dias, d['data'], d['k'], c['k']))
+    usados, out = set(), []
+    for naf, dias, _, dk, ck in sorted(cand):
+        if dk in usados or ck in usados: continue
+        usados.update((dk, ck)); out.append({'debito': dk, 'credito': ck, 'dias': dias, 'afinidade': -naf})
+    return out
+
+
+def combinacoes(alvo_itens, outros, max_itens=5, limite=6, janela=JANELA_COMBINACAO, max_cand=32, af=None):
+    """Subconjuntos de `outros` (lado oposto, em aberto) cuja soma é exatamente a soma de `alvo_itens`.
+    Busca por tamanho crescente; desempate pela distância de datas."""
+    alvo = sum(int(Decimal(x['valor']) * 100) for x in alvo_itens)
+    ref = min(x['data'] for x in alvo_itens)
+    cand = [x for x in outros if _dias(x['data'], ref) <= janela and 0 < int(Decimal(x['valor']) * 100) <= alvo]
+    perto = (lambda x: -max(af(a['k'], x['k']) for a in alvo_itens)) if af else (lambda x: 0)
+    cand.sort(key=lambda x: (perto(x), _dias(x['data'], ref)))
+    cand = cand[:max_cand]
+    vals = [int(Decimal(x['valor']) * 100) for x in cand]
+    ordem = sorted(range(len(cand)), key=lambda i: -vals[i])
+    sufixo = [0] * (len(ordem) + 1)
+    for j in range(len(ordem) - 1, -1, -1): sufixo[j] = sufixo[j + 1] + vals[ordem[j]]
+    achados = []
+
+    def busca(j, resto, escolha, n):
+        if len(achados) >= 200: return
+        if resto == 0 and len(escolha) == n:
+            achados.append(list(escolha)); return
+        if len(escolha) >= n or j >= len(ordem) or resto < 0 or sufixo[j] < resto: return
+        i = ordem[j]
+        if vals[i] <= resto:
+            escolha.append(i); busca(j + 1, resto - vals[i], escolha, n); escolha.pop()
+        busca(j + 1, resto, escolha, n)
+
+    for n in range(1, max_itens + 1):
+        busca(0, alvo, [], n)
+        if achados: break
+    achados.sort(key=lambda s: (sum(perto(cand[i]) for i in s), sum(_dias(cand[i]['data'], ref) for i in s)))
+    return [[cand[i]['k'] for i in sorted(s, key=lambda i: cand[i]['data'])] for s in achados[:limite]]
+
+
+# ---------------------------------------------------------------- persistência
+
+def _conta(db, cid, conta):
+    r = db.execute('SELECT classificacao,nome,inicio,fim,sha256,filename,saldo_anterior,total_debito,total_credito,saldo_final,lancamentos_json,imported_at FROM razao_v14_contas WHERE company_id=? AND conta=?', (cid, conta)).fetchone()
+    if not r: raise HTTPException(404, 'Razão desta conta ainda não importado')
+    k = ('classificacao', 'nome', 'inicio', 'fim', 'sha256', 'filename', 'saldo_anterior', 'total_debito', 'total_credito', 'saldo_final', 'itens', 'imported_at')
+    d = dict(zip(k, r)); d['itens'] = json.loads(d['itens']); d['conta'] = conta
+    return d
+
+
+def _ativas(db, cid, conta):
+    out = []
+    for i, t, dj, cj, dif, nota, em in db.execute('SELECT id,tipo,debitos_json,creditos_json,diferenca,nota,criado_em FROM razao_v14_conciliacoes WHERE company_id=? AND conta=? AND desfeito_em IS NULL ORDER BY criado_em', (cid, conta)):
+        out.append({'id': i, 'tipo': t, 'debitos': json.loads(dj), 'creditos': json.loads(cj), 'diferenca': dif, 'nota': nota, 'criado_em': em})
+    return out
+
+
+def _grava(db, cid, conta, tipo, debitos, creditos, diferenca=Z, nota=''):
+    mid = uuid.uuid4().hex[:16]
+    db.execute('INSERT INTO razao_v14_conciliacoes VALUES (?,?,?,?,?,?,?,?,?,NULL)', (mid, cid, conta, tipo, json.dumps(debitos), json.dumps(creditos), str(diferenca), nota, agora()))
+    return mid
+
+
+def _ocupadas(itens_por_k, ativas):
+    """Chaves já conciliadas e conciliações cujos lançamentos não existem no Razão atual."""
+    ocup, orfas = {}, []
+    for m in ativas:
+        ks = m['debitos'] + m['creditos']
+        if all(k in itens_por_k for k in ks):
+            for k in ks:
+                if not k.startswith('ANT|'): ocup[k] = m['id']
+        else: orfas.append(m)
+    return ocup, orfas
+
+
+def _auto(db, cid, conta, itens):
+    por_k = {x['k']: x for x in itens}
+    ocup, _ = _ocupadas(por_k, _ativas(db, cid, conta))
+    pares = automaticas(itens, ocup)
+    for d, c in pares: _grava(db, cid, conta, 'automatica', [d], [c])
+    if pares: _trilha(db, cid, conta, 'automatica', {'pares': len(pares)})
+    return len(pares)
+
+
+@router.post('/company/{company_id}/razao')
+async def importar(company_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    form = await req.form(max_files=1, max_fields=2)
+    try:
+        up = form.get('file')
+        if not up or not str(up.filename or '').lower().endswith('.pdf'): raise HTTPException(422, 'Envie o Razão em PDF exportado da Domínio')
+        raw = await up.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES: raise HTTPException(413, 'Arquivo acima de 25 MB')
+        filename = str(up.filename)[:200]
+    finally:
+        await form.close()
+    import razao_dominio
+    from starlette.concurrency import run_in_threadpool
+    try:
+        lido = await run_in_threadpool(razao_dominio.ler, raw)   # leitura longa não trava as outras telas
+    except Exception:
+        raise HTTPException(422, 'Não foi possível ler o PDF como Razão da Domínio')
+    with _db() as db:
+        cnpj, _ = company_record(db, cid)
+        if lido['metadata']['cnpj'] and lido['metadata']['cnpj'] != cnpj:
+            raise HTTPException(409, 'O Razão é de outro CNPJ. Confira a empresa antes de importar.')
+        if not lido['conferido']:
+            raise HTTPException(422, {'mensagem': 'A leitura não fechou com os saldos do relatório; nada foi gravado.', 'avisos': lido['avisos'][:20]})
+        _schema(db)
+        sha = hashlib.sha256(raw).hexdigest()
+        pasta = hub_api.STORE / 'razao_files' / cid; pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / f'{sha}.pdf').write_bytes(raw)
+        contas = []
+        for c in lido['contas']:
+            itens = chaves(c['lancamentos'])
+            db.execute('INSERT OR REPLACE INTO razao_v14_contas VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
+                cid, c['codigo'], c['classificacao'], c['nome'], lido['metadata']['inicio'], lido['metadata']['fim'], sha, filename,
+                str(c['saldo_anterior']), str(c['total_debito']), str(c['total_credito']), str(c['saldo_final']), json.dumps(itens, ensure_ascii=False), agora()))
+            _trilha(db, cid, c['codigo'], 'importacao', {'arquivo': filename, 'sha256': sha, 'lancamentos': len(itens), 'periodo': [lido['metadata']['inicio'], lido['metadata']['fim']]})
+            auto = _auto(db, cid, c['codigo'], itens)
+            contas.append({'conta': c['codigo'], 'classificacao': c['classificacao'], 'nome': c['nome'], 'lancamentos': len(itens), 'automaticas': auto})
+    return {'contas': contas, 'periodo': [lido['metadata']['inicio'], lido['metadata']['fim']]}
+
+
+@router.get('/company/{company_id}/razao')
+def listar(company_id: str, req: Request):
+    _local(req, False); cid = only(company_id)
+    with _db() as db:
+        _schema(db)
+        rows = db.execute('SELECT conta,classificacao,nome,inicio,fim,filename,imported_at,lancamentos_json FROM razao_v14_contas WHERE company_id=? ORDER BY classificacao', (cid,)).fetchall()
+        out = []
+        for conta, cl, nome, ini, fim, fn, em, lj in rows:
+            itens = json.loads(lj); por_k = {x['k']: x for x in itens}
+            ocup, _ = _ocupadas(por_k, _ativas(db, cid, conta))
+            out.append({'conta': conta, 'classificacao': cl, 'nome': nome, 'inicio': ini, 'fim': fim, 'arquivo': fn, 'importado_em': em,
+                        'lancamentos': len(itens), 'conciliados': len(ocup)})
+    return {'contas': out}
+
+
+def _visao(db, cid, conta):
+    c = _conta(db, cid, conta); itens = c['itens']
+    ant = item_anterior(c['saldo_anterior'], c['inicio'])
+    if ant: itens = [ant] + itens
+    por_k = {x['k']: x for x in itens}
+    ativas = _ativas(db, cid, conta); ocup, orfas = _ocupadas(por_k, ativas)
+    for x in itens: x['conciliacao'] = ocup.get(x['k'])
+    if ant:
+        validas = set(ocup.values())
+        usos = [m for m in ativas if ant['k'] in m['debitos'] + m['creditos'] and m['id'] in validas]
+        abatido = sum((Decimal(por_k[k]['valor']) for m in usos for k in (m['creditos'] if ant['lado'] == 'D' else m['debitos'])), Z)
+        ant['abatido'] = str(abatido); ant['restante'] = str(Decimal(ant['valor']) - abatido)
+        ant['usos'] = [m['id'] for m in usos]
+        if Decimal(ant['restante']) == Z and usos: ant['conciliacao'] = usos[-1]['id']
+    def aberto(x): return Decimal(x['restante']) if x.get('anterior') else (Decimal(x['valor']) if x['conciliacao'] is None else Z)
+    soma = lambda lado, ab: sum(((aberto(x) if ab else Decimal(x['valor']) - aberto(x)) for x in itens if x['lado'] == lado), Z)
+    reais = [x for x in itens if not x.get('anterior')]
+    resumo = {'saldo_anterior': c['saldo_anterior'], 'total_debito': c['total_debito'], 'total_credito': c['total_credito'], 'saldo_final': c['saldo_final'],
+              'debito_aberto': str(soma('D', True)), 'credito_aberto': str(soma('C', True)),
+              'debito_conciliado': str(soma('D', False)), 'credito_conciliado': str(soma('C', False)),
+              'anterior_restante': ant['restante'] if ant else '0',
+              'itens_abertos': sum(1 for x in reais if x['conciliacao'] is None), 'itens': len(reais)}
+    resumo['diferenca_aberta'] = str(Decimal(resumo['debito_aberto']) - Decimal(resumo['credito_aberto']))
+    # saldo final = saldo anterior + (abertos D − abertos C) + (conciliados D − conciliados C); o último termo
+    # é a soma das diferenças justificadas
+    resumo['diferencas_justificadas'] = str(sum((Decimal(m['diferenca']) for m in ativas if m['id'] in set(ocup.values())), Z))
+    return c, itens, ativas, ocup, orfas, resumo
+
+
+@router.get('/company/{company_id}/razao/{conta}')
+def ver(company_id: str, conta: str, req: Request):
+    _local(req, False); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    with _db() as db:
+        _schema(db)
+        nome_emp = company_record(db, cid)[1]
+        c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
+        sug = sugestoes(itens, ocup)
+        historico = [dict(zip(('acao', 'detalhe', 'em'), (a, json.loads(d), em))) for a, d, em in db.execute('SELECT acao,detalhe_json,em FROM razao_v14_trilha WHERE company_id=? AND conta=? ORDER BY id DESC LIMIT 30', (cid, conta))]
+    usadas = set(ocup.values())
+    return {'empresa': nome_emp, 'conta': {k: c[k] for k in ('conta', 'classificacao', 'nome', 'inicio', 'fim', 'filename', 'imported_at')},
+            'itens': itens, 'conciliacoes': [m for m in ativas if m['id'] in usadas], 'orfas': orfas,
+            'sugestoes': sug, 'resumo': resumo, 'trilha': historico}
+
+
+async def _json(req):
+    try: return await req.json()
+    except Exception: raise HTTPException(422, 'Corpo inválido')
+
+
+@router.post('/company/{company_id}/razao/{conta}/conciliar')
+async def conciliar(company_id: str, conta: str, req: Request):
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    body = await _json(req)
+    deb, cre = list(dict.fromkeys(body.get('debitos') or [])), list(dict.fromkeys(body.get('creditos') or []))
+    nota = str(body.get('nota') or '').strip()[:500]
+    if not deb or not cre: raise HTTPException(422, 'Selecione ao menos um débito e um crédito')
+    if len(deb) + len(cre) > 400: raise HTTPException(422, 'Seleção grande demais')
+    with _db() as db:
+        _schema(db)
+        c, itens, ativas, ocup, orfas, _ = _visao(db, cid, conta)
+        por_k = {x['k']: x for x in itens}
+        for k, lado in [(k, 'D') for k in deb] + [(k, 'C') for k in cre]:
+            x = por_k.get(k)
+            if not x or x['lado'] != lado: raise HTTPException(422, 'Lançamento não encontrado no Razão atual')
+            if k in ocup: raise HTTPException(409, 'Algum lançamento selecionado já está conciliado')
+        ant = next((por_k[k] for k in deb + cre if por_k[k].get('anterior')), None)
+        if ant:
+            mesmo, outro = (deb, cre) if ant['lado'] == 'D' else (cre, deb)
+            if len(mesmo) != 1: raise HTTPException(422, 'O saldo anterior é abatido sozinho: selecione só ele do seu lado')
+            t = sum((Decimal(por_k[k]['valor']) for k in outro), Z)
+            if t > Decimal(ant['restante']): raise HTTPException(422, f"Os lançamentos somam mais que o saldo anterior restante ({ant['restante']})")
+            dif, tipo = Z, 'saldo_anterior'
+        else:
+            dif = sum((Decimal(por_k[k]['valor']) for k in deb), Z) - sum((Decimal(por_k[k]['valor']) for k in cre), Z)
+            if dif != Z and len(nota) < 5: raise HTTPException(422, 'Há diferença entre débitos e créditos: escreva a justificativa (ex.: desconto concedido, juros)')
+            tipo = 'manual' if body.get('origem') not in ('sugestao', 'combinacao') else body['origem']
+        mid = _grava(db, cid, conta, tipo, deb, cre, dif, nota)
+        _trilha(db, cid, conta, 'conciliacao', {'id': mid, 'tipo': tipo, 'debitos': len(deb), 'creditos': len(cre), 'diferenca': str(dif), 'nota': nota})
+    return {'id': mid, 'diferenca': str(dif)}
+
+
+@router.post('/company/{company_id}/razao/{conta}/sugestoes')
+async def aceitar_sugestoes(company_id: str, conta: str, req: Request):
+    """Aceita sugestões em lote: [{debito, credito}] — cada par é validado (mesmo valor, em aberto)."""
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    pares = (await _json(req)).get('pares') or []
+    if not isinstance(pares, list) or len(pares) > 2000: raise HTTPException(422, 'Lista inválida')
+    with _db() as db:
+        _schema(db)
+        c, itens, ativas, ocup, orfas, _ = _visao(db, cid, conta)
+        por_k = {x['k']: x for x in itens}; usados = set(ocup); feitos = 0
+        for p in pares:
+            d, cc = por_k.get(str(p.get('debito'))), por_k.get(str(p.get('credito')))
+            if not d or not cc or d['lado'] != 'D' or cc['lado'] != 'C' or d['valor'] != cc['valor'] or d['k'] in usados or cc['k'] in usados: continue
+            _grava(db, cid, conta, 'sugestao', [d['k']], [cc['k']]); usados.update((d['k'], cc['k'])); feitos += 1
+        _trilha(db, cid, conta, 'sugestoes_aceitas', {'pares': feitos, 'enviados': len(pares)})
+    return {'conciliados': feitos}
+
+
+@router.post('/company/{company_id}/razao/{conta}/automatica')
+def rodar_automatica(company_id: str, conta: str, req: Request):
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    with _db() as db:
+        _schema(db); c = _conta(db, cid, conta)
+        n = _auto(db, cid, conta, c['itens'])
+    return {'conciliados': n}
+
+
+@router.post('/company/{company_id}/razao/{conta}/combinar')
+async def combinar(company_id: str, conta: str, req: Request):
+    """Para os lançamentos escolhidos (um lado), procura no outro lado conjuntos em aberto com a mesma soma."""
+    _local(req, False); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    ks = (await _json(req)).get('chaves') or []
+    with _db() as db:
+        _schema(db)
+        c, itens, ativas, ocup, orfas, _ = _visao(db, cid, conta)
+    por_k = {x['k']: x for x in itens}
+    alvo = [por_k[k] for k in ks if k in por_k and k not in ocup and not por_k[k].get('anterior')]
+    if not alvo or len({x['lado'] for x in alvo}) != 1: raise HTTPException(422, 'Escolha lançamentos em aberto de um só lado')
+    lado = alvo[0]['lado']
+    outros = [x for x in itens if x['lado'] != lado and x['k'] not in ocup and not x.get('anterior')]
+    return {'lado_alvo': lado, 'combinacoes': combinacoes(alvo, outros, af=afinidade(itens))}
+
+
+@router.delete('/company/{company_id}/razao/{conta}/conciliacao/{mid}')
+def desfazer(company_id: str, conta: str, mid: str, req: Request):
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta) or not re.fullmatch(r'[0-9a-f]{16}', mid): raise HTTPException(422, 'Identificador inválido')
+    with _db() as db:
+        _schema(db)
+        n = db.execute('UPDATE razao_v14_conciliacoes SET desfeito_em=? WHERE id=? AND company_id=? AND conta=? AND desfeito_em IS NULL', (agora(), mid, cid, conta)).rowcount
+        if not n: raise HTTPException(404, 'Conciliação não encontrada')
+        _trilha(db, cid, conta, 'desfeita', {'id': mid})
+    return {'desfeita': True}
+
+
+@router.post('/company/{company_id}/razao/{conta}/desfazer-automaticas')
+def desfazer_automaticas(company_id: str, conta: str, req: Request):
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    with _db() as db:
+        _schema(db)
+        n = db.execute("UPDATE razao_v14_conciliacoes SET desfeito_em=? WHERE company_id=? AND conta=? AND tipo='automatica' AND desfeito_em IS NULL", (agora(), cid, conta)).rowcount
+        _trilha(db, cid, conta, 'automaticas_desfeitas', {'quantidade': n})
+    return {'desfeitas': n}
+
+
+@router.delete('/company/{company_id}/razao/{conta}')
+def excluir(company_id: str, conta: str, req: Request):
+    """Remove o Razão importado. As conciliações ficam guardadas e voltam se o Razão for reimportado."""
+    _local(req); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    with _db() as db:
+        _schema(db)
+        if not db.execute('DELETE FROM razao_v14_contas WHERE company_id=? AND conta=?', (cid, conta)).rowcount: raise HTTPException(404, 'Razão não encontrado')
+        _trilha(db, cid, conta, 'razao_excluido', {})
+    return {'excluido': True}
+
+
+@router.get('/company/{company_id}/razao/{conta}/abertos.xlsx')
+def abertos_xlsx(company_id: str, conta: str, req: Request):
+    """Composição do saldo: lançamentos em aberto, para conferir ou mandar ao cliente."""
+    _local(req, False); cid = only(company_id)
+    if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    with _db() as db:
+        _schema(db)
+        nome_emp = company_record(db, cid)[1]
+        c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
+    wb = Workbook(); ws = wb.active; ws.title = 'Em aberto'
+    tinta, fino = '121A2B', Side(style='thin', color='D5D9E0')
+    ws['A1'] = nome_emp; ws['A1'].font = Font(bold=True, size=13, color=tinta)
+    ws['A2'] = f"Composição do saldo em aberto · conta {c['conta']} – {c['classificacao']} {c['nome']}"; ws['A2'].font = Font(size=11, color=tinta)
+    ws['A3'] = f"Razão de {c['inicio']} a {c['fim']} · o saldo anterior aparece pelo valor ainda não abatido"; ws['A3'].font = Font(size=9, color='5B6475')
+    cab = ['Data', 'Número', 'Histórico', 'C/Part.', 'Débito', 'Crédito', 'Dias em aberto']
+    ws.append([]); ws.append(cab)
+    for cell in ws[5]:
+        cell.font = Font(bold=True, color='FFFFFF'); cell.fill = PatternFill('solid', fgColor=tinta); cell.alignment = Alignment(vertical='center')
+    fim = date.fromisoformat(_iso(c['fim']))
+    linha = 6
+    for x in sorted((x for x in itens if x['conciliacao'] is None), key=lambda x: (x['data'], x['i'])):
+        v = Decimal(x['restante']) if x.get('anterior') else Decimal(x['valor'])
+        ws.append([date.fromisoformat(x['data']), x['numero'], 'Saldo anterior ainda não abatido' if x.get('anterior') else x['historico'], x['contrapartida'], v if x['lado'] == 'D' else None, v if x['lado'] == 'C' else None, (fim - date.fromisoformat(x['data'])).days])
+        linha += 1
+    ws.append([]); total = linha + 1
+    ws.cell(total, 3, 'Totais em aberto').font = Font(bold=True)
+    ws.cell(total, 5, f'=SUM(E6:E{linha - 1})'); ws.cell(total, 6, f'=SUM(F6:F{linha - 1})')
+    ws.cell(total + 1, 3, 'Saldo em aberto (débitos − créditos)').font = Font(bold=True)
+    ws.cell(total + 1, 6, f'=E{total}-F{total}')
+    for r in ws.iter_rows(min_row=6, max_row=total + 1):
+        r[0].number_format = 'DD/MM/YYYY'
+        for cell in r[4:6]: cell.number_format = '#,##0.00;[Red]-#,##0.00'
+        for cell in r: cell.border = Border(bottom=fino)
+    for col, w in zip('ABCDEFG', (11, 10, 62, 9, 15, 15, 13)): ws.column_dimensions[col].width = w
+    ws.freeze_panes = 'A6'; ws.auto_filter.ref = f'A5:G{max(linha - 1, 6)}'
+    # aba das conciliações feitas (trilha resumida)
+    w2 = wb.create_sheet('Conciliações'); w2.append(['Tipo', 'Débitos', 'Créditos', 'Diferença', 'Justificativa', 'Em'])
+    for cell in w2[1]: cell.font = Font(bold=True)
+    por_k = {x['k']: x for x in itens}
+    for m in ativas:
+        if all(k in por_k for k in m['debitos'] + m['creditos']):
+            fmt = lambda ks: '; '.join(f"{por_k[k]['data'][8:]}/{por_k[k]['data'][5:7]} {por_k[k]['valor']}" for k in ks)
+            w2.append([m['tipo'], fmt(m['debitos']), fmt(m['creditos']), Decimal(m['diferenca']), m['nota'], m['criado_em'][:16].replace('T', ' ')])
+    for col, w in zip('ABCDEF', (12, 50, 50, 12, 40, 17)): w2.column_dimensions[col].width = w
+    buf = io.BytesIO(); wb.save(buf)
+    nome = f"razao_{c['conta']}_em_aberto.xlsx"
+    return Response(buf.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': f'attachment; filename="{nome}"'})
