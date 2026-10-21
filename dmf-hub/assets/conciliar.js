@@ -54,12 +54,12 @@
 
   /* ---------------- início ---------------- */
   async function bootstrap() { S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf; }
-  async function boot() { await bootstrap(); await loadCompanies(new URLSearchParams(location.search).get('empresa') || recall('cid')); }
+  async function boot() { await bootstrap(); await loadCompanies((window.DMF && window.DMF.cid) || recall('cid')); }
   async function loadCompanies(want) {
     S.companies = (await api('/api/v4/companies')).companies || [];
     const sel = $('company');
-    sel.innerHTML = S.companies.map(x => `<option value="${esc(x.id)}">${esc(x.name)} · ${esc(fmtCnpj(x.cnpj))}</option>`).join('') + '<option value="__new">+ Cadastrar nova empresa</option>';
-    if (!S.companies.length) { sel.value = '__new'; return startNewCompany(); }
+    sel.innerHTML = S.companies.map(x => `<option value="${esc(x.id)}">${esc(x.name)} · ${esc(fmtCnpj(x.cnpj))}</option>`).join('');
+    if (!S.companies.length) { location.replace('/'); return; }   // empresas são cadastradas na tela de entrada
     sel.value = S.companies.some(x => x.id === want) ? want : S.companies[0].id;
     await loadCompany(sel.value);
   }

@@ -1,0 +1,103 @@
+"""Demonstrativos — DRE a partir do Balancete, mapeamento editável, comparação e gestão de
+relatórios importados. Dados sintéticos."""
+import io
+import json
+
+from openpyxl import load_workbook
+
+import demonstrativos_v1 as M
+from test_radar_v2 import BALANCETE, PLANO, client, _linha  # noqa: F401  (fixture e dados sintéticos)
+
+
+def test_regras_de_classificacao():
+    anc = ['CONTAS DE RESULTADO - CUSTOS E DESPESAS', 'DESPESAS OPERACIONAIS', 'DESPESAS ADMINISTRATIVAS']
+    assert M.linha_padrao('4.2.2.01', 'SALÁRIOS', anc) == 'desp_admin'
+    assert M.linha_padrao('4.2.2.08', 'JUROS DE MORA', anc + ['DESPESAS FINANCEIRAS']) == 'desp_fin'
+    assert M.linha_padrao('4.2.1.01', 'PROPAGANDA', ['X', 'DESPESAS OPERACIONAIS', 'DESPESAS COM VENDAS']) == 'desp_vendas'
+    assert M.linha_padrao('4.3.1', 'IRPJ', ['X', 'PROVISÕES']) == 'ir_csll'
+    assert M.linha_padrao('4.3.2', 'CSLL', ['X', 'PROVISÕES']) == 'ir_csll'
+    assert M.linha_padrao('3.1.2.03', '(-) COFINS', ['X', 'RECEITAS', '(-) DEDUÇÕES']) == 'impostos_vendas'
+    assert M.linha_padrao('3.1.2.01', '(-) DEVOLUÇÕES', ['X', 'RECEITAS', '(-) DEDUÇÕES']) == 'devolucoes'
+    assert M.linha_padrao('4.1.1', 'CUSTO DAS MERCADORIAS', ['X', 'CUSTOS']) == 'custos'
+    assert M.tipo_periodo('01/04/2026', '30/06/2026') == '2º trimestre de 2026'
+    assert M.tipo_periodo('01/01/2025', '31/12/2025') == 'Exercício de 2025'
+    assert M.tipo_periodo('01/03/2026', '31/03/2026') == 'Mensal · março de 2026'
+
+
+def test_dre_confere_com_o_balancete_e_aceita_reclassificacao():
+    m = M.montar(BALANCETE, {})
+    assert m['check']['ok'] and m['check']['by_groups'] == 400
+    s = {l['label']: l['value'] for l in M.demonstracao(m) if l['kind'] != 'title'}
+    assert s['Receita operacional bruta'] == '3000.00'
+    assert s['Receita operacional líquida'] == '2890.00' and s['Lucro bruto'] == '1090.00'
+    assert s['Resultado antes do resultado financeiro'] == '440.00'
+    assert s['Lucro (prejuízo) líquido do período'] == '400.00'
+    # salários reclassificados como despesa com vendas: muda a linha, não o resultado
+    m2 = M.montar(BALANCETE, {'44': 'desp_vendas'})
+    s2 = {l['label']: l['value'] for l in M.demonstracao(m2) if l['kind'] != 'title'}
+    assert s2['Despesas com vendas'] == '-650.00' and 'Despesas gerais e administrativas' not in s2
+    assert s2['Lucro (prejuízo) líquido do período'] == '400.00'
+
+
+def test_balancete_com_encerramento_gera_aviso():
+    zerado = json.loads(json.dumps(BALANCETE))
+    for r in zerado['rows']:
+        if r['classificacao'] in ('3', '4'):
+            r['debito'] = r['credito'] = '5000'
+    assert any('encerramento' in w for w in M.montar(zerado, {})['warnings'])
+
+
+def _grava(db, version, rid, reg, quando):
+    db.execute('INSERT INTO analysis_v1 VALUES (?,?,?,?,?,?,?,?)', (rid, 'a', 'balancete', rid * 8, version, rid + '.pdf', json.dumps(reg), quando))
+
+
+def test_rotas_dre_comparacao_excel_e_exclusao(client):
+    t, h = client
+    assert t.get('/api/v13/company/a/dre').json()['statement'] is None
+    from hub_api import _db
+    import demonstrativos_v1
+    anterior = json.loads(json.dumps(BALANCETE))
+    anterior['metadata'].update(start='01/10/2025', end='31/12/2025')
+    for r in anterior['rows']:
+        if r['classificacao'] in ('3.1.1.01', '3.1.1', '3.1', '3'):
+            r['credito'] = str(float(r['credito']) - 500)            # receita menor no período anterior
+    with _db() as db:
+        demonstrativos_v1._schema(db)
+        version = db.execute('SELECT id FROM plan_versions WHERE company_id=?', ('a',)).fetchone()[0]
+        _grava(db, version, 'q4', anterior, '2026-01-10')
+        _grava(db, version, 'q1', BALANCETE, '2026-04-10')
+    d = t.get('/api/v13/company/a/dre?compare=q4').json()
+    assert d['base']['id'] == 'q1' and d['compare']['id'] == 'q4' and d['check']['ok']
+    final = d['statement'][-1]
+    assert final['label'].startswith('Lucro') and final['value'] == '400.00' and final['compare'] == '-100.00'
+    rb = next(l for l in d['statement'] if l['label'] == 'Receita operacional bruta')
+    assert rb['ah'] == '20.00' and rb['av'] == str(round(3000 / 2890 * 100, 2))
+    # reclassificação gravada e desfeita
+    assert t.post('/api/v13/company/a/dre/map', json={'code': '44', 'line': 'desp_vendas'}).status_code == 403
+    assert t.post('/api/v13/company/a/dre/map', json={'code': '44', 'line': 'xxx'}, headers=h).status_code == 422
+    assert t.post('/api/v13/company/a/dre/map', json={'code': '44', 'line': 'desp_vendas'}, headers=h).status_code == 200
+    assert next(a for a in t.get('/api/v13/company/a/dre').json()['accounts'] if a['code'] == '44')['line'] == 'desp_vendas'
+    t.post('/api/v13/company/a/dre/map', json={'code': '44', 'line': ''}, headers=h)
+    assert next(a for a in t.get('/api/v13/company/a/dre').json()['accounts'] if a['code'] == '44')['custom'] is False
+    # Excel
+    x = t.get('/api/v13/company/a/dre.xlsx?compare=q4')
+    wb = load_workbook(io.BytesIO(x.content))
+    assert wb.sheetnames == ['DRE', 'Contas'] and wb['DRE']['A3'].value == 'Demonstração do Resultado do Exercício'
+    # assinaturas
+    assert t.post('/api/v13/company/a/dre/settings', json={'contador': 'Fulana de Tal', 'crc': 'CRC-PR 000000/O-0'}, headers=h).json()['settings']['crc'] == 'CRC-PR 000000/O-0'
+    # relatórios importados: lista e exclusão
+    r = t.get('/api/v13/company/a/reports').json()
+    assert [b['id'] for b in r['balancetes']] == ['q1', 'q4']
+    assert t.delete('/api/v13/company/a/reports/balancete/q1').status_code == 403
+    assert t.delete('/api/v13/company/a/reports/balancete/q1', headers=h).json() == {'deleted': True}
+    assert t.get('/api/v13/company/a/dre').json()['base']['id'] == 'q4'          # passa a usar o anterior
+    assert t.delete('/api/v13/company/a/reports/balancete/q1', headers=h).status_code == 404
+    assert t.delete('/api/v13/company/a/reports/outro/x', headers=h).status_code == 422
+
+
+def test_lista_de_empresas_da_tela_de_entrada(client):
+    t, h = client
+    c = t.get('/api/v13/companies').json()['companies']
+    assert len(c) == 1 and c[0]['id'] == 'a' and c[0]['plan_count'] == len(PLANO) and c[0]['last_activity']
+    assert t.get('/').status_code == 200 and 'empresas.js' in t.get('/').text
+    assert t.get('/demonstrativos').status_code == 200 and t.get('/empresa').status_code == 200

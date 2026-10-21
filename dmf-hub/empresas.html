@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Empresas · DMF Hub</title>
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/empresas.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="empresas"></div>
+<main class="start">
+  <section class="s-head">
+    <div>
+      <h1>Empresas</h1>
+      <p class="lead">Escolha a empresa para trabalhar. Cada uma tem seu plano de contas, seus relatórios e suas conciliações.</p>
+    </div>
+    <div class="s-actions">
+      <button type="button" class="btn primary" id="btnNew">Nova empresa</button>
+    </div>
+  </section>
+
+  <section class="new" id="newPanel" hidden aria-labelledby="newT">
+    <h2 id="newT">Nova empresa</h2>
+    <form id="fNew" class="new-grid" autocomplete="off">
+      <label class="fld">CNPJ<input id="nCnpj" inputmode="numeric" maxlength="18" required placeholder="00.000.000/0000-00"></label>
+      <div class="lookup"><button type="button" class="btn ghost" id="btnLookup">Buscar dados pelo CNPJ</button><small id="lookupMsg" class="muted">Consulta pública (BrasilAPI); precisa de internet.</small></div>
+      <label class="fld span2">Razão social<input id="nName" required maxlength="250"></label>
+      <label class="fld">Regime tributário<select id="nTax"><option>Lucro Real</option><option>Lucro Presumido</option><option>Simples Nacional</option><option>Outro / confirmar</option></select></label>
+      <label class="fld">Código na Domínio<span class="opt">opcional</span><input id="nCode" inputmode="numeric" maxlength="7" placeholder="ex.: 546"></label>
+      <p class="err" id="newErr" hidden></p>
+      <div class="new-actions"><button type="button" class="btn ghost" id="btnCancel">Cancelar</button><button class="btn primary">Cadastrar e entrar</button></div>
+    </form>
+  </section>
+
+  <div class="s-tools">
+    <label class="search"><span class="sr-only">Buscar empresa</span><input type="search" id="q" placeholder="Buscar por nome ou CNPJ"></label>
+    <span class="muted small" id="count"></span>
+  </div>
+  <ul class="companies" id="list" aria-label="Empresas cadastradas"></ul>
+
+  <footer class="s-foot">
+    <span>Tudo fica neste computador. Nada é lançado na Domínio pelo Hub.</span>
+    <a href="/api/v5/backup" download>Baixar backup de todas as empresas</a>
+  </footer>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/nav.js"></script>
+<script src="/assets/empresas.js"></script>
+</body>
+</html>

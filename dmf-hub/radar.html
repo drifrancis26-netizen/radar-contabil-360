@@ -10,29 +10,13 @@
 <link rel="stylesheet" href="/assets/radar.css">
 </head>
 <body class="app">
-<aside class="rail" aria-label="Navegação">
-  <a class="rail-brand" href="/" aria-label="DMF Hub, início">
-    <span class="rail-mark" aria-hidden="true">D</span>
-    <span class="rail-name">DMF Hub</span>
-  </a>
-  <nav class="rail-nav">
-    <a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/></svg>Início</a>
-    <a href="/conciliar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h11m0 0-3-3m3 3-3 3M19 16H8m0 0 3-3m-3 3 3 3"/></svg>Conciliação</a>
-    <a href="/radar" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg>Radar 360</a>
-    <a href="/workspace#fiscal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h7l4 4v12H7z M14 4v4h4 M10 13h5 M10 16h5"/></svg>Fiscal × Contábil</a>
-  </nav>
-  <div class="rail-foot">
-    <span>Processamento local</span>
-    <small>Os relatórios ficam neste computador. Nada é lançado na Domínio.</small>
-  </div>
-</aside>
-
+<div id="appbar" data-active="radar"></div>
 <div class="page">
   <header class="topline">
-    <label class="co"><span class="sr-only">Empresa</span><select id="company"></select></label>
+    <h1 class="tl">Radar 360</h1>
     <div id="period" class="period"></div>
     <div class="top-actions">
-      <button type="button" class="btn ghost" id="btnImport">Importar relatórios</button>
+      <button type="button" class="btn ghost" id="btnImport">Relatórios</button>
       <button type="button" class="btn ghost" id="btnPrint">Exportar PDF</button>
       <button type="button" class="btn primary" id="btnPresent">Apresentar</button>
     </div>
@@ -105,7 +89,7 @@
 
 <dialog id="importDlg" class="dialog wide" aria-labelledby="impTitle">
   <form method="dialog" class="imp">
-    <h2 id="impTitle">Importar relatórios da Domínio</h2>
+    <h2 id="impTitle">Relatórios da Domínio</h2>
     <p class="muted">Os dois juntos montam o painel completo. Exporte em PDF, do mesmo período.</p>
     <div class="imp-grid">
       <label class="imp-drop" data-kind="cmp">
@@ -121,12 +105,18 @@
         <em data-status="bal"></em>
       </label>
     </div>
+    <div class="imp-saved">
+      <h3>Relatórios importados</h3>
+      <p class="muted small">O Radar usa o mais recente de cada tipo. Para corrigir, importe a versão nova ou exclua a errada: o anterior volta a valer.</p>
+      <div class="imp-cols"><div><h4>Comparativos</h4><ul class="rep-list" id="repCmp"></ul></div><div><h4>Balancetes</h4><ul class="rep-list" id="repBal"></ul></div></div>
+    </div>
     <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
   </form>
 </dialog>
 
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/nav.js"></script>
 <script src="/assets/radar.js"></script>
 </body>
 </html>

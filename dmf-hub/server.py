@@ -92,7 +92,7 @@ async def safety(request:Request,call_next):
 
 @app.get('/')
 async def home():
-    return FileResponse(ROOT/'inicio.html',media_type='text/html')   # v1.1: início novo; o workspace segue em /workspace
+    return FileResponse(ROOT/'empresas.html',media_type='text/html')   # v1.2: lista de empresas; painel da empresa em /empresa
 
 @app.get('/fiscal')
 async def old_fiscal():
@@ -423,3 +423,17 @@ app.include_router(radar_v2_router)
 @app.get("/radar")
 async def radar_page():
     return FileResponse(ROOT/"radar.html",media_type="text/html")
+
+# v1.2 — Demonstrativos contábeis (DRE a partir do Balancete) e gestão dos relatórios importados.
+from demonstrativos_v1 import router as demonstrativos_router
+app.include_router(demonstrativos_router)
+
+@app.get("/demonstrativos")
+async def demonstrativos_page():
+    return FileResponse(ROOT/"demonstrativos.html",media_type="text/html")
+
+@app.get("/empresa")
+async def empresa_page():
+    return FileResponse(ROOT/"inicio.html",media_type="text/html")
+from empresas_v1 import router as empresas_v1_router
+app.include_router(empresas_v1_router)

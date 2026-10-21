@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demonstrativos · DMF Hub</title>
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/demonstrativos.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="demonstrativos"></div>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Demonstrativos</h1>
+    <div class="seg" role="tablist" aria-label="Demonstrativo"><button type="button" role="tab" aria-checked="true">DRE</button></div>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="btnBal">Balancetes</button>
+      <a class="btn ghost" id="btnXlsx" href="#">Excel</a>
+      <button type="button" class="btn primary" id="btnPrint">Imprimir ou salvar PDF</button>
+    </div>
+  </header>
+  <main class="demo">
+    <div id="empty" class="d-empty" hidden></div>
+    <div class="d-grid" id="grid" hidden>
+      <article class="sheet" id="sheet" aria-label="Demonstração do Resultado do Exercício"></article>
+      <aside class="side" aria-label="Opções">
+        <section class="s-box">
+          <label class="fld">Balancete do período<select id="selBase"></select></label>
+          <label class="fld">Comparar com<select id="selComp"></select></label>
+          <div class="opts">
+            <label class="tg"><input type="checkbox" id="optAccounts"> Mostrar as contas de cada linha</label>
+            <label class="tg"><input type="checkbox" id="optAv" checked> Análise vertical (% da receita líquida)</label>
+          </div>
+        </section>
+        <section class="s-box" id="checkBox"></section>
+        <section class="s-box">
+          <h2>Classificação das contas</h2>
+          <p class="muted small">Cada conta analítica de resultado entra numa linha da DRE pela hierarquia do plano. Você pode mudar a linha de qualquer conta; a escolha vale para os próximos balancetes desta empresa.</p>
+          <button type="button" class="btn ghost" id="btnMap">Revisar classificação</button>
+        </section>
+        <section class="s-box">
+          <h2>Assinaturas</h2>
+          <form id="fSign" class="sign-form">
+            <label class="fld">Responsável pela empresa<input id="sResp" maxlength="120"></label>
+            <label class="fld">Cargo<input id="sCargo" maxlength="120" placeholder="Sócio administrador"></label>
+            <label class="fld">Contador<input id="sCont" maxlength="120"></label>
+            <label class="fld">CRC<input id="sCrc" maxlength="120" placeholder="CRC-UF 000000/O-0"></label>
+            <label class="fld">Local<input id="sLocal" maxlength="120" placeholder="Cidade/UF"></label>
+            <button class="btn ghost">Salvar assinaturas</button>
+          </form>
+        </section>
+        <p class="basis">Estrutura conforme a Lei 6.404/76, art. 187, e o CPC 26 (R1), item 82, com despesas classificadas por função.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<dialog id="dlgBal" class="dialog wide" aria-labelledby="balT">
+  <form method="dialog">
+    <h2 id="balT">Balancetes</h2>
+    <p class="muted">Importe o Balancete do período que a DRE vai demonstrar: um mês, um trimestre, o semestre, o ano ou qualquer intervalo. Gere o Balancete <b>sem o encerramento</b> das contas de resultado.</p>
+    <label class="drop" id="balDrop"><input type="file" accept=".pdf,.xlsx,.csv" id="balFile"><b>Importar Balancete</b><span>PDF da Domínio, XLSX ou CSV</span><em id="balStatus"></em></label>
+    <ul class="rep-list" id="balList"></ul>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgMap" class="dialog wide" aria-labelledby="mapT">
+  <form method="dialog">
+    <h2 id="mapT">Classificação das contas na DRE</h2>
+    <p class="muted small">Contas com movimento no período escolhido. As marcadas "alterada" seguem a sua escolha; as demais, a regra pela hierarquia do plano.</p>
+    <input type="search" id="mapQ" class="map-q" placeholder="Buscar conta, código ou classificação">
+    <div class="map-wrap"><table class="map"><thead><tr><th>Conta</th><th class="r">Valor</th><th>Linha da DRE</th></tr></thead><tbody id="mapRows"></tbody></table></div>
+    <div class="dialog-actions"><button value="close" class="btn primary">Concluir</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/nav.js"></script>
+<script src="/assets/demonstrativos.js"></script>
+</body>
+</html>

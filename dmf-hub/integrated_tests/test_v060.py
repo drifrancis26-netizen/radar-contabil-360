@@ -84,7 +84,8 @@ class V060Tests(unittest.TestCase):
   with TestClient(app,base_url='http://127.0.0.1:8501') as c:
    a=c.get('/');f=c.get('/fiscal')
    self.assertEqual(a.status_code,200)
-   self.assertIn('/assets/inicio.js',a.text) # v1.1: raiz é o início novo
+   self.assertIn('/assets/empresas.js',a.text) # v1.2: raiz é a lista de empresas
+   self.assertIn('/assets/inicio.js',c.get('/empresa').text)
    self.assertIn('/assets/v1.js',c.get('/workspace').text) # workspace autoritativo segue em /workspace
    self.assertIn('app.js',f.text)
    self.assertIn('Financeiro',c.get('/assets/app360.js').text)

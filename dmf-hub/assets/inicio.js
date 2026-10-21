@@ -19,20 +19,7 @@
 
   async function boot() {
     await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' });
-    const cs = ((await get('/api/v4/companies')) || {}).companies || [];
-    const sel = $('company');
-    if (!cs.length) {
-      sel.innerHTML = '<option>Nenhuma empresa</option>';
-      $('title').textContent = 'Bem-vindo ao DMF Hub';
-      $('lead').innerHTML = 'Cadastre a primeira empresa e importe o plano de contas da Domínio. Depois, a conciliação e o Radar usam essa mesma base.';
-      $('checks').innerHTML = `<li><span class="ck">1</span><div><b>Empresa</b><span>CNPJ, razão social e regime.</span></div><a href="/conciliar">Cadastrar</a></li>`;
-      $('docs').innerHTML = '<div class="empty-docs">Nenhum documento ainda.</div>';
-      return;
-    }
-    sel.innerHTML = cs.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
-    const want = recall(); sel.value = cs.some(c => c.id === want) ? want : cs[0].id;
-    sel.onchange = () => load(sel.value);
-    await load(sel.value);
+    if (window.DMF && window.DMF.cid) await load(window.DMF.cid);
   }
 
   async function load(cid) {
@@ -64,16 +51,19 @@
 
     const state = (k, html) => { const e = document.querySelector(`[data-state="${k}"]`); if (e) e.innerHTML = html; };
     state('conc', bank ? `<span class="dot ok"></span><b>${esc(mes(bank.end))}</b> · ${esc(bank.bank_name || '')}` : `<span class="dot wait"></span>Importar o extrato do mês`);
+    const q = '?c=' + enc(cid);
+    ['tConc', 'tRadar', 'tDemo'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
+    state('demo', bal ? `<span class="dot ok"></span>Balancete de <b>${esc(bal.start)}</b> a <b>${esc(bal.end)}</b>` : `<span class="dot wait"></span>Importar um Balancete`);
     state('radar', bal || cmp ? `<span class="dot ok"></span>${cmp ? `<b>${cmp.periods.length} meses</b> de movimento` : ''}${bal && cmp ? ' · ' : ''}${bal ? `balancete até <b>${esc(bal.end)}</b>` : ''}` : `<span class="dot wait"></span>Importar Balancete e Comparativo`);
 
     const p = cfg && cfg.params, fiscal = (cfg && cfg.fiscal) || [], code = cfg && cfg.export && cfg.export.dominio_company_code;
     const item = (ok, title, text, link, label) => `<li class="${ok ? 'ok' : ''}"><span class="ck">${ok ? '✓' : ''}</span><div><b>${esc(title)}</b><span>${text}</span></div>${link ? `<a href="${link}">${esc(label)}</a>` : '<span></span>'}</li>`;
     $('checks').innerHTML = [
-      item(!!plan, 'Plano de contas', plan ? `${plan.count} contas · importado em ${br(String(plan.created_at).slice(0, 10))}` : 'PDF, CSV ou XLSX exportado da Domínio.', '/conciliar', plan ? 'Atualizar' : 'Importar'),
-      item(banks.length > 0, 'Contas bancárias', banks.length ? banks.map(b => esc(`${b.name} ${b.account_number || ''} → ${b.dominio_code}`)).join('<br>') : 'Banco e conta no plano (código reduzido).', '/conciliar', banks.length ? 'Editar' : 'Cadastrar'),
-      item(fiscal.length > 0, 'Notas da Domínio', fiscal.length ? `${fiscal.length} relatório(s) de Entradas/Saídas` : 'Entradas e Saídas: o motor reconhece clientes e fornecedores.', '/conciliar', 'Importar'),
-      item(!!(p && p.saved), 'Contrapartidas padrão', p && p.saved ? `Clientes ${esc(p.client_account || 'por conta')} · fornecedores ${esc(p.supplier_account || 'por conta')}` : 'Contas de clientes, fornecedores e transitória.', '/conciliar', 'Definir'),
-      item(!!code, 'Código na Domínio', code ? `Empresa ${esc(code)} no arquivo de importação` : 'Necessário para gerar o arquivo TXT.', '/conciliar', code ? 'Alterar' : 'Informar'),
+      item(!!plan, 'Plano de contas', plan ? `${plan.count} contas · importado em ${br(String(plan.created_at).slice(0, 10))}` : 'PDF, CSV ou XLSX exportado da Domínio.', '/conciliar' + q, plan ? 'Atualizar' : 'Importar'),
+      item(banks.length > 0, 'Contas bancárias', banks.length ? banks.map(b => esc(`${b.name} ${b.account_number || ''} → ${b.dominio_code}`)).join('<br>') : 'Banco e conta no plano (código reduzido).', '/conciliar' + q, banks.length ? 'Editar' : 'Cadastrar'),
+      item(fiscal.length > 0, 'Notas da Domínio', fiscal.length ? `${fiscal.length} relatório(s) de Entradas/Saídas` : 'Entradas e Saídas: o motor reconhece clientes e fornecedores.', '/conciliar' + q, 'Importar'),
+      item(!!(p && p.saved), 'Contrapartidas padrão', p && p.saved ? `Clientes ${esc(p.client_account || 'por conta')} · fornecedores ${esc(p.supplier_account || 'por conta')}` : 'Contas de clientes, fornecedores e transitória.', '/conciliar' + q, 'Definir'),
+      item(!!code, 'Código na Domínio', code ? `Empresa ${esc(code)} no arquivo de importação` : 'Necessário para gerar o arquivo TXT.', '/conciliar' + q, code ? 'Alterar' : 'Informar'),
     ].join('');
 
     const KIND = { bank: 'Extrato', finance: 'Financeiro', plano: 'Plano de contas', plan: 'Plano de contas', balancete: 'Balancete', movimento: 'Comparativo' };

@@ -1,0 +1,451 @@
+"""Demonstrativos contábeis — DRE montada a partir de um Balancete escolhido pelo contador.
+
+Estrutura (Lei 6.404/76, art. 187, com a redação da Lei 11.941/09; CPC 26 (R1) item 82,
+despesas por função conforme itens 99 e 103):
+
+  Receita operacional bruta
+  (−) Deduções: devoluções/abatimentos e tributos sobre vendas      → Receita líquida
+  (−) Custo das mercadorias/produtos/serviços vendidos                → Lucro bruto
+  (−) Despesas com vendas, gerais e administrativas, tributárias,
+  (±) outras receitas e despesas operacionais, equivalência patrimonial
+                                                                      → Resultado antes do resultado financeiro
+  (±) Receitas e despesas financeiras                                 → Resultado antes dos tributos sobre o lucro
+  (−) IRPJ e CSLL (corrente e diferido)                               → Resultado das operações continuadas
+  (±) Operações descontinuadas
+  (−) Participações (art. 187, VI)                                    → Lucro (prejuízo) líquido do período
+
+Valores do período = débitos − créditos das contas analíticas de resultado no intervalo do
+Balancete (serve para mês, trimestre, semestre, ano ou qualquer intervalo). Cada conta cai numa
+linha por regra (descrições da hierarquia) e o contador pode trocar a linha de qualquer conta;
+a escolha fica gravada para a empresa. Somente leitura sobre os relatórios; Decimal sempre.
+"""
+from __future__ import annotations
+import io
+import json
+import re
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+
+import hub_api
+from hub_api import _db, _local
+from hub_setup import only, company_record
+from hub_v08 import ensure_plan
+
+router = APIRouter(prefix='/api/v13')
+Z = Decimal(0)
+
+# chave, rótulo, efeito no resultado (+1 aumenta, −1 diminui), grupo de apresentação
+LINHAS = [
+    ('receita_bruta', 'Receita operacional bruta', 1, 'receita'),
+    ('devolucoes', 'Devoluções, abatimentos e descontos incondicionais', -1, 'deducoes'),
+    ('impostos_vendas', 'Tributos sobre vendas e serviços', -1, 'deducoes'),
+    ('custos', 'Custo das mercadorias, produtos e serviços vendidos', -1, 'custos'),
+    ('desp_vendas', 'Despesas com vendas', -1, 'operacionais'),
+    ('desp_admin', 'Despesas gerais e administrativas', -1, 'operacionais'),
+    ('desp_tributarias', 'Despesas tributárias', -1, 'operacionais'),
+    ('outras_receitas', 'Outras receitas operacionais', 1, 'operacionais'),
+    ('outras_despesas', 'Outras despesas operacionais', -1, 'operacionais'),
+    ('equivalencia', 'Resultado de equivalência patrimonial', 1, 'operacionais'),
+    ('rec_fin', 'Receitas financeiras', 1, 'financeiro'),
+    ('desp_fin', 'Despesas financeiras', -1, 'financeiro'),
+    ('ir_csll', 'Imposto de renda e contribuição social', -1, 'tributos'),
+    ('descontinuadas', 'Resultado de operações descontinuadas', 1, 'descontinuadas'),
+    ('participacoes', 'Participações no resultado', -1, 'participacoes'),
+]
+EFEITO = {k: e for k, _, e, _ in LINHAS}
+ROTULO = {k: r for k, r, _, _ in LINHAS}
+RECEITA_TIPO = {k for k, _, e, _ in LINHAS if e > 0}
+
+# demonstração: (tipo, chave/rotulo, linhas que soma)
+ESTRUTURA = [
+    ('linha', 'receita_bruta'),
+    ('titulo', 'Deduções da receita bruta'), ('linha', 'devolucoes'), ('linha', 'impostos_vendas'),
+    ('total', 'Receita operacional líquida', ['receita_bruta', 'devolucoes', 'impostos_vendas']),
+    ('linha', 'custos'),
+    ('total', 'Lucro bruto', ['receita_bruta', 'devolucoes', 'impostos_vendas', 'custos']),
+    ('titulo', 'Receitas (despesas) operacionais'), ('linha', 'desp_vendas'), ('linha', 'desp_admin'), ('linha', 'desp_tributarias'),
+    ('linha', 'outras_receitas'), ('linha', 'outras_despesas'), ('linha', 'equivalencia'),
+    ('total', 'Resultado antes do resultado financeiro', 'ate_operacional'),
+    ('titulo', 'Resultado financeiro'), ('linha', 'rec_fin'), ('linha', 'desp_fin'),
+    ('total', 'Resultado antes dos tributos sobre o lucro', 'ate_financeiro'),
+    ('linha', 'ir_csll'),
+    ('total', 'Resultado líquido das operações continuadas', 'ate_tributos'),
+    ('linha', 'descontinuadas'), ('linha', 'participacoes'),
+    ('total', 'Lucro (prejuízo) líquido do período', 'tudo'),
+]
+ACUM = {
+    'ate_operacional': ['receita_bruta', 'devolucoes', 'impostos_vendas', 'custos', 'desp_vendas', 'desp_admin', 'desp_tributarias', 'outras_receitas', 'outras_despesas', 'equivalencia'],
+}
+ACUM['ate_financeiro'] = ACUM['ate_operacional'] + ['rec_fin', 'desp_fin']
+ACUM['ate_tributos'] = ACUM['ate_financeiro'] + ['ir_csll']
+ACUM['tudo'] = ACUM['ate_tributos'] + ['descontinuadas', 'participacoes']
+
+
+def D(v):
+    try:
+        return Decimal(str(v).replace(',', '.'))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+
+
+def _s(v):
+    return None if v is None else str(Decimal(v).quantize(Decimal('0.01')))
+
+
+def linha_padrao(cls, desc, ancestrais):
+    """Linha da DRE para uma conta analítica de resultado (regras pela hierarquia, da mais
+    específica para a mais geral; o nome do grupo de 1º nível não classifica)."""
+    cadeia = [desc] + list(reversed(ancestrais[1:]))
+    t = ' | '.join(x.upper() for x in cadeia if x)
+    grupo = cls.split('.')[0]
+    def tem(*pp):
+        return any(re.search(p, t) for p in pp)
+    if tem(r'DESCONTINUAD'):
+        return 'descontinuadas'
+    if tem(r'EQUIVAL[EÊ]NCIA PATRIM'):
+        return 'equivalencia'
+    if tem(r'PARTICIPA[ÇC](?:[AÃ]O|[OÕ]ES) (?:DE|NO|NOS|DOS) (?:EMPREGADOS|ADMINISTRADORES|DEB[EÊ]NTURES|PARTES BENEFICI)', r'PARTICIPA[ÇC][OÕ]ES ESTATUT'):
+        return 'participacoes'
+    if tem(r'IMPOSTO DE RENDA', r'\bIRPJ\b', r'CONTRIBUI[ÇC][AÃ]O SOCIAL S(?:OBRE|/) ?(?:O )?LUCRO', r'\bCSLL\b', r'PROVIS[AÃ]O PARA (?:IR|O IMPOSTO)') and not tem(r'RETID', r'A RECUPERAR', r'S/ ?VENDAS|SOBRE VENDAS|SOBRE FATURAMENTO'):
+        return 'ir_csll'
+    if grupo == '3' or tem(r'RECEITA'):
+        if tem(r'DEVOLU', r'ABATIMENTO', r'CANCELAMENTO', r'DESCONTOS? INCONDICION', r'VENDAS CANCELADAS'):
+            return 'devolucoes'
+        if tem(r'\(-\)', r'DEDU[ÇC]', r'\bICMS\b', r'\bISS\b', r'\bISSQN\b', r'\bPIS\b', r'\bCOFINS\b', r'\bIPI\b', r'SIMPLES NACIONAL', r'\bDAS\b', r'IMPOSTOS? (?:SOBRE|S/) ?(?:AS )?VENDAS', r'IMPOSTOS INCIDENTES'):
+            return 'impostos_vendas'
+        if tem(r'FINANCEIR', r'RENDIMENTO', r'JUROS', r'DESCONTOS? OBTIDO', r'VARIA[ÇC][AÃ]O CAMBIAL ATIVA', r'VARIA[ÇC][OÕ]ES MONET[AÁ]RIAS ATIVAS'):
+            return 'rec_fin'
+        if tem(r'OUTRAS RECEITAS', r'N[AÃ]O OPERACION', r'IMOBILIZADO', r'ALIENA[ÇC]', r'RECUPERA[ÇC][AÃ]O DE DESPESA', r'REVERS[AÃ]O'):
+            return 'outras_receitas'
+        return 'receita_bruta'
+    # grupo de custos e despesas
+    if tem(r'\bCUSTOS?\b', r'\bCMV\b', r'\bCPV\b', r'\bCSP\b'):
+        return 'custos'
+    if tem(r'FINANCEIR', r'JUROS', r'TARIFA', r'DESPESAS BANC', r'IOF', r'DESCONTOS? CONCEDID', r'VARIA[ÇC][AÃ]O CAMBIAL PASSIVA', r'VARIA[ÇC][OÕ]ES MONET[AÁ]RIAS PASSIVAS', r'MULTAS? DE MORA'):
+        return 'desp_fin'
+    if tem(r'TRIBUT[AÁ]RI', r'IMPOSTOS E TAXAS', r'IMPOSTOS, TAXAS', r'TAXAS E CONTRIBUI', r'\bIPTU\b', r'\bIPVA\b'):
+        return 'desp_tributarias'
+    if tem(r'COM VENDAS', r'COMERCIA', r'COMISS[OÕ]ES S', r'PROPAGANDA', r'PUBLICIDADE', r'FRETES? (?:S/|SOBRE) VENDAS', r'MARKETING'):
+        return 'desp_vendas'
+    if tem(r'OUTRAS DESPESAS', r'N[AÃ]O OPERACION', r'PERDA', r'BAIXA DE (?:BENS|IMOBILIZ)'):
+        return 'outras_despesas'
+    return 'desp_admin'
+
+
+def tipo_periodo(ini, fim):
+    """'Mensal', '2º trimestre de 2026', 'Anual 2026', ... a partir de datas DD/MM/AAAA."""
+    try:
+        a = datetime.strptime(ini, '%d/%m/%Y').date(); b = datetime.strptime(fim, '%d/%m/%Y').date()
+    except (TypeError, ValueError):
+        return 'Período'
+    meses = (b.year - a.year) * 12 + b.month - a.month + 1
+    inteiro = a.day == 1 and (b.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1) == b
+    MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+    if inteiro and meses == 1:
+        return f'Mensal · {MES[a.month - 1]} de {a.year}'
+    if inteiro and meses == 3 and a.month in (1, 4, 7, 10):
+        return f'{(a.month - 1) // 3 + 1}º trimestre de {a.year}'
+    if inteiro and meses == 6 and a.month in (1, 7):
+        return f'{1 if a.month == 1 else 2}º semestre de {a.year}'
+    if inteiro and meses == 12 and a.month == 1:
+        return f'Exercício de {a.year}'
+    if inteiro and a.month == 1 and a.year == b.year:
+        return f'Acumulado de janeiro a {MES[b.month - 1]} de {b.year}'
+    return f'{meses} meses' if inteiro else 'Período'
+
+
+# ------------------------------------------------------------------ armazenamento
+
+def _schema(db):
+    from hub_v1 import tables
+    from hub_v08 import _movement_table
+    tables(db); _movement_table(db)
+    db.execute('''CREATE TABLE IF NOT EXISTS dre_map_v1 (company_id TEXT NOT NULL, code TEXT NOT NULL, line TEXT NOT NULL,
+        updated_at TEXT NOT NULL, PRIMARY KEY(company_id,code))''')
+    db.execute('''CREATE TABLE IF NOT EXISTS dre_settings_v1 (company_id TEXT PRIMARY KEY, settings_json TEXT NOT NULL, updated_at TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS reports_audit_v1 (company_id TEXT NOT NULL, action TEXT NOT NULL, detail_json TEXT NOT NULL, at TEXT NOT NULL)''')
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _balancetes(db, cid, version):
+    out = []
+    for rid, fn, js, at in db.execute("SELECT id,filename,result_json,created_at FROM analysis_v1 WHERE company_id=? AND plan_version=? AND kind='balancete' ORDER BY created_at DESC", (cid, version)):
+        d = json.loads(js); m = d.get('metadata') or {}
+        out.append({'id': rid, 'filename': fn, 'start': m.get('start'), 'end': m.get('end'), 'count': m.get('count') or len(d.get('rows') or []),
+                    'saved_at': at, 'label': tipo_periodo(m.get('start'), m.get('end')), '_data': d})
+    return out
+
+
+# ------------------------------------------------------------------ DRE
+
+def montar(registro, mapa):
+    """registro: resultado salvo do Balancete. mapa: {código: linha} escolhido pelo contador."""
+    rows = registro.get('rows') or []
+    linhas = []
+    for r in rows:
+        cls = str(r.get('classificacao') or '')
+        linhas.append({'code': str(r.get('codigo')), 'cls': cls, 'desc': r.get('descricao', ''), 'debit': D(r.get('debito')), 'credit': D(r.get('credito'))})
+    clss = [l['cls'] for l in linhas]
+    descs = {l['cls']: l['desc'] for l in linhas}
+    tops = {l['cls']: l for l in linhas if '.' not in l['cls']}
+    # grupos de resultado: 3 e 4 por padrão; outros grupos de 1º nível só se o nome indicar resultado
+    grupos = {g for g, l in tops.items() if g in ('3', '4') or (re.search(r'RESULTADO|RECEITA|CUSTO|DESPESA', l['desc'].upper()) and not re.search(r'ATIVO|PASSIVO|PATRIM', l['desc'].upper()))}
+    contas, avisos = [], []
+    for l in linhas:
+        g = l['cls'].split('.')[0]
+        if g not in grupos or any(c.startswith(l['cls'] + '.') for c in clss):
+            continue
+        if l['debit'] is None or l['credit'] is None:
+            continue
+        mov = l['debit'] - l['credit']
+        if mov == 0:
+            continue
+        partes = l['cls'].split('.')
+        anc = [descs.get('.'.join(partes[:i]), '') for i in range(1, len(partes))]
+        padrao = linha_padrao(l['cls'], l['desc'], anc)
+        escolhida = mapa.get(l['code']) if mapa.get(l['code']) in EFEITO else None
+        linha = escolhida or padrao
+        efeito = -mov   # crédito aumenta o resultado
+        contas.append({'code': l['code'], 'cls': l['cls'], 'desc': l['desc'], 'line': linha, 'default': padrao, 'custom': bool(escolhida),
+                       'effect': efeito, 'parent': ' › '.join(a for a in anc[1:] if a)})
+    soma = {k: Z for k in EFEITO}
+    presentes = set()
+    for c in contas:
+        soma[c['line']] += c['effect']; presentes.add(c['line'])
+    # conferência: resultado pelos grupos (sintéticas do Balancete) × soma das analíticas
+    pelo_grupo = sum((-(tops[g]['debit'] - tops[g]['credit']) for g in grupos if tops[g]['debit'] is not None and tops[g]['credit'] is not None), Z)
+    total = sum(soma.values(), Z)
+    # encerramento do exercício (zeramento) dentro do período: receitas e despesas se anulam
+    for g in grupos:
+        t = tops[g]
+        if t['debit'] and t['credit'] and abs(t['debit'] - t['credit']) <= Decimal('0.001') * max(t['debit'], t['credit']):
+            avisos.append(f'O grupo {g} ({t["desc"]}) tem débitos e créditos iguais no período: o Balancete parece incluir o encerramento do exercício. Gere o Balancete sem o zeramento das contas de resultado para a DRE.')
+    return {'sums': soma, 'present': presentes, 'accounts': contas, 'check': {'by_groups': pelo_grupo, 'by_accounts': total, 'ok': pelo_grupo == total},
+            'groups': sorted(grupos), 'warnings': avisos}
+
+
+def demonstracao(base, comp=None):
+    """Linhas da DRE para apresentar. Linhas sem valor em nenhum período ficam de fora."""
+    def val(s, chave):
+        return s['sums'][chave]
+    rl = lambda s: sum((s['sums'][k] for k in ('receita_bruta', 'devolucoes', 'impostos_vendas')), Z)
+    out = []
+    pend_titulo = None
+    for item in ESTRUTURA:
+        kind = item[0]
+        if kind == 'titulo':
+            pend_titulo = item[1]; continue
+        if kind == 'linha':
+            k = item[1]
+            presente = k in base['present'] or (comp and k in comp['present'])
+            if not presente:
+                continue
+            if pend_titulo:
+                out.append({'kind': 'title', 'label': pend_titulo}); pend_titulo = None
+            out.append({'kind': 'line', 'key': k, 'label': ROTULO[k], 'value': val(base, k), 'compare': val(comp, k) if comp else None})
+        else:
+            pend_titulo = None
+            rotulo, alvo = item[1], item[2]
+            ks = alvo if isinstance(alvo, list) else ACUM[alvo]
+            out.append({'kind': 'total', 'key': rotulo, 'label': rotulo, 'value': sum((val(base, k) for k in ks), Z),
+                        'compare': sum((val(comp, k) for k in ks), Z) if comp else None, 'final': alvo == 'tudo'})
+    # remove subtotais que repetem o anterior sem nenhuma linha no meio (ex.: sem financeiro)
+    limpo = []
+    for x in out:
+        if x['kind'] == 'total' and limpo and limpo[-1]['kind'] == 'total' and not x.get('final') and x['value'] == limpo[-1]['value'] and x.get('compare') == limpo[-1].get('compare'):
+            continue
+        limpo.append(x)
+    base_rl, comp_rl = rl(base), (rl(comp) if comp else None)
+    for x in limpo:
+        if x['kind'] == 'title':
+            continue
+        x['av'] = _s(x['value'] / base_rl * 100) if base_rl else None
+        x['av_compare'] = _s(x['compare'] / comp_rl * 100) if comp and comp_rl else None
+        x['ah'] = _s((x['value'] - x['compare']) / abs(x['compare']) * 100) if comp and x['compare'] else None
+        x['value'] = _s(x['value']); x['compare'] = _s(x['compare']) if comp else None
+    return limpo
+
+
+def _ctx(db, cid, version, bal_id, cmp_id):
+    bals = _balancetes(db, cid, version)
+    if not bals:
+        return None, None, None, bals
+    base = next((b for b in bals if b['id'] == bal_id), bals[0]) if bal_id else bals[0]
+    comp = next((b for b in bals if b['id'] == cmp_id), None) if cmp_id else None
+    if comp and comp['id'] == base['id']:
+        comp = None
+    mapa = dict(db.execute('SELECT code,line FROM dre_map_v1 WHERE company_id=?', (cid,)).fetchall())
+    return base, comp, mapa, bals
+
+
+@router.get('/company/{company_id}/dre')
+def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
+    _local(req, False); cid = only(company_id); version = ensure_plan(cid)['version_id']
+    with _db() as db:
+        _schema(db)
+        cnpj, nome = company_record(db, cid)
+        base, comp, mapa, bals = _ctx(db, cid, version, balancete, compare)
+        st = db.execute('SELECT settings_json FROM dre_settings_v1 WHERE company_id=?', (cid,)).fetchone()
+    lista = [{k: v for k, v in b.items() if k != '_data'} for b in bals]
+    if not base:
+        return {'company': {'name': nome, 'cnpj': cnpj}, 'balancetes': lista, 'statement': None, 'settings': json.loads(st[0]) if st else {}}
+    mb = montar(base['_data'], mapa)
+    mc = montar(comp['_data'], mapa) if comp else None
+    linhas = demonstracao(mb, mc)
+    contas = [{**c, 'effect': _s(c['effect'])} for c in mb['accounts']]
+    if mc:
+        porc = {c['code']: c['effect'] for c in mc['accounts']}
+        for c in contas:
+            c['compare'] = _s(porc.get(c['code'])) if c['code'] in porc else None
+    return {
+        'company': {'name': nome, 'cnpj': cnpj}, 'balancetes': lista,
+        'base': {k: v for k, v in base.items() if k != '_data'}, 'compare': {k: v for k, v in comp.items() if k != '_data'} if comp else None,
+        'statement': linhas, 'accounts': contas,
+        'lines': [{'key': k, 'label': r, 'effect': e} for k, r, e, _ in LINHAS],
+        'check': {'ok': mb['check']['ok'], 'by_groups': _s(mb['check']['by_groups']), 'by_accounts': _s(mb['check']['by_accounts']), 'groups': mb['groups']},
+        'warnings': mb['warnings'] + ([f'Período comparado: {w}' for w in mc['warnings']] if mc else []),
+        'settings': json.loads(st[0]) if st else {},
+    }
+
+
+@router.post('/company/{company_id}/dre/map')
+async def dre_map(company_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    obj = await req.json()
+    itens = obj.get('items') if isinstance(obj.get('items'), list) else [obj]
+    if not 1 <= len(itens) <= 500:
+        raise HTTPException(422, 'Informe de 1 a 500 contas')
+    with _db() as db:
+        _schema(db)
+        for it in itens:
+            code = re.sub(r'\D', '', str(it.get('code') or ''))
+            line = str(it.get('line') or '')
+            if not code:
+                raise HTTPException(422, 'Conta inválida')
+            if line and line not in EFEITO:
+                raise HTTPException(422, 'Linha da DRE inválida')
+            if line:
+                db.execute('INSERT OR REPLACE INTO dre_map_v1 VALUES (?,?,?,?)', (cid, code, line, _now()))
+            else:
+                db.execute('DELETE FROM dre_map_v1 WHERE company_id=? AND code=?', (cid, code))
+    return {'saved': len(itens)}
+
+
+@router.post('/company/{company_id}/dre/settings')
+async def dre_settings(company_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    obj = await req.json()
+    s = {k: re.sub(r'\s+', ' ', str(obj.get(k) or '')).strip()[:120] for k in ('responsavel', 'cargo', 'contador', 'crc', 'local')}
+    with _db() as db:
+        _schema(db); company_record(db, cid)
+        db.execute('INSERT OR REPLACE INTO dre_settings_v1 VALUES (?,?,?)', (cid, json.dumps(s, ensure_ascii=False), _now()))
+    return {'saved': True, 'settings': s}
+
+
+@router.get('/company/{company_id}/dre.xlsx')
+def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = ''):
+    d = dre(company_id, req, balancete, compare)
+    if not d.get('statement'):
+        raise HTTPException(409, 'Importe um Balancete para montar a DRE')
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, Side
+    wb = Workbook(); ws = wb.active; ws.title = 'DRE'
+    ws.sheet_view.showGridLines = False
+    tinta, suave = '121A2B', '636C80'
+    ws['A1'] = d['company']['name']; ws['A1'].font = Font(size=14, bold=True, color=tinta)
+    cn = d['company']['cnpj']; ws['A2'] = f'CNPJ {cn[:2]}.{cn[2:5]}.{cn[5:8]}/{cn[8:12]}-{cn[12:]}'; ws['A2'].font = Font(color=suave)
+    ws['A3'] = 'Demonstração do Resultado do Exercício'; ws['A3'].font = Font(size=13, bold=True, color=tinta)
+    b, c = d['base'], d['compare']
+    ws['A4'] = f'{b["label"]} — {b["start"]} a {b["end"]}' + (f' · comparado com {c["start"]} a {c["end"]}' if c else '')
+    ws['A5'] = 'Valores expressos em reais (R$)'; ws['A5'].font = Font(italic=True, color=suave)
+    head = ['Descrição', f'{b["start"]} a {b["end"]}', 'AV %'] + ([f'{c["start"]} a {c["end"]}', 'AV %', 'AH %'] if c else [])
+    for j, h in enumerate(head, 1):
+        x = ws.cell(7, j, h); x.font = Font(bold=True, color='FFFFFF'); x.alignment = Alignment(horizontal='left' if j == 1 else 'right')
+        from openpyxl.styles import PatternFill
+        x.fill = PatternFill('solid', fgColor=tinta)
+    fmt = '#,##0.00;(#,##0.00);"-"'
+    r = 8
+    for l in d['statement']:
+        if l['kind'] == 'title':
+            ws.cell(r, 1, l['label']).font = Font(bold=True, italic=True, color=suave); r += 1; continue
+        ws.cell(r, 1, ('    ' if l['kind'] == 'line' else '') + l['label'])
+        vals = [D(l['value']), D(l['av'])] + ([D(l['compare']), D(l['av_compare']), D(l['ah'])] if c else [])
+        for j, v in enumerate(vals, 2):
+            x = ws.cell(r, j, float(v) if v is not None else None)
+            x.number_format = fmt if j in (2, 4) else '0.0"%";(0.0"%")'
+        if l['kind'] == 'total':
+            for j in range(1, len(head) + 1):
+                ws.cell(r, j).font = Font(bold=True, color=tinta)
+                ws.cell(r, j).border = Border(top=Side(style='thin', color=tinta), bottom=Side(style='double' if l.get('final') else None, color=tinta))
+        r += 1
+    ws.column_dimensions['A'].width = 58
+    for col in 'BCDEF':
+        ws.column_dimensions[col].width = 18
+    # aba com a composição por conta
+    w2 = wb.create_sheet('Contas')
+    w2.append(['Linha da DRE', 'Classificação', 'Conta', 'Código', 'Valor no resultado'] + (['Período comparado'] if c else []))
+    rot = {x['key']: x['label'] for x in d['lines']}
+    for a in sorted(d['accounts'], key=lambda a: (list(rot).index(a['line']), a['cls'])):
+        w2.append([rot[a['line']], a['cls'], a['desc'], a['code'], float(D(a['effect']))] + ([float(D(a['compare'])) if a.get('compare') else None] if c else []))
+    for col, wd in zip('ABCDEF', (44, 18, 46, 10, 18, 18)):
+        w2.column_dimensions[col].width = wd
+    for row in w2.iter_rows(min_row=2, min_col=5, max_col=6):
+        for x in row:
+            x.number_format = fmt
+    buf = io.BytesIO(); wb.save(buf)
+    nome = f'DRE_{d["company"]["cnpj"]}_{b["start"].replace("/", "")}_{b["end"].replace("/", "")}.xlsx'
+    return Response(buf.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="{nome}"'})
+
+
+# ------------------------------------------------------------------ relatórios importados
+
+@router.get('/company/{company_id}/reports')
+def reports(company_id: str, req: Request):
+    _local(req, False); cid = only(company_id); version = ensure_plan(cid)['version_id']
+    with _db() as db:
+        _schema(db)
+        bals = [{k: v for k, v in b.items() if k != '_data'} for b in _balancetes(db, cid, version)]
+        cmps = []
+        for sha, fn, js, at in db.execute('SELECT sha256,filename,result_json,created_at FROM v082_movement_results WHERE company_id=? AND plan_version=? ORDER BY created_at DESC', (cid, version)):
+            d = json.loads(js)
+            cmps.append({'id': sha, 'filename': fn, 'start': d.get('start'), 'end': d.get('end'), 'periods': d.get('periods') or [], 'saved_at': at,
+                         'accounts': d.get('account_count')})
+    return {'balancetes': bals, 'comparativos': cmps}
+
+
+@router.delete('/company/{company_id}/reports/{kind}/{report_id}')
+def delete_report(company_id: str, kind: str, report_id: str, req: Request):
+    """Exclui o resultado importado (o Radar e a DRE passam a usar o anterior, se houver).
+    O arquivo original só é apagado quando nenhum outro registro da empresa o usa."""
+    _local(req); cid = only(company_id); version = ensure_plan(cid)['version_id']
+    with _db() as db:
+        _schema(db)
+        if kind == 'balancete':
+            row = db.execute("SELECT sha256,filename FROM analysis_v1 WHERE company_id=? AND id=? AND kind='balancete'", (cid, report_id)).fetchone()
+            if not row:
+                raise HTTPException(404, 'Balancete não encontrado nesta empresa')
+            db.execute('DELETE FROM analysis_v1 WHERE company_id=? AND id=?', (cid, report_id))
+            if not db.execute('SELECT 1 FROM analysis_v1 WHERE company_id=? AND sha256=?', (cid, row[0])).fetchone():
+                f = hub_api.STORE / 'analysis_files' / cid / f'{row[0]}.bin'
+                if f.exists():
+                    f.unlink()
+        elif kind == 'comparativo':
+            row = db.execute('SELECT sha256,filename FROM v082_movement_results WHERE company_id=? AND sha256=? AND plan_version=?', (cid, report_id, version)).fetchone()
+            if not row:
+                raise HTTPException(404, 'Comparativo não encontrado nesta empresa')
+            db.execute('DELETE FROM v082_movement_results WHERE company_id=? AND sha256=? AND plan_version=?', (cid, report_id, version))
+            if not db.execute('SELECT 1 FROM v082_movement_results WHERE company_id=? AND sha256=?', (cid, report_id)).fetchone():
+                f = hub_api.STORE / 'movement_files' / cid / f'{report_id}.pdf'
+                if f.exists():
+                    f.unlink()
+        else:
+            raise HTTPException(422, 'Tipo de relatório inválido')
+        db.execute('INSERT INTO reports_audit_v1 VALUES (?,?,?,?)', (cid, 'EXCLUIR_' + kind.upper(), json.dumps({'id': report_id, 'filename': row[1]}), _now()))
+    return {'deleted': True}

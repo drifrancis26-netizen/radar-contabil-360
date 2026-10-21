@@ -74,14 +74,7 @@
   /* ---------------- início ---------------- */
   async function boot() {
     S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
-    const companies = (await api('/api/v4/companies')).companies || [];
-    const sel = $('company');
-    sel.innerHTML = companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
-    if (!companies.length) { showState('Cadastre a primeira empresa', 'O Radar usa o plano de contas e os relatórios da empresa. Comece pelo cadastro e pelo plano de contas na tela inicial.', '<a class="btn primary" href="/">Ir para o início</a>'); return; }
-    const want = new URLSearchParams(location.search).get('empresa') || recall('cid');
-    sel.value = companies.some(c => c.id === want) ? want : companies[0].id;
-    sel.onchange = () => load(sel.value);
-    await load(sel.value);
+    if (window.DMF && window.DMF.cid) await load(window.DMF.cid);
   }
   async function load(cid) {
     S.cid = cid; remember('cid', cid); closeDrawer();
@@ -505,7 +498,20 @@
   });
 
   /* ---------------- importação ---------------- */
-  function openImport() { const d = $('importDlg'); d.querySelectorAll('[data-status]').forEach(e => { e.textContent = ''; e.className = ''; }); d.showModal(); }
+  function openImport() { const d = $('importDlg'); d.querySelectorAll('[data-status]').forEach(e => { e.textContent = ''; e.className = ''; }); d.showModal(); loadReports(); }
+  async function loadReports() {
+    try {
+      const r = await api('/api/v13/company/' + enc(S.cid) + '/reports');
+      const item = (kind, x, i) => `<li><div><b>${esc(kind === 'comparativo' ? `${mName((x.periods || [])[0])} a ${mName((x.periods || []).slice(-1)[0])} de ${mYear((x.periods || []).slice(-1)[0])}` : `${x.start} a ${x.end}`)}</b>${i === 0 ? '<span class="inuse">em uso</span>' : ''}<br><span>${esc(String(x.filename || '').replace(/^[0-9a-f]{8}-/, ''))} · importado em ${esc(String(x.saved_at || '').slice(0, 10).split('-').reverse().join('/'))}</span></div><button type="button" class="btn danger small" data-del="${kind}" data-id="${esc(x.id)}">Excluir</button></li>`;
+      $('repCmp').innerHTML = r.comparativos.length ? r.comparativos.map((x, i) => item('comparativo', x, i)).join('') : '<li class="rep-empty">Nenhum Comparativo importado.</li>';
+      $('repBal').innerHTML = r.balancetes.length ? r.balancetes.map((x, i) => item('balancete', x, i)).join('') : '<li class="rep-empty">Nenhum Balancete importado.</li>';
+      document.querySelectorAll('#importDlg [data-del]').forEach(b => b.onclick = async () => {
+        if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Confirmar exclusão'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Excluir'; }, 4000); return; }
+        try { await api(`/api/v13/company/${enc(S.cid)}/reports/${b.dataset.del}/${enc(b.dataset.id)}`, { method: 'DELETE' }); toast('Relatório excluído. O painel passou a usar o anterior, se houver.'); await loadReports(); await load(S.cid); }
+        catch (e) { toast(e.message, true); }
+      });
+    } catch (e) { $('repCmp').innerHTML = `<li class="rep-empty">${esc(e.message)}</li>`; }
+  }
   $('btnImport').onclick = openImport;
   async function upload(kind, file) {
     const em = document.querySelector(`[data-status="${kind}"]`);
@@ -515,7 +521,7 @@
       const url = kind === 'cmp' ? `/api/v4/company/${enc(S.cid)}/audit/movement` : `/api/v5/company/${enc(S.cid)}/audit`;
       const r = await api(url, { method: 'POST', body: f });
       em.textContent = kind === 'cmp' ? `Importado: ${(r.periods || []).length} meses.` : `Importado: ${(r.metadata || {}).count || ''} contas, ${(r.metadata || {}).start || ''} a ${(r.metadata || {}).end || ''}.`;
-      await load(S.cid);
+      await load(S.cid); await loadReports();
     } catch (e) { em.className = 'err'; em.textContent = e.message; }
   }
   document.querySelectorAll('.imp-drop').forEach(z => {

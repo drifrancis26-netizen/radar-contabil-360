@@ -199,7 +199,7 @@ table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 
 /* ---------------------------------------------------------------- modo apresentação */
 body.present{grid-template-columns:1fr;background:var(--surface)!important}
-body.present .rail,body.present #btnImport,body.present #btnPrint,body.present #pAlerts{display:none}
+body.present .appbar,body.present #btnImport,body.present #btnPrint,body.present #pAlerts{display:none}
 body.present .topline{background:rgba(255,255,255,.9)}
 body.present main{max-width:1600px;padding:48px 64px 120px}
 body.present .headline{font-size:58px}
@@ -213,7 +213,7 @@ body.present .hint-present{display:block}
 @media print{
   @page{size:A4 landscape;margin:12mm}
   body.app{display:block;background:#fff}
-  .rail,.topline .top-actions,.view-toggle,.seg,#pAlerts,.drawer,.tip,.toast,.hint-present{display:none!important}
+  .appbar,.topline .top-actions,.view-toggle,.seg,#pAlerts,.drawer,.tip,.toast,.hint-present{display:none!important}
   .topline{position:static;background:none;border:0;padding:0;height:auto}
   main{padding:0;max-width:none}
   .panel{break-inside:avoid;box-shadow:none}
@@ -253,3 +253,10 @@ body.present .hint-present{display:block}
 }
 
 .state .row{display:flex;gap:10px}
+
+.imp-saved{border-top:1px solid var(--line);padding-top:16px;margin-top:4px}
+.imp-saved h3{margin:0 0 4px;font:600 var(--fs-lg)/1.3 var(--display)}
+.imp-saved h4{margin:12px 0 4px;font-size:var(--fs-xs);font-weight:600;color:var(--muted)}
+.imp-cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.small{font-size:var(--fs-sm)}
+@media (max-width:700px){.imp-cols{grid-template-columns:1fr}}
