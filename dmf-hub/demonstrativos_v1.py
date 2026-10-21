@@ -418,13 +418,13 @@ def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = 
     r += 4
     sig = [(st.get('responsavel') or '', st.get('cargo') or 'Responsável pela empresa'),
            (st.get('contador') or '', ' · '.join(v for v in ('Contador', st.get('crc') or '') if v))]
-    ws.cell(r, 1).border = Border(top=Side(style='thin', color=tinta)); ws.merge_cells(f'B{r}:{last}{r}'); ws.cell(r, 2).border = Border(top=Side(style='thin', color=tinta))
-    for col in range(3, ncol + 1): ws.cell(r, col).border = Border(top=Side(style='thin', color=tinta))
+    # duas linhas de assinatura separadas (traço em texto: não emenda de uma coluna na outra)
+    for rr in (r, r + 1, r + 2): ws.merge_cells(f'B{rr}:{last}{rr}')
     for k, (nome_s, papel) in enumerate(sig):
         col = 1 if k == 0 else 2
-        a = ws.cell(r, col, nome_s or None); a.font = F(10, True); a.alignment = Alignment(horizontal='center')
-        bcell = ws.cell(r + 1, col, papel); bcell.font = F(9, color=suave); bcell.alignment = Alignment(horizontal='center')
-    ws.merge_cells(f'B{r + 1}:{last}{r + 1}')
+        t = ws.cell(r, col, '_' * (38 if k == 0 else 30)); t.font = F(10, color=tinta); t.alignment = Alignment(horizontal='center')
+        a = ws.cell(r + 1, col, nome_s or None); a.font = F(10, True); a.alignment = Alignment(horizontal='center')
+        bcell = ws.cell(r + 2, col, papel); bcell.font = F(9, color=suave); bcell.alignment = Alignment(horizontal='center')
     ws.page_setup.paperSize = ws.PAPERSIZE_A4; ws.page_setup.orientation = 'portrait'
     ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1; ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.print_options.horizontalCentered = True
