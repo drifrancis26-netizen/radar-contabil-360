@@ -111,3 +111,7 @@ body .eyebrow{display:none}
 
 /* v1.2.1: empresas são escolhidas na tela de entrada; aqui não se troca nem se cadastra empresa */
 body .header-new-company,body .company-switch,body .status-pill,body .avatar{display:none!important}
+/* v1.5: símbolo Saldovera no lugar do ícone genérico */
+body .brand-icon.brand-logo{background:none!important;box-shadow:none!important;width:37px;height:37px}
+body .brand-icon.brand-logo img{display:block;width:37px;height:37px;border-radius:10px}
+body .side .brand-title{color:#fff}

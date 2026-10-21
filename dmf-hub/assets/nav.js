@@ -26,7 +26,7 @@
   el.setAttribute('aria-label', 'Navegação');
   // dentro de uma ferramenta, voltar leva ao painel da empresa (as ferramentas); no painel, à lista de empresas
   const back = active === 'painel' ? ['/', 'Empresas', 'Voltar à lista de empresas'] : ['/empresa' + q(cid), 'Ferramentas', 'Voltar às ferramentas da empresa'];
-  el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><span class="ab-mark" aria-hidden="true">${APP[0]}</span><span class="ab-name">${APP}</span></a>` +
+  el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><img class="ab-mark" src="/assets/brand/saldovera-simbolo.svg" width="28" height="28" alt=""><span class="ab-name">${APP}</span>${home ? '<span class="ab-tag">Conciliação e análise contábil</span>' : ''}</a>` +
     (home ? '' : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
       <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</nav>`);
   // a sessão (cookie) nasce no /api/bootstrap que a própria página chama; aberta direto num link, a

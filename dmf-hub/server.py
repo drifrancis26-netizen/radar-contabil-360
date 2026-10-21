@@ -94,6 +94,10 @@ async def safety(request:Request,call_next):
 async def home():
     return FileResponse(ROOT/'empresas.html',media_type='text/html')   # v1.2: lista de empresas; painel da empresa em /empresa
 
+@app.get('/favicon.ico', include_in_schema=False)
+async def favicon():
+    return FileResponse(ROOT/'assets'/'brand'/'favicon.ico', media_type='image/x-icon')
+
 @app.get('/fiscal')
 async def old_fiscal():
     return FileResponse(ROOT/'index_fiscal_legacy.html',media_type='text/html')

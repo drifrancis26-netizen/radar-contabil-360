@@ -57,3 +57,12 @@
 - Clicar no título da coluna (Data, Histórico, Valor) ordena aquele lado; clicar de novo inverte
   (valor começa do maior; histórico de A a Z). Duplo clique conta como um clique. A ordem escolhida
   fica guardada. O saldo anterior continua sempre no topo.
+
+## v1.5 — marca Saldovera
+- Símbolo novo: um S montado como numa folha de razão (traço de cima e de baixo = os dois lados
+  do razonete; no meio, a linha do saldo em amarelo). Nome em Source Serif 4, a fonte dos títulos.
+- Arquivos em `assets/brand/`: símbolo, logo horizontal (normal, negativo, uma cor), favicon
+  (SVG, ICO 16/32/48/256) e ícone de atalho 180 px. O nome nos SVGs está em curvas, não depende
+  da fonte instalada.
+- Barra superior com o símbolo novo; na tela Empresas aparece também "Conciliação e análise
+  contábil". Ícone na aba do navegador em todas as telas e em `/favicon.ico`.
