@@ -11,7 +11,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 LOG = ROOT / "instalacao_diagnostico.log"
-MODULES = ("fastapi", "uvicorn", "multipart")
+MODULES = ("fastapi", "uvicorn", "multipart", "pdfplumber", "openpyxl")
 
 def emit(message: str, log) -> None:
     print(message, flush=True)
@@ -25,7 +25,7 @@ def check() -> tuple[bool, str]:
         # Importa a API para detectar erros de carregamento antes de abrir o navegador.
         importlib.import_module("server")
         versions = []
-        for distribution in ("fastapi", "uvicorn", "python-multipart"):
+        for distribution in ("fastapi", "uvicorn", "python-multipart", "pdfplumber", "openpyxl"):
             versions.append(f"{distribution}={importlib.metadata.version(distribution)}")
         return True, ", ".join(versions)
     except Exception as error:

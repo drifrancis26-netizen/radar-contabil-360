@@ -230,6 +230,17 @@ async def sources_save(company_id:str,kind:str,req:Request):
             result['metadata']['bank_id']=selected_bank_id
             result['metadata']['bank_account_confirmed']=saved
             result['metadata']['warnings'].append('Vínculo bancário confirmado pelo operador a partir do prefixo impresso; conferir dígito no documento bancário original.')
+        elif kind=='finance' and selected_bank_id:
+            # v1.2.1: CSV/XLSX/PDF genérico não traz a conta impressa; o vínculo vem da conta
+            # escolhida e confirmada pelo operador (sem isso o relatório some do confronto).
+            if str(form.get('confirm_bank_link') or '')!='true':
+                raise HTTPException(409,'Confirme o vínculo do relatório financeiro com a conta bancária selecionada')
+            with _db() as db:
+                make_tables(db)
+                if not db.execute('SELECT 1 FROM bank_accounts WHERE company_id=? AND id=?',(id,selected_bank_id)).fetchone():
+                    raise HTTPException(404,'Conta bancária não cadastrada nesta empresa')
+            result.setdefault('metadata',{})['bank_id']=selected_bank_id
+            result['metadata'].setdefault('warnings',[]).append('Vínculo com a conta bancária informado e confirmado pelo operador (o arquivo não traz a conta).')
         with _db() as db:
             source_tables(db);cnpj=company_record(db,id)[0]
             found=re.sub(r'\D','',str(result['metadata'].get('cnpj') or ''))

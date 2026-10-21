@@ -48,31 +48,28 @@ def _txt(*partes):
     return ' '.join(p.upper() for p in partes if p)
 
 
-def bucket(cls, desc, ancestrais):
-    """Linha da DRE para uma conta ANALÍTICA, pelo grupo e pelas descrições da hierarquia."""
-    grupo = cls.split('.')[0]
-    # o nome do grupo de 1º nível ("CUSTOS E DESPESAS", "CONTAS DE RESULTADO") não classifica nada
-    t = _txt(desc, *ancestrais[1:])
-    if grupo == '3':
-        if '(-)' in t or 'DEDU' in t or 'DEVOLU' in t or 'CANCELAMENTO' in t or 'ABATIMENTO' in t:
-            return 'deducoes'
-        if 'FINANCEIR' in t or 'RENDIMENTO' in t or 'JUROS' in t:
-            return 'rec_fin'
-        if 'OUTRAS RECEITAS' in t or 'NÃO OPERAC' in t or 'NAO OPERAC' in t or 'IMOBILIZADO' in t:
-            return 'outras_rec'
-        return 'receita_bruta'
-    if grupo == '4':
-        if re.search(r'IMPOSTO DE RENDA|\bIRPJ\b|CSLL|CONTRIBUI[ÇC][AÃ]O SOCIAL S', t) and 'VENDA' not in t:
-            return 'ir_csll'
-        if 'CUSTO' in t or 'CMV' in t or 'CPV' in t:
-            return 'custos'
-        if 'FINANCEIR' in t:
-            return 'desp_fin'
-        return 'despesas'
-    return None
+# Uma regra só para o Radar e para a DRE dos Demonstrativos: a linha de cada conta vem de
+# demonstrativos_v1.linha_padrao, e a reclassificação feita pelo contador vale nos dois painéis.
+LINHA_PARA_RADAR = {
+    'receita_bruta': 'receita_bruta', 'devolucoes': 'deducoes', 'impostos_vendas': 'deducoes', 'custos': 'custos',
+    'desp_vendas': 'despesas', 'desp_admin': 'despesas', 'desp_tributarias': 'despesas', 'outras_despesas': 'despesas',
+    'outras_receitas': 'outras_rec', 'equivalencia': 'outras_rec', 'rec_fin': 'rec_fin', 'desp_fin': 'desp_fin',
+    'ir_csll': 'ir_csll', 'descontinuadas': 'descontinuadas', 'participacoes': 'participacoes',
+}
+GRUPOS_RESULTADO = ('3', '4')
 
 
-RECEITAS = {'receita_bruta', 'rec_fin', 'outras_rec'}
+def bucket(cls, desc, ancestrais, code=None, mapa=None):
+    """Linha (agrupada) do Radar para uma conta ANALÍTICA de resultado."""
+    if cls.split('.')[0] not in GRUPOS_RESULTADO:
+        return None
+    from demonstrativos_v1 import linha_padrao, EFEITO
+    escolhida = (mapa or {}).get(code)
+    linha = escolhida if escolhida in EFEITO else linha_padrao(cls, desc, ancestrais)
+    return LINHA_PARA_RADAR[linha]
+
+
+RECEITAS = {'receita_bruta', 'rec_fin', 'outras_rec', 'descontinuadas'}
 DEPENDE_DE_CUSTOS = {'lucro_bruto', 'resultado_operacional', 'resultado_antes', 'resultado'}
 LINHAS = [  # chave, rótulo, tipo (base: soma das contas; calc: fórmula), sinal na ponte
     ('receita_bruta', 'Receita bruta', 'base', 1),
@@ -87,6 +84,8 @@ LINHAS = [  # chave, rótulo, tipo (base: soma das contas; calc: fórmula), sina
     ('desp_fin', 'Despesas financeiras', 'base', -1),
     ('resultado_antes', 'Resultado antes de IR/CSLL', 'calc', 0),
     ('ir_csll', 'IR e CSLL', 'base', -1),
+    ('descontinuadas', 'Operações descontinuadas', 'base', 1),
+    ('participacoes', 'Participações no resultado', 'base', -1),
     ('resultado', 'Resultado líquido', 'calc', 0),
 ]
 
@@ -99,7 +98,7 @@ def montar_dre(base):
     out['lucro_bruto'] = out['receita_liquida'] - g('custos')
     out['resultado_operacional'] = out['lucro_bruto'] - g('despesas') + g('outras_rec')
     out['resultado_antes'] = out['resultado_operacional'] + g('rec_fin') - g('desp_fin')
-    out['resultado'] = out['resultado_antes'] - g('ir_csll')
+    out['resultado'] = out['resultado_antes'] - g('ir_csll') + g('descontinuadas') - g('participacoes')
     return out
 
 
@@ -122,7 +121,7 @@ def _parse_cmp(path, mtime):
         return parse_dominio_pdf(h.read(), 'comparativo.pdf', 'contabil')
 
 
-def comparativo(cid, plano, registro):
+def comparativo(cid, plano, registro, mapa=None):
     """Linhas do Comparativo com hierarquia. registro: resultado salvo (v082_movement_results)."""
     sha = registro.get('sha256', '')
     path = hub_api.STORE / 'movement_files' / cid / f'{sha}.pdf'
@@ -165,7 +164,7 @@ def comparativo(cid, plano, registro):
         partes = r['cls'].split('.')
         anc = [descs.get('.'.join(partes[:i]), '') for i in range(1, len(partes))]
         r['parent'] = next(('.'.join(partes[:i]) for i in range(len(partes) - 1, 0, -1) if '.'.join(partes[:i]) in descs), None)
-        r['bucket'] = bucket(r['cls'], r['desc'], anc) if r['leaf'] else None
+        r['bucket'] = bucket(r['cls'], r['desc'], anc, r['code'], mapa) if r['leaf'] else None
     # DRE mensal
     meses = {}
     for m in periodos:
@@ -203,7 +202,7 @@ def _nat_saldo(cls, v):
     return v if cls.split('.')[0] in ('1', '4') else -v
 
 
-def balancete(registro):
+def balancete(registro, mapa=None):
     rows = registro.get('rows') or []
     by = {str(r['classificacao']): r for r in rows}
     linhas = []
@@ -248,7 +247,7 @@ def balancete(registro):
         if not l['leaf'] or l['cls'].split('.')[0] not in ('3', '4'):
             continue
         partes = l['cls'].split('.')
-        b = bucket(l['cls'], l['desc'], [descs.get('.'.join(partes[:i]), '') for i in range(1, len(partes))])
+        b = bucket(l['cls'], l['desc'], [descs.get('.'.join(partes[:i]), '') for i in range(1, len(partes))], l['code'], mapa)
         d, c = D(l['debit']), D(l['credit'])
         if b and d is not None and c is not None:
             base[b] += _natural(b, d - c); presentes.add(b)
@@ -337,9 +336,12 @@ def radar(company_id: str, req: Request):
             cmp_row = None
         hist = [json.loads(x[0]) for x in db.execute("SELECT result_json FROM analysis_v1 WHERE company_id=? AND plan_version=? AND kind='balancete' ORDER BY created_at",
                                                      (cid, version))]
+        from demonstrativos_v1 import _schema as _demo_schema
+        _demo_schema(db)
+        mapa = dict(db.execute('SELECT code,line FROM dre_map_v1 WHERE company_id=?', (cid,)).fetchall())
     out = {'company': {'id': cid, 'cnpj': cnpj, 'name': nome}, 'plan_count': len(plano),
-           'balancete': balancete(json.loads(bal[0])) if bal else None,
-           'comparativo': comparativo(cid, plano, json.loads(cmp_row[0])) if cmp_row else None}
+           'balancete': balancete(json.loads(bal[0]), mapa) if bal else None,
+           'comparativo': comparativo(cid, plano, json.loads(cmp_row[0]), mapa) if cmp_row else None}
     from radar_history import series_from_audits
     h = series_from_audits(hist)
     out['history'] = h if h.get('status') == 'OK' and len(h.get('periods', [])) >= 2 else None

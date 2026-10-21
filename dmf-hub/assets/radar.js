@@ -53,7 +53,7 @@
   const cur = () => periods()[S.idx];
   const prevP = () => periods()[S.idx - 1];
   const dreLine = k => C() && C().dre.find(l => l.key === k);
-  const RECEITA = new Set(['receita_bruta', 'rec_fin', 'outras_rec']);
+  const RECEITA = new Set(['receita_bruta', 'rec_fin', 'outras_rec', 'descontinuadas']);
   const natural = (line, v) => v === null ? null : (line.bucket ? (RECEITA.has(line.bucket) ? -v : v) : (line.cls.startsWith('3') ? -v : v));
   function dreVal(k, i = S.idx, view = S.view) {
     const l = dreLine(k); if (!l) return null;
@@ -274,7 +274,7 @@
   function wireMix(el) { el.querySelectorAll('.mix-row[data-code]').forEach(r => { if (r.dataset.code) r.onclick = () => openDrawer({ code: r.dataset.code }); }); }
 
   /* ---------------- ponte da receita ao resultado ---------------- */
-  const STEPS = [['receita_bruta', 'Receita bruta', 1], ['deducoes', 'Deduções', -1], ['receita_liquida', 'Receita líquida', 0], ['custos', 'Custos', -1], ['lucro_bruto', 'Lucro bruto', 0], ['despesas', 'Despesas', -1], ['outras_rec', 'Outras receitas', 1], ['financeiro', 'Financeiro', 1], ['ir_csll', 'IR e CSLL', -1], ['resultado', 'Resultado', 0]];
+  const STEPS = [['receita_bruta', 'Receita bruta', 1], ['deducoes', 'Deduções', -1], ['receita_liquida', 'Receita líquida', 0], ['custos', 'Custos', -1], ['lucro_bruto', 'Lucro bruto', 0], ['despesas', 'Despesas', -1], ['outras_rec', 'Outras receitas', 1], ['financeiro', 'Financeiro', 1], ['ir_csll', 'IR e CSLL', -1], ['descontinuadas', 'Descontinuadas', 1], ['participacoes', 'Participações', -1], ['resultado', 'Resultado', 0]];
   function renderBridge() {
     const el = $('cBridge');
     const monthly = hasMonthlyCosts();

@@ -44,7 +44,9 @@
     $('empty').hidden = true; $('grid').hidden = false;
     renderSelects(); renderSheet(); renderCheck(); renderSign();
     const x = new URLSearchParams({ balancete: S.base }); if (S.comp) x.set('compare', S.comp);
-    $('btnXlsx').href = A() + '/dre.xlsx?' + x;
+    if (S.d.complete) { $('btnXlsx').href = A() + '/dre.xlsx?' + x; $('btnXlsx').classList.remove('off'); }
+    else { $('btnXlsx').removeAttribute('href'); $('btnXlsx').classList.add('off'); }
+    $('btnPrint').disabled = !S.d.complete;
   }
   function showEmpty(t, p) {
     $('grid').hidden = true; $('empty').hidden = false;
@@ -85,7 +87,8 @@
     const st = d.settings || {};
     const hoje = new Date(), data = `${hoje.getDate()} de ${MES[hoje.getMonth()]} de ${hoje.getFullYear()}`;
     const per = p => `${p.start} a ${p.end}`;
-    $('sheet').innerHTML = `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
+    const incompleta = !d.complete ? `<div class="sh-incomplete"><b>Demonstração incompleta — não emitir.</b> ${esc(d.warnings[0] || 'O Balancete não cobre receitas e custos/despesas do período.')}</div>` : '';
+    $('sheet').innerHTML = incompleta + `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
         <h2 class="sh-title">Demonstração do Resultado do Exercício</h2>
         <p class="sh-period">${esc(b.label)} · ${esc(per(b))}${cmp ? ` · comparado com ${esc(per(c))}` : ''}</p>
         <p class="sh-unit">Valores expressos em reais (R$)</p></header>
@@ -99,9 +102,10 @@
   /* ---------- conferência e avisos ---------- */
   function renderCheck() {
     const d = S.d, ck = d.check, items = [];
-    items.push(ck.ok ? `<div class="ck"><i>✓</i><span><b>Confere com o Balancete.</b> O resultado da DRE (${acc(ck.by_accounts)}) é igual ao saldo do período dos grupos de resultado ${esc(ck.groups.join(' e '))}.</span></div>`
+    if (!d.complete) items.push(`<div class="ck bad"><i>!</i><span><b>Incompleta.</b> Sem receitas ou sem custos e despesas no período, a DRE não fecha. Excel e impressão ficam bloqueados.</span></div>`);
+    else items.push(ck.ok ? `<div class="ck"><i>✓</i><span><b>Confere com o Balancete.</b> O resultado da DRE (${acc(ck.by_accounts)}) é igual ao saldo do período dos grupos de resultado ${esc(ck.groups.join(' e '))}.</span></div>`
       : `<div class="ck bad"><i>!</i><span><b>Não confere com o Balancete.</b> DRE ${acc(ck.by_accounts)}; grupos de resultado ${acc(ck.by_groups)}. Alguma conta analítica não foi lida: revise o Balancete importado.</span></div>`);
-    for (const w of d.warnings) items.push(`<div class="ck warn"><i>!</i><span>${esc(w)}</span></div>`);
+    for (const w of d.warnings.slice(d.complete ? 0 : 1)) items.push(`<div class="ck warn"><i>!</i><span>${esc(w)}</span></div>`);
     const custom = d.accounts.filter(a => a.custom).length;
     if (custom) items.push(`<div class="ck"><i>✓</i><span>${custom} conta(s) com classificação escolhida por você.</span></div>`);
     $('checkBox').innerHTML = items.join('');
@@ -169,7 +173,8 @@
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
-  $('btnPrint').onclick = () => { if (S.d && S.d.statement) window.print(); else toast('Importe um Balancete primeiro.', true); };
+  $('btnPrint').onclick = () => { if (S.d && S.d.statement && S.d.complete) window.print(); else toast(S.d && S.d.statement ? 'DRE incompleta: importe o Balancete com todos os grupos de resultado.' : 'Importe um Balancete primeiro.', true); };
+  $('btnXlsx').addEventListener('click', e => { if (!$('btnXlsx').getAttribute('href')) { e.preventDefault(); toast('DRE incompleta: o Excel só é gerado com receitas e custos/despesas do período.', true); } });
 
   boot().catch(e => showEmpty('O Hub não respondeu', esc(e.message)));
 })();

@@ -226,7 +226,16 @@ def montar(registro, mapa):
         t = tops[g]
         if t['debit'] and t['credit'] and abs(t['debit'] - t['credit']) <= Decimal('0.001') * max(t['debit'], t['credit']):
             avisos.append(f'O grupo {g} ({t["desc"]}) tem débitos e créditos iguais no período: o Balancete parece incluir o encerramento do exercício. Gere o Balancete sem o zeramento das contas de resultado para a DRE.')
-    return {'sums': soma, 'present': presentes, 'accounts': contas, 'check': {'by_groups': pelo_grupo, 'by_accounts': total, 'ok': pelo_grupo == total},
+    # cobertura: sem receitas OU sem custos/despesas, "lucro" seria só um dos lados
+    cobertura = {'receitas': any(EFEITO[k] > 0 for k in presentes if k not in ('equivalencia', 'descontinuadas')),
+                 'custos_despesas': any(EFEITO[k] < 0 and k not in ('devolucoes', 'impostos_vendas') for k in presentes)}
+    if not cobertura['custos_despesas']:
+        avisos.insert(0, 'O Balancete não traz contas de custos e despesas com movimento no período: a DRE para na receita líquida e não pode ser emitida. Gere o Balancete com todos os grupos de resultado.')
+    if not cobertura['receitas']:
+        avisos.insert(0, 'O Balancete não traz contas de receita com movimento no período: confira se todos os grupos de resultado foram exportados.')
+    completa = cobertura['receitas'] and cobertura['custos_despesas']
+    return {'sums': soma, 'present': presentes, 'accounts': contas, 'coverage': cobertura, 'complete': completa,
+            'check': {'by_groups': pelo_grupo, 'by_accounts': total, 'ok': pelo_grupo == total},
             'groups': sorted(grupos), 'warnings': avisos}
 
 
@@ -237,7 +246,10 @@ def demonstracao(base, comp=None):
     rl = lambda s: sum((s['sums'][k] for k in ('receita_bruta', 'devolucoes', 'impostos_vendas')), Z)
     out = []
     pend_titulo = None
+    so_receita = not base['coverage']['custos_despesas'] and not (comp and comp['coverage']['custos_despesas'])
     for item in ESTRUTURA:
+        if so_receita and out and out[-1].get('label') == 'Receita operacional líquida':
+            break      # sem custos e despesas, nada abaixo da receita líquida é verdadeiro
         kind = item[0]
         if kind == 'titulo':
             pend_titulo = item[1]; continue
@@ -308,7 +320,8 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
         'base': {k: v for k, v in base.items() if k != '_data'}, 'compare': {k: v for k, v in comp.items() if k != '_data'} if comp else None,
         'statement': linhas, 'accounts': contas,
         'lines': [{'key': k, 'label': r, 'effect': e} for k, r, e, _ in LINHAS],
-        'check': {'ok': mb['check']['ok'], 'by_groups': _s(mb['check']['by_groups']), 'by_accounts': _s(mb['check']['by_accounts']), 'groups': mb['groups']},
+        'complete': mb['complete'] and (mc['complete'] if mc else True), 'coverage': mb['coverage'],
+        'check': {'ok': mb['check']['ok'] and mb['complete'], 'by_groups': _s(mb['check']['by_groups']), 'by_accounts': _s(mb['check']['by_accounts']), 'groups': mb['groups']},
         'warnings': mb['warnings'] + ([f'Período comparado: {w}' for w in mc['warnings']] if mc else []),
         'settings': json.loads(st[0]) if st else {},
     }
@@ -353,6 +366,8 @@ def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = 
     d = dre(company_id, req, balancete, compare)
     if not d.get('statement'):
         raise HTTPException(409, 'Importe um Balancete para montar a DRE')
+    if not d.get('complete'):
+        raise HTTPException(409, 'DRE incompleta: o Balancete não traz receitas e custos/despesas do período. Nada foi exportado.')
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, Side
     wb = Workbook(); ws = wb.active; ws.title = 'DRE'

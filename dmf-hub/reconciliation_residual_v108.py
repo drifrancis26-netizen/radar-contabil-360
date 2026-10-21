@@ -85,30 +85,48 @@ def sugerir_residuais(only_bank, only_fin, tolerancia=TOLERANCIA_CENTAVOS):
             livres_f = [x for x in fin if x[0] not in usados_f]
             if not livres_b or not livres_f:
                 break
-            somas_f = defaultdict(list)
-            for combo in _subsets(livres_f, _kmax(len(livres_f))):
-                somas_f[sum(c for _, c in combo)].append(combo)
-            # todas as soluções com a melhor chave (menos linhas, menor diferença)
+            # busca por tamanho total crescente (1+1, 1+2, 2+1, ...): o primeiro tamanho com
+            # solução é o melhor pela regra "menos linhas"; tamanhos maiores nem são gerados
+            kb_max, kf_max = _kmax(len(livres_b)), _kmax(len(livres_f))
+            por_k_f = {}
+            def somas(k):
+                if k not in por_k_f:
+                    d = defaultdict(list)
+                    for combo in combinations(livres_f, k):
+                        d[sum(c for _, c in combo)].append(combo)
+                    por_k_f[k] = d
+                return por_k_f[k]
             melhor_chave, solucoes = None, []
-            for combo_b in _subsets(livres_b, _kmax(len(livres_b))):
-                sb = sum(c for _, c in combo_b)
-                for alvo in range(sb - tolerancia, sb + tolerancia + 1):
-                    for combo_f in somas_f.get(alvo, ()):
-                        chave = (len(combo_b) + len(combo_f), abs(alvo - sb))
-                        if melhor_chave is None or chave < melhor_chave:
-                            melhor_chave, solucoes = chave, [(combo_b, combo_f)]
-                        elif chave == melhor_chave:
-                            solucoes.append((combo_b, combo_f))
+            for total in range(2, kb_max + kf_max + 1):
+                for kb in range(1, min(kb_max, total - 1) + 1):
+                    kf = total - kb
+                    if kf > kf_max:
+                        continue
+                    sf = somas(kf)
+                    for combo_b in combinations(livres_b, kb):
+                        sb = sum(c for _, c in combo_b)
+                        for alvo in range(sb - tolerancia, sb + tolerancia + 1):
+                            for combo_f in sf.get(alvo, ()):
+                                chave = (total, abs(alvo - sb))
+                                if melhor_chave is None or chave < melhor_chave:
+                                    melhor_chave, solucoes = chave, [(combo_b, combo_f)]
+                                elif chave == melhor_chave:
+                                    solucoes.append((combo_b, combo_f))
+                if solucoes:
+                    break
             if not solucoes:
                 break
             # soluções que disputam a mesma linha são empate: nenhuma delas é sugerida
-            aceitas = []
-            for i, (cb, cf) in enumerate(solucoes):
-                linhas = {('b', r) for r, _ in cb} | {('f', r) for r, _ in cf}
-                conflito = any(linhas & ({('b', r) for r, _ in ob} | {('f', r) for r, _ in of})
-                               for j, (ob, of) in enumerate(solucoes) if j != i)
-                if not conflito:
-                    aceitas.append((cb, cf))
+            # contagem por linha (linear): antes era cada solução contra todas as outras,
+            # o que travava dias com muitos valores repetidos
+            uso = defaultdict(int)
+            for cb, cf in solucoes:
+                for r, _ in cb:
+                    uso[('b', r)] += 1
+                for r, _ in cf:
+                    uso[('f', r)] += 1
+            aceitas = [(cb, cf) for cb, cf in solucoes
+                       if all(uso[('b', r)] == 1 for r, _ in cb) and all(uso[('f', r)] == 1 for r, _ in cf)]
             if not aceitas:
                 break
             for combo_b, combo_f in aceitas:

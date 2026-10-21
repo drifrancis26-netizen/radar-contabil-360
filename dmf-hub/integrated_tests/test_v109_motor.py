@@ -305,3 +305,30 @@ def test_planilha_de_pendencias_ida_e_volta_do_cliente(client):
     assert 'CONSERTO DO CAMINHAO - DOC 553' in t.get(f'/api/v11/company/a/motor/export?{Q}').text
     # planilha de outro tipo é recusada
     assert t.post('/api/v11/company/a/motor/pendencias/import', files={'file': ('x.xlsx', b'nada')}, headers=h).status_code == 422
+
+
+def test_par_rejeitado_no_confronto_nao_orienta_a_contrapartida(client):
+    t, h = client
+    L = t.get(f'/api/v11/company/a/motor/lancamentos?{Q}').json()['items']
+    assert L[0]['finance_rows'] == [0]                                  # par extrato × financeiro do mesmo dia e valor
+    from hub_api import _db
+    from hub_review_v107 import _schema
+    with _db() as db:
+        _schema(db)
+        db.execute('INSERT INTO review_decisions_v107 VALUES (?,?,?,?,?,?,?,?,?)', ('a', 'up', 'fn', 0, 0, 'REJEITADO', 'não é este título', '2026-08-01', 'OPERADOR'))
+    L = t.get(f'/api/v11/company/a/motor/lancamentos?{Q}').json()['items']
+    assert L[0]['finance_rows'] == [] and L[0]['decision']['status'] == 'PENDENTE'   # segue exigindo aprovação
+
+
+def test_financeiro_csv_guarda_o_vinculo_com_a_conta(client):
+    t, h = client
+    csv = 'Data pagamento;Documento;Historico;Valor pago\n10/07/2026;123;ALFA ALIMENTOS;1000,00\n'.encode()
+    base = {'confirm_company': 'true', 'bank_id': 'bk'}
+    r = t.post('/api/v4/company/a/sources/finance', files={'file': ('fin.csv', csv)}, data=base, headers=h)
+    assert r.status_code == 409 and 'Confirme o vínculo' in r.json()['detail']
+    r = t.post('/api/v4/company/a/sources/finance', files={'file': ('fin.csv', csv)}, data={**base, 'bank_id': 'nao-existe', 'confirm_bank_link': 'true'}, headers=h)
+    assert r.status_code == 404
+    r = t.post('/api/v4/company/a/sources/finance', files={'file': ('fin.csv', csv)}, data={**base, 'confirm_bank_link': 'true'}, headers=h)
+    assert r.status_code == 200 and r.json()['metadata']['bank_id'] == 'bk'
+    fin = t.get('/api/v9/company/a/imports').json()['sources']['finance']
+    assert any(x['bank_id'] == 'bk' and x['filename'] == 'fin.csv' for x in fin)   # aparece no confronto da conta

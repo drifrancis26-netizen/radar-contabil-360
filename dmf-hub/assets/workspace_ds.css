@@ -108,3 +108,6 @@ body .brand-sub{color:var(--night-muted)!important}
 body .side-label{color:var(--night-muted)}
 body .top-header{background:rgba(242,243,245,.86)}
 body .eyebrow{display:none}
+
+/* v1.2.1: empresas são escolhidas na tela de entrada; aqui não se troca nem se cadastra empresa */
+body .header-new-company,body .company-switch,body .status-pill,body .avatar{display:none!important}

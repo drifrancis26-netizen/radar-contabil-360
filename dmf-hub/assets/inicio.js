@@ -53,6 +53,7 @@
     state('conc', bank ? `<span class="dot ok"></span><b>${esc(mes(bank.end))}</b> · ${esc(bank.bank_name || '')}` : `<span class="dot wait"></span>Importar o extrato do mês`);
     const q = '?c=' + enc(cid);
     ['tConc', 'tRadar', 'tDemo'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
+    const tf = $('tFiscal'); if (tf) tf.href = '/workspace' + q + '#fiscal';
     state('demo', bal ? `<span class="dot ok"></span>Balancete de <b>${esc(bal.start)}</b> a <b>${esc(bal.end)}</b>` : `<span class="dot wait"></span>Importar um Balancete`);
     state('radar', bal || cmp ? `<span class="dot ok"></span>${cmp ? `<b>${cmp.periods.length} meses</b> de movimento` : ''}${bal && cmp ? ' · ' : ''}${bal ? `balancete até <b>${esc(bal.end)}</b>` : ''}` : `<span class="dot wait"></span>Importar Balancete e Comparativo`);
 

@@ -101,3 +101,42 @@ def test_lista_de_empresas_da_tela_de_entrada(client):
     assert len(c) == 1 and c[0]['id'] == 'a' and c[0]['plan_count'] == len(PLANO) and c[0]['last_activity']
     assert t.get('/').status_code == 200 and 'empresas.js' in t.get('/').text
     assert t.get('/demonstrativos').status_code == 200 and t.get('/empresa').status_code == 200
+
+
+def test_dre_so_com_receitas_e_incompleta_e_nao_exporta(client):
+    t, h = client
+    from hub_api import _db
+    import demonstrativos_v1
+    so_receita = json.loads(json.dumps(BALANCETE))
+    so_receita['rows'] = [r for r in so_receita['rows'] if not r['classificacao'].startswith('4')]
+    m = M.montar(so_receita, {})
+    assert not m['complete'] and 'custos e despesas' in m['warnings'][0]
+    labels = [l['label'] for l in M.demonstracao(m) if l['kind'] != 'title']
+    assert labels[-1] == 'Receita operacional líquida' and not any('Lucro' in x for x in labels)
+    with _db() as db:
+        demonstrativos_v1._schema(db)
+        version = db.execute('SELECT id FROM plan_versions WHERE company_id=?', ('a',)).fetchone()[0]
+        _grava(db, version, 'sr', so_receita, '2026-04-10')
+    d = t.get('/api/v13/company/a/dre').json()
+    assert d['complete'] is False and d['check']['ok'] is False
+    x = t.get('/api/v13/company/a/dre.xlsx')
+    assert x.status_code == 409 and 'incompleta' in x.json()['detail']
+
+
+def test_reclassificacao_da_dre_vale_no_radar(client):
+    t, h = client
+    from hub_api import _db
+    import demonstrativos_v1
+    with _db() as db:
+        demonstrativos_v1._schema(db)
+        version = db.execute('SELECT id FROM plan_versions WHERE company_id=?', ('a',)).fetchone()[0]
+        _grava(db, version, 'b1', BALANCETE, '2026-04-10')
+    antes = t.get('/api/v12/company/a/radar').json()['balancete']['dre_ytd']
+    assert antes['custos'] == '1800.00' and antes['despesas'] == '650.00'
+    # salários passam a ser custo (ex.: mão de obra direta): Radar e DRE mostram o mesmo
+    assert t.post('/api/v13/company/a/dre/map', json={'code': '44', 'line': 'custos'}, headers=h).status_code == 200
+    radar = t.get('/api/v12/company/a/radar').json()['balancete']['dre_ytd']
+    dre = {l['label']: l['value'] for l in t.get('/api/v13/company/a/dre').json()['statement'] if l['kind'] != 'title'}
+    assert radar['custos'] == '2450.00' and 'despesas' not in radar
+    assert dre['Custo das mercadorias, produtos e serviços vendidos'] == '-2450.00'
+    assert radar['lucro_bruto'] == dre['Lucro bruto'] == '440.00'

@@ -450,6 +450,9 @@ def fiscal_delete(company_id: str, report_id: str, req: Request):
 def _links(r):
     links = defaultdict(list)
     for x in r.get('strong', []) + r.get('review', []):
+        # par rejeitado pelo operador no confronto não pode orientar a contrapartida
+        if (x.get('decision') or {}).get('status') == 'REJEITADO':
+            continue
         links[x['bank_row']].append(x['finance_row'])
     for g in r.get('groups', []):
         links[g['bank_row']] += list(g.get('finance_rows', []))

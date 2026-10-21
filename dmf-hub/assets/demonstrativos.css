@@ -90,3 +90,8 @@ table.map .tagc{font-size:11px;color:var(--violet);font-weight:600;margin-left:6
   table.st tr.line.has-acc td:first-child::before{content:""}
   table.st tr{break-inside:avoid}
 }
+
+.sh-incomplete{margin:-24px -24px 32px;padding:14px 18px;border-radius:var(--r-md);background:var(--neg-soft);color:var(--neg);font:400 14px/1.5 var(--font)}
+.sh-incomplete b{font-weight:600}
+.btn.off{opacity:.42}
+@media print{.sh-incomplete{display:none}}
