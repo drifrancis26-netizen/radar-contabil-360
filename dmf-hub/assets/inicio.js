@@ -143,8 +143,13 @@
     const state = (k, html) => { const e = document.querySelector(`[data-state="${k}"]`); if (e) e.innerHTML = html; };
     state('conc', bank ? `<span class="dot ok"></span><b>${esc(mes(bank.end))}</b> · ${esc(bank.bank_name || '')}` : `<span class="dot wait"></span>Importar o extrato do mês`);
     const q = '?c=' + enc(cid);
-    ['tConc', 'tRazao', 'tRadar', 'tDemo'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
-    const tf = $('tFiscal'); if (tf) tf.href = '/workspace' + q + '#fiscal';
+    get('/api/v16/company/' + enc(cid) + '/fiscal').then(fx => {
+      if (!fx) return;
+      const u = fx.ultima, rs = (u && u.results) || [], div = rs.filter(x => x.status === 'divergente').length;
+      if (u) state('fiscal', `<span class="dot ${div ? 'wait' : 'ok'}"></span>${div ? `<b>${div} grupo(s) com diferença</b>` : '<b>Tudo conciliado</b>'} · última conferência em ${esc(br(String(u.em || '').slice(0, 10)))}`);
+      else state('fiscal', fx.homologado ? '<span class="dot wait"></span>Importar Resumo por Acumulador e Comparativo' : '<span class="dot"></span>Regras desta empresa ainda não configuradas');
+    });
+    ['tConc', 'tRazao', 'tRadar', 'tDemo', 'tFiscal'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
     const rz = (razao && razao.contas) || [];
     if (rz.length) {
       const it = rz.reduce((s, c) => s + c.lancamentos, 0), ok = rz.reduce((s, c) => s + c.conciliados, 0);

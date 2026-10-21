@@ -260,3 +260,17 @@ body.present .hint-present{display:block}
 .imp-cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .small{font-size:var(--fs-sm)}
 @media (max-width:700px){.imp-cols{grid-template-columns:1fr}}
+
+/* v1.9.1: índices financeiros com cor pela qualidade (vermelho → âmbar → verde, contínuo) */
+.ind{--h:228}
+.ind-scale b{transition:width .9s var(--ease),background-color .6s var(--ease)}
+.ind.q .ind-scale b{background:hsl(var(--h) 72% 52% / .9)}
+.ind.q .ind-val{color:hsl(var(--h) 62% 34%);transition:color .6s var(--ease)}
+.ind-sit{margin-left:8px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:10.5px;font-weight:600;letter-spacing:.02em;
+  color:hsl(var(--h) 62% 30%);background:hsl(var(--h) 80% 92%);transition:color .6s var(--ease),background-color .6s var(--ease);vertical-align:1px}
+@media screen{
+  :root[data-theme="dark"] .ind.q .ind-val{color:hsl(var(--h) 70% 66%)}
+  :root[data-theme="dark"] .ind.q .ind-scale b{background:hsl(var(--h) 65% 55% / .9)}
+  :root[data-theme="dark"] .ind-sit{color:hsl(var(--h) 75% 72%);background:hsl(var(--h) 45% 18%)}
+}
+@media print{.ind-scale b{transition:none}}

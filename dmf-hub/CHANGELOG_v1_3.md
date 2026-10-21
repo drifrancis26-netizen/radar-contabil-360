@@ -135,3 +135,20 @@ Primeira leva das propostas validadas (documento "Saldovera — propostas de mel
   clicar filtra os lançamentos. Nova aba "Por pessoa" no Excel em aberto.
 - Correção: a "última atividade" da lista de empresas passa a considerar os extratos importados.
 - Testes: 181 passando.
+
+## v1.9.1 — listas, comparação pelo ano anterior, Fiscal × Contábil e índices financeiros
+- **Listas suspensas no padrão do Saldovera** (todas as telas): a lista que abre deixou de ser a do
+  Windows; tem o mesmo visual, funciona no modo escuro, dentro de janelas e pelo teclado. A setinha das
+  listas também ficou igual em todas as telas.
+- **Comparação por regra com o mesmo período do ano anterior**: a DRE do 1º trimestre de 2026 já abre
+  comparada com o 1º trimestre de 2025 (quando esse Balancete foi importado); o Balanço compara com a mesma
+  data do ano anterior e, sem ele, com o início do período. Você continua podendo escolher outro Balancete
+  ou nenhum; a tela diz quando a comparação veio da regra e qual Balancete falta importar.
+- **Fiscal × Contábil no padrão das outras ferramentas** (/fiscal): barra superior, os dois PDFs lado a
+  lado, resultado com totais e situação por grupo, regras da empresa visíveis (acumuladores → conta, com o
+  nome da conta), última conferência guardada e ZIP de evidências. Mesmo cálculo de antes; a tela antiga
+  segue em /fiscal-antigo. Empresas sem regras ficam bloqueadas, com o aviso. O painel mostra a última
+  conferência.
+- **Radar: "Índices financeiros"** (antes "Indicadores"), cada índice com cor contínua de vermelho (ruim)
+  a verde (bom) por faixas gerais de referência, rótulo ruim / atenção / bom e a faixa no tooltip.
+- Testes: 184 passando.

@@ -28,7 +28,7 @@ class APITests(unittest.TestCase):
              data={'params':json.dumps(params or _params())},files={'fiscal':('fiscal.csv',data_f,'text/csv'), 'contabil':('contabil.csv',data_c,'text/csv')})
 
     def test_frontend_assets_are_local_and_compiled(self):
-        h=self.c.get('/fiscal')
+        h=self.c.get('/fiscal-antigo')
         self.assertEqual(h.status_code,200)
         self.assertIn('/assets/app.js',h.text)
         self.assertIn('/assets/ui.css',h.text)

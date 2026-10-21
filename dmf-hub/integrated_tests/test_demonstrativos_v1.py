@@ -177,3 +177,35 @@ def test_balanco_confere_ativo_com_passivo_mais_resultado():
     assert b['resultado']['curr'] == '30.00' and b['total_passivo_pl']['curr'] == '150.00' and b['check']['ok'] is True
     reg['rows'][0]['saldo_atual'] = '160'
     assert M.balanco(reg, 3)['check'] == {'ok': False, 'diferenca': '10.00'}
+
+
+def test_comparacao_padrao_e_o_mesmo_periodo_do_ano_anterior(client):
+    t, h = client
+    from hub_api import _db
+    import demonstrativos_v1
+    ant = json.loads(json.dumps(BALANCETE)); ant['metadata'].update(start='01/01/2025', end='31/03/2025')
+    out = json.loads(json.dumps(BALANCETE)); out['metadata'].update(start='01/10/2025', end='31/12/2025')
+    with _db() as db:
+        demonstrativos_v1._schema(db)
+        version = db.execute('SELECT id FROM plan_versions WHERE company_id=?', ('a',)).fetchone()[0]
+        _grava(db, version, 'q4', out, '2026-01-10')
+        _grava(db, version, 'q1', BALANCETE, '2026-04-10')
+    d = t.get('/api/v13/company/a/dre?balancete=q1').json()
+    assert d['compare'] is None and d['compare_rule'] == 'sem_regra' and d['compare_suggest'] is None   # sem o 1º tri de 2025
+    with _db() as db:
+        _grava(db, version, 'a1', ant, '2026-04-11')
+    d = t.get('/api/v13/company/a/dre?balancete=q1').json()
+    assert d['compare']['id'] == 'a1' and d['compare_rule'] == 'ano_anterior'
+    d = t.get('/api/v13/company/a/dre?balancete=q1&compare=q4').json()                  # escolha manual continua valendo
+    assert d['compare']['id'] == 'q4' and d['compare_rule'] == 'manual' and d['compare_suggest'] == 'a1'
+    assert t.get('/api/v13/company/a/dre?balancete=q1&compare=nenhum').json()['compare'] is None
+    # balanço: mesma data do ano anterior por regra; sem ela, o início do período
+    b = t.get('/api/v13/company/a/balanco?balancete=q1').json()
+    assert b['compare']['id'] == 'a1' and b['balanco']['comparacao'] == 'balancete' and b['balanco']['start'] == '31/03/2025'
+    b = t.get('/api/v13/company/a/balanco?balancete=q1&compare=inicio').json()
+    assert b['compare'] is None and b['balanco']['comparacao'] == 'inicio' and b['balanco']['start'] == '01/01/2026'
+    assert t.get('/api/v13/company/a/balanco.xlsx?balancete=q1').status_code == 200
+
+
+def test_menos_um_ano_trata_29_de_fevereiro():
+    assert M._menos_um_ano('29/02/2028') == '28/02/2027' and M._menos_um_ano('31/03/2026') == '31/03/2025'

@@ -95,7 +95,7 @@
     const c = C(), b = B();
     $('period').textContent = periodTxt() ? `Período ${periodTxt()}` : '';
     if (!c && !b) {
-      showState('Traga os números da empresa', 'Importe o <b>Comparativo de Movimento</b> (movimento mês a mês) e o <b>Balancete</b> do mesmo período, exportados da Domínio em PDF. O Radar monta a DRE mensal, as variações, o patrimônio e os indicadores — prontos para apresentar ao cliente.',
+      showState('Traga os números da empresa', 'Importe o <b>Comparativo de Movimento</b> (movimento mês a mês) e o <b>Balancete</b> do mesmo período, exportados da Domínio em PDF. O Radar monta a DRE mensal, as variações, o patrimônio e os índices financeiros — prontos para apresentar ao cliente.',
         '<button type="button" class="btn brand" id="stImport">Importar relatórios</button>');
       $('stImport').onclick = openImport; return;
     }
@@ -398,11 +398,26 @@
       ${notes.length ? `<p class="st-note">${notes.join(' ')}</p>` : ''}</div>`;
   }
 
-  /* ---------------- indicadores ---------------- */
+  /* ---------------- índices financeiros ---------------- */
+  /* Faixas de referência gerais (variam por setor): [ruim, atenção, bom]. Para "menor é melhor" a ordem
+     é a mesma (ruim é o maior). A cor sai de uma nota de 0 a 1: vermelho → âmbar → verde, contínua. */
+  const FAIXA = {
+    liquidez_corrente: [0.8, 1.0, 1.5], liquidez_seca: [0.5, 0.8, 1.0], liquidez_imediata: [0.05, 0.2, 0.5], liquidez_geral: [0.6, 1.0, 1.5],
+    endividamento: [0.9, 0.7, 0.5], composicao_endividamento: [0.7, 0.5, 0.3], margem_bruta: [0.05, 0.15, 0.3], margem_liquida: [0, 0.05, 0.1],
+  };
+  function nota(key, v) {
+    const f = FAIXA[key]; if (!f || v === null || isNaN(v)) return null;
+    const [r, a, g] = f, menor = r > g;
+    const t = (x, lo, hi) => Math.max(0, Math.min(1, (x - lo) / (hi - lo)));
+    if (menor) return v >= a ? 0.5 * (1 - t(v, a, r)) : 0.5 + 0.5 * (1 - t(v, g, a));
+    return v <= a ? 0.5 * t(v, r, a) : 0.5 + 0.5 * t(v, a, g);
+  }
+  const matiz = q => q < 0.5 ? 4 + (38 - 4) * q * 2 : 38 + (148 - 38) * (q - 0.5) * 2;
+  const situacao = q => q === null ? "" : q < 0.35 ? "ruim" : q < 0.75 ? "atenção" : "bom";
   function renderIndicators() {
     const el = $('cIndicators'), b = B();
-    if (!b || !b.indicators.length) { $('indSub').textContent = ''; el.innerHTML = '<div class="empty-note" style="grid-column:1/-1">Os indicadores são calculados do <b>Balancete</b>.</div>'; return; }
-    $('indSub').textContent = 'Fim do período comparado com o início. Passe o mouse para ver a fórmula.';
+    if (!b || !b.indicators.length) { $('indSub').textContent = ''; el.innerHTML = '<div class="empty-note" style="grid-column:1/-1">Os índices financeiros são calculados do <b>Balancete</b>.</div>'; return; }
+    $('indSub').innerHTML = 'Fim do período comparado com o início. A cor vai do vermelho (ruim) ao verde (bom) por faixas gerais de referência, que variam por setor. Passe o mouse para ver a fórmula.';
     el.innerHTML = b.indicators.map(i => {
       const v = N(i.value), s = N(i.start), isPct = i.unit === '%';
       const max = isPct ? 1 : Math.max(2, v * 1.2, (s || 0) * 1.2), pos = x => Math.max(0, Math.min(100, x / max * 100)).toFixed(1);
@@ -412,10 +427,15 @@
       if (i.key.startsWith('liquidez')) read = `Para cada R$ 1,00 de dívida de curto prazo, há <b>R$ ${times(v)}</b>${i.key === 'liquidez_geral' ? ' para pagar o total das dívidas' : ''}.`;
       else read = `<b>${pct(v)}</b> — ${esc(i.reading.charAt(0).toLowerCase() + i.reading.slice(1))}`;
       if (s !== null) read += ` No início do período: ${fmt(s)}${better === null ? '' : better ? ', melhorou.' : ', piorou.'}`;
-      return `<div class="ind" data-tip="${esc(`<b>${i.label}</b><br><span>${i.formula}</span>`)}"><div class="ind-top"><span class="ind-name">${esc(i.label)}</span><span class="ind-val">${esc(fmt(v))}</span></div>
-        <div class="ind-scale">${!isPct ? `<u style="left:${pos(1)}%"></u>` : ''}<b style="width:${pos(v)}%"></b>${s !== null ? `<i class="was" style="left:${pos(s)}%"></i>` : ''}<i class="now" style="left:${pos(v)}%"></i></div>
+      const q = nota(i.key, v), f = FAIXA[i.key];
+      const ref = f ? (f[0] > f[2] ? `Referência: bom até ${fmt(f[2])}; atenção até ${fmt(f[1])}; ruim acima de ${fmt(f[0])}.` : `Referência: bom a partir de ${fmt(f[2])}; atenção a partir de ${fmt(f[1])}; ruim abaixo de ${fmt(f[0])}.`) : '';
+      const sit = situacao(q);
+      return `<div class="ind${q === null ? '' : ' q'}" style="${q === null ? '' : `--h:${matiz(q).toFixed(0)}`}" data-tip="${esc(`<b>${i.label}</b><br><span>${i.formula}</span>${ref ? `<br><span>${ref}</span>` : ''}`)}"><div class="ind-top"><span class="ind-name">${esc(i.label)}${sit ? `<em class="ind-sit">${sit}</em>` : ''}</span><span class="ind-val">${esc(fmt(v))}</span></div>
+        <div class="ind-scale">${!isPct ? `<u style="left:${pos(1)}%"></u>` : ''}<b data-w="${pos(v)}" style="width:0"></b>${s !== null ? `<i class="was" style="left:${pos(s)}%"></i>` : ''}<i class="now" style="left:${pos(v)}%"></i></div>
         <div class="ind-read">${read}</div></div>`;
     }).join('');
+    // a barra cresce e a cor aparece com uma transição suave
+    requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.ind-scale b[data-w]').forEach(x => { x.style.width = x.dataset.w + '%'; })));
   }
 
   /* ---------------- pontos para revisar ---------------- */

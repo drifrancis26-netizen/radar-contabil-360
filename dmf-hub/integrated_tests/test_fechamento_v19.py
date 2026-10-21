@@ -100,3 +100,12 @@ def test_busca_acha_valor_e_texto_em_todas_as_fontes(client):
     assert r['modo'] == 'texto' and r['por_fonte'] == {'extrato': 1, 'financeiro': 1, 'nota_saidas': 1}
     assert t.get('/api/v16/company/a/busca?q=' + 'x' * 130).status_code == 422
     assert t.get('/api/v16/company/zz/busca?q=1').status_code == 404
+
+
+def test_tela_fiscal_nova_e_contexto_sem_regras(client):
+    t, h = client
+    assert t.get('/fiscal').status_code == 200 and 'fiscal.js' in t.get('/fiscal').text
+    assert t.get('/fiscal-antigo').status_code == 200
+    d = t.get('/api/v16/company/a/fiscal').json()
+    assert d['homologado'] is False and d['regras'] == [] and d['ultima'] is None     # empresa de teste: sem regras, comparação bloqueada
+    assert t.get('/api/v16/company/zz/fiscal').status_code == 404

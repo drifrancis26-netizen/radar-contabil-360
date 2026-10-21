@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fiscal × Contábil · Saldovera</title>
+<script src="/assets/theme.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/fiscal.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="fiscal"></div>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Fiscal × Contábil</h1>
+    <span class="tl-sub">Conferência por total do período</span>
+    <div class="top-actions">
+      <a class="btn ghost" id="btnZip" href="#" hidden>Baixar evidências (ZIP)</a>
+      <button type="button" class="btn primary" id="btnRun" disabled>Comparar</button>
+    </div>
+  </header>
+  <main class="fx">
+    <section class="fx-files" aria-label="Relatórios da Domínio">
+      <label class="drop" id="dropF"><input type="file" accept=".pdf" id="fFiscal">
+        <b>Resumo por Acumulador</b><span>Escrita Fiscal da Domínio, PDF do período inteiro</span><em id="stF">Solte o PDF aqui ou clique para escolher</em></label>
+      <label class="drop" id="dropC"><input type="file" accept=".pdf" id="fContabil">
+        <b>Comparativo de Movimento</b><span>Contabilidade da Domínio, PDF com os mesmos meses</span><em id="stC">Solte o PDF aqui ou clique para escolher</em></label>
+      <label class="confirm"><input type="checkbox" id="okScope"> Os dois relatórios cobrem os mesmos estabelecimentos e as mesmas competências.</label>
+    </section>
+
+    <div class="fx-grid">
+      <section class="fx-box" aria-labelledby="resT">
+        <header><h2 id="resT">Resultado</h2><p class="muted small" id="resSub">Importe os dois PDFs e compare.</p></header>
+        <div id="kpis" class="fx-kpis" hidden></div>
+        <div id="result"></div>
+      </section>
+      <aside class="fx-side">
+        <section class="fx-box" aria-labelledby="rulesT">
+          <h2 id="rulesT">Regras desta empresa</h2>
+          <p class="muted small" id="rulesSub"></p>
+          <div id="rules"></div>
+        </section>
+        <section class="fx-box">
+          <h2>Como ler</h2>
+          <ul class="fx-notes">
+            <li>O Resumo por Acumulador traz só o <b>total do período</b>: nenhuma diferença é calculada mês a mês.</li>
+            <li><b>Conciliado</b> = fiscal e contábil iguais ao centavo. <b>Divergente</b> = há diferença para revisar. <b>Ausente</b> = um dos lados não tem movimento.</li>
+            <li>Acumuladores fora das regras ficam listados no ZIP de evidências, com página e linha do PDF.</li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/nav.js"></script>
+<script src="/assets/fiscal.js"></script>
+</body>
+</html>

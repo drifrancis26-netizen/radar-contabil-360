@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const enc = encodeURIComponent;
-  const S = { csrf: '', cid: '', d: null, base: '', comp: '', open: new Set(), accounts: false, av: true, doc: 'dre', nivel: 3, bp: null };
+  const S = { csrf: '', cid: '', d: null, base: '', comp: '', compBP: '', open: new Set(), accounts: false, av: true, doc: 'dre', nivel: 3, bp: null };
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // convenção dos demonstrativos: negativo entre parênteses, zero como traço
   const acc = v => { if (v === null || v === undefined) return ''; const n = Number(v); if (!n) return '–'; return n < 0 ? `(${BRL.format(-n)})` : BRL.format(n); };
@@ -41,7 +41,7 @@
       showEmpty('Demonstração do Resultado a partir do Balancete', 'Importe o Balancete do período que você quer demonstrar — o mês, o trimestre, o semestre, o ano ou outro intervalo. O Saldovera classifica cada conta de resultado na linha certa da DRE, confere o total com o Balancete e monta o documento pronto para assinar, imprimir ou levar ao Excel.');
       return;
     }
-    S.base = S.d.base.id; S.comp = S.d.compare ? S.d.compare.id : '';
+    S.base = S.d.base.id;   // S.comp vazio = regra (mesmo período do ano anterior); 'nenhum' ou um id = escolha sua
     $('empty').hidden = true; $('grid').hidden = false;
     renderSelects(); renderSign();
     await showDoc();
@@ -62,14 +62,15 @@
     $('basis').textContent = bp ? 'Estrutura conforme a Lei 6.404/76, art. 178, e o CPC 26 (R1): ativo e passivo separados em circulante e não circulante.' : 'Estrutura conforme a Lei 6.404/76, art. 187, e o CPC 26 (R1), item 82, com despesas classificadas por função.';
     $('sheet').setAttribute('aria-label', bp ? 'Balanço patrimonial' : 'Demonstração do Resultado do Exercício');
     if (bp) {
-      try { S.bp = await api(A() + '/balanco?' + new URLSearchParams({ balancete: S.base, nivel: S.nivel })); }
+      const qb = { balancete: S.base, nivel: S.nivel }; if (S.compBP) qb.compare = S.compBP;
+      try { S.bp = await api(A() + '/balanco?' + new URLSearchParams(qb)); }
       catch (e) { toast(e.message, true); return; }
-      renderBP(); renderCheckBP();
-      $('btnXlsx').href = A() + '/balanco.xlsx?' + new URLSearchParams({ balancete: S.base, nivel: S.nivel }); $('btnXlsx').classList.remove('off');
+      renderComp(); renderBP(); renderCheckBP();
+      $('btnXlsx').href = A() + '/balanco.xlsx?' + new URLSearchParams(qb); $('btnXlsx').classList.remove('off');
       $('btnPrint').disabled = false;
     } else {
-      renderSheet(); renderCheck();
-      const x = new URLSearchParams({ balancete: S.base }); if (S.comp) x.set('compare', S.comp);
+      renderComp(); renderSheet(); renderCheck();
+      const x = new URLSearchParams({ balancete: S.base }); x.set('compare', S.d.compare ? S.d.compare.id : 'nenhum');
       if (S.d.complete) { $('btnXlsx').href = A() + '/dre.xlsx?' + x; $('btnXlsx').classList.remove('off'); }
       else { $('btnXlsx').removeAttribute('href'); $('btnXlsx').classList.add('off'); }
       $('btnPrint').disabled = !S.d.complete;
@@ -108,7 +109,7 @@
     });
     $('sheet').innerHTML = `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
         <h2 class="sh-title">Balanço Patrimonial</h2>
-        <p class="sh-period">Posição em ${esc(b.end)}, comparada com ${esc(b.start)}</p>
+        <p class="sh-period">Posição em ${esc(b.end)}, comparada com ${b.comparacao === 'inicio' ? `o início do período (${esc(b.start)})` : esc(b.start)}</p>
         <p class="sh-unit">Valores expressos em reais (R$)</p></header>
       <table class="st bp"><thead>${head}</thead><tbody>${rows}</tbody></table>` + footSign();
   }
@@ -126,11 +127,29 @@
     const bs = S.d.balancetes;
     $('selBase').innerHTML = bs.map(b => `<option value="${esc(b.id)}">${esc(balLabel(b))}</option>`).join('');
     $('selBase').value = S.base;
-    $('selComp').innerHTML = '<option value="">Sem comparação</option>' + bs.filter(b => b.id !== S.base).map(b => `<option value="${esc(b.id)}">${esc(balLabel(b))}</option>`).join('');
-    $('selComp').value = S.comp; $('selComp').disabled = bs.length < 2;
   }
-  $('selBase').onchange = e => { S.base = e.target.value; if (S.comp === S.base) S.comp = ''; load(); };
-  $('selComp').onchange = e => { S.comp = e.target.value; load(); };
+  /* Comparação: por regra, o mesmo período do ano anterior (DRE) ou a mesma data do ano anterior (balanço).
+     Você pode escolher outro Balancete ou nenhum; trocar o Balancete do período volta para a regra. */
+  const anoMenos = d => String(d || '').replace(/(\d{4})$/, y => String(+y - 1));
+  function renderComp() {
+    const bp = S.doc === 'bp', d = bp ? S.bp : S.d, bs = (bp ? S.bp.balancetes : S.d.balancetes).filter(b => b.id !== S.base);
+    const sug = d.compare_suggest, atual = d.compare ? d.compare.id : (bp ? 'inicio' : 'nenhum');
+    const base = d.base, rotulo = b => bp ? `Posição em ${b.end}` : balLabel(b);
+    const opts = (bp ? [['inicio', `Início do período (${base.start})`]] : [['nenhum', 'Sem comparação']])
+      .concat(bs.map(b => [b.id, rotulo(b) + (b.id === sug ? ' · ano anterior' : '')]));
+    $('selComp').innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+    $('selComp').value = atual; $('selComp').disabled = !bs.length && !bp;
+    const alvo = bp ? `a posição em ${anoMenos(base.end)}` : `${anoMenos(base.start)} a ${anoMenos(base.end)}`;
+    let h = '';
+    if (d.compare_rule === 'ano_anterior') h = `Pela regra: ${bp ? 'mesma data' : 'mesmo período'} do ano anterior.`;
+    else if (d.compare_rule === 'sem_regra') h = `Para comparar com o ano anterior, importe o Balancete de ${esc(alvo)}.`;
+    else if (sug && atual !== sug) h = `Escolhido por você. <button type="button" class="lnk" id="compRule">Voltar ao ano anterior</button>`;
+    else h = 'Escolhido por você.';
+    $('compHint').innerHTML = h;
+    const r = $('compRule'); if (r) r.onclick = () => { if (bp) { S.compBP = ''; showDoc(); } else { S.comp = ''; load(); } };
+  }
+  $('selBase').onchange = e => { S.base = e.target.value; S.comp = ''; S.compBP = ''; load(); };
+  $('selComp').onchange = e => { if (S.doc === 'bp') { S.compBP = e.target.value; showDoc(); } else { S.comp = e.target.value; load(); } };
   $('optAccounts').onchange = e => { S.accounts = e.target.checked; pref('accounts', S.accounts ? '1' : '0'); S.open.clear(); renderSheet(); };
   $('optAv').onchange = e => { S.av = e.target.checked; pref('av', S.av ? '1' : '0'); S.doc === 'bp' ? renderBP() : renderSheet(); };
 

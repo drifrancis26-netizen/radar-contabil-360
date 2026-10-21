@@ -82,7 +82,7 @@ class V060Tests(unittest.TestCase):
     state=c.get('/api/v2/sieg/status').json();self.assertFalse(state['api_key_exposed'])
  def test_front_and_legacy(self):
   with TestClient(app,base_url='http://127.0.0.1:8501') as c:
-   a=c.get('/');f=c.get('/fiscal')
+   a=c.get('/');f=c.get('/fiscal-antigo')
    self.assertEqual(a.status_code,200)
    self.assertIn('/assets/empresas.js',a.text) # v1.2: raiz é a lista de empresas
    self.assertIn('/assets/inicio.js',c.get('/empresa').text)

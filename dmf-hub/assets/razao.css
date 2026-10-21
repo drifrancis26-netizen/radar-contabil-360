@@ -1,7 +1,7 @@
 /* Conciliador de Razão — duas colunas (débitos × créditos), bandeja de seleção no rodapé. */
 main.rz{max-width:1560px;padding-top:28px;padding-bottom:140px}
 .small{font-size:var(--fs-sm)}
-.acc-pick select{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);padding:0 10px;font-size:var(--fs-sm);font-weight:500;max-width:360px}
+.acc-pick select{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);background-color:var(--surface);padding:0 32px 0 10px;font-size:var(--fs-sm);font-weight:500;max-width:360px}
 .top-actions{position:relative}
 .menu{position:absolute;right:0;top:44px;z-index:50;min-width:280px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);padding:6px;display:flex;flex-direction:column}
 .menu[hidden]{display:none}
@@ -35,7 +35,8 @@ main.rz{max-width:1560px;padding-top:28px;padding-bottom:140px}
 
 /* barra de filtros */
 .toolbar{position:sticky;top:116px;z-index:20;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 0;background:var(--bg)}
-.toolbar select,.toolbar input{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);padding:0 10px;font-size:var(--fs-sm)}
+.toolbar select,.toolbar input{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);background-color:var(--surface);padding:0 10px;font-size:var(--fs-sm)}
+.toolbar select{padding-right:32px}
 .toolbar input{flex:1;min-width:200px;max-width:420px}
 .toolbar input:focus,.toolbar select:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
 .sug-btn{margin-left:auto}
@@ -170,7 +171,8 @@ table.sug td.r{white-space:nowrap;font-variant-numeric:tabular-nums}
 .rev .link{background:none;border:0;padding:0;color:var(--brand);text-decoration:underline;cursor:pointer;font:inherit}
 .dialog textarea{width:100%;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:8px 10px;font:inherit;background:var(--surface);color:var(--ink);resize:vertical}
 .dialog .fld{display:flex;flex-direction:column;gap:6px;margin:12px 0 0;font-size:var(--fs-sm);font-weight:500}
-.dialog .fld select,.dialog .fld input{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink)}
+.dialog .fld select,.dialog .fld input{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background-color:var(--surface);color:var(--ink)}
+.dialog .fld select{padding-right:32px}
 /* v1.9: saldo em aberto por pessoa */
 table.sug.pes tr.go{cursor:pointer}
 table.sug.pes tr.go:hover td{background:var(--brand-soft)}

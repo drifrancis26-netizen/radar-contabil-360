@@ -296,17 +296,51 @@ def _ctx(db, cid, version, bal_id, cmp_id):
     return base, comp, mapa, bals
 
 
+def _menos_um_ano(d):
+    """'31/03/2026' -> '31/03/2025' (29/02 vira 28/02)."""
+    try:
+        dt = datetime.strptime(d, '%d/%m/%Y').date()
+    except (TypeError, ValueError):
+        return None
+    try:
+        return dt.replace(year=dt.year - 1).strftime('%d/%m/%Y')
+    except ValueError:
+        return dt.replace(year=dt.year - 1, day=28).strftime('%d/%m/%Y')
+
+
+def ano_anterior(base, bals, so_fim=False):
+    """Regra de comparação: o mesmo período do ano anterior (1º trimestre de 2026 × 1º trimestre de 2025).
+    Para o balanço basta a mesma data final (posição em 31/03/2026 × 31/03/2025)."""
+    ini, fim = _menos_um_ano(base.get('start')), _menos_um_ano(base.get('end'))
+    for b in bals:
+        if b['id'] != base['id'] and b.get('end') == fim and (so_fim or b.get('start') == ini):
+            return b
+    return None
+
+
+def _escolher_comparacao(base, bals, compare, so_fim=False):
+    """compare vazio/'auto' = regra (ano anterior); 'nenhum'/'inicio' = sem outro Balancete; id = escolha manual."""
+    regra = ano_anterior(base, bals, so_fim)
+    if compare in ('', 'auto'):
+        return regra, ('ano_anterior' if regra else 'sem_regra'), regra
+    if compare in ('nenhum', 'inicio'):
+        return None, 'manual', regra
+    comp = next((b for b in bals if b['id'] == compare and b['id'] != base['id']), None)
+    return comp, 'manual', regra
+
+
 @router.get('/company/{company_id}/dre')
 def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
     _local(req, False); cid = only(company_id); version = ensure_plan(cid)['version_id']
     with _db() as db:
         _schema(db)
         cnpj, nome = company_record(db, cid)
-        base, comp, mapa, bals = _ctx(db, cid, version, balancete, compare)
+        base, comp, mapa, bals = _ctx(db, cid, version, balancete, '')
         st = db.execute('SELECT settings_json FROM dre_settings_v1 WHERE company_id=?', (cid,)).fetchone()
     lista = [{k: v for k, v in b.items() if k != '_data'} for b in bals]
     if not base:
         return {'company': {'name': nome, 'cnpj': cnpj}, 'balancetes': lista, 'statement': None, 'settings': json.loads(st[0]) if st else {}}
+    comp, regra, sugerido = _escolher_comparacao(base, bals, compare)
     mb = montar(base['_data'], mapa)
     mc = montar(comp['_data'], mapa) if comp else None
     linhas = demonstracao(mb, mc)
@@ -318,6 +352,7 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
     return {
         'company': {'name': nome, 'cnpj': cnpj}, 'balancetes': lista,
         'base': {k: v for k, v in base.items() if k != '_data'}, 'compare': {k: v for k, v in comp.items() if k != '_data'} if comp else None,
+        'compare_rule': regra, 'compare_suggest': sugerido['id'] if sugerido else None,
         'statement': linhas, 'accounts': contas,
         'lines': [{'key': k, 'label': r, 'effect': e} for k, r, e, _ in LINHAS],
         'complete': mb['complete'] and (mc['complete'] if mc else True), 'coverage': mb['coverage'],
@@ -329,7 +364,7 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
 
 # ------------------------------------------------------------------ Balanço patrimonial
 
-def balanco(registro, nivel=3):
+def balanco(registro, nivel=3, anterior=None):
     """Balanço patrimonial do Balancete: grupos 1 (ativo) e 2 (passivo e PL) até o nível pedido, no
     início (saldo anterior do relatório) e no fim do período. O resultado do período que ainda não foi
     levado ao PL (Balancete sem encerramento) entra numa linha própria, para o balanço fechar."""
@@ -340,10 +375,20 @@ def balanco(registro, nivel=3):
         cls = str(r.get('classificacao') or '')
         if not cls: continue
         by[cls] = r
+    # coluna de comparação: saldo final de OUTRO Balancete (ex.: mesma data do ano anterior) ou,
+    # sem ele, o saldo do início do período deste mesmo Balancete
+    by_ant = {str(r.get('classificacao') or ''): r for r in ((anterior or {}).get('rows') or []) if r.get('classificacao')}
     def par(cls):
         r = by.get(cls)
+        if anterior is not None:
+            ra = by_ant.get(cls)
+            a = nat(cls, D(ra.get('saldo_atual'))) if ra else None
+            return a, (nat(cls, D(r.get('saldo_atual'))) if r else None)
         if not r: return None, None
         return nat(cls, D(r.get('saldo_anterior_relatorio'))), nat(cls, D(r.get('saldo_atual')))
+    if anterior is not None:
+        for cls, r in by_ant.items():
+            by.setdefault(cls, {**r, 'saldo_atual': '0', 'saldo_anterior_relatorio': '0'})   # conta que zerou: aparece com o valor do ano anterior
     clss = sorted(by, key=lambda c: [int(x) if x.isdigit() else x for x in c.split('.')])
     for cls in clss:
         g = cls.split('.')[0]
@@ -363,7 +408,9 @@ def balanco(registro, nivel=3):
     for l in linhas:
         l['av_prev'], l['av_curr'] = av(l['prev'], ativo[0]), av(l['curr'], ativo[1])
     meta = registro.get('metadata') or {}
-    return {'start': meta.get('start'), 'end': meta.get('end'), 'nivel': nivel,
+    ma = (anterior or {}).get('metadata') or {}
+    return {'start': ma.get('end') if anterior is not None else meta.get('start'), 'end': meta.get('end'), 'nivel': nivel,
+            'comparacao': 'balancete' if anterior is not None else 'inicio', 'inicio_periodo': meta.get('start'),
             'linhas': [{**l, 'prev': _s(l['prev']), 'curr': _s(l['curr']), 'av_prev': _s(l['av_prev']), 'av_curr': _s(l['av_curr'])} for l in linhas],
             'resultado': {'prev': _s(resultado[0]), 'curr': _s(resultado[1])},
             'total_ativo': {'prev': _s(ativo[0]), 'curr': _s(ativo[1])},
@@ -372,7 +419,7 @@ def balanco(registro, nivel=3):
 
 
 @router.get('/company/{company_id}/balanco')
-def balanco_rota(company_id: str, req: Request, balancete: str = '', nivel: int = 3):
+def balanco_rota(company_id: str, req: Request, balancete: str = '', nivel: int = 3, compare: str = ''):
     _local(req, False); cid = only(company_id); version = ensure_plan(cid)['version_id']
     nivel = max(1, min(int(nivel), 6))
     with _db() as db:
@@ -382,13 +429,17 @@ def balanco_rota(company_id: str, req: Request, balancete: str = '', nivel: int 
         st = db.execute('SELECT settings_json FROM dre_settings_v1 WHERE company_id=?', (cid,)).fetchone()
     if not base:
         raise HTTPException(409, 'Importe um Balancete para montar o balanço')
+    comp, regra, sugerido = _escolher_comparacao(base, bals, compare, so_fim=True)
     return {'company': {'name': nome, 'cnpj': cnpj}, 'base': {k: v for k, v in base.items() if k != '_data'},
-            'balanco': balanco(base['_data'], nivel), 'settings': json.loads(st[0]) if st else {}}
+            'compare': {k: v for k, v in comp.items() if k != '_data'} if comp else None,
+            'compare_rule': regra, 'compare_suggest': sugerido['id'] if sugerido else None,
+            'balancetes': [{k: v for k, v in b.items() if k != '_data'} for b in bals],
+            'balanco': balanco(base['_data'], nivel, comp['_data'] if comp else None), 'settings': json.loads(st[0]) if st else {}}
 
 
 @router.get('/company/{company_id}/balanco.xlsx')
-def balanco_xlsx(company_id: str, req: Request, balancete: str = '', nivel: int = 3):
-    d = balanco_rota(company_id, req, balancete, nivel)
+def balanco_xlsx(company_id: str, req: Request, balancete: str = '', nivel: int = 3, compare: str = ''):
+    d = balanco_rota(company_id, req, balancete, nivel, compare)
     b = d['balanco']
     from datetime import date as _date
     from openpyxl import Workbook
@@ -398,7 +449,7 @@ def balanco_xlsx(company_id: str, req: Request, balancete: str = '', nivel: int 
     wb = Workbook(); ws = wb.active; ws.title = 'Balanço'; ws.sheet_view.showGridLines = False
     cn = d['company']['cnpj']
     for row, txt, font in ((1, d['company']['name'], F(14, True)), (2, f'CNPJ {cn[:2]}.{cn[2:5]}.{cn[5:8]}/{cn[8:12]}-{cn[12:]}', F(9, color=suave)),
-                           (4, 'Balanço Patrimonial', F(13, True)), (5, f'Posição em {b["end"]}, comparada com {b["start"]}', F(10)),
+                           (4, 'Balanço Patrimonial', F(13, True)), (5, f'Posição em {b["end"]}, comparada com ' + (f'o início do período ({b["start"]})' if b.get('comparacao') == 'inicio' else b['start']), F(10)),
                            (6, 'Valores expressos em reais (R$)', F(9, italic=True, color=suave))):
         ws.merge_cells(f'A{row}:E{row}'); x = ws.cell(row, 1, txt); x.font = font; x.alignment = Alignment(horizontal='center')
     H = 8

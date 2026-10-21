@@ -105,6 +105,11 @@ async def favicon():
     return FileResponse(ROOT/'assets'/'brand'/'favicon.ico', media_type='image/x-icon')
 
 @app.get('/fiscal')
+async def fiscal_page():
+    # v1.9.1: Fiscal × Contábil no mesmo padrão das outras ferramentas (a tela antiga segue em /fiscal-antigo)
+    return FileResponse(ROOT/'fiscal.html',media_type='text/html')
+
+@app.get('/fiscal-antigo')
 async def old_fiscal():
     return FileResponse(ROOT/'index_fiscal_legacy.html',media_type='text/html')
 

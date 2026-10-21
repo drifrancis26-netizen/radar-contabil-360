@@ -434,3 +434,32 @@ def busca(company_id: str, req: Request, q: str = ''):
     with _db() as db:
         company_record(db, cid)
         return buscar(db, cid, q)
+
+
+# ------------------------------------------------------------------ Fiscal × Contábil (tela nova, v1.9.1)
+
+@router.get('/company/{company_id}/fiscal')
+def fiscal_contexto(company_id: str, req: Request):
+    """Regras da conferência Fiscal × Contábil desta empresa e a última conferência feita.
+    O cálculo continua em /api/v4/.../fiscal/reconcile (mesmas regras e mesma evidência ZIP)."""
+    _local(req, False); cid = only(company_id)
+    from dominio_compare import GRAOS_CNPJ, ACCOUNT_NATURE
+    from engine import GRAOS_PRESET
+    with _db() as db:
+        cnpj, nome = company_record(db, cid)
+        homologado = re.sub(r'\D', '', GRAOS_CNPJ) == re.sub(r'\D', '', str(cnpj))
+        ver = (_q(db, 'SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1', (cid,)) or [(None,)])[0][0]
+        nomes = {c: d for c, d in _q(db, 'SELECT code,description FROM plan_accounts WHERE version_id=?', (ver,))} if ver else {}
+        ult = _q(db, "SELECT result_json,created_at FROM analysis_v1 WHERE company_id=? AND kind='fiscal' ORDER BY created_at DESC LIMIT 1", (cid,))
+    regras = []
+    if homologado:
+        for r in GRAOS_PRESET:
+            contas = [c.strip() for c in r['contas_contabeis'].split(';')]
+            regras.append({'grupo': r['grupo'], 'acumuladores': [x.strip() for x in r['codigos_fiscais'].split(';')],
+                           'contas': [{'codigo': c, 'nome': nomes.get(c, ''), 'natureza': ACCOUNT_NATURE.get(c, '')} for c in contas],
+                           'operacional': r['operacional']})
+    ultima = None
+    if ult:
+        rec = json.loads(ult[0][0]); rec['em'] = ult[0][1]
+        ultima = rec
+    return {'empresa': {'nome': nome, 'cnpj': cnpj}, 'homologado': homologado, 'regras': regras, 'ultima': ultima}

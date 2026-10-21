@@ -1,0 +1,100 @@
+/* Saldovera — Fiscal × Contábil: Resumo por Acumulador (fiscal) × Comparativo de Movimento (contábil),
+   por total do período, com as regras da empresa. O cálculo e o ZIP de evidências são os mesmos da
+   versão anterior (/api/v4/.../fiscal/reconcile); esta tela só mudou o layout. */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const enc = encodeURIComponent;
+  const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = v => { const n = Number(v); if (!isFinite(n)) return '–'; return n < 0 ? '−' + BRL.format(-n) : BRL.format(n); };
+  const S = { csrf: '', cid: '', ctx: null, files: { f: null, c: null } };
+  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
+  const STATUS = { conciliado: ['ok', 'Conciliado'], divergente: ['bad', 'Divergente'], ausente: ['due', 'Ausente'] };
+
+  async function boot() {
+    S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+    S.cid = window.DMF && window.DMF.cid; if (!S.cid) return;
+    const r = await fetch('/api/v16/company/' + enc(S.cid) + '/fiscal', { credentials: 'same-origin', cache: 'no-store' });
+    S.ctx = r.ok ? await r.json() : null;
+    if (!S.ctx) { $('result').innerHTML = '<p class="fx-empty">Não foi possível abrir a conferência desta empresa.</p>'; return; }
+    renderRules();
+    if (S.ctx.ultima) renderResult(S.ctx.ultima, true);
+    state();
+  }
+
+  function renderRules() {
+    const c = S.ctx;
+    if (!c.homologado) {
+      $('rulesSub').textContent = 'Esta empresa ainda não tem regras de acumulador × conta.';
+      $('rules').innerHTML = `<p class="fx-warn">As regras atuais foram conferidas para outra empresa e não servem para esta. A configuração de regras por empresa é a próxima etapa desta ferramenta; até lá, a comparação fica bloqueada para não mostrar diferença errada.</p>`;
+      return;
+    }
+    $('rulesSub').textContent = 'Acumuladores da Escrita Fiscal confrontados com cada conta contábil. Confira antes de comparar.';
+    $('rules').innerHTML = c.regras.map(r => `<div class="rule${r.operacional ? '' : ' fora'}"><div class="rule-h"><b>${esc(r.grupo.replace(' — SEGREGADO', ''))}</b>${r.operacional ? '' : '<span class="tag">fora do operacional</span>'}</div>
+      <div class="rule-b"><span class="lbl">Acumuladores</span><span class="codes">${r.acumuladores.map(a => `<code>${esc(a)}</code>`).join('')}</span></div>
+      <div class="rule-b"><span class="lbl">Conta</span><span>${r.contas.map(x => `<code>${esc(x.codigo)}</code> ${esc(x.nome || '')}${x.natureza ? ` <small>(${x.natureza === 'C' ? 'credora' : 'devedora'})</small>` : ''}`).join('<br>')}</span></div></div>`).join('')
+      + '<label class="confirm small"><input type="checkbox" id="okRules"> Conferi as regras acima.</label>';
+    $('okRules').onchange = state;
+  }
+
+  function state() {
+    const ok = S.ctx && S.ctx.homologado && S.files.f && S.files.c && $('okScope').checked && $('okRules') && $('okRules').checked;
+    $('btnRun').disabled = !ok;
+    $('btnRun').title = ok ? '' : !S.ctx || !S.ctx.homologado ? 'Regras não configuradas para esta empresa' : 'Escolha os dois PDFs e confirme o escopo e as regras';
+  }
+
+  function pick(lado, file) {
+    const st = lado === 'f' ? $('stF') : $('stC');
+    if (!file) return;
+    if (!/\.pdf$/i.test(file.name)) { st.textContent = 'Escolha um PDF exportado da Domínio.'; st.className = 'err'; S.files[lado] = null; state(); return; }
+    S.files[lado] = file; st.textContent = file.name; st.className = 'ok';
+    (lado === 'f' ? $('dropF') : $('dropC')).classList.add('has');
+    state();
+  }
+  [['f', 'fFiscal', 'dropF'], ['c', 'fContabil', 'dropC']].forEach(([lado, inp, drop]) => {
+    $(inp).onchange = e => pick(lado, e.target.files[0]);
+    const d = $(drop);
+    d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('over'); });
+    d.addEventListener('dragleave', () => d.classList.remove('over'));
+    d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); pick(lado, e.dataTransfer.files[0]); });
+  });
+  $('okScope').onchange = state;
+
+  $('btnRun').onclick = async () => {
+    const b = $('btnRun'); b.disabled = true; b.textContent = 'Comparando…';
+    const fd = new FormData();
+    fd.append('fiscal', S.files.f); fd.append('contabil', S.files.c); fd.append('confirmed_scope', 'true'); fd.append('confirmed_rules', 'true');
+    try {
+      const r = await fetch('/api/v4/company/' + enc(S.cid) + '/fiscal/reconcile', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf }, body: fd });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Não foi possível comparar.');
+      d.em = new Date().toISOString(); renderResult(d, false); toast('Comparação concluída.');
+    } catch (e) { toast(e.message, true); }
+    finally { b.textContent = 'Comparar'; state(); }
+  };
+
+  function renderResult(r, antiga) {
+    const rows = r.results || [];
+    const quando = r.em ? String(r.em).slice(0, 10).split('-').reverse().join('/') : '';
+    const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    const per = String(r.period || '').replace(/^(\d{4})-(\d{2}) a (\d{4})-(\d{2})$/, (m, a1, m1, a2, m2) => a1 === a2 ? `${MES[+m1 - 1]} a ${MES[+m2 - 1]} de ${a2}` : `${MES[+m1 - 1]} de ${a1} a ${MES[+m2 - 1]} de ${a2}`);
+    $('resSub').textContent = `${antiga ? 'Última conferência' : 'Conferência'} de ${per || 'período'}${quando ? ` · feita em ${quando}` : ''} · ${r.ignored_count || 0} acumulador(es) fora das regras.`;
+    const op = rows.filter(x => x.operational !== false);
+    const tot = k => op.reduce((n, x) => n + Number(x[k] || 0), 0);
+    const div = rows.filter(x => x.status === 'divergente').length;
+    $('kpis').hidden = false;
+    $('kpis').innerHTML = `<div><span>Fiscal (operacional)</span><b>${money(tot('fiscal'))}</b></div><div><span>Contábil (operacional)</span><b>${money(tot('accounting'))}</b></div>
+      <div class="${Math.abs(tot('difference')) >= 0.005 ? 'bad' : 'ok'}"><span>Diferença</span><b>${money(tot('difference'))}</b></div>
+      <div><span>Situação</span><b class="small-b">${div ? `${div} grupo(s) com diferença` : 'Tudo conciliado'}</b></div>`;
+    $('result').innerHTML = rows.length ? `<table class="fx-t"><thead><tr><th>Grupo</th><th class="r">Fiscal</th><th class="r">Contábil</th><th class="r">Diferença</th><th>Situação</th></tr></thead><tbody>${rows.map(x => {
+      const st = STATUS[x.status] || ['', x.status];
+      return `<tr${x.operational === false ? ' class="fora"' : ''}><td><b>${esc(String(x.category).replace(' — SEGREGADO', ''))}</b><small>Acumuladores ${esc(x.fiscalCode)} · conta ${esc(x.accountCode)}${x.operational === false ? ' · fora do total operacional' : ''}</small></td>
+        <td class="r">${money(x.fiscal)}</td><td class="r">${money(x.accounting)}</td><td class="r ${Math.abs(Number(x.difference)) >= 0.005 ? 'neg' : ''}">${money(x.difference)}</td>
+        <td><span class="st ${st[0]}">${esc(st[1])}</span></td></tr>`; }).join('')}</tbody></table>` : '<p class="fx-empty">Nenhum grupo comparado.</p>';
+    const warns = (r.warnings || []).map(w => typeof w === 'string' ? w : w.detalhe).filter(Boolean);
+    if (warns.length || r.limitations) $('result').insertAdjacentHTML('beforeend', `<ul class="fx-warns">${warns.map(w => `<li>${esc(w)}</li>`).join('')}${r.limitations ? `<li>${esc(r.limitations)}</li>` : ''}</ul>`);
+    if (r.evidence_id) { const z = $('btnZip'); z.hidden = false; z.href = '/api/v4/company/' + enc(S.cid) + '/fiscal/evidence/' + r.evidence_id; }
+  }
+  boot();
+})();
