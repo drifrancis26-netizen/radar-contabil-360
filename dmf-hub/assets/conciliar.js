@@ -47,8 +47,8 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, err ? 7000 : 4000);
   }
   function notice(html) { const n = $('notice'); n.innerHTML = html || ''; n.hidden = !html; }
-  const remember = (k, v) => { try { localStorage.setItem('dmf.conciliar.' + k, v); } catch (_) {} };
-  const recall = k => { try { return localStorage.getItem('dmf.conciliar.' + k) || ''; } catch (_) { return ''; } };
+  const remember = (k, v) => { try { localStorage.setItem('dmf.conciliar.' + k, v); if (k === 'cid') { localStorage.setItem('dmf.cid', v); localStorage.setItem('dmf_company_selected', v); } } catch (_) {} };
+  const recall = k => { try { return (k === 'cid' && localStorage.getItem('dmf_company_selected')) || localStorage.getItem('dmf.conciliar.' + k) || ''; } catch (_) { return ''; } };
   const C = () => '/api/v3/company/' + enc(S.cid);
   const M = () => '/api/v11/company/' + enc(S.cid) + '/motor';
 

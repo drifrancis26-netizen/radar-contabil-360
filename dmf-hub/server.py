@@ -92,7 +92,7 @@ async def safety(request:Request,call_next):
 
 @app.get('/')
 async def home():
-    return FileResponse(ROOT/'workspace.html',media_type='text/html')
+    return FileResponse(ROOT/'inicio.html',media_type='text/html')   # v1.1: início novo; o workspace segue em /workspace
 
 @app.get('/fiscal')
 async def old_fiscal():
@@ -415,3 +415,11 @@ app.include_router(fiscal_docs_v107_router)
 # v1.0.9 — motor contábil: parametrização, notas Domínio, lançamentos sugeridos e exportação.
 from hub_motor_v109 import router as motor_v109_router
 app.include_router(motor_v109_router)
+
+# v1.1 — Radar 360 v2: painel de apresentação dos números (DRE mês a mês, patrimônio, indicadores).
+from radar_v2 import router as radar_v2_router
+app.include_router(radar_v2_router)
+
+@app.get("/radar")
+async def radar_page():
+    return FileResponse(ROOT/"radar.html",media_type="text/html")

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Início · DMF Hub</title>
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/inicio.css">
+</head>
+<body class="app">
+<aside class="rail" aria-label="Navegação">
+  <a class="rail-brand" href="/" aria-label="DMF Hub, início"><span class="rail-mark" aria-hidden="true">D</span><span class="rail-name">DMF Hub</span></a>
+  <nav class="rail-nav">
+    <a href="/" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/></svg>Início</a>
+    <a href="/conciliar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h11m0 0-3-3m3 3-3 3M19 16H8m0 0 3-3m-3 3 3 3"/></svg>Conciliação</a>
+    <a href="/radar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg>Radar 360</a>
+    <a href="/workspace#fiscal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h7l4 4v12H7z M14 4v4h4 M10 13h5 M10 16h5"/></svg>Fiscal × Contábil</a>
+  </nav>
+  <div class="rail-foot"><span>Processamento local</span><small>Os relatórios ficam neste computador. Nada é lançado na Domínio.</small></div>
+</aside>
+
+<div class="page">
+  <header class="topline">
+    <label class="co"><span class="sr-only">Empresa</span><select id="company"></select></label>
+    <span class="co-id" id="coId"></span>
+    <div class="top-actions">
+      <a class="btn ghost" href="/workspace#company">Cadastrar empresa</a>
+      <a class="btn ghost" href="/api/v5/backup" download>Baixar backup</a>
+    </div>
+  </header>
+  <main>
+    <section class="intro">
+      <h1 id="title">DMF Hub</h1>
+      <p id="lead" class="lead"></p>
+    </section>
+
+    <section class="tools" aria-label="Ferramentas">
+      <a class="tool" href="/conciliar" id="tConc">
+        <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h11m0 0-3-3m3 3-3 3M19 16H8m0 0 3-3m-3 3 3 3"/></svg></span>
+        <span class="t-main"><b>Conciliação e lançamentos</b><span>Extrato × financeiro do mês, contrapartida de cada movimento e arquivo para importar na Domínio.</span></span>
+        <span class="t-state" data-state="conc"></span>
+        <span class="t-go">Abrir</span>
+      </a>
+      <a class="tool" href="/radar" id="tRadar">
+        <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg></span>
+        <span class="t-main"><b>Radar 360</b><span>DRE mês a mês, variações, patrimônio e indicadores, prontos para apresentar ao cliente.</span></span>
+        <span class="t-state" data-state="radar"></span>
+        <span class="t-go">Abrir</span>
+      </a>
+      <a class="tool" href="/workspace#fiscal" id="tFiscal">
+        <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h7l4 4v12H7z M14 4v4h4 M10 13h5 M10 16h5"/></svg></span>
+        <span class="t-main"><b>Fiscal × Contábil</b><span>Resumo por acumulador confrontado com o Comparativo de Movimento da contabilidade.</span></span>
+        <span class="t-state" data-state="fiscal">Conferência por total do período</span>
+        <span class="t-go">Abrir</span>
+      </a>
+    </section>
+
+    <div class="cols">
+      <section class="block" aria-labelledby="setupT">
+        <h2 id="setupT">Base da empresa</h2>
+        <ul class="checks" id="checks"></ul>
+      </section>
+      <section class="block" aria-labelledby="docsT">
+        <h2 id="docsT">Documentos guardados</h2>
+        <p class="muted small">Originais preservados por empresa, com a data de importação.</p>
+        <div id="docs"></div>
+      </section>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/inicio.js"></script>
+</body>
+</html>

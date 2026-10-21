@@ -1,31 +1,48 @@
-/* DMF Hub — design system (v1.0.9g). Fonte única de tokens para todas as telas.
-   Inter empacotada localmente (OFL, assets/fonts/LICENSE-Inter.txt): o Hub roda sem internet. */
-@font-face{font-family:"Inter";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/Inter-Regular.woff) format("woff")}
-@font-face{font-family:"Inter";font-style:normal;font-weight:500;font-display:swap;src:url(/assets/fonts/Inter-Medium.woff) format("woff")}
-@font-face{font-family:"Inter";font-style:normal;font-weight:600;font-display:swap;src:url(/assets/fonts/Inter-SemiBold.woff) format("woff")}
-@font-face{font-family:"Inter";font-style:normal;font-weight:700;font-display:swap;src:url(/assets/fonts/Inter-Bold.woff) format("woff")}
+/* DMF Hub — identidade visual 2 (v1.1). Fonte única de tokens para todas as telas.
+   Arquétipo: o Sábio que governa os números — o contador que traduz o balancete para o dono.
+   Metáfora: caneta azul sobre o papel do razão + marca-texto no número que importa.
+   Tipos locais (OFL, assets/fonts/): Source Serif 4 (voz da marca, títulos e grandes números)
+   e Inter (interface e tabelas, algarismos tabulares). Funciona sem internet. */
+@font-face{font-family:"Inter";font-weight:400;font-display:swap;src:url(/assets/fonts/Inter-Regular.woff) format("woff")}
+@font-face{font-family:"Inter";font-weight:500;font-display:swap;src:url(/assets/fonts/Inter-Medium.woff) format("woff")}
+@font-face{font-family:"Inter";font-weight:600;font-display:swap;src:url(/assets/fonts/Inter-SemiBold.woff) format("woff")}
+@font-face{font-family:"Inter";font-weight:700;font-display:swap;src:url(/assets/fonts/Inter-Bold.woff) format("woff")}
+@font-face{font-family:"DMF Serif";font-weight:400;font-display:swap;src:url(/assets/fonts/SourceSerif4-Text-Regular.woff) format("woff")}
+@font-face{font-family:"DMF Serif";font-weight:600;font-display:swap;src:url(/assets/fonts/SourceSerif4-Text-SemiBold.woff) format("woff")}
+@font-face{font-family:"DMF Display";font-weight:500;font-display:swap;src:url(/assets/fonts/SourceSerif4-Display-Medium.woff) format("woff")}
+@font-face{font-family:"DMF Display";font-weight:600;font-display:swap;src:url(/assets/fonts/SourceSerif4-Display-SemiBold.woff) format("woff")}
 
 :root{
   /* tipografia */
   --font:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
-  --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:20px; --fs-2xl:28px;
-  /* neutros levemente esverdeados: combinam com a marca sem parecer "cinza de sistema" */
-  --bg:#F6F7F6; --surface:#FFFFFF; --surface-2:#FAFBFA; --surface-3:#F2F4F3;
-  --ink:#101915; --ink-2:#36423D; --muted:#69756F; --faint:#9AA49F;
-  --line:#E6EAE8; --line-strong:#D3DAD6;
-  /* marca: um verde só, usado com parcimônia (ação principal, seleção, foco) */
-  --brand:#0E4D40; --brand-hover:#0A3D33; --brand-soft:#EBF3EF; --brand-line:#BFD8CD;
-  --ring:0 0 0 3px rgba(14,77,64,.16);
-  /* semântica discreta: texto colorido sobre fundo quase neutro, nunca bloco saturado */
-  --pos:#12704A; --pos-soft:#EAF5EF;
-  --neg:#B42318; --neg-soft:#FDF0EE;
-  --warn:#9A5B0B; --warn-soft:#FDF5E7; --warn-line:#F0D9AE;
-  --info:#38566B; --info-soft:#EEF3F6;
-  --violet:#5B4B8A; --violet-soft:#F1EEF8;
+  --serif:"DMF Serif","Source Serif 4",Georgia,serif;
+  --display:"DMF Display","DMF Serif",Georgia,serif;
+  --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:21px; --fs-2xl:30px; --fs-3xl:44px;
+  /* papel e tinta: neutros frios, levemente azulados (papel de razão, não creme) */
+  --bg:#F2F3F5; --surface:#FFFFFF; --surface-2:#F8F9FB; --surface-3:#ECEEF2;
+  --ink:#121A2B; --ink-2:#39425A; --muted:#636C80; --faint:#9AA1B1;
+  --line:#E2E5EB; --line-strong:#CDD2DC;
+  /* marca: cobalto (caneta) — ação, seleção, foco e série principal dos gráficos */
+  --brand:#2F4BD8; --brand-hover:#2239B5; --brand-soft:#EBEEFC; --brand-line:#C9D1F6; --brand-ink:#1A2C8C;
+  --ring:0 0 0 3px rgba(47,75,216,.20);
+  /* marca-texto: um único destaque por tela, atrás do número que conta a história */
+  --mark:#FFE066; --mark-soft:#FFF4C2;
+  /* tinta da barra lateral */
+  --night:#121A2B; --night-2:#1A2438; --night-3:#26314A; --night-ink:#C9D0DF; --night-muted:#8892A8;
+  /* dados: divergente cobalto (aumenta) × vermelhão (diminui); validado para daltonismo */
+  --up:#2F4BD8; --down:#E0532A; --up-soft:#E4E9FC; --down-soft:#FCE8E1;
+  /* estados (reservados, sempre com texto/ícone) */
+  --pos:#1E7F55; --pos-soft:#E5F4EC;
+  --neg:#C8372D; --neg-soft:#FBEBE9;
+  --warn:#9A5B00; --warn-soft:#FFF5DE; --warn-line:#F2D9A5;
+  --info:#39425A; --info-soft:#EEF0F5;
+  --violet:#5D4BB8; --violet-soft:#F0EDFA;
   /* forma */
-  --r-sm:6px; --r-md:8px; --r-lg:12px; --r-pill:999px;
-  --shadow-1:0 1px 2px rgba(16,25,21,.04);
-  --shadow-2:0 1px 2px rgba(16,25,21,.04),0 4px 16px -4px rgba(16,25,21,.06);
-  --shadow-pop:0 2px 6px rgba(16,25,21,.06),0 16px 40px -8px rgba(16,25,21,.18);
+  --r-sm:6px; --r-md:8px; --r-lg:14px; --r-xl:20px; --r-pill:999px;
+  --shadow-1:0 1px 2px rgba(18,26,43,.05);
+  --shadow-2:0 1px 2px rgba(18,26,43,.04),0 6px 20px -6px rgba(18,26,43,.10);
+  --shadow-pop:0 2px 6px rgba(18,26,43,.08),0 20px 48px -12px rgba(18,26,43,.24);
   --ease:cubic-bezier(.2,.7,.2,1);
 }
+/* marca-texto: traço de caneta atrás do texto, não fundo de bloco */
+.mark{background:linear-gradient(transparent 58%,var(--mark) 58%,var(--mark) 92%,transparent 92%);padding:0 .08em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
