@@ -81,3 +81,17 @@
 - DRE impressa: data e assinaturas ficam na mesma folha da demonstração (folha mais compacta no
   papel; o bloco de assinaturas nunca é separado nem vai sozinho para uma página nova). A impressão
   não traz mais o endereço da página, a data e "1/2" do navegador por cima do documento.
+
+## v1.7 — planilhas e varredura
+- Excel do Conciliador de Razão refeito: aba **Resumo** (números do Razão, % conciliado, saldo em
+  aberto conferido com o saldo final, idade do saldo por faixa de dias, em aberto por mês), aba
+  **Em aberto** como tabela do Excel (filtro, total que acompanha o filtro, saldo acumulado, dias e
+  faixa de idade com destaque, coluna de observação para o cliente), **Conciliações** (uma linha por
+  conciliação, tipo em português, totais) e **Lançamentos conciliados** (cada lançamento com o nº da
+  conciliação). Números como número (sem o triângulo verde), fonte Arial, pronto para imprimir.
+- Excel da DRE: cabeçalho centralizado, cabe numa folha ao imprimir, data e assinaturas salvas no
+  final, aba Contas formatada com total.
+- Conciliação: o financeiro é escolhido pelo mesmo período do extrato; a tela abre no mês mais
+  recente que tem os dois arquivos; se extrato e financeiro forem de meses diferentes, aparece um
+  aviso (antes a diferença comparava agosto com julho sem avisar).
+- Painel: regime tributário pode ser escolhido ou alterado na "Base da empresa".

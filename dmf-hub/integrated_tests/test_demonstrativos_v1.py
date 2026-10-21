@@ -82,7 +82,8 @@ def test_rotas_dre_comparacao_excel_e_exclusao(client):
     # Excel
     x = t.get('/api/v13/company/a/dre.xlsx?compare=q4')
     wb = load_workbook(io.BytesIO(x.content))
-    assert wb.sheetnames == ['DRE', 'Contas'] and wb['DRE']['A3'].value == 'Demonstração do Resultado do Exercício'
+    assert wb.sheetnames == ['DRE', 'Contas'] and wb['DRE']['A4'].value == 'Demonstração do Resultado do Exercício'
+    assert wb['DRE']['A8'].value == 'Descrição' and wb['DRE'].page_setup.fitToHeight == 1   # cabe numa folha ao imprimir
     # assinaturas
     assert t.post('/api/v13/company/a/dre/settings', json={'contador': 'Fulana de Tal', 'crc': 'CRC-PR 000000/O-0'}, headers=h).json()['settings']['crc'] == 'CRC-PR 000000/O-0'
     # relatórios importados: lista e exclusão

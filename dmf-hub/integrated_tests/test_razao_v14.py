@@ -188,7 +188,12 @@ def test_rotas_do_conciliador(client):
     # Excel do saldo em aberto
     x = t.get('/api/v14/company/a/razao/504/abertos.xlsx')
     wb = load_workbook(io.BytesIO(x.content))
-    assert wb.sheetnames == ['Em aberto', 'Conciliações'] and wb['Em aberto']['C6'].value == 'Saldo anterior ainda não abatido' and wb['Em aberto']['E6'].value == 1000 and wb['Em aberto']['C7'].value.startswith('PIX RECEBIDO 1234')
+    assert wb.sheetnames == ['Resumo', 'Em aberto', 'Conciliações', 'Lançamentos conciliados']
+    ab = wb['Em aberto']
+    assert ab['D7'].value == 'Saldo anterior ainda não abatido' and ab['F7'].value == 1000 and ab['D8'].value.startswith('PIX RECEBIDO 1234')
+    assert ab['J7'].value == 'Saldo anterior ao período' and isinstance(ab['C8'].value, int)   # número como número, não texto
+    assert any(str(c.value or '').startswith('=IF(ROUND(') for row in wb['Resumo'].iter_rows() for c in row)   # conferência com o saldo final
+    assert wb['Conciliações']['B7'].value in ('Automática', 'Sugestão aceita', 'Manual', 'Combinação')
     # reimportar (mesmo Razão) mantém o que foi conciliado; excluir e reimportar também
     assert t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', pdf)}, headers=h).json()['contas'][0]['automaticas'] == 0
     assert t.delete('/api/v14/company/a/razao/504', headers=h).json() == {'excluido': True}

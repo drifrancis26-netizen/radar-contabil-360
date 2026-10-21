@@ -453,47 +453,12 @@ def abertos_xlsx(company_id: str, conta: str, req: Request):
     """Composição do saldo: lançamentos em aberto, para conferir ou mandar ao cliente."""
     _local(req, False); cid = only(company_id)
     if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
-    from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    import razao_excel
     with _db() as db:
         _schema(db)
-        nome_emp = company_record(db, cid)[1]
+        cnpj, nome_emp = company_record(db, cid)
         c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
-    wb = Workbook(); ws = wb.active; ws.title = 'Em aberto'
-    tinta, fino = '121A2B', Side(style='thin', color='D5D9E0')
-    ws['A1'] = nome_emp; ws['A1'].font = Font(bold=True, size=13, color=tinta)
-    ws['A2'] = f"Composição do saldo em aberto · conta {c['conta']} – {c['classificacao']} {c['nome']}"; ws['A2'].font = Font(size=11, color=tinta)
-    ws['A3'] = f"Razão de {c['inicio']} a {c['fim']} · o saldo anterior aparece pelo valor ainda não abatido"; ws['A3'].font = Font(size=9, color='5B6475')
-    cab = ['Data', 'Número', 'Histórico', 'C/Part.', 'Débito', 'Crédito', 'Dias em aberto']
-    ws.append([]); ws.append(cab)
-    for cell in ws[5]:
-        cell.font = Font(bold=True, color='FFFFFF'); cell.fill = PatternFill('solid', fgColor=tinta); cell.alignment = Alignment(vertical='center')
-    fim = date.fromisoformat(_iso(c['fim']))
-    linha = 6
-    for x in sorted((x for x in itens if x['conciliacao'] is None), key=lambda x: (x['data'], x['i'])):
-        v = Decimal(x['restante']) if x.get('anterior') else Decimal(x['valor'])
-        ws.append([date.fromisoformat(x['data']), x['numero'], 'Saldo anterior ainda não abatido' if x.get('anterior') else x['historico'], x['contrapartida'], v if x['lado'] == 'D' else None, v if x['lado'] == 'C' else None, (fim - date.fromisoformat(x['data'])).days])
-        linha += 1
-    ws.append([]); total = linha + 1
-    ws.cell(total, 3, 'Totais em aberto').font = Font(bold=True)
-    ws.cell(total, 5, f'=SUM(E6:E{linha - 1})'); ws.cell(total, 6, f'=SUM(F6:F{linha - 1})')
-    ws.cell(total + 1, 3, 'Saldo em aberto (débitos − créditos)').font = Font(bold=True)
-    ws.cell(total + 1, 6, f'=E{total}-F{total}')
-    for r in ws.iter_rows(min_row=6, max_row=total + 1):
-        r[0].number_format = 'DD/MM/YYYY'
-        for cell in r[4:6]: cell.number_format = '#,##0.00;[Red]-#,##0.00'
-        for cell in r: cell.border = Border(bottom=fino)
-    for col, w in zip('ABCDEFG', (11, 10, 62, 9, 15, 15, 13)): ws.column_dimensions[col].width = w
-    ws.freeze_panes = 'A6'; ws.auto_filter.ref = f'A5:G{max(linha - 1, 6)}'
-    # aba das conciliações feitas (trilha resumida)
-    w2 = wb.create_sheet('Conciliações'); w2.append(['Tipo', 'Débitos', 'Créditos', 'Diferença', 'Justificativa', 'Em'])
-    for cell in w2[1]: cell.font = Font(bold=True)
-    por_k = {x['k']: x for x in itens}
-    for m in ativas:
-        if all(k in por_k for k in m['debitos'] + m['creditos']):
-            fmt = lambda ks: '; '.join(f"{por_k[k]['data'][8:]}/{por_k[k]['data'][5:7]} {por_k[k]['valor']}" for k in ks)
-            w2.append([m['tipo'], fmt(m['debitos']), fmt(m['creditos']), Decimal(m['diferenca']), m['nota'], m['criado_em'][:16].replace('T', ' ')])
-    for col, w in zip('ABCDEF', (12, 50, 50, 12, 40, 17)): w2.column_dimensions[col].width = w
-    buf = io.BytesIO(); wb.save(buf)
+    validas = set(ocup.values())
+    conteudo = razao_excel.gerar(nome_emp, re.sub(r'\D', '', str(cnpj)), c, itens, [m for m in ativas if m['id'] in validas], resumo)
     nome = f"razao_{c['conta']}_em_aberto.xlsx"
-    return Response(buf.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': f'attachment; filename="{nome}"'})
+    return Response(conteudo, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': f'attachment; filename="{nome}"'})

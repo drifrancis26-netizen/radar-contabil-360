@@ -97,7 +97,7 @@
   }
   async function loadBank(bankId) {
     if (bankId !== S.bankId) { S.busy.bank = false; S.busy.finance = false; }   // prévia era de outra conta
-    S.bankId = bankId; remember('bank:' + S.cid, bankId); await refreshSources(); autoRun();
+    S.bankId = bankId; S.paired = false; remember('bank:' + S.cid, bankId); await refreshSources(); autoRun();
   }
 
   /* ---------------- campo de conta com lista própria ---------------- */
@@ -346,6 +346,17 @@
   const slot = kind => $('slot-' + kind);
   const part = (kind, role) => slot(kind).querySelector(`[data-role="${role}"]`);
   function disableSlots(off) { for (const k of ['bank', 'finance', 'fiscal']) { slot(k).classList.toggle('off', off); part(k, 'file').disabled = off; } }
+  /* extrato e financeiro precisam ser do mesmo período: dias em comum entre os dois */
+  const dias = iso => iso ? Date.parse(String(iso).slice(0, 10) + 'T00:00:00Z') / 864e5 : NaN;
+  const overlap = (a, b) => a && b ? Math.max(0, Math.min(dias(a.end), dias(b.end)) - Math.max(dias(a.start), dias(b.start)) + 1) || 0 : 0;
+  function pairFinance() {
+    // escolhe o financeiro que mais cobre o período do extrato escolhido (se o atual não cobre nada)
+    const b = S.sources.bank.find(x => x.id === S.sel.bank); if (!b) return;
+    const cur = S.sources.finance.find(x => x.id === S.sel.finance);
+    if (cur && overlap(b, cur) > 0) return;
+    const best = S.sources.finance.map(x => [overlap(b, x), x]).filter(([o]) => o > 0).sort((p, q) => q[0] - p[0])[0];
+    if (best) { S.sel.finance = best[1].id; renderSaved('finance'); }
+  }
   async function refreshSources(prefer) {
     const all = (await api('/api/v9/company/' + enc(S.cid) + '/imports')).sources || {};
     for (const kind of ['bank', 'finance']) {
@@ -355,6 +366,14 @@
       S.sel[kind] = list.some(x => x.id === keep) ? keep : (list[0] ? list[0].id : '');
       renderSaved(kind);
     }
+    // ao abrir a tela (nada escolhido ainda): o extrato mais recente que tem financeiro do mesmo período
+    const primeira = !(prefer && (prefer.bank || prefer.finance)) && !S.paired;
+    if (primeira) {
+      S.paired = true;
+      const par = S.sources.bank.find(b => S.sources.finance.some(f => overlap(b, f) > 0));
+      if (par && par.id !== S.sel.bank) { S.sel.bank = par.id; renderSaved('bank'); }
+    }
+    if (!(prefer && prefer.finance)) pairFinance();
   }
   const shortName = f => { const s = String(f || '').replace(/^[0-9a-f]{8}-/, ''); return s.length > 34 ? s.slice(0, 31) + '…' : s; };
   const periodLabel = x => x.start && x.end ? `${dateFull(x.start)} a ${dateFull(x.end)}` : 'período não informado';
@@ -374,7 +393,7 @@
   function wireSlot(kind) {
     const s = slot(kind), input = part(kind, 'file'), saved = part(kind, 'saved');
     const go = f => (kind === 'fiscal' ? previewFiscal : preview)(kind, f);
-    if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); autoRun(); });
+    if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); if (kind === 'bank') pairFinance(); autoRun(); });
     input.addEventListener('change', () => { if (input.files[0]) go(input.files[0]); input.value = ''; });
     s.addEventListener('dragover', e => { e.preventDefault(); if (!s.classList.contains('off')) s.classList.add('dragover'); });
     s.addEventListener('dragleave', () => s.classList.remove('dragover'));
@@ -525,6 +544,11 @@
     const nb = toNum(bm.netMovement), nf = toNum(fm.liquido_movimento);
     $('closingTitle').textContent = 'Fechamento ' + monthName(bm.start || fm.start);
     $('closingPeriod').textContent = `Extrato ${dateFull(bm.start)} a ${dateFull(bm.end)} · financeiro ${dateFull(fm.start)} a ${dateFull(fm.end)}`;
+    const semComum = bm.start && fm.start && !overlap(bm, fm);
+    let aviso = $('closingMismatch');
+    if (!aviso) { aviso = document.createElement('p'); aviso.id = 'closingMismatch'; aviso.className = 'mismatch'; $('closingPeriod').after(aviso); }
+    aviso.hidden = !semComum;
+    aviso.textContent = semComum ? `O extrato (${monthName(bm.start).replace(/^de /, '')}) e o financeiro (${monthName(fm.start).replace(/^de /, '')}) não têm nenhum dia em comum: a diferença abaixo compara meses diferentes. Escolha o financeiro do mesmo mês ou importe-o.` : '';
     $('netBank').textContent = money(nb); $('netFin').textContent = money(nf);
     const diffEl = $('netDiff'), note = $('netDiffNote');
     if (nb === null || nf === null) { diffEl.textContent = '—'; diffEl.className = 'num'; note.textContent = 'Um dos arquivos não informa o líquido do período.'; }

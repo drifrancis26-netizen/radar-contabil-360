@@ -369,50 +369,92 @@ def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = 
     if not d.get('complete'):
         raise HTTPException(409, 'DRE incompleta: o Balancete não traz receitas e custos/despesas do período. Nada foi exportado.')
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Border, Font, Side
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.worksheet.table import Table, TableStyleInfo
+    F = lambda size=10, bold=False, color='121A2B', italic=False: Font(name='Arial', size=size, bold=bold, color=color, italic=italic)
+    tinta, suave, azul = '121A2B', '636C80', '2F4BD8'
     wb = Workbook(); ws = wb.active; ws.title = 'DRE'
     ws.sheet_view.showGridLines = False
-    tinta, suave = '121A2B', '636C80'
-    ws['A1'] = d['company']['name']; ws['A1'].font = Font(size=14, bold=True, color=tinta)
-    cn = d['company']['cnpj']; ws['A2'] = f'CNPJ {cn[:2]}.{cn[2:5]}.{cn[5:8]}/{cn[8:12]}-{cn[12:]}'; ws['A2'].font = Font(color=suave)
-    ws['A3'] = 'Demonstração do Resultado do Exercício'; ws['A3'].font = Font(size=13, bold=True, color=tinta)
     b, c = d['base'], d['compare']
-    ws['A4'] = f'{b["label"]} — {b["start"]} a {b["end"]}' + (f' · comparado com {c["start"]} a {c["end"]}' if c else '')
-    ws['A5'] = 'Valores expressos em reais (R$)'; ws['A5'].font = Font(italic=True, color=suave)
     head = ['Descrição', f'{b["start"]} a {b["end"]}', 'AV %'] + ([f'{c["start"]} a {c["end"]}', 'AV %', 'AH %'] if c else [])
+    ncol = len(head); last = 'ABCDEF'[ncol - 1]
+    # cabeçalho centralizado, como o documento impresso
+    cn = d['company']['cnpj']
+    for row, txt, font in ((1, d['company']['name'], F(14, True)), (2, f'CNPJ {cn[:2]}.{cn[2:5]}.{cn[5:8]}/{cn[8:12]}-{cn[12:]}', F(9, color=suave)),
+                           (4, 'Demonstração do Resultado do Exercício', F(13, True)),
+                           (5, f'{b["label"]} · {b["start"]} a {b["end"]}' + (f' · comparado com {c["start"]} a {c["end"]}' if c else ''), F(10)),
+                           (6, 'Valores expressos em reais (R$)', F(9, italic=True, color=suave))):
+        ws.merge_cells(f'A{row}:{last}{row}'); x = ws.cell(row, 1, txt); x.font = font; x.alignment = Alignment(horizontal='center')
+    H = 8
     for j, h in enumerate(head, 1):
-        x = ws.cell(7, j, h); x.font = Font(bold=True, color='FFFFFF'); x.alignment = Alignment(horizontal='left' if j == 1 else 'right')
-        from openpyxl.styles import PatternFill
-        x.fill = PatternFill('solid', fgColor=tinta)
-    fmt = '#,##0.00;(#,##0.00);"-"'
-    r = 8
+        x = ws.cell(H, j, h); x.font = F(9.5, True, 'FFFFFF'); x.fill = PatternFill('solid', fgColor=tinta)
+        x.alignment = Alignment(horizontal='left' if j == 1 else 'right', vertical='center', wrap_text=True)
+    ws.row_dimensions[H].height = 28
+    fmt = '#,##0.00;(#,##0.00);"–"'; pct = '0.0"%";(0.0"%");"–"'
+    r = H + 1
     for l in d['statement']:
         if l['kind'] == 'title':
-            ws.cell(r, 1, l['label']).font = Font(bold=True, italic=True, color=suave); r += 1; continue
-        ws.cell(r, 1, ('    ' if l['kind'] == 'line' else '') + l['label'])
+            x = ws.cell(r, 1, l['label']); x.font = F(10, True, suave, True); ws.row_dimensions[r].height = 20; r += 1; continue
+        x = ws.cell(r, 1, l['label']); x.font = F(10); x.alignment = Alignment(indent=2 if l['kind'] == 'line' else 0)
         vals = [D(l['value']), D(l['av'])] + ([D(l['compare']), D(l['av_compare']), D(l['ah'])] if c else [])
         for j, v in enumerate(vals, 2):
             x = ws.cell(r, j, float(v) if v is not None else None)
-            x.number_format = fmt if j in (2, 4) else '0.0"%";(0.0"%")'
+            x.number_format = fmt if j in (2, 4) else pct
+            x.font = F(10) if j in (2, 4) else F(9, color=suave)
         if l['kind'] == 'total':
-            for j in range(1, len(head) + 1):
-                ws.cell(r, j).font = Font(bold=True, color=tinta)
-                ws.cell(r, j).border = Border(top=Side(style='thin', color=tinta), bottom=Side(style='double' if l.get('final') else None, color=tinta))
+            for j in range(1, ncol + 1):
+                ws.cell(r, j).font = F(10, True)
+                ws.cell(r, j).border = Border(top=Side(style='thin', color=tinta), bottom=Side(style='double', color=tinta) if l.get('final') else Side())
         r += 1
-    ws.column_dimensions['A'].width = 58
-    for col in 'BCDEF':
-        ws.column_dimensions[col].width = 18
+    ws.column_dimensions['A'].width = 56
+    for col in 'BCDEF': ws.column_dimensions[col].width = 20 if col in 'BD' else 9
+    # data e assinaturas, como no documento impresso
+    st = d.get('settings') or {}
+    from datetime import date as _date
+    MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+    hoje = _date.today()
+    r += 2; ws.merge_cells(f'A{r}:{last}{r}')
+    x = ws.cell(r, 1, f"{(st.get('local') + ', ') if st.get('local') else ''}{hoje.day} de {MES[hoje.month - 1]} de {hoje.year}."); x.font = F(10); x.alignment = Alignment(horizontal='right')
+    r += 4
+    sig = [(st.get('responsavel') or '', st.get('cargo') or 'Responsável pela empresa'),
+           (st.get('contador') or '', ' · '.join(v for v in ('Contador', st.get('crc') or '') if v))]
+    ws.cell(r, 1).border = Border(top=Side(style='thin', color=tinta)); ws.merge_cells(f'B{r}:{last}{r}'); ws.cell(r, 2).border = Border(top=Side(style='thin', color=tinta))
+    for col in range(3, ncol + 1): ws.cell(r, col).border = Border(top=Side(style='thin', color=tinta))
+    for k, (nome_s, papel) in enumerate(sig):
+        col = 1 if k == 0 else 2
+        a = ws.cell(r, col, nome_s or None); a.font = F(10, True); a.alignment = Alignment(horizontal='center')
+        bcell = ws.cell(r + 1, col, papel); bcell.font = F(9, color=suave); bcell.alignment = Alignment(horizontal='center')
+    ws.merge_cells(f'B{r + 1}:{last}{r + 1}')
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4; ws.page_setup.orientation = 'portrait'
+    ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1; ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_options.horizontalCentered = True
+    ws.page_margins.left = ws.page_margins.right = 0.6
     # aba com a composição por conta
-    w2 = wb.create_sheet('Contas')
-    w2.append(['Linha da DRE', 'Classificação', 'Conta', 'Código', 'Valor no resultado'] + (['Período comparado'] if c else []))
+    w2 = wb.create_sheet('Contas'); w2.sheet_view.showGridLines = False
+    w2['A1'] = d['company']['name']; w2['A1'].font = F(12, True)
+    w2['A2'] = f'Composição da DRE por conta · {b["start"]} a {b["end"]}'; w2['A2'].font = F(10, color=azul)
+    cab = ['Linha da DRE', 'Classificação', 'Conta', 'Código', 'Valor no resultado'] + (['Período comparado'] if c else [])
+    for j, h in enumerate(cab, 1):
+        x = w2.cell(4, j, h); x.font = F(9.5, True, 'FFFFFF'); x.fill = PatternFill('solid', fgColor=tinta)
+        x.alignment = Alignment(horizontal='right' if j >= 4 else 'left')
     rot = {x['key']: x['label'] for x in d['lines']}
+    r2 = 5
     for a in sorted(d['accounts'], key=lambda a: (list(rot).index(a['line']), a['cls'])):
-        w2.append([rot[a['line']], a['cls'], a['desc'], a['code'], float(D(a['effect']))] + ([float(D(a['compare'])) if a.get('compare') else None] if c else []))
-    for col, wd in zip('ABCDEF', (44, 18, 46, 10, 18, 18)):
-        w2.column_dimensions[col].width = wd
-    for row in w2.iter_rows(min_row=2, min_col=5, max_col=6):
-        for x in row:
-            x.number_format = fmt
+        vals = [rot[a['line']], a['cls'], a['desc'], int(a['code']) if str(a['code']).isdigit() else a['code'], float(D(a['effect']))] + ([float(D(a['compare'])) if a.get('compare') else None] if c else [])
+        for j, v in enumerate(vals, 1):
+            x = w2.cell(r2, j, v); x.font = F(10)
+            if j >= 5: x.number_format = fmt
+        r2 += 1
+    if r2 > 5:
+        t = Table(displayName='ContasDRE', ref=f'A4:{"ABCDEF"[len(cab) - 1]}{r2 - 1}'); t.tableStyleInfo = TableStyleInfo(name='TableStyleLight1', showRowStripes=True); w2.add_table(t)
+        w2.cell(r2 + 1, 3, 'Total (linhas visíveis)').font = F(10, True)
+        for j in range(5, len(cab) + 1):
+            col = 'ABCDEF'[j - 1]; x = w2.cell(r2 + 1, j, f'=SUBTOTAL(109,{col}5:{col}{r2 - 1})'); x.font = F(10, True); x.number_format = fmt
+            x.border = Border(top=Side(style='medium', color=tinta))
+    for col, wd in zip('ABCDEF', (44, 16, 46, 9, 18, 18)): w2.column_dimensions[col].width = wd
+    w2.freeze_panes = 'A5'
+    w2.page_setup.orientation = 'landscape'; w2.page_setup.fitToWidth = 1; w2.page_setup.fitToHeight = 0; w2.sheet_properties.pageSetUpPr.fitToPage = True
+    w2.print_title_rows = '4:4'
     buf = io.BytesIO(); wb.save(buf)
     nome = f'DRE_{d["company"]["cnpj"]}_{b["start"].replace("/", "")}_{b["end"].replace("/", "")}.xlsx'
     return Response(buf.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

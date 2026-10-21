@@ -17,7 +17,8 @@
   const remember = cid => { try { localStorage.setItem('dmf.cid', cid); localStorage.setItem('dmf.conciliar.cid', cid); localStorage.setItem('dmf_company_selected', cid); } catch (_) {} };
   const recall = () => { try { return localStorage.getItem('dmf_company_selected') || localStorage.getItem('dmf.cid') || ''; } catch (_) { return ''; } };
 
-  let CSRF = '';
+  let CSRF = '', tt;
+  const toast = m => { const t = $('toast'); if (!t) return; t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 3500); };
   async function boot() {
     CSRF = ((await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({}))) || {}).csrf || '';
     if (window.DMF && window.DMF.cid) await load(window.DMF.cid);
@@ -97,7 +98,11 @@
 
     const p = cfg && cfg.params, fiscal = (cfg && cfg.fiscal) || [], code = cfg && cfg.export && cfg.export.dominio_company_code;
     const item = (ok, title, text, link, label) => `<li class="${ok ? 'ok' : ''}"><span class="ck">${ok ? '✓' : ''}</span><div><b>${esc(title)}</b><span>${text}</span></div>${link ? `<a href="${link}">${esc(label)}</a>` : '<span></span>'}</li>`;
+    const regime = pf && pf.regime, REG = ['Lucro Real', 'Lucro Presumido', 'Simples Nacional', 'Outro / confirmar'];
+    const regItem = `<li class="${regime ? 'ok' : ''}"><span class="ck">${regime ? '✓' : ''}</span><div><b>Regime tributário</b><span>${regime ? esc(regime) : 'Aparece na lista de empresas e no cabeçalho.'}</span></div>
+      <select id="regSel" aria-label="Regime tributário"><option value="">${regime ? 'Alterar' : 'Escolher'}</option>${REG.map(x => `<option${x === regime ? ' disabled' : ''}>${esc(x)}</option>`).join('')}</select></li>`;
     $('checks').innerHTML = [
+      regItem,
       item(!!plan, 'Plano de contas', plan ? `${plan.count} contas · importado em ${br(String(plan.created_at).slice(0, 10))}` : 'PDF, CSV ou XLSX exportado da Domínio.', '/conciliar' + q, plan ? 'Atualizar' : 'Importar'),
       item(banks.length > 0, 'Contas bancárias', banks.length ? banks.map(b => esc(`${b.name} ${b.account_number || ''} → ${b.dominio_code}`)).join('<br>') : 'Banco e conta no plano (código reduzido).', '/conciliar' + q, banks.length ? 'Editar' : 'Cadastrar'),
       item(fiscal.length > 0, 'Notas da Domínio', fiscal.length ? `${fiscal.length} relatório(s) de Entradas/Saídas` : 'Entradas e Saídas: o motor reconhece clientes e fornecedores.', '/conciliar' + q, 'Importar'),
@@ -105,6 +110,14 @@
       item(!!code, 'Código na Domínio', code ? `Empresa ${esc(code)} no arquivo de importação` : 'Necessário para gerar o arquivo TXT.', '/conciliar' + q, code ? 'Alterar' : 'Informar'),
     ].join('');
 
+    $('regSel').onchange = async e => {
+      const v = e.target.value; if (!v) return;
+      e.target.disabled = true;
+      const r = await fetch('/api/v4/company/upsert', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-dmf-csrf': CSRF },
+        body: JSON.stringify({ company_id: cid, cnpj: co.cnpj, name: co.name, tax_regime: v, dominio_company_code: code || '' }) }).catch(() => null);
+      if (r && r.ok) { toast('Regime tributário salvo: ' + v); load(cid); }
+      else { e.target.disabled = false; e.target.value = ''; toast('Não foi possível salvar o regime.'); }
+    };
     const KIND = { bank: 'Extrato', finance: 'Financeiro', plano: 'Plano de contas', plan: 'Plano de contas', balancete: 'Balancete', movimento: 'Comparativo' };
     const list = ((docs && docs.documents) || []).slice().sort((a, b) => String(b.created_at || b.imported_at || '').localeCompare(String(a.created_at || a.imported_at || ''))).slice(0, 12);
     $('docs').innerHTML = list.length ? `<table class="docs"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Importado</th><th></th></tr></thead><tbody>${list.map(d => `<tr><td title="${esc(d.filename)}">${esc(String(d.filename || '').replace(/^[0-9a-f]{8}-/, ''))}</td><td class="k">${esc(KIND[d.kind] || d.kind)}</td><td class="d">${esc(br(String(d.created_at || d.imported_at || '').slice(0, 10)))}</td><td>${d.url ? `<a href="${esc(d.url)}">Baixar</a>` : ''}</td></tr>`).join('')}</tbody></table>`

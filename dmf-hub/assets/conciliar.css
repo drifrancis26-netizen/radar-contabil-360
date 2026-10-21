@@ -355,3 +355,4 @@ table.banks tr.editing td{background:var(--warn-soft)}
 .chip.on .num{color:var(--brand)}
 .meter span.c-strong{background:var(--brand)}
 .picker[hidden]{display:none}
+.mismatch{flex-basis:100%;margin:8px 0 0;padding:8px 12px;border-radius:var(--r-md);background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn-line);font-size:var(--fs-sm)}
