@@ -92,7 +92,9 @@ def normalize_plan(records, src):
         if not re.fullmatch(r'\d{1,12}',code) or not re.fullmatch(r'\d+(?:\.\d+)*',classification):
             raise ValueError(f'Código reduzido ou classificação não reconhecidos: {code!r}, {classification!r}')
         if code in codes:raise ValueError(f'Código reduzido duplicado no plano: {code}')
-        if classification in classes:raise ValueError(f'Classificação duplicada no plano: {classification}')
+        # v1.9.4: a Domínio aceita duas contas analíticas com a mesma classificação (ex.: SC AGRO 489 e
+        # 1657 em 2.1.4.01.021). O Saldovera trabalha pelo código reduzido, então isso só é bloqueado se
+        # a classificação repetida tiver subcontas (aí não se sabe de quem são as filhas). Ver abaixo.
         if len(desc)>280:raise ValueError('Descrição fora do limite permitido')
         codes.add(code);classes.add(classification)
         t=stripped(row[3] if len(row)>3 else '')
@@ -100,8 +102,14 @@ def normalize_plan(records, src):
         out.append({'code':code,'class_code':classification,'description':desc,'declared_analytic':declared})
     if not out:raise ValueError('Nenhuma linha válida de Plano de Contas encontrada')
     cls=set(x['class_code'] for x in out)
+    from collections import Counter
+    rep=Counter(x['class_code'] for x in out)
     for x in out:
         has_children=any(c.startswith(x['class_code']+'.') for c in cls)
+        if rep[x['class_code']]>1 and has_children:
+            raise ValueError(f"Classificação {x['class_code']} repetida em contas que têm subcontas: "
+                             + ', '.join(f"{y['code']} {y['description']}" for y in out if y['class_code']==x['class_code'])
+                             + '. Corrija na Domínio e exporte o plano de novo.')
         if x['declared_analytic'] is True and has_children:raise ValueError('Conta declarada analítica contém subcontas: '+x['code'])
         x['analytical']=(not has_children) if x['declared_analytic'] is None else x['declared_analytic']
         x.pop('declared_analytic')

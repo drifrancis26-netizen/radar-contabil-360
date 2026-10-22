@@ -27,12 +27,21 @@ def parse_pdf_plan(raw):
                 items.append((d['code'],d['class'],d['description'].strip(), 'S' if d['synthetic'] else 'A',pn))
     # do not silently import malformed/ambiguous rows
     if len(items)<50:raise ValueError('Layout PDF incompleto ou não reconhecido; não foi possível confirmar o plano')
-    codes=[r[0] for r in items];classes=[r[1] for r in items]
-    if len(codes)!=len(set(codes)) or len(classes)!=len(set(classes)):raise ValueError('Códigos/classificações repetidas ou linhas ambíguas no plano')
+    from collections import Counter
+    rep=[c for c,n in Counter(r[0] for r in items).items() if n>1]
+    if rep:
+        raise ValueError('Código reduzido repetido no plano: '+'; '.join(
+            f"{c} (página {', '.join(str(r[4]) for r in items if r[0]==c)})" for c in rep[:5])+'. Corrija na Domínio e exporte o plano de novo.')
     from hub_setup import normalize_plan
     out=normalize_plan([(a,b,c,'SINTETICA' if t=='S' else 'ANALITICA') for a,b,c,t,p in items],'PDF Domínio validado')
     cnpj=CNPJ.search('\n'.join(pages[:2]))
-    return {'rows':out,'metadata':{'count':len(out),'cnpj':cnpj.group() if cnpj else '', 'scope':'PLANO DE CONTAS · PDF DOMÍNIO','warning':'Verifique completude, contas analíticas e versão antes de aprovar.','hash':hashlib.sha256(raw).hexdigest(),'analytics':sum(x['analytical'] for x in out)}}
+    aviso='Verifique completude, contas analíticas e versão antes de aprovar.'
+    dup=[c for c,n in Counter(r[1] for r in items).items() if n>1]
+    if dup:
+        aviso+=' Classificação repetida na Domínio (mantidas as contas, o Saldovera usa o código reduzido): '+'; '.join(
+            f"{c} em " + ' e '.join(f'{r[0]} {r[2]}' for r in items if r[1]==c) for c in dup[:5])+'. Vale corrigir na Domínio.'
+    return {'rows':out,'metadata':{'count':len(out),'cnpj':cnpj.group() if cnpj else '', 'scope':'PLANO DE CONTAS · PDF DOMÍNIO','warning':aviso,
+            'classificacoes_repetidas':dup,'hash':hashlib.sha256(raw).hexdigest(),'analytics':sum(x['analytical'] for x in out)}}
 
 def payroll_pdf(raw):
     pages=_pdf_text(raw)

@@ -226,4 +226,10 @@ Testado com o extrato Itaú e o financeiro Gerente MAX de agosto/2026 da SC AGRO
   Domínio e abre a prévia no quadro certo (vários de uma vez); Razão, Balancete, Comparativo e Resumo por
   Acumulador dizem em que ferramenta entram. O reconhecimento agora distingue as notas da Domínio e o Razão
   (antes caíam como financeiro) e lê só as 2 primeiras páginas.
-- Testes: 207 passando.
+### Plano de contas
+- **Classificação repetida na Domínio não bloqueia mais a importação** quando as contas repetidas são analíticas
+  (caso da SC AGRO: 489 e 1657 em 2.1.4.01.021). O Saldovera trabalha pelo código reduzido, mantém as duas e
+  mostra o aviso na prévia. Continua bloqueando código reduzido repetido e classificação repetida com subcontas,
+  agora dizendo quais contas e em que página.
+- Testes: 210 passando.
+

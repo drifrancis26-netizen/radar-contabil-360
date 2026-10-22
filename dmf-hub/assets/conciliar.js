@@ -332,7 +332,8 @@
     try {
       const f = new FormData(); f.append('file', file);
       const m = (await api(C() + '/plan/inspect', { method: 'POST', body: f })).metadata || {};
-      st.innerHTML = `${esc(m.count)} contas · ${esc(m.analytics)} analíticas. <label class="check inline"><input type="checkbox" id="planOk"> Conferi o plano</label> <button type="button" class="btn primary small" id="planSave" disabled>Salvar plano</button>`;
+      const rep = (m.classificacoes_repetidas || []).length ? `<span class="plan-warn">${esc(m.warning.replace(/^.*?aprovar\. /, ''))}</span>` : '';
+      st.innerHTML = `${esc(m.count)} contas · ${esc(m.analytics)} analíticas. ${rep}<label class="check inline"><input type="checkbox" id="planOk"> Conferi o plano</label> <button type="button" class="btn primary small" id="planSave" disabled>Salvar plano</button>`;
       $('planOk').onchange = e => { $('planSave').disabled = !e.target.checked; };
       $('planSave').onclick = async () => {
         $('planSave').disabled = true;
