@@ -458,3 +458,21 @@ table.lanc.grp{width:100%}
 .btn.danger{background:var(--neg);color:#fff;border-color:var(--neg)}
 .btn.danger:hover{filter:brightness(.92)}
 .btn.danger:disabled{opacity:.6}
+
+/* v1.9.5 — prova do arquivo (saldo inicial + lançamentos = saldo do banco) e marcas do extrato */
+.tag.bad{background:var(--neg-soft);color:var(--neg)}
+.prova{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:var(--r-md);background:var(--surface);display:grid;gap:8px}
+.prova.ok{border-left-color:var(--pos)}
+.prova small{color:var(--muted);font-size:var(--fs-xs)}
+.pa-head{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.pa-head span{color:var(--ink-2)}
+.pa-eq{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font-variant-numeric:tabular-nums}
+.pa-eq>span{display:grid;font-weight:600}
+.pa-eq>span small{font-weight:400}
+.pa-eq>b{color:var(--muted);font-weight:500}
+.pa-eq .ok{color:var(--pos)} .pa-eq .bad{color:var(--neg)}
+.mks{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.mk{font-size:var(--fs-xs);line-height:18px;padding:0 7px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--ink-2)}
+.mk.adj{background:var(--info-soft);color:var(--info)}
+.mk.bank{background:var(--violet-soft);color:var(--violet)}
+.mk.bad{background:var(--neg-soft);color:var(--neg)}

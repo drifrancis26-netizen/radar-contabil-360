@@ -823,12 +823,12 @@
     const selectable = S.lfilter === 'apr' ? vis.filter(isDone) : vis.filter(x => !isDone(x));
     const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
     const pickedDone = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && isDone(x); });
-    const prontos = vis.filter(x => !isDone(x) && contaEfetiva(x));
+    const prontos = vis.filter(x => !isDone(x) && contaEfetiva(x) && !x.fora_do_banco);
     S._vis = vis;
     const semCodigo = !(S.cfg && S.cfg.export && S.cfg.export.dominio_company_code);
     const semContra = L.filter(x => !isDone(x) && !x.contra).length, respondidos = L.filter(x => x.client_note).length;
     const groups = S.lfilter === 'pend' && S.view !== 'grupos' ? groupPending(L.filter(F.pend[1])) : [];
-    return `<section class="block"><div class="batch">
+    return `<section class="block">${provaArquivo()}<div class="batch">
         <div class="chips">${Object.entries(F).map(([k, [lab, fn]]) => `<button type="button" class="chip${S.lfilter === k ? ' on' : ''}" data-lf="${k}">${esc(lab)} <span class="num">${L.filter(fn).length}</span></button>`).join('')}</div>
         <div class="seg view-seg" role="radiogroup" aria-label="Visão"><button type="button" role="radio" data-view="grupos" aria-checked="${S.view === 'grupos'}">Agrupado</button><button type="button" role="radio" data-view="linhas" aria-checked="${S.view === 'linhas'}">Linha a linha</button></div>
         <div class="row-actions">
@@ -1008,6 +1008,28 @@
     return `<details class="rules-box"><summary>Regras da empresa (${rules.length})</summary><table class="mini"><thead><tr><th>Histórico contém</th><th>Sentido</th><th>Conta</th><th></th></tr></thead><tbody>${rules.map(r =>
       `<tr><td>${esc(r.pattern)}</td><td>${r.sign === '+' ? 'Entradas' : r.sign === '-' ? 'Saídas' : 'Ambos'}</td><td>${esc(r.account)} · ${esc(r.account_name || '')}</td><td><button type="button" class="btn link" data-del-rule="${esc(r.id)}">Remover</button></td></tr>`).join('')}</tbody></table></details>`;
   }
+  // v1.9.5 — o que mudou por causa do extrato do banco (modo só financeiro conferido com o extrato)
+  function marcasBanco(x) {
+    const m = [];
+    if (x.ajuste_banco) m.push(`<span class="mk adj" title="O financeiro dizia ${esc(money(x.ajuste_banco.financeiro))}; vai para a Domínio o valor do banco">Valor do banco (financeiro ${esc(money(x.ajuste_banco.financeiro))})</span>`);
+    if (x.origem === 'extrato') m.push('<span class="mk bank">Só no extrato</span>');
+    if (x.fora_do_banco) m.push('<span class="mk bad">Não aparece no extrato</span>');
+    if (x.alerta) m.push(`<span class="mk bad" title="${esc(x.alerta)}">Revisar aprovação</span>`);
+    return m.length ? `<span class="mks">${m.join('')}</span>` : '';
+  }
+  function provaArquivo() {
+    const f = S.motor && S.motor.fechamento; if (!f) return '';
+    const ce = S.motor.conferido_com_extrato;
+    const ok = f.diferenca_com_tudo_aprovado != null && Math.abs(toNum(f.diferenca_com_tudo_aprovado)) < 0.005;
+    const orig = { extrato: 'saldo anterior do extrato', balancete: 'Balancete', financeiro: 'saldo anterior do financeiro', informado: 'informado por você' }[f.saldo_inicial_origem] || '';
+    const conta = f.saldo_inicial == null ? '' : `<span class="pa-eq"><span>${money(f.saldo_inicial)}<small>saldo inicial · ${esc(orig)}</small></span><b>+</b><span>${money(f.movimento_total)}<small>todos os lançamentos</small></span><b>=</b><span class="${ok ? 'ok' : 'bad'}">${money(f.saldo_com_tudo_aprovado)}<small>saldo na Domínio</small></span><b>${ok ? '=' : '≠'}</b><span>${f.saldo_banco == null ? '—' : money(f.saldo_banco)}<small>saldo do banco</small></span></span>`;
+    const txt = ok ? 'Exportando todos os lançamentos, a conta fica na Domínio com o mesmo saldo do extrato.'
+      : f.diferenca_com_tudo_aprovado != null ? `Exportando tudo, a conta fica ${money(f.diferenca_com_tudo_aprovado)} diferente do banco.` + (ce ? '' : ' Importe o extrato do mês para a ferramenta ajustar os centavos e incluir o que só o banco tem.')
+      : 'Informe o saldo do banco para conferir o arquivo.';
+    const det = ce ? `<small>Conferido com <b>${esc(ce.extrato)}</b>: ${ce.ajustes_centavos} valor(es) ajustado(s) ao banco · ${ce.so_no_banco} movimento(s) só do banco incluído(s) · ${ce.fora_do_banco} lançamento(s) do financeiro fora do banco (não exportados).</small>` : '';
+    const falta = f.lancamentos_faltando ? `<small>${f.lancamentos_faltando} lançamento(s) ainda não aprovado(s) (${money(f.valor_faltando)}): com só os aprovados, a conta fica em ${money(f.saldo_com_aprovados)}.</small>` : '<small>Todos os lançamentos estão aprovados.</small>';
+    return `<div class="prova ${ok ? 'ok' : 'warn'}"><div class="pa-head"><b>Prova do arquivo</b><span>${esc(txt)}</span></div>${conta}${det}${falta}</div>`;
+  }
   function lancRow(x) {
     const done = isDone(x), out = toNum(x.amount) < 0;
     const manual = done && (x.status === 'PENDENTE' || contraOf(x) !== x.contra);
@@ -1017,11 +1039,11 @@
     return `<tr class="${done ? 'is-done' : ''}${S.kf === 'r:' + x.bank_row ? ' kf' : ''}" data-row="${x.bank_row}" data-kf="r:${x.bank_row}">
       <td class="sel">${(S.lfilter === 'apr') === done ? `<input type="checkbox" data-lpick="${x.bank_row}" ${S.lpicked.has(x.bank_row) ? 'checked' : ''} aria-label="Selecionar">` : ''}</td>
       <td class="d">${date(x.date)}</td>
-      <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
+      <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.origem === 'extrato' ? ' · veio do extrato do banco' : x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${marcasBanco(x)}${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td class="acc">${deb}</td><td class="acc">${cred}</td>
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
       <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span>${(t => `<small title="${esc(t)}">${esc(t)}</small>`)(manual ? (x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</td>
-      <td class="act">${editing ? `<button type="button" class="btn ghost small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
+      <td class="act">${x.fora_do_banco && !done ? `<span class="tag bad" title="${esc(x.reason)}">Fora do banco</span>` : editing ? `<button type="button" class="btn ghost small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
         : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}</td></tr>`;
   }
 

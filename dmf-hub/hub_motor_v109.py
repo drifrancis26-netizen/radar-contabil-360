@@ -532,6 +532,11 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
     braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
     fraw = json.loads(db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()[0])
+    ajinfo = {}
+    if virtual:
+        # v1.9.5: com o extrato importado para conferir, o arquivo da Domínio fecha com o banco
+        from financeiro_unico_v19 import movimentos_do_virtual
+        braw, ajinfo = movimentos_do_virtual(db, cid, bmeta, braw, fraw)
     params, parties, rules, _ = _load_config(db, cid)
     clientes, fornecedores = [], []
     for tipo, blob in db.execute('SELECT tipo,notes_json FROM motor_fiscal_v109 WHERE company_id=?', (cid,)):
@@ -562,7 +567,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                         filiais.append((str(x.get('data', ''))[:10], cents(x['valor']), ocnpj, onome))
                     except Exception:
                         continue
-    vinculos = {i: [i] for i in range(len(braw))} if virtual else _links(r)
+    vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r)
     sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
     # v1.9.3 — movimento que é um lote do dia (SISPAG etc.): explica em vez de "sem par no financeiro"
@@ -596,11 +601,70 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
             ln['credit_name'] = plan.get(ln['credit'], {}).get('description', '')
         if d and d['status'] == 'APROVADO':
             s['lines'] = d['lines']
-    return {'bank_upload_id': bid, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
+    if virtual:
+        _marcar_ajustes(sugs, ajinfo)
+    fechamento = _fechamento_do_arquivo(db, cid, bmeta, fid, sugs, ajinfo, bank[0]) if virtual else None
+    return {'bank_upload_id': bid, 'fechamento': fechamento, 'conferido_com_extrato': bool(ajinfo) and {
+                'extrato': ajinfo.get('extrato_nome'), 'ajustes_centavos': len(ajinfo.get('ajustes', {})),
+                'so_no_banco': ajinfo.get('so_banco', 0), 'fora_do_banco': len(ajinfo.get('fora', ()))}, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
             'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores)},
             'params_ok': bool(params.get('saved')), 'params': params}, plan
+
+
+def _marcar_ajustes(sugs, info):
+    """Anota no lançamento o que veio do extrato (v1.9.5) e o que não pode ir para a Domínio."""
+    aj, fora, base = info.get('ajustes', {}), info.get('fora', set()), info.get('base')
+    for s in sugs:
+        i = s['bank_row']
+        if i in aj:
+            a = aj[i]
+            s['ajuste_banco'] = a
+            s['reason'] = (s.get('reason') or '') + f' Valor ajustado ao extrato: financeiro {a["financeiro"]}, banco {a["banco"]}.'
+        if base is not None and i >= base:
+            s['origem'] = 'extrato'
+            if s['layer'] == 'PENDENTE':
+                s['reason'] = 'Está no extrato do banco e não no financeiro (tarifa, rendimento, IOF...). Escolha a conta para lançar.'
+        if i in fora:
+            s['fora_do_banco'] = True
+            s['status'] = 'PENDENTE'
+            s['reason'] = 'Este lançamento do financeiro não aparece no extrato do banco no período: não vai para a Domínio. Confira com o cliente (duplicidade, data ou ainda não compensado).'
+        d = s.get('decision') or {}
+        if d.get('status') == 'APROVADO':
+            if i in fora:
+                s['alerta'] = 'Aprovado, mas não aparece no extrato do banco. Reabra e rejeite, ou confira com o cliente.'
+            elif d.get('lines') and Decimal(str(d['lines'][0].get('value') or 0)) != abs(Decimal(s['amount'])):
+                s['alerta'] = (f'O valor mudou depois da aprovação (aprovado {d["lines"][0]["value"]}, banco {abs(Decimal(s["amount"]))}). '
+                               'Reabra e aprove de novo.')
+
+
+def _fechamento_do_arquivo(db, cid, bmeta, fid, sugs, info, codigo):
+    """Prova do arquivo: saldo inicial + lançamentos = saldo do banco?"""
+    from financeiro_unico_v19 import saldo_inicial, _carregar_financeiro, _num, _s
+    try:
+        _, _, fin_meta, fin_rows = _carregar_financeiro(db, cid, fid)
+        ini, origem, _det, _av = saldo_inicial(db, cid, bmeta, fin_meta, fin_rows, codigo)
+    except HTTPException:
+        ini, origem = None, ''
+    if origem == 'financeiro' and info.get('saldo_anterior') not in (None, ''):
+        ini, origem = _num(info['saldo_anterior']), 'extrato'
+    sf = (bmeta.get('saldo_final') or {}).get('valor')
+    banco = _num(sf) if sf not in (None, '') else (_num(info['saldo_final']) if info.get('saldo_final') else None)
+    validos = [s for s in sugs if not s.get('fora_do_banco')]
+    todos = sum((Decimal(s['amount']) for s in validos), Decimal(0))
+    aprov = sum((Decimal(s['amount']) for s in validos if (s.get('decision') or {}).get('status') == 'APROVADO' and not s.get('alerta')), Decimal(0))
+    falta = [s for s in validos if (s.get('decision') or {}).get('status') != 'APROVADO']
+    out = {'saldo_inicial': _s(ini), 'saldo_inicial_origem': origem, 'movimento_total': _s(todos), 'movimento_aprovado': _s(aprov),
+           'saldo_banco': _s(banco), 'lancamentos_faltando': len(falta),
+           'valor_faltando': _s(sum((Decimal(s['amount']) for s in falta), Decimal(0))),
+           'fora_do_banco': sum(1 for s in sugs if s.get('fora_do_banco')), 'com_extrato': bool(info)}
+    if ini is not None:
+        out['saldo_com_tudo_aprovado'] = _s(ini + todos)
+        out['saldo_com_aprovados'] = _s(ini + aprov)
+        if banco is not None:
+            out['diferenca_com_tudo_aprovado'] = _s(banco - (ini + todos))
+    return out
 
 
 @router.get('/company/{company_id}/motor/lancamentos')
@@ -633,6 +697,9 @@ async def decision(company_id: str, req: Request):
             s = by_row.get(row)
             if s is None:
                 raise HTTPException(404, f'Movimento {row} não pertence a este extrato')
+            if action == 'APROVAR' and s.get('fora_do_banco'):
+                raise HTTPException(409, f'O lançamento de {_br(s["date"])} ({s["amount"]}) não aparece no extrato do banco: '
+                                         'não pode ir para a Domínio. Rejeite-o ou confira com o cliente.')
             if action == 'APROVAR':
                 contra = str(it.get('contra') or s['contra'] or '').strip()
                 contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
@@ -701,6 +768,12 @@ async def pendencias_import(company_id: str, req: Request):
             raise HTTPException(409, 'O extrato desta planilha não está mais salvo nesta empresa')
         from classifier_v109 import cents
         extrato = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
+        from financeiro_unico_v19 import eh_virtual, movimentos_do_virtual
+        vmeta = json.loads(db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, bid)).fetchone()[0] or '{}')
+        if eh_virtual(vmeta):   # v1.9.5: as linhas que vieram do extrato de conferência também recebem resposta
+            fr = db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, vmeta.get('finance_source_id'))).fetchone()
+            if fr:
+                extrato, _ = movimentos_do_virtual(db, cid, vmeta, extrato, json.loads(fr[0]))
         ok, recusadas, now = 0, [], _now()
         for r in respostas:
             i = r['bank_row']
@@ -736,6 +809,11 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
     aprovados = [s for s in out['items'] if s['decision']['status'] == 'APROVADO']
     if not aprovados:
         raise HTTPException(409, 'Nenhum lançamento aprovado para exportar')
+    alertas = [s for s in aprovados if s.get('alerta')]
+    if alertas:
+        a = alertas[0]
+        raise HTTPException(409, f'{len(alertas)} lançamento(s) aprovado(s) precisam de revisão antes de exportar. '
+                                 f'Ex.: {_br(a["date"])} {a["amount"]}: {a["alerta"]}')
     aprovados.sort(key=lambda s: (s['date'], s['bank_row']))
     base = f'lancamentos_{out["company"]["cnpj"]}_{aprovados[0]["date"]}_{aprovados[-1]["date"]}'
     if formato == 'csv':

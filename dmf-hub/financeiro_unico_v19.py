@@ -80,6 +80,73 @@ def linhas_do_financeiro(rows):
     return out
 
 
+def extrato_de_conferencia(db, cid, meta):
+    """Extrato real da mesma conta que cobre o período INTEIRO do modo só financeiro (o mais recente)."""
+    ini, fim = str(meta.get('start') or '')[:10], str(meta.get('end') or '')[:10]
+    melhor = None
+    for uid, m_json, rows_json, quando, nome in db.execute('''SELECT u.id,u.metadata_json,e.rows_json,u.imported_at,u.filename FROM uploads u JOIN extractions e
+            ON e.upload_id=u.id AND e.company_id=u.company_id WHERE u.company_id=? AND u.kind='bank' ''', (cid,)):
+        m = json.loads(m_json or '{}')
+        if eh_virtual(m) or m.get('bank_id') != meta.get('bank_id'):
+            continue
+        if str(m.get('start') or '')[:10] <= ini and str(m.get('end') or '')[:10] >= fim and (not melhor or quando > melhor[3]):
+            melhor = (uid, dict(m, filename=nome), json.loads(rows_json), quando)
+    return melhor
+
+
+def movimentos_do_virtual(db, cid, meta, braw, fin_rows):
+    """v1.9.5 — com o extrato do banco importado para conferir, o arquivo da Domínio passa a fechar com o banco:
+      * par com diferença de centavos: o lançamento leva o VALOR DO BANCO (o do financeiro fica anotado);
+      * movimento que só o banco tem (tarifa, rendimento, IOF): entra como lançamento novo, no fim da lista;
+      * lançamento que só o financeiro tem: marcado "fora do banco" e não pode ser aprovado.
+    Sem extrato cobrindo o período inteiro, nada muda (o financeiro é a lista, como antes).
+    Retorna (linhas, info). As linhas 0..n-1 continuam sendo as linhas do financeiro."""
+    ext = extrato_de_conferencia(db, cid, meta)
+    if not ext:
+        return braw, {}
+    from hub_review_v107 import _build
+    from classifier_v109 import cents
+    uid, m, brows, _ = ext
+    ini, fim = str(meta.get('start') or '')[:10], str(meta.get('end') or '')[:10]
+    idx_b = [i for i, x in enumerate(brows) if ini <= str(x.get('data', ''))[:10] <= fim]
+    bsel = [brows[i] for i in idx_b]
+    r = _build(bsel, fin_rows)
+    linhas = [dict(x) for x in braw]
+    ajustes, fora = {}, set()
+    usados_b = {x['bank_row'] for x in r['strong'] + r['review']} | {g['bank_row'] for g in r['groups']}
+    usados_f = {x['finance_row'] for x in r['strong'] + r['review']} | {f for g in r['groups'] for f in g.get('finance_rows', [])}
+    for a in r['ambiguous']:
+        usados_b |= set(a['bank_rows']); usados_f |= set(a['finance_rows'])
+    for x in r['residual']:
+        usados_b |= set(x['bank_rows']); usados_f |= set(x['finance_rows'])
+        try:
+            dif = int((Decimal(str(x.get('diferenca') or 0)) * 100).to_integral_value())
+        except Exception:
+            dif = 0
+        if not dif or not x['finance_rows']:
+            continue
+        alvo = max(x['finance_rows'], key=lambda j: abs(cents(fin_rows[j]['valor'])))
+        antes = cents(linhas[alvo]['valor'])
+        depois = antes + dif
+        if depois == 0 or (antes > 0) != (depois > 0):
+            continue
+        linhas[alvo]['valor'] = br(Decimal(depois) / 100)
+        ajustes[alvo] = {'financeiro': _s(Decimal(antes) / 100), 'banco': _s(Decimal(depois) / 100), 'diferenca': _s(Decimal(dif) / 100)}
+    for x in r['only_finance']:
+        if x['row'] not in usados_f:
+            fora.add(x['row'])
+    so_banco = sorted((i for i in range(len(bsel)) if i not in usados_b), key=lambda i: (str(bsel[i].get('data', '')), i))
+    base = len(linhas)
+    for i in so_banco:
+        b = bsel[i]
+        linhas.append({'data': str(b.get('data', ''))[:10], 'valor': b['valor'], 'descricao': b.get('descricao', ''),
+                       'favorecido': b.get('favorecido', ''), 'cnpj_cpf': b.get('cnpj_cpf', ''), 'documento': b.get('documento', ''),
+                       'referencia': f'extrato:{uid}:{idx_b[i]}', 'origem': 'extrato'})
+    return linhas, {'extrato_id': uid, 'extrato_nome': m.get('filename') or '', 'ajustes': ajustes, 'fora': fora,
+                    'base': base, 'so_banco': len(so_banco),
+                    'saldo_anterior': (m.get('saldo_anterior') or {}).get('valor'), 'saldo_final': (m.get('saldo_final') or {}).get('valor')}
+
+
 def _carregar_financeiro(db, cid, fid):
     source_tables(db)
     row = db.execute("SELECT id,filename,metadata_json,rows_json FROM v08_sources WHERE company_id=? AND kind='finance' AND id=?", (cid, fid)).fetchone()

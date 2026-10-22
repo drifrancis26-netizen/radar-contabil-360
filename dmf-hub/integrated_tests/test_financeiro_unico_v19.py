@@ -187,3 +187,50 @@ def test_extrato_de_outro_periodo_nao_acusa_o_mes_inteiro(client):
         db.execute("UPDATE uploads SET metadata_json=? WHERE id='up'", (json.dumps({'bank_id': 'bk', 'start': '2026-07-31', 'end': '2026-08-03'}),))
     c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04'}).json()['conferencia']
     assert 'cobre 31/07/2026 a 03/08/2026' in c['extrato_parcial'] and c['faltam_qtd'] == 0 and 'composicao' not in c
+
+
+# ------------------------------------------------------------------ v1.9.5: arquivo da Domínio fecha com o banco
+
+LANC = '/api/v11/company/a/motor/lancamentos?finance_source_id=fn&bank_upload_id='
+
+
+def test_com_extrato_o_arquivo_inclui_o_que_so_o_banco_tem_e_fecha_com_o_saldo(client):
+    t, h = client
+    with _db() as db:
+        _periodo(db)
+    vid = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04'}).json()['upload_id']
+    j = t.get(LANC + vid).json()
+    assert [x['amount'] for x in j['items']] == ['1000', '-2.96', '-77']           # financeiro + 2 só no banco
+    assert [x.get('origem') for x in j['items']] == [None, 'extrato', 'extrato']
+    f = j['fechamento']
+    assert f['saldo_com_tudo_aprovado'] == '1020.04' and f['diferenca_com_tudo_aprovado'] == '0.00'
+    assert j['conferido_com_extrato']['so_no_banco'] == 2
+
+
+def test_centavos_vao_pelo_valor_do_banco_e_lancamento_fora_do_banco_nao_aprova(client):
+    t, h = client
+    with _db() as db:
+        _periodo(db)
+        fin = [{'data': '2026-07-10', 'valor': '1000,01', 'descricao': 'MERCADORIA', 'pessoa': 'ALFA ALIMENTOS S/A'},
+               {'data': '2026-07-20', 'valor': '-500,00', 'descricao': 'PAGAMENTO QUE NAO SAIU', 'pessoa': 'BETO'}]
+        db.execute('UPDATE v08_sources SET rows_json=? WHERE id=?', (json.dumps(fin), 'fn'))
+    vid = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04'}).json()['upload_id']
+    j = t.get(LANC + vid).json()
+    it = {x['bank_row']: x for x in j['items']}
+    assert it[0]['amount'] == '1000' and it[0]['ajuste_banco']['financeiro'] == '1000.01'
+    assert it[1]['fora_do_banco'] is True
+    assert j['fechamento']['diferenca_com_tudo_aprovado'] == '0.00'                # o "fora do banco" não conta
+    r = t.post('/api/v11/company/a/motor/decision', headers=h, json={'action': 'APROVAR', 'bank_upload_id': vid,
+               'finance_source_id': 'fn', 'items': [{'bank_row': 1, 'contra': '506'}]})
+    assert r.status_code == 409 and 'não aparece no extrato' in r.json()['detail']
+
+
+def test_sem_extrato_do_periodo_inteiro_nada_muda(client):
+    t, h = client
+    with _db() as db:
+        _periodo(db)
+        db.execute("UPDATE uploads SET metadata_json=? WHERE id='up'", (json.dumps({'bank_id': 'bk', 'start': '2026-07-15', 'end': '2026-07-31'}),))
+    vid = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04'}).json()['upload_id']
+    j = t.get(LANC + vid).json()
+    assert len(j['items']) == 1 and not j['conferido_com_extrato']
+    assert j['fechamento']['diferenca_com_tudo_aprovado'] == '-79.96'

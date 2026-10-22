@@ -92,6 +92,17 @@ def _apagar_extrato(db, cid, uid, quando, motivo):
     n['respostas'] = _x(db, 'DELETE FROM motor_client_notes_v109 WHERE company_id=? AND bank_upload_id=?', (cid, uid))
     n['confronto'] = _x(db, 'DELETE FROM review_decisions_v107 WHERE company_id=? AND bank_upload_id=?', (cid, uid))
     _x(db, 'DELETE FROM v08_approvals WHERE company_id=? AND bank_upload_id=?', (cid, uid))
+    # v1.9.5: extrato usado para conferir um modo só financeiro da mesma conta: as linhas que vinham só dele
+    #   (depois das linhas do financeiro) deixam de existir; as decisões delas saem junto
+    meta_x = json.loads((db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, uid)).fetchone() or ['{}'])[0] or '{}')
+    if not meta_x.get('origem') and meta_x.get('bank_id'):
+        for vid, vm in db.execute("SELECT id,metadata_json FROM uploads WHERE company_id=? AND kind='bank'", (cid,)).fetchall():
+            vm = json.loads(vm or '{}')
+            if vm.get('origem') == 'financeiro' and vm.get('bank_id') == meta_x['bank_id']:
+                fr = db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, vm.get('finance_source_id'))).fetchone()
+                if fr:
+                    n['linhas_do_extrato'] = _x(db, 'DELETE FROM motor_decisions_v109 WHERE company_id=? AND bank_upload_id=? AND bank_row>=?',
+                                                (cid, vid, len(json.loads(fr[0] or '[]'))))
     db.execute('DELETE FROM extractions WHERE company_id=? AND upload_id=?', (cid, uid))
     db.execute("DELETE FROM uploads WHERE company_id=? AND id=? AND kind='bank'", (cid, uid))
     from hub_motor_v109 import _schema as _ms
