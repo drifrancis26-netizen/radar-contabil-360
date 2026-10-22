@@ -37,27 +37,37 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     if compe and registered_compe and digits(compe).zfill(3) != registered_compe.zfill(3):
         raise ValueError('Banco do extrato diferente do banco da conta cadastrada')
     # When COMPE was omitted, explicitly compare the institution's recognizable name.
-    if not registered_compe and meta.get('bank'):
+    if not registered_compe and meta.get('bank') and meta['bank'] != 'OFX':
         bank_name = name_key(str(bank[0]))
         pdf_bank = name_key(str(meta['bank']))
-        known = {'SANTANDER': ('SANTANDER',), 'BANCODOBRASIL': ('BANCODOBRASIL', 'BB'), 'ITAU': ('ITAU',)}
+        known = {'SANTANDER': ('SANTANDER',), 'BANCODOBRASIL': ('BANCODOBRASIL', 'BB'), 'ITAU': ('ITAU',), 'BRADESCO': ('BRADESCO',)}
         candidates = known.get(pdf_bank, (pdf_bank,))
         if not any(k in bank_name for k in candidates):
             raise ValueError('Nome da instituição bancária diferente do extrato; selecione outra conta')
     if meta.get('branch') and bank[2] and account_key(meta['branch']) != account_key(bank[2]):
         raise ValueError('Agência do extrato diferente da conta cadastrada')
+    linked = bool(saved_account)
+    holder = 'CNPJ' if meta.get('cnpj') else 'NOME_EXATO'
     if meta.get('cnpj'):
         if digits(meta['cnpj']) != digits(cnpj):
-            raise ValueError('CNPJ do titular diferente da empresa')
+            # v1.9.5: filial (mesma raiz de CNPJ) com contabilidade centralizada na matriz, desde que a conta
+            # do extrato seja a conta cadastrada (com número) nesta empresa
+            if not (linked and len(digits(meta['cnpj'])) == 14 and digits(meta['cnpj'])[:8] == digits(cnpj)[:8]):
+                raise ValueError('CNPJ do titular diferente da empresa')
+            holder = 'CNPJ_FILIAL'
     elif meta.get('company_detected'):
         if name_key(meta['company_detected']) != name_key(name):
             raise ValueError('Titular do extrato diferente da razão social cadastrada')
+    elif linked and ((re.search(r'-[\dXx]$', from_account) and meta.get('branch') and bank[2])
+                     or (meta.get('bank') == 'OFX' and len(digits(from_account).lstrip('0')) >= 6)):
+        # v1.9.5: o extrato do Bradesco não imprime titular; agência + conta com dígito iguais às da conta
+        # cadastrada nesta empresa identificam o titular (OFX: ACCTID completo igual ao da conta cadastrada)
+        holder = 'CONTA_CADASTRADA'
     else:
         raise ValueError('Titular não identificado: envie o documento para revisão, sem importação financeira')
-    linked = bool(saved_account)
     return {'account': 'MATCH' if linked else 'VINCULO_PENDENTE',
             'branch': 'MATCH' if meta.get('branch') and bank[2] else 'NAO_CADASTRADA',
-            'holder': 'CNPJ' if meta.get('cnpj') else 'NOME_EXATO',
+            'holder': holder,
             'note': ('Conta ainda não vinculada. Confirme a agência e o número extraídos do PDF para associar ao cadastro.'
                      if not linked else 'Banco, conta e titular conferidos. Confira os movimentos antes de importar.')}
 

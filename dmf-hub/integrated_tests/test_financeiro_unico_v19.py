@@ -151,3 +151,39 @@ def test_centavos_pareados_nao_viram_movimento_que_falta(client):
     assert c['status'] == 'divergente' and c['diferenca'] == '-79.97' and c['extrato_real'] is True
     assert c['faltam_total'] == '-79.96' and c['explicado_centavos'] == '-0.01'
     assert {x['descricao'] for x in c['faltam']} == {'Tarifa Avulsa Envio Pix', 'Pix Enviado DESCONHECIDO'}
+
+
+# ------------------------------------------------------------------ v1.9.5: composição da diferença
+
+def test_composicao_explica_a_diferenca_inteira(client):
+    """100 + 1000 (financeiro) = 1100; banco 1020,04. Faltam a tarifa e o Pix (-79,96)."""
+    t, h = client
+    c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04'}).json()['conferencia']
+    assert c['composicao'] == [{'motivo': '2 lançamento(s) só no banco (faltam no financeiro)', 'valor': '-79.96'}]
+    assert c['nao_explicado'] == '0.00'
+
+
+def test_lancamento_so_no_financeiro_e_saldo_inicial_diferente(client):
+    t, h = client
+    with _db() as db:
+        fin = [{'data': '2026-07-10', 'valor': '1000,00', 'descricao': 'MERCADORIA', 'pessoa': 'ALFA ALIMENTOS S/A'},
+               {'data': '2026-07-20', 'valor': '-500,00', 'descricao': 'PAGAMENTO QUE NAO SAIU', 'pessoa': 'BETO'}]
+        db.execute('UPDATE v08_sources SET rows_json=? WHERE id=?', (json.dumps(fin), 'fn'))
+        db.execute("UPDATE uploads SET metadata_json=? WHERE id='up'", (json.dumps(
+            {'bank_id': 'bk', 'start': '2026-07-01', 'end': '2026-07-31', 'saldo_anterior': {'data': '2026-06-30', 'valor': '100,10'}}),))
+    # esperado pelo financeiro: 100 + 1000 - 500 = 600; banco: 100,10 + 1000 - 2,96 - 77 = 1020,14
+    c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,14'}).json()['conferencia']
+    assert c['diferenca'] == '420.14' and c['diferenca_saldo_inicial'] == '0.10'
+    motivos = {p['motivo']: p['valor'] for p in c['composicao']}
+    assert motivos['1 lançamento(s) só no financeiro (não aparecem no banco)'] == '500.00'
+    assert motivos['2 lançamento(s) só no banco (faltam no financeiro)'] == '-79.96'
+    assert c['sobram'][0]['descricao'] == 'PAGAMENTO QUE NAO SAIU' and c['nao_explicado'] == '0.00'
+
+
+def test_extrato_de_outro_periodo_nao_acusa_o_mes_inteiro(client):
+    t, h = client
+    with _db() as db:
+        _periodo(db)
+        db.execute("UPDATE uploads SET metadata_json=? WHERE id='up'", (json.dumps({'bank_id': 'bk', 'start': '2026-07-31', 'end': '2026-08-03'}),))
+    c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04'}).json()['conferencia']
+    assert 'cobre 31/07/2026 a 03/08/2026' in c['extrato_parcial'] and c['faltam_qtd'] == 0 and 'composicao' not in c

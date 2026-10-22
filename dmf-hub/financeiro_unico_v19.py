@@ -179,7 +179,7 @@ def conferencia(db, cid, upload_id):
         out['detalhe'] = (f'O banco mostra R$ {_m(banco)} em {_br(out["data_saldo_banco"])} e o financeiro leva a R$ {_m(esperado)}: '
                           f'diferença de R$ {_m(dif)}, só de centavos. Costuma ser arredondamento do próprio financeiro ou tarifa '
                           'de centavos; confira antes de fechar o mês.')
-        out.update(_o_que_falta(db, cid, meta, fin_rows))
+        out.update(_o_que_falta(db, cid, meta, fin_rows, ini, dif, bool(fin_meta.get('start') and fin_meta.get('end'))))
     elif out['status'] == 'ok':
         out['detalhe'] = (f'R$ {_m(ini)} (saldo inicial) + R$ {_m(mov)} (movimento do financeiro) = R$ {_m(esperado)}, '
                           f'igual ao saldo do banco em {_br(out["data_saldo_banco"])}.')
@@ -187,12 +187,13 @@ def conferencia(db, cid, upload_id):
         out['detalhe'] = (f'O banco mostra R$ {_m(banco)} em {_br(out["data_saldo_banco"])}, mas saldo inicial R$ {_m(ini)} + financeiro '
                           f'R$ {_m(mov)} dá R$ {_m(esperado)}. Diferença de R$ {_m(dif)}: há movimento no banco que o financeiro não tem '
                           '(tarifa, rendimento, IOF, transferência) ou o contrário.')
-        out.update(_o_que_falta(db, cid, meta, fin_rows))
+        out.update(_o_que_falta(db, cid, meta, fin_rows, ini, dif, bool(fin_meta.get('start') and fin_meta.get('end'))))
     return out
 
 
-def _o_que_falta(db, cid, meta, fin_rows):
-    """Havendo extrato real da mesma conta e período, lista o que só o banco tem."""
+def _o_que_falta(db, cid, meta, fin_rows, saldo_ini=None, dif=None, periodo_impresso=True):
+    """Havendo extrato real da mesma conta, explica a diferença: saldo inicial diferente, lançamentos que só
+    o banco tem, centavos entre pares e dias em que o líquido difere. Só compara as datas que o extrato cobre."""
     from hub_review_v107 import _build
     ini, fim = str(meta.get('start') or ''), str(meta.get('end') or '')
     for uid, m_json, rows_json in db.execute('''SELECT u.id,u.metadata_json,e.rows_json FROM uploads u JOIN extractions e
@@ -202,25 +203,59 @@ def _o_que_falta(db, cid, meta, fin_rows):
             continue
         if not (str(m.get('start') or '') <= fim and str(m.get('end') or '') >= ini):
             continue
-        r = _build(json.loads(rows_json), fin_rows)
+        # v1.9.5: só o trecho em comum (extrato de 31/08 a 03/09 não acusa agosto inteiro como "faltando").
+        #   Financeiro sem período impresso: o período dele é só "da 1ª à última data", então vale o do extrato.
+        if not periodo_impresso:
+            ini, fim = str(m.get('start') or ini)[:10], str(m.get('end') or fim)[:10]
+        a, b = max(ini, str(m.get('start') or ini)[:10]), min(fim, str(m.get('end') or fim)[:10])
+        dentro = lambda x: a <= str(x.get('data', ''))[:10] <= b
+        brows = [x for x in json.loads(rows_json) if dentro(x)]
+        frows = [x for x in fin_rows if dentro(x)]
+        r = _build(brows, frows)
         # o que o confronto já pareou (soma no dia, centavos) não está "faltando": só difere por centavos
-        pareado = {g['bank_row'] for g in r['groups']} | {b for x in r['residual'] for b in x['bank_rows']}
+        pareado = {g['bank_row'] for g in r['groups']} | {b_ for x in r['residual'] for b_ in x['bank_rows']}
         itens = sorted((x for x in r['only_bank'] if x['row'] not in pareado), key=lambda x: x['date'])
+        pareado_f = {f for g in r['groups'] for f in g.get('finance_rows', [])} | {f for x in r['residual'] for f in x.get('finance_rows', [])}
+        so_fin = sorted((x for x in r.get('only_finance', []) if x['row'] not in pareado_f), key=lambda x: x.get('date', ''))
         total = sum((Decimal(x['amount']) for x in itens), Z)
+        total_fin = sum((Decimal(str(x['amount'])) for x in so_fin), Z)
         centavos = sum((Decimal(str(x['diferenca'])) for x in r['residual']), Z)
-        # v1.9.3 — conferência por dia: líquido do banco × líquido do financeiro em cada data
         from collections import defaultdict
         dia_b, dia_f = defaultdict(Decimal), defaultdict(Decimal)
-        for x in json.loads(rows_json):
+        for x in brows:
             dia_b[str(x.get('data', ''))[:10]] += dec(x['valor'])
-        for x in fin_rows:
+        for x in frows:
             dia_f[str(x.get('data', ''))[:10]] += dec(x['valor'])
-        todos = sorted(d for d in set(dia_b) | set(dia_f) if ini <= d <= fim)
+        todos = sorted(set(dia_b) | set(dia_f))
         dias = [{'data': d, 'banco': _s(dia_b[d]), 'financeiro': _s(dia_f[d]), 'diferenca': _s(dia_b[d] - dia_f[d])}
                 for d in todos if dia_b[d] != dia_f[d]]
-        return {'extrato_real': True, 'faltam': [{'data': x['date'], 'valor': x['amount'], 'descricao': x['description']} for x in itens[:25]],
-                'faltam_total': _s(total), 'faltam_qtd': len(itens), 'faltam_origem': m.get('filename') or uid,
-                'explicado_centavos': _s(centavos), 'dias_total': len(todos), 'dias_diferentes': dias}
+        out = {'extrato_real': True, 'faltam': [{'data': x['date'], 'valor': x['amount'], 'descricao': x['description']} for x in itens[:25]],
+               'faltam_total': _s(total), 'faltam_qtd': len(itens), 'faltam_origem': m.get('filename') or uid,
+               'sobram': [{'data': x.get('date'), 'valor': str(x.get('amount')), 'descricao': x.get('description', '')} for x in so_fin[:25]],
+               'sobram_total': _s(total_fin), 'sobram_qtd': len(so_fin),
+               'explicado_centavos': _s(centavos), 'dias_total': len(todos), 'dias_diferentes': dias}
+        if (a, b) != (ini, fim):
+            out['extrato_parcial'] = (f'O extrato importado cobre {_br(str(m.get("start"))[:10])} a {_br(str(m.get("end"))[:10])}; '
+                                      f'a conferência linha a linha vale só para {_br(a)} a {_br(b)}. Importe o extrato do período inteiro.')
+        # saldo de abertura: o do extrato × o usado na conferência
+        sa = m.get('saldo_anterior') or {}
+        dif_ini = None
+        if saldo_ini is not None and sa.get('valor') not in (None, '') and str(m.get('start') or '')[:10] <= ini:
+            dif_ini = _num(sa['valor']) - saldo_ini
+            out.update(saldo_inicial_banco=_s(_num(sa['valor'])), diferenca_saldo_inicial=_s(dif_ini))
+        if dif is not None and 'extrato_parcial' not in out:
+            partes = []
+            if dif_ini:
+                partes.append({'motivo': 'Saldo inicial do financeiro diferente do saldo anterior do extrato', 'valor': _s(dif_ini)})
+            if total:
+                partes.append({'motivo': f'{len(itens)} lançamento(s) só no banco (faltam no financeiro)', 'valor': _s(total)})
+            if total_fin:
+                partes.append({'motivo': f'{len(so_fin)} lançamento(s) só no financeiro (não aparecem no banco)', 'valor': _s(-total_fin)})
+            if centavos:
+                partes.append({'motivo': 'Centavos entre lançamentos que existem nos dois', 'valor': _s(centavos)})
+            resto = dif - sum((_num(x['valor']) for x in partes), Z)
+            out.update(composicao=partes, nao_explicado=_s(resto))
+        return out
     return {}
 
 

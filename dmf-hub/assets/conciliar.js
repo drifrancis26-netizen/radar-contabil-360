@@ -666,9 +666,18 @@
     const dias = c.dias_diferentes || [];
     const tabDias = c.extrato_real && c.status !== 'ok' ? (dias.length ? `<div class="sf-scroll"><table><thead><tr><th>Dia</th><th class="v">Banco</th><th class="v">Financeiro</th><th class="v">Diferença</th></tr></thead><tbody>${dias.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td class="v num">${money(x.banco)}</td><td class="v num">${money(x.financeiro)}</td><td class="v num ${Math.abs(toNum(x.diferenca)) >= 1 ? 'bad' : ''}">${money(x.diferenca)}</td></tr>`).join('')}</tbody></table></div>
       <span class="small muted">Conferência dia a dia com o extrato importado: ${c.dias_total - dias.length} de ${c.dias_total} dias fecham exatos.</span>` : `<span class="small muted">Todos os ${c.dias_total} dias fecham com o extrato importado.</span>`) : '';
-    const dica = c.status === 'divergente' && !c.extrato_real ? '<span class="small muted">Para ver o que está só no banco, importe também o extrato deste mês (ele aparece aqui sem substituir o financeiro).</span>' : '';
+    const dica = c.status !== 'ok' && c.status !== 'sem_dado' && !c.extrato_real ? '<span class="small muted">Para a ferramenta achar onde está a diferença, importe também o extrato deste mês (ele aparece aqui sem substituir o financeiro).</span>' : '';
+    // v1.9.5 — onde está a diferença, parte por parte (saldo inicial, só no banco, só no financeiro, centavos)
+    const comp = c.composicao || [];
+    const naoExp = toNum(c.nao_explicado);
+    const blocoComp = comp.length || (c.nao_explicado != null && naoExp) ? `<div class="sf-scroll"><table><thead><tr><th>Onde está a diferença</th><th class="v">Valor</th></tr></thead><tbody>${comp.map(p => `<tr><td>${esc(p.motivo)}</td><td class="v num">${money(p.valor)}</td></tr>`).join('')}${naoExp ? `<tr><td><b>Não explicado</b> — confira movimentos fora do período ou valores repetidos no mesmo dia</td><td class="v num bad">${money(c.nao_explicado)}</td></tr>` : ''}<tr><td><b>Total</b></td><td class="v num"><b>${money(c.diferenca)}</b></td></tr></tbody></table></div>`
+      + (naoExp ? '' : '<span class="small muted">A diferença inteira está explicada pelas linhas acima.</span>') : '';
+    const sobr = c.sobram || [];
+    const tblSobra = sobr.length ? `<div class="sf-scroll"><table><thead><tr><th>Data</th><th>No financeiro, sem movimento no banco</th><th class="v">Valor</th></tr></thead><tbody>${sobr.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td>${esc(x.descricao)}</td><td class="v num">${money(x.valor)}</td></tr>`).join('')}</tbody></table></div>
+      <span class="small muted">${c.sobram_qtd} lançamento(s) do financeiro que não saíram nem entraram no banco nesse período (lançado em duplicidade, data errada ou ainda não compensado).</span>` : '';
+    const parcial = c.extrato_parcial ? `<span class="small err">${esc(c.extrato_parcial)}</span>` : '';
     $('sfInfo').className = 'sf-info ' + (c.status === 'ok' ? 'ok' : c.status === 'divergente' ? 'bad' : c.status === 'centavos' ? 'warn' : '');
-    $('sfInfo').innerHTML = `<div class="sf-head"><b>${esc(SF_TXT[c.status] || '')}</b><span>${esc(c.detalhe)}</span></div>${c.aviso ? `<span class="small">${esc(c.aviso)}</span>` : ''}${tabDias}${arr}${tbl}${cent}${dica}`;
+    $('sfInfo').innerHTML = `<div class="sf-head"><b>${esc(SF_TXT[c.status] || '')}</b><span>${esc(c.detalhe)}</span></div>${c.aviso ? `<span class="small">${esc(c.aviso)}</span>` : ''}${parcial}${blocoComp}${tbl}${tblSobra}${tabDias}${arr}${comp.length ? '' : cent}${dica}`;
     $('sfInfo').hidden = false;
     // saldo do banco × Balancete (a mesma conferência do fechamento do mês)
     if (c.saldo_banco !== null) {

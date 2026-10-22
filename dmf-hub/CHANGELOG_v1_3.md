@@ -280,4 +280,13 @@ de cada conta. Os 16 importam e fecham com o banco (diferença máxima de R$ 0,1
   nas contas dela e sugere a conta da filial cadastrada em "Empresas do grupo" (só data e valor são lidos).
 - Identificação diz o que fazer com o extrato mensal Itaú e o PDF do BTG (ainda sem leitor: usar o PDF de
   lançamentos ou o OFX).
-- Testes: 223 passando (+ teste opcional com os arquivos reais via DMF_TEST_DOCUMENTS).
+- **Onde está a diferença** (modo só financeiro com o extrato importado junto para conferir): a diferença é
+  decomposta em saldo inicial do financeiro × saldo anterior do extrato, lançamentos só no banco, lançamentos
+  só no financeiro (novo) e centavos entre pares, com o "não explicado" separado. Só compara as datas que o
+  extrato cobre (extrato de 31/08 a 03/09 avisa em vez de acusar agosto inteiro). Nas contas da SC AGRO com
+  diferença (Itaú matriz 0,11, Itaú PI −0,04, Bradesco matriz 0,04, Itaú SP −0,01) a diferença ficou 100%
+  explicada (ex.: Bradesco: 4 rendimentos Invest Fácil de centavos que o financeiro não lançou).
+- Extrato de conta de filial (CNPJ da filial, mesma raiz) entra na matriz quando a conta é a cadastrada;
+  extrato Bradesco (sem titular impresso) e OFX sem titular entram quando agência + conta batem com a conta
+  cadastrada.
+- Testes: 226 passando (+ teste opcional com os arquivos reais via DMF_TEST_DOCUMENTS).

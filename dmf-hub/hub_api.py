@@ -47,6 +47,9 @@ def _require_company(db,company_id,cnpj,name):
 
 def _meta_agrees(metadata,cnpj,name,kind):
  file_cnpj=re.sub(r'\D','',str(metadata.get('cnpj') or ''))
+ # v1.9.5: contabilidade centralizada na matriz: o extrato da conta de uma filial traz o CNPJ da filial
+ # (mesma raiz). Aqui passa; validate_identity exige que a conta seja uma conta já cadastrada na empresa.
+ if file_cnpj and cnpj!=file_cnpj and kind=='bank' and len(file_cnpj)==14 and file_cnpj[:8]==cnpj[:8]:return
  if file_cnpj and cnpj!=file_cnpj:
   raise HTTPException(409,'CNPJ do arquivo não corresponde à empresa selecionada.')
  detected=str(metadata.get('company_detected') or '').strip()
