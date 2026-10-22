@@ -211,3 +211,19 @@ Ramo `prototipo/transicoes`, ainda não incorporado.
   tudo desligado com "reduzir movimento" do Windows.
 - **Opcional**: transição entre ferramentas pelo próprio navegador (sublinhado amarelo desliza, conteúdo
   esmaece). Liga com `?transicao=1` em qualquer endereço e desliga com `?transicao=0`. Custa ~0,2 s por troca.
+
+## v1.9.4 (protótipo, em validação) — Conciliação mais rápida de usar
+Ramo `prototipo/usabilidade` (inclui o protótipo de transições), ainda não incorporado.
+- **Lançamentos agrupados** (visão padrão; "Linha a linha" continua disponível): parecidos viram um grupo
+  (mesmo cliente/fornecedor, ou mesmas 3 primeiras palavras do histórico, no mesmo sentido), com quantidade,
+  total, quantos já aprovados e a conta. "Aprovar 25" aprova o grupo com a conta digitada ou com a sugerida
+  em cada linha; depois oferece "Usar sempre (regra)". A lista da SC AGRO caiu de 66.997 px para ~6.000 px
+  de altura; a da Grãos, de 30.823 px para ~4.900 px.
+- **Motivo curto**: o "Por quê" mostra 2 linhas e o texto inteiro ao passar o mouse.
+- **Barra de ação presa no rodapé**: seleção com quantidade e soma, conta para preencher, aprovar e limpar.
+- **Teclado**: ↑ ↓ andar, Espaço selecionar, A aprovar, C escolher a conta, Enter abrir o grupo, Esc limpar.
+- **Desfazer**: toda aprovação mostra "Desfazer" no aviso (e Ctrl+Z), em vez de pedir confirmação antes.
+- **Soltar arquivos em qualquer lugar da Conciliação**: o Saldovera reconhece extrato, financeiro e notas da
+  Domínio e abre a prévia no quadro certo (vários de uma vez); Razão, Balancete, Comparativo e Resumo por
+  Acumulador dizem em que ferramenta entram. O reconhecimento agora distingue as notas da Domínio e o Razão
+  (antes caíam como financeiro) e lê só as 2 primeiras páginas.

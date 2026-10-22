@@ -10,7 +10,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const S = { csrf: '', companies: [], cid: '', detail: null, cfg: null, bankId: '', newCompany: false,
               sources: { bank: [], finance: [] }, sel: { bank: '', finance: '' }, review: null, motor: null, motorErr: '',
-              tab: 'lanc', lfilter: 'todos', bankEdit: null, search: '', lpicked: new Set(), busy: {}, setupOpen: null, accNames: {}, editing: null, draft: {} };
+              tab: 'lanc', lfilter: 'todos', view: (() => { try { return localStorage.getItem('dmf.conciliar.view') || 'grupos'; } catch (_) { return 'grupos'; } })(), gopen: new Set(), kf: '', undo: null, bankEdit: null, search: '', lpicked: new Set(), busy: {}, setupOpen: null, accNames: {}, editing: null, draft: {} };
 
   /* ---------------- formatos ---------------- */
   function toNum(v) {
@@ -763,18 +763,18 @@
     const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
     const pickedDone = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && isDone(x); });
     const prontos = vis.filter(x => !isDone(x) && contaEfetiva(x));
+    S._vis = vis;
     const semCodigo = !(S.cfg && S.cfg.export && S.cfg.export.dominio_company_code);
     const semContra = L.filter(x => !isDone(x) && !x.contra).length, respondidos = L.filter(x => x.client_note).length;
-    const groups = S.lfilter === 'pend' ? groupPending(L.filter(F.pend[1])) : [];
+    const groups = S.lfilter === 'pend' && S.view !== 'grupos' ? groupPending(L.filter(F.pend[1])) : [];
     return `<section class="block"><div class="batch">
         <div class="chips">${Object.entries(F).map(([k, [lab, fn]]) => `<button type="button" class="chip${S.lfilter === k ? ' on' : ''}" data-lf="${k}">${esc(lab)} <span class="num">${L.filter(fn).length}</span></button>`).join('')}</div>
+        <div class="seg view-seg" role="radiogroup" aria-label="Visão"><button type="button" role="radio" data-view="grupos" aria-checked="${S.view === 'grupos'}">Agrupado</button><button type="button" role="radio" data-view="linhas" aria-checked="${S.view === 'linhas'}">Linha a linha</button></div>
         <div class="row-actions">
           <button type="button" class="btn primary" id="approveReady" ${prontos.length ? '' : 'disabled'} title="Aprova de uma vez todos os lançamentos deste filtro que já têm conta (sugerida ou preenchida)">Aprovar todos com conta (${prontos.length})</button>
           <button type="button" class="btn ghost" data-export="dominio" ${appr ? '' : 'disabled'}>Arquivo Domínio (${appr})</button>
           <button type="button" class="btn ghost" data-export="csv" ${appr ? '' : 'disabled'}>Planilha</button>
         </div></div>
-      ${pickedOpen.length ? `<div class="bulk"><b>${pickedOpen.length} selecionado(s)</b><span>Preencher com a conta</span>${acct('bulkAcc', '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" id="bulkFill">Preencher</button><button type="button" class="btn primary small" id="approvePicked">Aprovar selecionados (${pickedOpen.length})</button><button type="button" class="btn link muted-link" id="pickClear">Limpar seleção</button></div>` : ''}
-      ${pickedDone.length ? `<div class="bulk"><b>${pickedDone.length} aprovado(s) selecionado(s)</b><button type="button" class="btn ghost small" id="unapprovePicked">Desaprovar selecionados</button><button type="button" class="btn link muted-link" id="pickClear">Limpar seleção</button></div>` : ''}
       ${semCodigo && appr ? `<div class="hint-bar"><span>Para gerar o arquivo da Domínio, informe o código da empresa na Domínio (passo 1).</span><button type="button" class="btn ghost small" data-go="empresa">Informar código</button></div>` : ''}
       ${semContra || respondidos ? `<div class="client-bar"><div><b>Não dá para classificar só com o financeiro?</b><span>Envie ao cliente a planilha com os ${semContra} lançamentos sem contrapartida. Ele descreve cada operação e você importa a resposta aqui: a descrição aparece no lançamento e entra no histórico.${respondidos ? ` <b>${respondidos} já respondido(s) pelo cliente.</b>` : ''}</span></div>
         <div class="row-actions"><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
@@ -783,12 +783,152 @@
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
         <div class="nat-grid">${groups.slice(0, 9).map((g, i) => `<div class="nat"><div class="nat-txt"><b>${esc(g.key)}</b><small>${g.items.length} movimentos · ${money(g.total / 100)} · ${g.sign === '+' ? 'entradas' : 'saídas'}</small><small class="muted">ex.: ${esc(g.items[0].description)}</small></div>
           <div class="nat-act">${acct('nat' + i, '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" data-nat="${i}">Definir</button></div></div>`).join('')}</div></div>` : ''}
-      ${vis.length ? `<table class="lanc"><thead><tr><th><input type="checkbox" id="lpAll" aria-label="Selecionar todos deste filtro" ${selectable.length && selectable.every(x => S.lpicked.has(x.bank_row)) ? 'checked' : ''}></th><th>Data</th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Por quê</th><th></th></tr></thead><tbody>${vis.map(lancRow).join('')}</tbody></table>`
-        : '<p class="empty-state">Nada neste filtro.</p>'}
+      ${!vis.length ? '<p class="empty-state">Nada neste filtro.</p>' : S.view === 'grupos' ? tabelaGrupos(vis)
+        : `<table class="lanc"><thead><tr><th><input type="checkbox" id="lpAll" aria-label="Selecionar todos deste filtro" ${selectable.length && selectable.every(x => S.lpicked.has(x.bank_row)) ? 'checked' : ''}></th><th>Data</th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Por quê</th><th></th></tr></thead><tbody>${vis.map(lancRow).join('')}</tbody></table>`}
+      ${barraAcao(pickedOpen, pickedDone)}
       ${rulesBox()}
       <p class="flow-note"><b>Só os aprovados vão para o arquivo.</b> O que não for aprovado continua aqui: com a sugestão do motor em “Sugeridos a aprovar” ou em “Sem contrapartida”, e entra na próxima vez que você abrir este extrato. <b>Desaprovar</b> tira o lançamento do arquivo e o devolve para a sugestão do motor (ou para “Sem contrapartida”, se o motor não tinha conta). Arquivo TXT de largura fixa, registros 01/02/03, no mesmo formato de um arquivo já importado com sucesso no Domínio (histórico em maiúsculas, sem acento). O Saldovera confere tamanho de cada registro, sequência, período, contas e débito = crédito antes de gerar.</p>
     </section>`;
   }
+  /* ---------- v1.9.4 (protótipo) — visão agrupada ----------
+     Lançamentos parecidos viram um grupo: mesma pessoa (cliente/fornecedor/grupo) ou mesmo trecho de
+     histórico, no mesmo sentido. O grupo mostra quantos, total, quantos já aprovados e a conta; "Aprovar"
+     aprova o grupo inteiro (com a conta digitada, ou a sugerida em cada linha). Abrir mostra as linhas. */
+  S._vg = [];
+  function chaveGrupo(x) {
+    const sg = sgnOf(x);
+    if (['CLIENTE', 'FORNECEDOR', 'GRUPO'].includes(x.layer) && x.party) return ['P|' + normTxt(x.party) + sg, x.party];
+    // mesma natureza = mesmas 3 primeiras palavras do histórico (sem números); "DEB AUTOR SEM PARAR" não se
+    // mistura com "DEB AUTOR SEGURO". A chave curta (patternOf) continua sendo a sugestão de regra.
+    const doBanco = normTxt(x.description).replace(PREFIXO_BANCO, ''), fin = normTxt(x.fin_description);
+    const base = fin && !(/^TRANS?F/.test(fin) && /[A-Z]{3}/.test(doBanco)) ? fin : doBanco;
+    const txt = base.split(' ').filter(w => w && !/\d/.test(w) && w.length > 1).slice(0, 3).join(' ');
+    if (txt.length >= 3) return ['H|' + txt + sg, txt];
+    return ['D|' + normTxt(x.description) + sg, x.description];
+  }
+  function montarGrupos(vis) {
+    const by = new Map();
+    for (const x of vis) {
+      const [k, label] = chaveGrupo(x);
+      if (!by.has(k)) by.set(k, { key: k, label, sign: sgnOf(x), items: [] });
+      by.get(k).items.push(x);
+    }
+    // nome do grupo: o começo que todas as descrições têm em comum ("DEB AUTOR SEM PARAR"), não só a chave curta
+    const comum = g => {
+      const ws = g.items.map(x => normTxt(x.fin_description || x.description).replace(PREFIXO_BANCO, '').split(' ').filter(w => !/\d/.test(w) && w.length > 1));
+      const pre = []; for (let i = 0; i < Math.min(...ws.map(w => w.length)); i++) { if (ws.every(w => w[i] === ws[0][i])) pre.push(ws[0][i]); else break; }
+      return pre.length >= 2 && pre.join(' ').length > g.label.length ? pre.slice(0, 7).join(' ') : g.label;
+    };
+    const out = [...by.values()].map(g => {
+      if (!g.key.startsWith('P|')) g.label = comum(g);
+      const abertos = g.items.filter(x => !isDone(x));
+      const contas = new Set(abertos.map(contaEfetiva).filter(Boolean));
+      const camadas = {}; for (const x of g.items) camadas[x.layer] = (camadas[x.layer] || 0) + 1;
+      const camada = Object.entries(camadas).sort((a, b) => b[1] - a[1])[0][0];
+      const datas = g.items.map(x => x.date).sort();
+      return Object.assign(g, { abertos, total: g.items.reduce((n, x) => n + cents(x.amount), 0), feitos: g.items.length - abertos.length,
+        comConta: abertos.filter(contaEfetiva).length, conta: contas.size === 1 ? [...contas][0] : '', variasContas: contas.size > 1, camada, de: datas[0], ate: datas[datas.length - 1] });
+    });
+    // o que falta decidir primeiro; dentro disso, os maiores grupos
+    out.sort((a, b) => (!a.abertos.length) - (!b.abertos.length) || b.items.length - a.items.length || Math.abs(b.total) - Math.abs(a.total));
+    S._vg = out;
+    return out;
+  }
+  function tabelaGrupos(vis) {
+    const gs = montarGrupos(vis);
+    const linhas = gs.map((g, i) => {
+      const aberto = S.gopen.has(g.key) || g.items.length === 1;
+      const [lab, cls] = LAYER[g.camada] || [g.camada, 'info'];
+      const tudo = !g.abertos.length;
+      const marcado = g.abertos.length && g.abertos.every(x => S.lpicked.has(x.bank_row));
+      const contaHtml = tudo ? `<span class="tag ok">Aprovado</span>`
+        : g.conta && !g.variasContas ? `<span class="g-acc"><b class="num">${esc(g.conta)}</b><small>${esc(S.accNames[g.conta] || '')}</small></span>${g.comConta < g.abertos.length ? `<small class="muted">${g.abertos.length - g.comConta} sem conta</small>` : ''}`
+        : acct('gacc' + i, '', '', { placeholder: g.variasContas ? 'Várias: escolha uma' : 'Conta do grupo' });
+      const head = g.items.length === 1 ? '' : `<tr class="g-row${tudo ? ' is-done' : ''}${S.kf === 'g:' + i ? ' kf' : ''}" data-g="${i}" data-kf="g:${i}">
+        <td class="sel">${tudo ? '' : `<input type="checkbox" data-gpick="${i}" ${marcado ? 'checked' : ''} aria-label="Selecionar o grupo">`}</td>
+        <td class="g-tog"><button type="button" class="tog" data-gtog="${i}" aria-expanded="${aberto}" aria-label="${aberto ? 'Fechar' : 'Abrir'} o grupo">${aberto ? '▾' : '▸'}</button></td>
+        <td class="desc"><b>${esc(g.label)}</b><small>${g.items.length} lançamentos · ${g.sign === '+' ? 'entradas' : 'saídas'} · ${esc(date(g.de))}${g.ate !== g.de ? ' a ' + esc(date(g.ate)) : ''}</small></td>
+        <td class="acc" colspan="2">${contaHtml}</td>
+        <td class="v ${g.total < 0 ? 'neg' : 'pos'}">${money(g.total / 100)}</td>
+        <td class="g-st"><span class="tag ${cls}">${esc(lab)}</span><span class="g-prog" title="${g.feitos} de ${g.items.length} aprovados"><i style="width:${(g.feitos / g.items.length * 100).toFixed(1)}%"></i></span><small>${g.feitos} de ${g.items.length} aprovados</small></td>
+        <td class="act">${tudo ? '' : `<button type="button" class="btn ${g.conta || g.comConta ? 'primary' : 'ghost'} small" data-gok="${i}">Aprovar ${g.abertos.length}</button>`}</td></tr>`;
+      const filhos = aberto ? g.items.map(x => lancRow(x).replace('<tr class="', `<tr class="g-child${g.items.length === 1 ? ' solo' : ''} `)).join('') : '';
+      return head + filhos;
+    }).join('');
+    const n = gs.filter(g => g.items.length > 1).length, soltos = gs.filter(g => g.items.length === 1).length;
+    return `<p class="small muted g-sum">${vis.length} lançamentos em ${n} grupo(s) de parecidos${soltos ? ` e ${soltos} sozinho(s)` : ''}. Abra um grupo para ver as linhas.</p>
+      <table class="lanc grp"><thead><tr><th></th><th></th><th>Movimento</th><th colspan="2">Contrapartida</th><th class="v">Valor</th><th>Situação</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`;
+  }
+  async function aprovarGrupo(i) {
+    const g = S._vg[i]; if (!g) return;
+    const inp = $('gacc' + i), digitada = (inp && inp.value || '').trim();
+    const itens = g.abertos.map(x => ({ x, contra: digitada || contaEfetiva(x) })).filter(o => o.contra);
+    if (!itens.length) { toast('Escolha a conta do grupo (C) e aprove de novo.', true); if (inp) inp.focus(); return; }
+    const sem = g.abertos.length - itens.length;
+    if (!(await approve(itens.map(o => ({ bank_row: o.x.bank_row, contra: o.contra })), true))) return;
+    const extra = [];
+    if (digitada && g.key.startsWith('H|')) extra.push(['Usar sempre (regra)', async () => {
+      try { await comConta(() => api(M() + '/rules', { method: 'POST', json: { pattern: normTxt(g.key.slice(2, -1)), sign: g.sign, account: digitada, label: '' } })); toast('Regra salva: nos próximos meses esse histórico já vem com a conta ' + digitada + '.'); await reloadAll(); } catch (e) { toast(e.message, true); }
+    }]);
+    if (digitada && g.key.startsWith('P|')) extra.push(['Usar sempre para ' + g.label, async () => {
+      const papel = g.sign === '+' ? 'cliente' : 'fornecedor';
+      try { await comConta(() => api(M() + '/parties', { method: 'POST', json: { role: papel, name: g.label, account_in: digitada, account_out: digitada } })); toast('Conta guardada para ' + g.label + '.'); await reloadAll(); } catch (e) { toast(e.message, true); }
+    }]);
+    toastUndo(`${itens.length} lançamento(s) de "${g.label}" aprovado(s)` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'), extra);
+  }
+
+  /* ---------- v1.9.4 (protótipo) — barra de ação fixa, atalhos e desfazer ---------- */
+  function barraAcao(pickedOpen, pickedDone) {
+    const L = S.motor.items, soma = rows => money(rows.reduce((n, r) => { const x = L.find(i => i.bank_row === r); return n + (x ? cents(x.amount) : 0); }, 0) / 100);
+    if (pickedOpen.length) return `<div class="actbar on"><b>${pickedOpen.length} selecionado(s)</b><span class="num">${soma(pickedOpen)}</span><span class="ab-sep"></span><span>Conta</span>${acct('bulkAcc', '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" id="bulkFill">Preencher</button><button type="button" class="btn primary small" id="approvePicked">Aprovar ${pickedOpen.length}</button><button type="button" class="btn link muted-link" id="pickClear">Limpar (Esc)</button></div>`;
+    if (pickedDone.length) return `<div class="actbar on"><b>${pickedDone.length} aprovado(s) selecionado(s)</b><span class="num">${soma(pickedDone)}</span><button type="button" class="btn ghost small" id="unapprovePicked">Desaprovar</button><button type="button" class="btn link muted-link" id="pickClear">Limpar (Esc)</button></div>`;
+    return `<div class="actbar"><span class="kbd-hint"><kbd>↑</kbd><kbd>↓</kbd> andar · <kbd>Espaço</kbd> selecionar · <kbd>A</kbd> aprovar · <kbd>C</kbd> conta · <kbd>Enter</kbd> abrir grupo · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer</span>${S.undo ? `<button type="button" class="btn link" id="undoLast">Desfazer última aprovação (${S.undo.length})</button>` : ''}</div>`;
+  }
+  let ttU;
+  function toastUndo(msg, extra = []) {
+    const t = $('toast'), rows = S.undo || [];
+    t.className = 'toast with-act'; t.hidden = false;
+    t.innerHTML = `<span>${esc(msg)}</span>` + (rows.length ? '<button type="button" class="t-act" data-t="u">Desfazer</button>' : '') + extra.map((e, i) => `<button type="button" class="t-act" data-t="${i}">${esc(e[0])}</button>`).join('');
+    t.querySelectorAll('.t-act').forEach(b => b.onclick = () => { t.hidden = true; if (b.dataset.t === 'u') desfazer(); else extra[+b.dataset.t][1](); });
+    clearTimeout(ttU); ttU = setTimeout(() => { t.hidden = true; }, 9000);
+  }
+  async function desfazer() {
+    const rows = S.undo; if (!rows || !rows.length) return;
+    S.undo = null;
+    if (await unapproveRows(rows, true)) toast(`Desfeito: ${rows.length} lançamento(s) voltaram para a sugestão do motor.`);
+  }
+  function moverFoco(passo) {
+    const els = [...$('panel').querySelectorAll('[data-kf]')]; if (!els.length) return;
+    let i = els.findIndex(e => e.dataset.kf === S.kf); i = i < 0 ? 0 : Math.max(0, Math.min(els.length - 1, i + passo));
+    els.forEach(e => e.classList.remove('kf')); els[i].classList.add('kf'); S.kf = els[i].dataset.kf;
+    els[i].scrollIntoView({ block: 'nearest' });
+  }
+  document.addEventListener('keydown', e => {
+    if (S.tab !== 'lanc' || !S.motor || $('work').hidden) return;
+    if (document.querySelector('dialog[open]') || (window.SVSelect && document.querySelector('.svs-pop')) || !document.querySelector('.sv-find[hidden]') && document.querySelector('.sv-find')) return;
+    const t = e.target, digitando = t && (t.matches('input:not([type=checkbox]),textarea,select') || t.isContentEditable);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !digitando) { if (S.undo) { e.preventDefault(); desfazer(); } return; }
+    if (digitando || e.ctrlKey || e.metaKey || e.altKey) { if (e.key === 'Escape' && digitando) t.blur(); return; }
+    const [tipo, id] = (S.kf || ':').split(':'), el = S.kf && $('panel').querySelector(`[data-kf="${S.kf}"]`);
+    const k = e.key;
+    if (k === 'ArrowDown' || k === 'j') { e.preventDefault(); moverFoco(1); }
+    else if (k === 'ArrowUp' || k === 'k') { e.preventDefault(); moverFoco(-1); }
+    else if (k === 'Escape') { if (S.lpicked.size) { S.lpicked.clear(); renderPanel(); } }
+    else if (!el) return;
+    else if (k === ' ') { e.preventDefault(); const cb = el.querySelector('input[type=checkbox]'); if (cb) cb.click(); }
+    else if (k === 'Enter' || k === 'ArrowRight' || k === 'ArrowLeft') { if (tipo === 'g') { e.preventDefault(); const b = el.querySelector('[data-gtog]'); if (b) b.click(); } }
+    else if (k === 'a' || k === 'A') {
+      e.preventDefault();
+      if (tipo === 'g') aprovarGrupo(+id);
+      else { const x = byRow(+id); if (x && !isDone(x)) { if (contaEfetiva(x)) approve([{ bank_row: x.bank_row, contra: S.draft[x.bank_row] || undefined }]); else { S.editing = x.bank_row; renderPanel(); const i = $('ct' + x.bank_row); if (i) i.focus(); } } }
+    }
+    else if (k === 'c' || k === 'C') {
+      e.preventDefault();
+      if (tipo === 'g') { const i = $('gacc' + id); if (i) i.focus(); else toast('O grupo já tem conta. Abra (Enter) para trocar em uma linha.', false); }
+      else { S.editing = +id; renderPanel(); const i = $('ct' + id); if (i) { i.focus(); i.select(); } }
+    }
+  });
+
   S._groups = [];
   function groupPending(items) {
     const by = new Map();
@@ -813,13 +953,13 @@
     const [lab, cls] = manual ? [x.status === 'PENDENTE' ? 'Escolhida por você' : 'Alterada por você', 'ok'] : (LAYER[x.layer] || [x.layer, 'info']);
     const [deb, cred] = accCell(x, out);
     const editing = S.editing === x.bank_row || (!done && (!x.contra || S.draft[x.bank_row]));
-    return `<tr class="${done ? 'is-done' : ''}" data-row="${x.bank_row}">
+    return `<tr class="${done ? 'is-done' : ''}${S.kf === 'r:' + x.bank_row ? ' kf' : ''}" data-row="${x.bank_row}" data-kf="r:${x.bank_row}">
       <td class="sel">${(S.lfilter === 'apr') === done ? `<input type="checkbox" data-lpick="${x.bank_row}" ${S.lpicked.has(x.bank_row) ? 'checked' : ''} aria-label="Selecionar">` : ''}</td>
       <td class="d">${date(x.date)}</td>
       <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td class="acc">${deb}</td><td class="acc">${cred}</td>
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
-      <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span><small>${esc(manual ? (x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</small></td>
+      <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span>${(t => `<small title="${esc(t)}">${esc(t)}</small>`)(manual ? (x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</td>
       <td class="act">${editing ? `<button type="button" class="btn ghost small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
         : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}</td></tr>`;
   }
@@ -854,11 +994,18 @@
   function wirePanel() {
     const p = $('panel');
     p.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { S.lfilter = b.dataset.lf; S.lpicked.clear(); S.editing = null; renderPanel(); });
+    p.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; S.kf = ''; try { localStorage.setItem('dmf.conciliar.view', S.view); } catch (_) {} renderPanel(); });
+    p.querySelectorAll('[data-gtog]').forEach(b => b.onclick = () => { const g = S._vg[+b.dataset.gtog]; if (!g) return; S.gopen.has(g.key) ? S.gopen.delete(g.key) : S.gopen.add(g.key); S.kf = 'g:' + b.dataset.gtog; renderPanel(); });
+    p.querySelectorAll('[data-gpick]').forEach(cb => cb.onchange = () => { const g = S._vg[+cb.dataset.gpick]; if (!g) return; for (const x of g.abertos) cb.checked ? S.lpicked.add(x.bank_row) : S.lpicked.delete(x.bank_row); renderPanel(); });
+    p.querySelectorAll('[data-gok]').forEach(b => b.onclick = () => aprovarGrupo(+b.dataset.gok));
+    p.querySelectorAll('input[id^=gacc]').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && $('acctPop').hidden) aprovarGrupo(+i.id.slice(4)); }));
+    p.querySelectorAll('[data-kf]').forEach(r => r.addEventListener('mousedown', () => { if (S.kf !== r.dataset.kf) { p.querySelectorAll('.kf').forEach(e => e.classList.remove('kf')); r.classList.add('kf'); S.kf = r.dataset.kf; } }));
+    const ul = $('undoLast'); if (ul) ul.onclick = desfazer;
     p.querySelectorAll('[data-lpick]').forEach(cb => cb.onchange = () => { const k = +cb.dataset.lpick; cb.checked ? S.lpicked.add(k) : S.lpicked.delete(k); syncBtn(); });
     const la = $('lpAll'); if (la) la.onchange = () => { p.querySelectorAll('[data-lpick]').forEach(cb => { cb.checked = la.checked; const k = +cb.dataset.lpick; la.checked ? S.lpicked.add(k) : S.lpicked.delete(k); }); syncBtn(); };
     const ap = $('approvePicked'); if (ap) ap.onclick = () => approveRows([...S.lpicked].filter(r => !isDone(byRow(r))));
     const ar = $('approveReady'); if (ar) ar.onclick = () => {
-      const vis = p.querySelectorAll('tr[data-row]'); approveRows([...vis].map(t => +t.dataset.row).filter(r => { const x = byRow(r); return x && !isDone(x) && contaEfetiva(x); }));
+      approveRows((S._vis || []).filter(x => !isDone(x) && contaEfetiva(x)).map(x => x.bank_row));   // também o que está dentro de grupos fechados
     };
     const bf = $('bulkFill'); if (bf) bf.onclick = () => {
       const v = ($('bulkAcc').value || '').trim(); if (!v) { toast('Escolha a conta para preencher.', true); $('bulkAcc').focus(); return; }
@@ -895,7 +1042,8 @@
   async function approve(items, quiet) {
     try {
       await comConta(() => decide('APROVAR', items));
-      if (!quiet) toast(`${items.length} lançamento(s) aprovado(s).`);
+      S.undo = items.map(it => it.bank_row);
+      if (!quiet) toastUndo(`${items.length} lançamento(s) aprovado(s).`);
       for (const it of items) delete S.draft[it.bank_row];
       S.lpicked.clear(); S.editing = null; await autoRun(true); return true;
     } catch (e) { toast(e.message, true); await autoRun(true); return false; }
@@ -904,7 +1052,7 @@
     const com = rows.filter(r => contaEfetiva(byRow(r))), sem = rows.length - com.length;
     if (!com.length) { toast('Nenhum dos selecionados tem conta. Use "Preencher com a conta" primeiro.', true); return; }
     if (await approve(com.map(r => ({ bank_row: r, contra: S.draft[r] || undefined })), true))
-      toast(`${com.length} lançamento(s) aprovado(s)` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'));
+      toastUndo(`${com.length} lançamento(s) aprovado(s)` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'));
   }
   async function unapproveRows(rows, quiet) {
     if (!rows.length) return false;
@@ -960,7 +1108,7 @@
     if (!contra) { toast('Escolha a conta de contrapartida.', true); if (inp) inp.focus(); return; }
     const changed = contra !== (x.contra || '');
     if (!(await approve([{ bank_row: row, contra }], true))) return;
-    toast('Lançamento aprovado.');
+    toastUndo('Lançamento aprovado.');
     if (changed) smartSuggest(S.motor.items.find(i => i.bank_row === row) || x, contra);
   }
   function natDefine(i) {
@@ -1003,7 +1151,7 @@
           else if (normTxt(pat).length >= 3) await api(M() + '/rules', { method: 'POST', json: { pattern: normTxt(pat), sign: sgn, account: contra, label: '' } });
         });
         if (rows.length) await approve(rows, true);
-        toast(`${rows.length ? rows.length + ' lançamento(s) aprovado(s)' : 'Nenhum lançamento alterado'}${ruleOn ? ' e regra salva para os próximos meses' : ''}.`);
+        (rows.length ? toastUndo : toast)(`${rows.length ? rows.length + ' lançamento(s) aprovado(s)' : 'Nenhum lançamento alterado'}${ruleOn ? ' e regra salva para os próximos meses' : ''}.`);
         await reloadAll();
       } catch (e) { toast(e.message, true); }
     };
@@ -1017,5 +1165,63 @@
   { const q0 = new URLSearchParams(location.search).get('q'); if (q0) { $('search').value = q0; S.search = q0; } }
   let st; $('search').addEventListener('input', e => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value; if (S.review) renderPanel(); }, 120); });
   wireSlot('bank'); wireSlot('finance'); wireSlot('fiscal');
+
+  /* ---------------- v1.9.4 (protótipo) — soltar arquivos em qualquer lugar da tela ----------------
+     O Saldovera lê o cabeçalho de cada arquivo (sem gravar nada) e abre a prévia no quadro certo:
+     extrato, financeiro ou notas da Domínio. Outros relatórios dizem em que ferramenta entram. */
+  const dropAll = document.createElement('div');
+  dropAll.className = 'drop-all'; dropAll.hidden = true;
+  dropAll.innerHTML = '<div class="da-box"><b>Solte para importar</b><span>Extrato (PDF ou OFX), financeiro e notas de Entradas/Saídas da Domínio. Pode soltar vários de uma vez: cada um vai para o quadro certo, sempre com prévia.</span></div>';
+  document.body.appendChild(dropAll);
+  let dragN = 0;
+  const temArquivo = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  window.addEventListener('dragenter', e => { if (!temArquivo(e) || !S.cid) return; dragN++; dropAll.hidden = false; });
+  window.addEventListener('dragleave', e => { if (!temArquivo(e)) return; dragN = Math.max(0, dragN - 1); if (!dragN) dropAll.hidden = true; });
+  window.addEventListener('dragover', e => { if (temArquivo(e)) e.preventDefault(); });
+  window.addEventListener('drop', e => {
+    if (!temArquivo(e)) return;
+    e.preventDefault(); dragN = 0; dropAll.hidden = true;
+    if (e.target.closest && e.target.closest('.slot')) return;            // soltou em cima de um quadro: o quadro cuida
+    importarVarios([...e.dataTransfer.files]);
+  });
+  const OUTRA_TELA = { razao: ['Razão da Domínio', 'Razão', '/razao'], balancete: ['Balancete', 'Demonstrativos (botão Relatórios)', '/demonstrativos'],
+    movement: ['Comparativo de Movimento', 'Radar 360 (botão Relatórios)', '/radar'], fiscal: ['Resumo por Acumulador', 'Fiscal × Contábil', '/fiscal'],
+    plan: ['Plano de contas', 'Configuração da empresa, passo 2', ''], payroll: ['Relação de líquidos da folha', 'workspace antigo', '/workspace'] };
+  async function importarVarios(files) {
+    if (!S.cid || !S.detail || !S.detail.plan || !(S.detail.banks || []).length) { toast('Configure a empresa (plano e conta bancária) antes de importar arquivos do mês.', true); return; }
+    // 1º reconhece todos (rápido); depois abre as prévias, cada quadro lendo o seu
+    const avisos = [], abrir = [];
+    for (const file of files) {
+      let kind = null, nome = '';
+      try {
+        const f = new FormData(); f.append('file', file);
+        const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: f });
+        kind = r.kind; nome = r.name || '';
+      } catch (err) { avisos.push(`${file.name}: ${err.message}`); continue; }
+      const dest = { bank: 'bank', finance: 'finance', notas: 'fiscal' }[kind];
+      if (!dest && !kind && /\.(csv|xlsx)$/i.test(file.name)) { abrir.push([null, file]); continue; }
+      if (!dest) {
+        const o = OUTRA_TELA[kind];
+        avisos.push(o ? `${file.name} é ${o[0]}: importe em ${o[1]}.` : `${file.name}: não reconheci este arquivo (${nome || 'formato desconhecido'}).`);
+        continue;
+      }
+      if (abrir.some(a => a[0] === dest) || ocupado(dest) || S.busy[dest] === 'previa') { avisos.push(`${file.name}: já há uma prévia no quadro de ${dest === 'bank' ? 'extrato' : dest === 'finance' ? 'financeiro' : 'notas'}. Salve ou descarte e solte de novo.`); continue; }
+      abrir.push([dest, file]);
+    }
+    if (avisos.length) toast(avisos.join(' '), avisos.some(a => /não reconheci/i.test(a)));
+    let primeiro = true;
+    for (const [dest, file] of abrir) {
+      if (!dest) { escolherDestino(file); continue; }
+      if (dest === 'fiscal') { S.setupOpen = true; renderSetup(); }
+      const alvo = slot(dest); alvo.classList.remove('got'); void alvo.offsetWidth; alvo.classList.add('got');
+      if (primeiro) { alvo.scrollIntoView({ behavior: 'smooth', block: 'center' }); primeiro = false; }
+      (dest === 'fiscal' ? previewFiscal : preview)(dest, file);
+    }
+  }
+  function escolherDestino(file) {
+    const t = $('toast'); t.className = 'toast with-act'; t.hidden = false;
+    t.innerHTML = `<span>${esc(file.name)}: planilha sem cabeçalho de banco. É o extrato ou o financeiro?</span><button type="button" class="t-act" data-k="bank">Extrato</button><button type="button" class="t-act" data-k="finance">Financeiro</button>`;
+    t.querySelectorAll('.t-act').forEach(b => b.onclick = () => { t.hidden = true; slot(b.dataset.k).scrollIntoView({ behavior: 'smooth', block: 'center' }); preview(b.dataset.k, file); });
+  }
   boot().catch(e => notice(esc(e.message) + ' — confira se o Saldovera está aberto (ABRIR_SALDOVERA.bat).'));
 })();

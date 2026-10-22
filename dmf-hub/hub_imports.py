@@ -306,11 +306,19 @@ def identify_document(raw,filename):
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
     if ext in ('.ofx','.qfx'):return {'kind':'bank','name':'Extrato bancário OFX','confidence':'ESTRUTURADO'}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
-    text=' '.join(_pdf_text(raw)[:2]).upper()
+    # v1.9.4: só as 2 primeiras páginas (antes lia o PDF inteiro só para olhar o cabeçalho)
+    try:
+        with pdfplumber.open(io.BytesIO(raw)) as pdf:
+            text=' '.join((p.extract_text(layout=False) or '') for p in pdf.pages[:2]).upper()
+    except Exception as e:raise ValueError('Não foi possível abrir PDF nativo: '+type(e).__name__)
     from bank_adapters import is_itau_lancamentos
     if is_itau_lancamentos(text):return {'kind':'bank','name':'Extrato Itaú PDF','confidence':'CABEÇALHO'}
     if ('INTERNET BANKING EMPRESARIAL' in text and ('SANTANDER' in text or ('IBPJ' in text and 'CONTA:' in text))) or ('BANCO DO BRASIL' in text and 'EXTRATO DE CONTA CORRENTE' in text):
         return {'kind':'bank','name':'Extrato bancário PDF','confidence':'CABEÇALHO'}
+    if re.search(r'\bRAZÃO\b',text) and 'CTA.C.PART' in text.replace(' ',''):
+        return {'kind':'razao','name':'Razão da Domínio','confidence':'CABEÇALHO'}
+    if 'ACOMPANHAMENTO DE ENTRADAS' in text or 'ACOMPANHAMENTO DE SAÍDAS' in text or 'ACOMPANHAMENTO DE SAIDAS' in text:
+        return {'kind':'notas','name':'Notas da Domínio (Acompanhamento de Entradas/Saídas)','confidence':'CABEÇALHO'}
     if 'EXTRATO DE MOVIMENTAÇÃO FINANCEIRA' in text and 'GERENTE MAX' in text:
         return {'kind':'finance','name':'Gerente MAX - Extrato de Movimentação Financeira','confidence':'LAYOUT HOMOLOGADO'}
     if 'RELAÇÃO GERAL DOS LÍQUIDOS' in text or 'RELACAO GERAL DOS LIQUIDOS' in text:return {'kind':'payroll','name':'Líquidos da folha PDF','confidence':'CABEÇALHO'}
