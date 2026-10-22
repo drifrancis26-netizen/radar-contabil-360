@@ -106,8 +106,8 @@ def saldo_inicial(db, cid, meta, fin_meta, fin_rows, codigo):
     inicio = str(meta.get('start') or '')[:10]
     manual = (meta.get('saldo_inicial') or {}).get('valor')
     # saldo impresso no próprio financeiro (Gerente MAX traz o saldo depois de cada linha)
-    do_fin = None
-    if fin_rows:
+    do_fin = D(fin_meta.get('saldo_anterior_impresso')) if fin_meta.get('saldo_anterior_impresso') not in (None, '') else None
+    if do_fin is None and fin_rows:
         try:
             s0, v0 = D(fin_rows[0].get('saldo_informado')), D(fin_rows[0].get('valor'))
             if s0 is not None and v0 is not None:
@@ -160,7 +160,9 @@ def conferencia(db, cid, upload_id):
            'inicio': meta.get('start'), 'fim': meta.get('end'), 'movimentos': len(fin_rows),
            'saldo_inicial': _s(ini), 'saldo_inicial_origem': origem, 'saldo_inicial_detalhe': det_ini,
            'movimento': _s(mov), 'saldo_banco': _s(banco), 'data_saldo_banco': sb.get('data') or meta.get('end'),
-           'aviso': aviso, 'faltam': [], 'faltam_total': None}
+           'aviso': aviso, 'faltam': [], 'faltam_total': None,
+           'explicado_arredondamento': fin_meta.get('arredondamento_total') and _s(dec(fin_meta['arredondamento_total'])),
+           'arredondamento_linhas': fin_meta.get('arredondamento_linhas') or 0}
     if banco is None:
         out.update(status='sem_dado', saldo_esperado=_s(ini + mov) if ini is not None else None,
                    detalhe='Informe o saldo final da conta no banco (internet banking ou OFX) para conferir o mês.')
@@ -171,8 +173,14 @@ def conferencia(db, cid, upload_id):
         return out
     esperado = ini + mov
     dif = banco - esperado
-    out.update(saldo_esperado=_s(esperado), diferenca=_s(dif), status='ok' if abs(dif) < TOL else 'divergente')
-    if out['status'] == 'ok':
+    out.update(saldo_esperado=_s(esperado), diferenca=_s(dif),
+               status='ok' if abs(dif) < TOL else 'centavos' if abs(dif) < Decimal('1.00') else 'divergente')
+    if out['status'] == 'centavos':
+        out['detalhe'] = (f'O banco mostra R$ {_m(banco)} em {_br(out["data_saldo_banco"])} e o financeiro leva a R$ {_m(esperado)}: '
+                          f'diferença de R$ {_m(dif)}, só de centavos. Costuma ser arredondamento do próprio financeiro ou tarifa '
+                          'de centavos; confira antes de fechar o mês.')
+        out.update(_o_que_falta(db, cid, meta, fin_rows))
+    elif out['status'] == 'ok':
         out['detalhe'] = (f'R$ {_m(ini)} (saldo inicial) + R$ {_m(mov)} (movimento do financeiro) = R$ {_m(esperado)}, '
                           f'igual ao saldo do banco em {_br(out["data_saldo_banco"])}.')
     else:
@@ -200,9 +208,19 @@ def _o_que_falta(db, cid, meta, fin_rows):
         itens = sorted((x for x in r['only_bank'] if x['row'] not in pareado), key=lambda x: x['date'])
         total = sum((Decimal(x['amount']) for x in itens), Z)
         centavos = sum((Decimal(str(x['diferenca'])) for x in r['residual']), Z)
+        # v1.9.3 — conferência por dia: líquido do banco × líquido do financeiro em cada data
+        from collections import defaultdict
+        dia_b, dia_f = defaultdict(Decimal), defaultdict(Decimal)
+        for x in json.loads(rows_json):
+            dia_b[str(x.get('data', ''))[:10]] += dec(x['valor'])
+        for x in fin_rows:
+            dia_f[str(x.get('data', ''))[:10]] += dec(x['valor'])
+        todos = sorted(d for d in set(dia_b) | set(dia_f) if ini <= d <= fim)
+        dias = [{'data': d, 'banco': _s(dia_b[d]), 'financeiro': _s(dia_f[d]), 'diferenca': _s(dia_b[d] - dia_f[d])}
+                for d in todos if dia_b[d] != dia_f[d]]
         return {'extrato_real': True, 'faltam': [{'data': x['date'], 'valor': x['amount'], 'descricao': x['description']} for x in itens[:25]],
                 'faltam_total': _s(total), 'faltam_qtd': len(itens), 'faltam_origem': m.get('filename') or uid,
-                'explicado_centavos': _s(centavos)}
+                'explicado_centavos': _s(centavos), 'dias_total': len(todos), 'dias_diferentes': dias}
     return {}
 
 

@@ -457,6 +457,8 @@ def _links(r):
     for g in r.get('groups', []):
         links[g['bank_row']] += list(g.get('finance_rows', []))
     for x in r.get('residual', []):
+        if x.get('tipo') == 'LOTE_DO_DIA':      # dezenas de pessoas num débito: não vira "pessoa" do movimento
+            continue
         if len(x['bank_rows']) == 1:
             links[x['bank_rows'][0]] += list(x['finance_rows'])
         else:   # N:M no mesmo dia: cada movimento do banco herda as pessoas do grupo
@@ -545,6 +547,15 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     vinculos = {i: [i] for i in range(len(braw))} if virtual else _links(r)
     sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid))
+    # v1.9.3 — movimento que é um lote do dia (SISPAG etc.): explica em vez de "sem par no financeiro"
+    for x in r.get('residual', []):
+        if x.get('tipo') != 'LOTE_DO_DIA':
+            continue
+        for s in sugs:
+            if s['bank_row'] in x['bank_rows'] and s['layer'] == 'PENDENTE':
+                s['reason'] = (f'Faz parte do lote de {_br(x["date"])}: {len(x["bank_rows"])} movimento(s) do banco = {len(x["finance_rows"])} lançamento(s) '
+                               'do financeiro, mesmo total. Para lançar fornecedor por fornecedor, use o modo só financeiro.')
+                s['lote'] = {'data': x['date'], 'financeiro': len(x['finance_rows'])}
     dec = {row[0]: {'status': row[1], 'lines': json.loads(row[2]), 'rationale': row[3], 'reviewed_at': row[4]}
            for row in db.execute('SELECT bank_row,status,lines_json,rationale,reviewed_at FROM motor_decisions_v109 WHERE company_id=? AND bank_upload_id=?', (cid, bid))}
     plan = _plan(db, cid)

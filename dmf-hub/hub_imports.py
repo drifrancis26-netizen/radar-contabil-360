@@ -128,9 +128,13 @@ def _pdf_text(raw):
 
 def parse_bank_pdf(raw):
     pages=_pdf_text(raw);txt='\n'.join(pages)
+    from bank_adapters import is_itau_lancamentos
+    if is_itau_lancamentos(txt):
+        from bank_adapters import itau_lancamentos
+        return itau_lancamentos(raw)
     sant='Internet Banking Empresarial' in txt and ('Santander' in txt or ('IBPJ' in txt and 'Conta:' in txt))
     bb='Banco do Brasil' in txt and 'Extrato de conta corrente' in txt
-    if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ e Banco do Brasil conta corrente.')
+    if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ, Itaú Empresas (Lançamentos do período) e Banco do Brasil conta corrente. Para outros bancos, use o OFX.')
     if sant:
         from bank_adapters import santander_ibpj
         return santander_ibpj(pages)
@@ -303,6 +307,8 @@ def identify_document(raw,filename):
     if ext in ('.ofx','.qfx'):return {'kind':'bank','name':'Extrato bancário OFX','confidence':'ESTRUTURADO'}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
     text=' '.join(_pdf_text(raw)[:2]).upper()
+    from bank_adapters import is_itau_lancamentos
+    if is_itau_lancamentos(text):return {'kind':'bank','name':'Extrato Itaú PDF','confidence':'CABEÇALHO'}
     if ('INTERNET BANKING EMPRESARIAL' in text and ('SANTANDER' in text or ('IBPJ' in text and 'CONTA:' in text))) or ('BANCO DO BRASIL' in text and 'EXTRATO DE CONTA CORRENTE' in text):
         return {'kind':'bank','name':'Extrato bancário PDF','confidence':'CABEÇALHO'}
     if 'EXTRATO DE MOVIMENTAÇÃO FINANCEIRA' in text and 'GERENTE MAX' in text:

@@ -392,6 +392,7 @@
   }
   function renderSummary(kind) {
     const body = part(kind, 'body'), cur = S.sources[kind].find(x => x.id === S.sel[kind]);
+    if (kind === 'bank') updateSoFin();
     if (!cur) { body.innerHTML = '<p class="muted small">Importe o arquivo do mês.</p>'; return; }
     const warn = (cur.warnings || []).filter(w => !/^Identificador GMX|^Gerente MAX: movimenta|^Sem extrato do banco/.test(w));
     const semExtrato = cur.origem === 'financeiro' ? '<span class="slot-tag">Sem extrato: movimentos do financeiro</span>' : '';
@@ -587,7 +588,7 @@
     const gF = new Set([...(r.groups || []).flatMap(g => g.finance_rows || []), ...(r.residual || []).flatMap(x => x.finance_rows)]);
     return { onlyBank: (r.only_bank || []).filter(x => !gB.has(x.row)), onlyFin: (r.only_finance || []).filter(x => !gF.has(x.row)) };
   }
-  const SF_TXT = { ok: 'Fecha com o banco.', divergente: 'Não fecha com o banco.', sem_dado: 'Falta um dado para conferir.' };
+  const SF_TXT = { ok: 'Fecha com o banco.', centavos: 'Diferença só de centavos.', divergente: 'Não fecha com o banco.', sem_dado: 'Falta um dado para conferir.' };
   function renderClosingSF() {
     const c = S.conf, r = S.review; if (!c) return;
     $('closingTitle').textContent = 'Fechamento ' + monthName(c.inicio);
@@ -595,7 +596,7 @@
     document.querySelector('#closing .ledger:not(.sf)').hidden = true;
     const mm = $('closingMismatch'); if (mm) mm.hidden = true;
     const sal = $('closingSaldo'); if (sal) sal.hidden = true;
-    const dif = toNum(c.diferenca), cls = c.status === 'ok' ? 'zero' : c.status === 'divergente' ? 'off' : '';
+    const dif = toNum(c.diferenca), cls = c.status === 'ok' ? 'zero' : c.status === 'divergente' ? 'off' : c.status === 'centavos' ? 'near' : '';
     const origem = { informado: 'informado por você', balancete: 'do Balancete', financeiro: 'do próprio financeiro' }[c.saldo_inicial_origem] || '';
     const cell = (rot, val, nota, extra) => `<div class="ledger-cell${extra ? ' ' + extra : ''}"><span class="ledger-label">${rot}</span><strong class="num ${extra === 'ledger-diff' ? cls : ''}">${val}</strong>${nota ? `<span class="ledger-note">${esc(nota)}</span>` : ''}</div>`;
     $('ledgerSF').innerHTML = cell('Saldo inicial', c.saldo_inicial === null ? '—' : money(c.saldo_inicial), origem)
@@ -608,9 +609,14 @@
     const tbl = falt.length ? `<div class="sf-scroll"><table><thead><tr><th>Data</th><th>No extrato do banco, sem lançamento no financeiro</th><th class="v">Valor</th></tr></thead><tbody>${falt.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td>${esc(x.descricao)}</td><td class="v num">${money(x.valor)}</td></tr>`).join('')}</tbody></table></div>
       <span class="small muted">Soma ${money(c.faltam_total)} · ${c.faltam_qtd} movimento(s) só no banco. Eles não entram no arquivo da Domínio enquanto o financeiro não os registrar.</span>` : '';
     const cent = c.explicado_centavos && Math.abs(toNum(c.explicado_centavos)) > 0 ? `<span class="small muted">${money(c.explicado_centavos)} da diferença vêm de lançamentos do financeiro com centavos diferentes do banco.</span>` : '';
+    const arr = c.explicado_arredondamento && Math.abs(toNum(c.explicado_arredondamento)) > 0 && c.status !== 'ok'
+      ? `<span class="small muted">${money(c.explicado_arredondamento)} vêm do próprio financeiro: ${c.arredondamento_linhas} lançamento(s) impressos com 1 centavo diferente do que o saldo dele andou.</span>` : '';
+    const dias = c.dias_diferentes || [];
+    const tabDias = c.extrato_real && c.status !== 'ok' ? (dias.length ? `<div class="sf-scroll"><table><thead><tr><th>Dia</th><th class="v">Banco</th><th class="v">Financeiro</th><th class="v">Diferença</th></tr></thead><tbody>${dias.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td class="v num">${money(x.banco)}</td><td class="v num">${money(x.financeiro)}</td><td class="v num ${Math.abs(toNum(x.diferenca)) >= 1 ? 'bad' : ''}">${money(x.diferenca)}</td></tr>`).join('')}</tbody></table></div>
+      <span class="small muted">Conferência dia a dia com o extrato importado: ${c.dias_total - dias.length} de ${c.dias_total} dias fecham exatos.</span>` : `<span class="small muted">Todos os ${c.dias_total} dias fecham com o extrato importado.</span>`) : '';
     const dica = c.status === 'divergente' && !c.extrato_real ? '<span class="small muted">Para ver o que está só no banco, importe também o extrato deste mês (ele aparece aqui sem substituir o financeiro).</span>' : '';
-    $('sfInfo').className = 'sf-info ' + (c.status === 'ok' ? 'ok' : c.status === 'divergente' ? 'bad' : '');
-    $('sfInfo').innerHTML = `<div class="sf-head"><b>${esc(SF_TXT[c.status] || '')}</b><span>${esc(c.detalhe)}</span></div>${c.aviso ? `<span class="small">${esc(c.aviso)}</span>` : ''}${tbl}${cent}${dica}`;
+    $('sfInfo').className = 'sf-info ' + (c.status === 'ok' ? 'ok' : c.status === 'divergente' ? 'bad' : c.status === 'centavos' ? 'warn' : '');
+    $('sfInfo').innerHTML = `<div class="sf-head"><b>${esc(SF_TXT[c.status] || '')}</b><span>${esc(c.detalhe)}</span></div>${c.aviso ? `<span class="small">${esc(c.aviso)}</span>` : ''}${tabDias}${arr}${tbl}${cent}${dica}`;
     $('sfInfo').hidden = false;
     // saldo do banco × Balancete (a mesma conferência do fechamento do mês)
     if (c.saldo_banco !== null) {
@@ -836,7 +842,10 @@
   }
   function panelPending(d) {
     const sum = l => money(l.reduce((n, x) => n + cents(x.amount), 0) / 100);
-    return `<p class="small muted">O que o confronto extrato × financeiro não conseguiu parear. Mesma data e valor, somas no mesmo dia e diferenças de centavos já são pareadas automaticamente.</p><div class="split">
+    const lotes = ((S.review && S.review.residual) || []).filter(x => x.tipo === 'LOTE_DO_DIA');
+    const blocoLotes = lotes.length ? `<section class="block lotes"><div class="block-head"><h3>Lotes do dia que fecham no total (${lotes.length})</h3><span class="small muted">pagamentos em lote (SISPAG, folha) juntam vários títulos num só débito</span></div>
+      <div class="lotes-list">${lotes.map(x => `<div><b>${esc(date(x.date))}</b><span>${x.bank_rows.length} do banco = ${x.finance_rows.length} do financeiro</span><span class="num">${money(x.bank_total)}</span>${cents(x.diferenca) ? `<span class="num near">dif. ${money(x.diferenca)}</span>` : '<span class="muted">exato</span>'}</div>`).join('')}</div></section>` : '';
+    return `<p class="small muted">O que o confronto extrato × financeiro não conseguiu parear. Mesma data e valor, somas no mesmo dia, lotes do dia e diferenças de centavos já são pareados automaticamente.</p>${blocoLotes}<div class="split">
       <section class="block"><div class="block-head"><h3>No banco, sem lançamento no financeiro (${d.onlyBank.length})</h3><span class="num">${sum(d.onlyBank)}</span></div>${sideTable(d.onlyBank, x => x.description, x => x.document ? 'Doc. ' + x.document : '')}</section>
       <section class="block"><div class="block-head"><h3>No financeiro, sem movimento no banco (${d.onlyFin.length})</h3><span class="num">${sum(d.onlyFin)}</span></div>${sideTable(d.onlyFin, x => x.description, x => [x.document && 'Doc. ' + x.document, x.origin].filter(Boolean).join(' · '))}</section></div>`;
   }

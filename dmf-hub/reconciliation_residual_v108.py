@@ -13,6 +13,7 @@ Regras de segurança:
 - Empate (duas combinações igualmente boas disputando a mesma linha) => nenhuma é sugerida.
 - Diferença nunca é ajustada: é exibida para o operador decidir.
 - Nada aqui confirma, baixa título ou gera lançamento.
+- LOTE_DO_DIA (v1.9.3): sobra do dia inteira, no mesmo sentido, com a mesma soma nos dois lados.
 """
 from __future__ import annotations
 from collections import defaultdict
@@ -63,8 +64,17 @@ def _sugestao(dia, combo_b, combo_f):
     }
 
 
-def sugerir_residuais(only_bank, only_fin, tolerancia=TOLERANCIA_CENTAVOS):
-    """only_bank/only_fin: [{'row','date','amount',...}] (sem par exato)."""
+def sugerir_residuais(only_bank, only_fin, tolerancia=TOLERANCIA_CENTAVOS, ambiguos=()):
+    """only_bank/only_fin: [{'row','date','amount',...}] (sem par exato).
+    ambiguos: grupos do confronto com mesmo valor e data repetidos ({'date','amount','bank_rows','finance_rows'});
+    não entram nas combinações, só no fechamento do lote do dia (ex.: 10 pedágios de 200 no banco
+    e 1 de 200 no financeiro, com o resto do dia lançado junto)."""
+    extra = defaultdict(lambda: ([], []))
+    for a in ambiguos:
+        c = _cents(a['amount'])
+        if c:
+            extra[(a['date'], c > 0)][0].extend((r, c) for r in a['bank_rows'])
+            extra[(a['date'], c > 0)][1].extend((r, c) for r in a['finance_rows'])
     por_dia = defaultdict(lambda: ([], []))
     for b in only_bank:
         c = _cents(b['amount'])
@@ -76,8 +86,14 @@ def sugerir_residuais(only_bank, only_fin, tolerancia=TOLERANCIA_CENTAVOS):
             por_dia[(f['date'], c > 0)][1].append((f['row'], c))
 
     sugestoes = []
+    sobras = defaultdict(lambda: ([], []))
+    for chave in extra:
+        por_dia[chave]          # garante o dia/sentido mesmo sem sobra fora dos ambíguos
     for (dia, _positivo), (banco, fin) in sorted(por_dia.items()):
+        xb, xf = extra.get((dia, _positivo), ([], []))
         if not banco or not fin:
+            if not _lote(dia, banco + xb, fin + xf, tolerancia, sugestoes):
+                sobras[dia][0].extend(banco + xb); sobras[dia][1].extend(fin + xf)
             continue
         usados_b, usados_f = set(), set()
         while True:
@@ -133,4 +149,31 @@ def sugerir_residuais(only_bank, only_fin, tolerancia=TOLERANCIA_CENTAVOS):
                 usados_b.update(r for r, _ in combo_b)
                 usados_f.update(r for r, _ in combo_f)
                 sugestoes.append(_sugestao(dia, combo_b, combo_f))
+        # v1.9.3 — LOTE_DO_DIA: pagamentos em lote (ex.: SISPAG do Itaú) juntam dezenas de títulos num
+        # só débito. Se TUDO o que sobrou no dia, no mesmo sentido, soma igual nos dois lados (até a
+        # tolerância), o dia fecha como um lote. Não escolhe combinação: usa todas as linhas que sobraram.
+        resto_b = [x for x in banco if x[0] not in usados_b] + xb
+        resto_f = [x for x in fin if x[0] not in usados_f] + xf
+        if _lote(dia, resto_b, resto_f, tolerancia, sugestoes):
+            continue
+        sobras[dia][0].extend(resto_b); sobras[dia][1].extend(resto_f)
+    # 2ª tentativa: entradas e saídas do dia juntas (um estorno/devolução lançado no outro sentido)
+    for dia, (resto_b, resto_f) in sorted(sobras.items()):
+        _lote(dia, resto_b, resto_f, tolerancia, sugestoes, misto=True)
     return sugestoes
+
+
+def _lote(dia, resto_b, resto_f, tolerancia, sugestoes, misto=False):
+    if not resto_b or not resto_f or len(resto_b) + len(resto_f) <= 2:
+        return False
+    tb, tf = sum(c for _, c in resto_b), sum(c for _, c in resto_f)
+    if abs(tb - tf) > tolerancia:
+        return False
+    s = _sugestao(dia, resto_b, resto_f)
+    s['tipo'] = 'LOTE_DO_DIA'
+    s['note'] = (f'Tudo o que sobrou no dia fecha no total: {len(resto_b)} movimento(s) do banco = {len(resto_f)} lançamento(s) do financeiro'
+                 + (', somando entradas e saídas' if misto else '')
+                 + (', com diferença de centavos.' if tb != tf else '.')
+                 + ' Típico de pagamento em lote (SISPAG, folha, cobrança). Conferir o relatório do lote no banco.')
+    sugestoes.append(s)
+    return True

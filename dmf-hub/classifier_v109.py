@@ -141,6 +141,7 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
     for d, c in outros_bancos:
         outros[(d, c)] = outros.get((d, c), 0) + 1
     regras_n = [dict(r, _p=norm(r.get('pattern'))) for r in regras if norm(r.get('pattern'))]
+    empresa_cnpj = (empresa or {}).get('cnpj') or ''
 
     saida = []
     for i, mov in enumerate(movimentos):
@@ -149,7 +150,9 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         desc = mov.get('descricao', '')
         fins = [financeiro[j] for j in vinculos.get(i, []) if 0 <= j < len(financeiro)]
         pessoas = [f.get('pessoa', '') for f in fins if f.get('pessoa')]
-        nome_banco = nome_do_extrato(desc)
+        # v1.9.3: extratos que trazem a razão social em coluna própria (Itaú) usam esse nome
+        nome_banco = str(mov.get('favorecido') or '').strip() or nome_do_extrato(desc)
+        doc_mov = digits(mov.get('cnpj_cpf'))
         texto = norm(' '.join([desc] + pessoas + [f.get('descricao', '') for f in fins]))
         nomes = pessoas + [nome_banco]
         sug = {'bank_row': i, 'date': data, 'amount': str(Decimal(c) / 100), 'description': desc,
@@ -168,7 +171,8 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                 sug['status'] = 'SUGERIDO'
 
         # 1. empresa do grupo (CNPJ no histórico do banco ou nome)
-        g = next((p for p in grupo if p.get('cnpj') and len(digits(p['cnpj'])) >= 11 and digits(p['cnpj']) in digits(desc)), None)
+        g = next((p for p in grupo if p.get('cnpj') and len(digits(p['cnpj'])) >= 11
+                  and (digits(p['cnpj']) in digits(desc) or digits(p['cnpj']) == doc_mov)), None)
         conf_g = 'ALTA'
         if not g:
             g = next((p for p in grupo for n in nomes if mesmo_nome(p.get('name'), n)), None)
@@ -182,6 +186,17 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         elif outros.get((data, -c)):
             decide(params.get('transit_account'), 'TRANSFERENCIA', 'ALTA',
                    'O mesmo valor sai de uma conta e entra em outra conta da empresa na mesma data.')
+        # 2b. v1.9.3: o banco mostra o CNPJ da contraparte e ele tem a mesma raiz da empresa
+        #     (outra conta própria, matriz ou filial). Sugestão média: confirme a outra ponta.
+        elif (len(doc_mov) == 14 and len(digits(empresa_cnpj)) == 14 and doc_mov[:8] == digits(empresa_cnpj)[:8]
+              # se o financeiro pareado diz outra coisa (ex.: fatura de um cliente), vale o financeiro
+              # (a forma de pagamento "TRANSFERENCIA" é só o meio, TED/Pix: não conta)
+              and (not fins or any(re.search(r'TRANSF', norm(' '.join(str(f.get(k) or '') for k in ('descricao', 'pessoa')))) for f in fins))):
+            mesma = doc_mov == digits(empresa_cnpj)
+            decide(params.get('transit_account'), 'TRANSFERENCIA', 'MEDIA',
+                   ('Contraparte é a própria empresa (mesmo CNPJ): transferência entre contas próprias.' if mesma else
+                    f'Contraparte com a mesma raiz de CNPJ da empresa ({mov.get("cnpj_cpf")}): matriz/filial ou conta própria.')
+                   + ' Confirme a outra ponta antes de aprovar.')
         else:
             papel, idx, conta_unica, modo = (('cliente', clientes, params.get('client_account'), params.get('client_mode'))
                                              if c > 0 else

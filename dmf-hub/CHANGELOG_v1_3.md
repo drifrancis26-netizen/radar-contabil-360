@@ -169,3 +169,31 @@ Primeira leva das propostas validadas (documento "Saldovera — propostas de mel
 - Internamente: o financeiro vira um "extrato virtual" (origem `financeiro`), então decisões, memória e
   exportação seguem o mesmo caminho de sempre. Rotas novas em `/api/v17/.../financeiro-unico`.
 - Testes: 195 passando.
+
+## v1.9.3 — testes com outra empresa (SC AGRO, Itaú): extrato Itaú, lotes do dia e Gerente MAX
+Testado com o extrato Itaú e o financeiro Gerente MAX de agosto/2026 da SC AGRO (499 movimentos no banco,
+1.924 no financeiro).
+- **Novo leitor: extrato Itaú Empresas em PDF** ("Lançamentos do período"). Lê titular, CNPJ, agência e
+  conta, a razão social e o CNPJ/CPF da contraparte (inclusive nomes quebrados em 2 ou 3 linhas e na virada
+  de página) e confere cada "SALDO TOTAL DISPONÍVEL DIA" com o saldo anterior + movimentos lidos; se um dia
+  não fecha, a importação é bloqueada. Guarda o saldo final para o fechamento do mês.
+- **Gerente MAX de outras empresas**: a razão social não depende mais de o endereço começar com "RUA", e a
+  conta é lida também no formato "ITAU|8885|99786-9". O saldo anterior impresso passa a ser lido e a
+  conferência do relatório usa saldo anterior + movimento. Lançamentos impressos com 1 centavo diferente do
+  quanto o saldo do próprio relatório andou (frete guardado com 3 casas) ficam marcados e somados no aviso;
+  nenhum valor é alterado.
+- **Vínculo do financeiro com a conta**: deixou de exigir "Santander"; confere o banco e a agência impressos,
+  e ignora zeros à esquerda na conta (0099786-9 = 99786-9).
+- **Titular do extrato**: com o CNPJ completo igual ao da empresa, o nome curto do banco ("SC AGRO") não
+  bloqueia mais a importação.
+- **Lote do dia no confronto**: quando tudo o que sobrou num dia soma igual nos dois lados (SISPAG, Sem
+  Parar, valores repetidos), o dia fecha como lote, com a diferença de centavos exibida. Com a SC AGRO, os
+  ~1.600 lançamentos sem par viraram 31 lotes e nenhuma pendência. A aba de pendências lista os lotes.
+- **CNPJ da contraparte na sugestão**: mesmo CNPJ ou mesma raiz da empresa sugere "Transferência" (média),
+  exceto quando o financeiro pareado diz outra coisa (ex.: fatura de cliente). Empresas do grupo também são
+  reconhecidas pelo CNPJ da coluna do extrato.
+- **Modo só financeiro**: saldo inicial vem do "SALDO ANTERIOR" impresso no financeiro (quando não há
+  Balancete); diferença abaixo de R$ 1,00 aparece como "só de centavos" (amarelo); com o extrato importado,
+  mostra a conferência dia a dia e quanto da diferença é arredondamento do próprio financeiro.
+- Testes: 205 passando (PDFs sintéticos no layout do Itaú e do Gerente MAX; teste opcional com os PDFs reais
+  via DMF_TEST_DOCUMENTS).

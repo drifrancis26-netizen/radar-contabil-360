@@ -385,3 +385,12 @@ table.banks tr.editing td{background:var(--warn-soft)}
 .sf-info th{position:static;background:transparent;padding:4px 8px;border-bottom:0}
 .sf-info td:first-child,.sf-info th:first-child{white-space:nowrap;width:1%}
 .ledger.sf .ledger-cell:first-child{padding-left:0}
+.block.lotes{margin:0 0 16px}
+.lotes-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 18px;padding:10px 0 0;font-size:var(--fs-sm)}
+.lotes-list div{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+.lotes-list .near{color:var(--warn)}
+.sf-info td.bad{color:var(--neg);font-weight:600}
+.sf-info.warn{border-color:var(--warn-line);background:var(--warn-soft)}
+.lotes-list{grid-template-columns:repeat(auto-fill,minmax(380px,1fr))}
+.lotes-list div{display:grid;grid-template-columns:44px minmax(0,1fr) auto 64px;gap:10px;align-items:baseline}
+.lotes-list div > :last-child{text-align:right}

@@ -218,15 +218,21 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 current_bank=db.execute('SELECT name,compe,branch,account_number FROM bank_accounts WHERE company_id=? AND id=?',(id,selected_bank_id)).fetchone()
             if not current_bank:raise HTTPException(404,'Conta bancária não cadastrada nesta empresa')
             if not current_bank[3]:raise HTTPException(409,'Cadastre o número completo da conta bancária antes de vincular este relatório')
-            reported=digits(result['metadata'].get('account_printed'))
-            saved=digits(current_bank[3])
-            if len(reported)<6 or not saved.startswith(reported):
-                raise HTTPException(409,'A conta do relatório financeiro não corresponde ao prefixo da conta selecionada')
-            candidate=str(result['metadata'].get('account_candidate_from_movements') or '')
-            if candidate and saved!=digits(candidate):
+            from bank_adapters import name_key
+            meta_g=result['metadata']
+            # zeros à esquerda não contam (Itaú imprime 0099786-9 no extrato e 99786-9 no Gerente MAX)
+            reported=digits(meta_g.get('account_printed')).lstrip('0')
+            saved=digits(current_bank[3]).lstrip('0')
+            if len(reported)<5 or not saved.startswith(reported):
+                raise HTTPException(409,'A conta do relatório financeiro não corresponde à conta selecionada')
+            candidate=str(meta_g.get('account_candidate_from_movements') or '')
+            if candidate and saved!=digits(candidate).lstrip('0'):
                 raise HTTPException(409,'Número completo citado nas movimentações não corresponde à conta selecionada. Verifique o dígito.')
-            if 'SANTANDER' not in current_bank[0].upper():
-                raise HTTPException(409,'Gerente MAX aponta caixa Santander; escolha conta Santander')
+            banco_rel=name_key(str(meta_g.get('bank_printed') or ''))
+            if banco_rel and banco_rel not in name_key(current_bank[0]):
+                raise HTTPException(409,f'O relatório financeiro é da conta {meta_g.get("bank_printed")}; escolha a conta desse banco')
+            if meta_g.get('branch_printed') and current_bank[2] and digits(meta_g['branch_printed']).lstrip('0')!=digits(current_bank[2]).lstrip('0'):
+                raise HTTPException(409,'Agência do relatório financeiro diferente da conta selecionada')
             result['metadata']['bank_id']=selected_bank_id
             result['metadata']['bank_account_confirmed']=saved
             result['metadata']['warnings'].append('Vínculo bancário confirmado pelo operador a partir do prefixo impresso; conferir dígito no documento bancário original.')

@@ -50,6 +50,9 @@ def _meta_agrees(metadata,cnpj,name,kind):
  if file_cnpj and cnpj!=file_cnpj:
   raise HTTPException(409,'CNPJ do arquivo não corresponde à empresa selecionada.')
  detected=str(metadata.get('company_detected') or '').strip()
+ # v1.9.3: com o CNPJ completo conferido, o titular está provado; bancos imprimem nome curto
+ # ("SC AGRO" no Itaú) e o nome sozinho bloquearia um extrato correto.
+ if len(file_cnpj)==14 and file_cnpj==cnpj:return
  if detected and kind in ('bank','finance'):
   from bank_adapters import name_key
   if name_key(detected)!=name_key(name):

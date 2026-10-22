@@ -44,18 +44,44 @@ def parse_gerente_max(raw:bytes):
     if not cnpj:raise ValueError('CNPJ da empresa não identificado no relatório Gerente MAX')
     company=re.search(r'(.*?)\s+RUA\b', first, re.I)
     name=(company.group(1) if company else '').strip()
-    if not name:raise ValueError('Razão social não identificada no relatório')
+    if not name or len(name)>90:
+        # v1.9.3: o endereço nem sempre começa com RUA (ROD, AV, FAZENDA...): a razão social é a 1ª linha
+        name=' '.join(w['text'] for w in pages[0][0]).strip() if pages[0] else ''
+    if not name or 'Extrato de Movimenta' in name:raise ValueError('Razão social não identificada no relatório')
     per=re.search(r'Per[ií]odo de\s*(\d{2}/\d{2}/\d{4})\s*[àa-]+\s*(\d{2}/\d{2}/\d{4})',first,re.I)
     if not per:raise ValueError('Período não identificado no Gerente MAX')
     period_start=datetime.strptime(per.group(1),'%d/%m/%Y').date().isoformat()
     period_end=datetime.strptime(per.group(2),'%d/%m/%Y').date().isoformat()
+    # Linha da conta (logo acima do cabeçalho Data/Descrição). Dois formatos conhecidos:
+    #   "CAIXA BANCO SANTANDER GRAOS DA TERRA C.C13002426-"   (conta truncada, sem dígito)
+    #   "ITAU|8885|99786-9 BA"                                  (banco|agência|conta completa)
+    linha_conta=''
+    for group in pages[0]:
+        t=' '.join(w['text'] for w in sorted(group,key=lambda w:w['x0']))
+        if re.match(r'(?i)^Data\s+Descri',t):break
+        linha_conta=t
+    branch_printed='';bank_printed=''
+    pipe=re.search(r'([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\|\s*(\d{3,5})\s*\|\s*([\d.]+-?[\dXx]?)',linha_conta)
     account_match=re.search(r'C\.C\s*([\d.-]+)',first,re.I)
-    if not account_match:raise ValueError('Conta bancária não identificada na capa do relatório')
-    # '13002426-' in title is a truncated account identifier; not enough to match blindly.
-    account_printed=account_match.group(1)
     account_full=None
-    if norm_account(account_printed).endswith('0') and account_printed[-1].isdigit():
-        account_full=norm_account(account_printed)
+    if pipe:
+        bank_printed,branch_printed,account_printed=pipe.group(1).strip(),pipe.group(2),pipe.group(3)
+        if '-' in account_printed:account_full=norm_account(account_printed)
+    elif account_match:
+        # '13002426-' in title is a truncated account identifier; not enough to match blindly.
+        account_printed=account_match.group(1)
+        if norm_account(account_printed).endswith('0') and account_printed[-1].isdigit():
+            account_full=norm_account(account_printed)
+    else:raise ValueError('Conta bancária não identificada na capa do relatório')
+    if not bank_printed:
+        up=linha_conta.upper()
+        bank_printed=next((b for b in ('SANTANDER','ITAU','ITAÚ','BRADESCO','BANCO DO BRASIL','SICOOB','SICREDI','INTER','NUBANK','BTG','SAFRA','BANRISUL','CAIXA ECONOMICA','CAIXA ECONÔMICA','NORDESTE') if b in up),'')
+    # saldo anterior impresso (abertura do período)
+    saldo_anterior=None
+    for group in pages[0]:
+        t=' '.join(w['text'] for w in sorted(group,key=lambda w:w['x0']))
+        m=re.match(r'(?i)^SALDO ANTERIOR\s+(-?[\d.]+,\d{2})$',t.strip())
+        if m:saldo_anterior=money(m.group(1));break
     allrows=[];leftovers=[];page_rows=[]
     for page_no,grouped in enumerate(pages,1):
         positions=[];current=None;start_rows=len(allrows)
@@ -131,20 +157,40 @@ def parse_gerente_max(raw:bytes):
     rounding_tol=min(Decimal('0.10'),Decimal((len(allrows)//100)+1)*Decimal('0.01'))
     if any(abs(value)>rounding_tol for value in printed_difference):
         raise ValueError(f'Gerente MAX: somatório de lançamentos não fecha com o relatório além da tolerância de {br(rounding_tol)} para {len(allrows)} lançamentos: crédito {br(total_credit)}/{br(printed_c)} débito {br(total_debit)}/{br(printed_d)}')
-    if total_credit-total_debit!=printed_b:
+    abertura=saldo_anterior if saldo_anterior is not None else Decimal('0')
+    if abertura+total_credit-total_debit!=printed_b:
         # Some bank-system reports include cent rounding or invisible control movements.
         # Do not misreport a perfect closing balance.
-        close_warning=f'Saldo final impresso {br(printed_b)} difere do líquido movimentado {br(total_credit-total_debit)}; verificar centavos ou saldo inicial.'
+        close_warning=(f'Saldo final impresso {br(printed_b)} difere de saldo anterior {br(abertura)} + movimento {br(total_credit-total_debit)} = '
+                       f'{br(abertura+total_credit-total_debit)}; diferença de {br(printed_b-abertura-total_credit+total_debit)} no próprio relatório.')
     else:close_warning=None
+    # v1.9.3: o saldo impresso linha a linha é uma prova independente do valor de cada lançamento.
+    # O Gerente MAX guarda alguns valores (ex.: frete) com mais de 2 casas: o valor impresso difere
+    # 1 centavo do quanto o saldo andou. Nada é alterado; as linhas ficam marcadas e somadas.
+    arred=[];prev=saldo_anterior
+    if prev is not None:
+        for r in allrows:
+            andou=money(r['saldo_informado'])-prev
+            dif=andou-money(r['valor'])
+            if dif:
+                r['diferenca_saldo']=br(dif);arred.append((r['localizador_origem'],dif))
+            prev=money(r['saldo_informado'])
     warnings=['Gerente MAX: movimentações do sistema financeiro, não comprovantes de baixa bancária. Conciliação requer extrato independente.',
        'Identificador GMX-Página-Linha é localizador técnico, não número de título/documento.',
        'Transferências entre contas exigem confirmação da contrapartida e não devem ser somadas como receita/despesa.']
     if any(value!=0 for value in printed_difference):
         warnings.append(f'DIVERGÊNCIA DE IMPRESSÃO: créditos nas linhas {br(total_credit)} versus total impresso {br(printed_c)}; débitos nas linhas {br(total_debit)} versus total impresso {br(printed_d)}. Diferença não ajustada, revisão humana obrigatória.')
     if close_warning:warnings.append(close_warning)
+    if arred:
+        warnings.append(f'{len(arred)} lançamento(s) com valor impresso diferente do quanto o saldo do próprio relatório andou '
+                        f'(soma {br(sum((d for _,d in arred),Decimal("0")))}); típico de valor guardado com mais de 2 casas no Gerente MAX. '
+                        f'Exemplo: {arred[0][0]}. Valores mantidos como impressos.')
     return {'kind':'finance','rows':allrows,'metadata':{
         'source':'GERENTE_MAX','format':'PDF - Extrato de Movimentação Financeira',
         'cnpj':cnpj.group(1),'company_detected':name,'account_printed':account_printed,
+        'bank_printed':bank_printed,'branch_printed':branch_printed,
+        'saldo_anterior_impresso':br(saldo_anterior) if saldo_anterior is not None else '',
+        'arredondamento_linhas':len(arred),'arredondamento_total':br(sum((d for _,d in arred),Decimal('0'))),
         'account_incomplete':bool(not account_full), 'account':account_full or '',
         'account_candidate_from_movements':detected_candidate,
         'start':period_start,'end':period_end,'count':len(allrows),'pages':len(pages),
