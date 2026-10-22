@@ -15,4 +15,4 @@ Este diretório é o DMF Contábil Hub v1.0.5, Python/FastAPI/SQLite com fronten
 - Não subir dados empresariais, arquivos .env, SQLite ou credenciais.
 - Não confundir logs da RC1/v1.0.2 com aprovação atual da v1.0.5.
 
-Entradas principais: start.py, server.py, workspace.html. Leia as rotas e testes antes de alterar contratos. A importação inicial no Git preservou os fontes; não representa homologação integral.
+Entradas principais: start.py, server.py, workspace.html. Mapa de telas, rotas e leitores: ARQUITETURA.md. Leia as rotas e testes antes de alterar contratos. A importação inicial no Git preservou os fontes; não representa homologação integral.

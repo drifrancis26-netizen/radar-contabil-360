@@ -289,4 +289,19 @@ de cada conta. Os 16 importam e fecham com o banco (diferença máxima de R$ 0,1
 - Extrato de conta de filial (CNPJ da filial, mesma raiz) entra na matriz quando a conta é a cadastrada;
   extrato Bradesco (sem titular impresso) e OFX sem titular entram quando agência + conta batem com a conta
   cadastrada.
-- Testes: 226 passando (+ teste opcional com os arquivos reais via DMF_TEST_DOCUMENTS).
+- **Arquivo da Domínio fecha com o saldo do extrato** (modo só financeiro com o extrato importado para
+  conferir): par com diferença de centavos vai pelo valor do banco (o do financeiro fica anotado); o que só o
+  banco tem (rendimento, tarifa, IOF) entra como lançamento a classificar; o que só o financeiro tem fica
+  "fora do banco" e não pode ser aprovado. Aprovação feita antes de um ajuste pede revisão e trava a
+  exportação. **Prova do arquivo** no topo dos lançamentos: saldo inicial + lançamentos = saldo do banco.
+  Nas 16 contas da SC AGRO, com os extratos de agosto, todas fecham exatamente (ex.: Bradesco matriz:
+  4 valores ajustados + 4 rendimentos de centavos incluídos).
+- **Contas do mês**: cartões com todas as contas da empresa (financeiro/extrato importados, fecha com o
+  banco, reconhecidos, aprovados); clique abre a conta. Conta em modo só financeiro abre nele.
+- **Importação em lote**: solte todos os arquivos do mês (ou "Importar arquivos do mês"): cada um vai para a
+  conta impressa nele, PDF do banco tem preferência sobre OFX, repetidos e sem leitor ficam de fora com o
+  motivo; opção "só o financeiro" já cria o modo com o saldo do banco no último dia do financeiro. SC AGRO:
+  57 arquivos → 32 importados em uma vez, 16 contas prontas.
+- OFX do Itaú (ACCTID = agência + conta) reconhecido; extrato Bradesco vazio explica que não precisa importar.
+- `ARQUITETURA.md`: mapa de telas, rotas por prefixo, leitores e fluxo do motor.
+- Testes: 233 passando (+ teste opcional com os arquivos reais via DMF_TEST_DOCUMENTS).

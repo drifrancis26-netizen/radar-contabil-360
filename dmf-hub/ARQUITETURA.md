@@ -1,0 +1,79 @@
+# Saldovera — mapa do projeto
+
+Guia rápido para quem vai mexer no código (pessoa ou IA). O projeto cresceu por versões e cada versão
+ganhou um prefixo de API próprio; isso preserva compatibilidade, mas dificulta achar as coisas. Este
+mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.md`.
+
+## Como roda
+- `start.py` → `server.py` (FastAPI + Uvicorn) em `127.0.0.1`. Banco SQLite local (pasta de dados em
+  `DMF_DATA_DIR`; padrão `%LOCALAPPDATA%\DMF_Contabil_Hub`). Originais importados ficam em disco (`uploads/`, `sources/`), nunca são alterados.
+- Toda chamada que altera dados exige o cabeçalho `x-dmf-csrf` (vem de `GET /api/bootstrap`) e só é
+  aceita da própria máquina (`hub_api._local`).
+- Frontend: HTML + CSS + JS puros em `*.html` e `assets/` (sem build). `assets/nav.js` monta a barra de
+  cima; `assets/theme.js` faz tema claro/escuro e a revelação da página.
+
+## Telas → JS → APIs
+| Tela (rota) | Arquivos | APIs que usa |
+|---|---|---|
+| Empresas `/` | `empresas.html`, `assets/empresas.js` | v4, v13, v16 |
+| Painel da empresa `/empresa` | `inicio.html`, `assets/inicio.js` | v3, v4, v5, v9, v11, v12, v14, v15, v16 |
+| Conciliação `/conciliar` | `conciliar.html`, `assets/conciliar.js/.css` | v3, v4, v7, v9, v10, v11, v16, v17, v18 |
+| Radar 360 `/radar` | `radar.html`, `assets/radar*.js` | v4, v5, v6, v12, v13 |
+| Razão `/razao` | `razao.html`, `assets/razao.js` | v14 |
+| Demonstrativos `/demonstrativos` | `demonstrativos.html`, `assets/demonstrativos.js` | v5, v13 |
+| Fiscal × Contábil `/fiscal` | `fiscal.html`, `assets/fiscal.js` | v4, v16 |
+
+## APIs por prefixo
+| Prefixo | Módulo | O que faz |
+|---|---|---|
+| `/api/v2` | `hub_api.py` | base: tabelas, `_db`, `_local`, CSRF, uploads de extrato |
+| `/api/v3` | `hub_setup.py` | empresa, plano de contas, contas bancárias, upload/prévia de extrato |
+| `/api/v4` | `hub_v08.py` | financeiro (salvar e vincular à conta), identificação de arquivo, Comparativo |
+| `/api/v5` | `hub_v1.py` | Balancete e análises |
+| `/api/v6` | `radar_history.py` | histórico do Radar |
+| `/api/v7` | `hub_quality_v103.py` | qualidade/avisos de importação |
+| `/api/v8` | `hub_crosscheck_v104.py` | confronto antigo extrato × financeiro (1:1 + N:1) |
+| `/api/v9` | `hub_import_flow_v106.py` | lista de importações da empresa |
+| `/api/v10` | `hub_review_v107.py`, `hub_fiscal_docs_v107.py` | confronto atual (pares, somas, centavos, lotes) |
+| `/api/v11` | `hub_motor_v109.py` | **motor contábil**: lançamentos, decisões, regras, exportação Domínio |
+| `/api/v12` | `radar_v2.py` | Radar 360 |
+| `/api/v13` | `demonstrativos_v1.py`, `empresas_v1.py` | demonstrativos e lista de empresas |
+| `/api/v14` | `razao_v14.py` | Conciliador de Razão |
+| `/api/v15` | `perfil_v15.py` | perfil da empresa |
+| `/api/v16` | `fechamento_v19.py` | fechamento do mês (checklist) |
+| `/api/v17` | `financeiro_unico_v19.py` | **modo só financeiro**: extrato virtual, conferência, ajuste pelo extrato |
+| `/api/v18` | `arquivos_v194.py`, `contas_v195.py` | excluir arquivo; Contas do mês; importação em lote |
+
+## Leitores de arquivo
+| Arquivo | Leitor |
+|---|---|
+| Extrato Itaú "Lançamentos do período" (PDF) | `bank_adapters.itau_lancamentos` |
+| Extrato Bradesco Net Empresa (PDF) | `bank_adapters.bradesco_extrato` |
+| Extrato Santander IBPJ / Banco do Brasil (PDF) | `bank_adapters.santander_ibpj`, `hub_imports.parse_bank_pdf` |
+| OFX (qualquer banco; Bradesco com vírgula; Itaú com agência+conta) | `hub_imports.parse_bank_ofx` |
+| Financeiro Gerente MAX (PDF) | `finance_gerente_max.parse_gerente_max` |
+| Financeiro CSV/XLSX | `hub_imports.parse_finance` |
+| Notas Domínio (Entradas/Saídas) | `fiscal_dominio.py` |
+| Plano, Balancete, Comparativo, Razão Domínio | `hub_setup.normalize_plan`, `hub_v1`, `dominio_pdf.py`, `razao_dominio.py` |
+| Qual é o arquivo? | `hub_imports.identify_document` (lê só as 2 primeiras páginas) |
+
+Todo leitor de extrato confere o saldo (linha a linha ou por dia) e **bloqueia** se não fechar.
+
+## Fluxo do motor contábil (`/api/v11`)
+1. `_compute` monta as linhas: extrato real (com pares do confronto) **ou** extrato virtual do modo só
+   financeiro. Com extrato do banco cobrindo o mês, `financeiro_unico_v19.movimentos_do_virtual` acerta
+   centavos pelo banco, inclui o que só o banco tem e marca o que só o financeiro tem.
+2. `classifier_v109.classificar` (função pura): GRUPO → TRANSFERÊNCIA → CLIENTE/FORNECEDOR → REGRA →
+   MEMÓRIA → PENDENTE. Nada é aprovado aqui.
+3. `POST /motor/decision`: aprovação humana (auditada em `motor_audit_v109`).
+4. `GET /motor/export`: só aprovados; `export_dominio_txt.gerar` (leiaute 01/02/03 validado).
+
+## Testes
+`python -m pytest -q` dentro de `dmf-hub/`. Testes com arquivos reais são opcionais
+(`DMF_TEST_DOCUMENTS=<pasta>`), porque dados de cliente não vão para o Git. PDFs de teste são sintéticos
+(reportlab) no mesmo layout dos originais.
+
+## Para mudar algo
+- Uma mudança por commit, com teste. Nada de lançar ou aprovar sozinho.
+- Rota nova: módulo próprio com `APIRouter(prefix=...)` e `app.include_router` no fim de `server.py`.
+- Valor monetário: sempre `Decimal` (ou centavos inteiros); nunca `float`.
