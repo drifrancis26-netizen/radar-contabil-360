@@ -476,3 +476,31 @@ table.lanc.grp{width:100%}
 .mk.adj{background:var(--info-soft);color:var(--info)}
 .mk.bank{background:var(--violet-soft);color:var(--violet)}
 .mk.bad{background:var(--neg-soft);color:var(--neg)}
+
+/* v1.9.5 — Contas do mês */
+.contas{margin-top:16px;padding:18px 20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-1)}
+.ct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.ct-head h2{margin:0}
+.ct-tools{display:flex;gap:10px;align-items:center}
+.ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:14px}
+.ct-card{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
+.ct-card:hover{border-color:var(--line-strong);box-shadow:var(--shadow-1)}
+.ct-card:focus-visible{outline:2px solid var(--accent,#2a78d6);outline-offset:2px}
+.ct-card.cur{border-color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--ink-2)}
+.ct-top{display:flex;gap:10px;align-items:center;min-width:0}
+.ct-nome{display:grid;min-width:0}
+.ct-nome b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-nome small{color:var(--muted);font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-fontes{display:flex;gap:6px}
+.ct-f{font-size:var(--fs-xs);padding:0 7px;line-height:18px;border-radius:var(--r-pill);color:var(--muted);border:1px dashed var(--line-strong)}
+.ct-f.on{color:var(--ink-2);border-style:solid;background:var(--surface-3)}
+.ct-st{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;min-height:20px}
+.ct-st small{color:var(--muted);font-size:var(--fs-xs)}
+.ct-st small.err{color:var(--neg)}
+.ct-load{width:90px;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--surface-3),var(--line),var(--surface-3));background-size:200% 100%;animation:ctl 1.2s linear infinite}
+@keyframes ctl{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.ct-load{animation:none}}
+.ct-bar{display:flex;height:4px;border-radius:2px;background:var(--surface-3);overflow:hidden}
+.ct-bar i{display:block;height:100%}
+.ct-bar .b-apr{background:var(--pos)}
+.ct-bar .b-rec{background:var(--info)}

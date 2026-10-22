@@ -78,6 +78,7 @@
     if (!banks.length) { S.bankId = ''; S.busy.bank = S.busy.finance = false; S.sources = { bank: [], finance: [] }; S.sel = { bank: '', finance: '' }; renderSaved('bank'); renderSaved('finance'); return; }
     const want = recall('bank:' + cid);
     $('bankAccount').value = banks.some(b => b.id === want) ? want : banks[0].id;
+    loadContas();
     await loadBank($('bankAccount').value);
   }
   function renderBankSelect() {
@@ -95,10 +96,72 @@
     for (const r of S.cfg.rules) S.accNames[r.account] = r.account_name;
     for (const b of S.cfg.banks) if (b.dominio_code && b.dominio_name) S.accNames[b.dominio_code] = b.dominio_name;
   }
-  async function loadBank(bankId) {
+  async function loadBank(bankId, prefer) {
     if (bankId !== S.bankId) { S.busy.bank = false; S.busy.finance = false; }   // prévia era de outra conta
-    S.bankId = bankId; S.paired = false; remember('bank:' + S.cid, bankId); await refreshSources(); autoRun();
+    S.bankId = bankId; S.paired = false; remember('bank:' + S.cid, bankId); await refreshSources(prefer); autoRun();
+    marcarContaAtual();
   }
+
+  /* ---------------- v1.9.5 — Contas do mês: todas as contas da empresa numa tela ---------------- */
+  const CT = { ok: ['ok', 'Fecha com o banco'], centavos: ['warn', 'Centavos'], divergente: ['bad', 'Diferença'], sem_dado: ['', 'Sem saldo do banco'] };
+  async function loadContas() {
+    const box = $('contas');
+    const banks = (S.detail && S.detail.banks) || [];
+    if (banks.length < 2) { box.hidden = true; return; }
+    let j; try { j = await api('/api/v18/company/' + enc(S.cid) + '/contas' + (S.ctMes ? '?mes=' + enc(S.ctMes) : '')); } catch (e) { box.hidden = true; return; }
+    S.ctMes = j.mes; S.ct = { lista: j.contas, res: {} };
+    const meses = j.meses.length > 1 ? `<label class="picker small"><span>Mês</span><select id="ctMes">${j.meses.map(m => `<option value="${m}" ${m === j.mes ? 'selected' : ''}>${esc(monthName(m + '-01').replace(/^de /, ''))}</option>`).join('')}</select></label>` : `<span class="muted small">${esc(monthName((j.mes || '') + '-01').replace(/^de /, ''))}</span>`;
+    box.innerHTML = `<header class="ct-head"><div><h2>Contas do mês</h2><p class="small muted" id="ctResumo">Conferindo ${j.contas.length} contas…</p></div>
+        <div class="ct-tools">${meses}<button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
+      <div class="ct-grid" id="ctGrid" ${S.ctFechado ? 'hidden' : ''}>${j.contas.map(cardConta).join('')}</div>`;
+    box.hidden = false;
+    $('ctToggle').onclick = () => { S.ctFechado = !S.ctFechado; $('ctGrid').hidden = S.ctFechado; $('ctToggle').textContent = S.ctFechado ? 'Mostrar' : 'Recolher'; $('ctToggle').setAttribute('aria-expanded', String(!S.ctFechado)); };
+    if ($('ctMes')) $('ctMes').onchange = e => { S.ctMes = e.target.value; loadContas(); };
+    box.querySelectorAll('[data-ct]').forEach(el => el.onclick = () => abrirConta(el.dataset.ct));
+    marcarContaAtual();
+    // resumos em paralelo (4 por vez), cada cartão preenche quando chega
+    const fila = j.contas.map(c => c.bank_id); const mes = j.mes;
+    const worker = async () => { while (fila.length) { const id = fila.shift(); try { S.ct.res[id] = await api('/api/v18/company/' + enc(S.cid) + '/contas/' + enc(id) + '/resumo?mes=' + enc(mes)); } catch (e) { S.ct.res[id] = { erro: e.message }; } preencherConta(id); resumoContas(); } };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+  }
+  function cardConta(c) {
+    const b = { compe: c.compe, name: c.nome };
+    const fontes = [c.financeiro ? '<span class="ct-f on">Financeiro</span>' : '<span class="ct-f">Financeiro</span>',
+                    c.extrato ? `<span class="ct-f on" title="${esc(c.extrato.arquivo)}">Extrato</span>` : '<span class="ct-f">Extrato</span>'].join('');
+    return `<button type="button" class="ct-card" data-ct="${esc(c.bank_id)}"><span class="ct-top">${seloBanco(b)}<span class="ct-nome"><b>${esc(c.nome)}</b><small>${esc([c.agencia, c.conta].filter(Boolean).join(' · '))}${c.codigo ? ' · cód. ' + esc(c.codigo) : ''}</small></span></span>
+      <span class="ct-fontes">${fontes}</span><span class="ct-st" data-st><span class="ct-load"></span></span><span class="ct-bar" data-bar></span><span class="ct-num small muted" data-num></span></button>`;
+  }
+  function preencherConta(id) {
+    const el = document.querySelector(`.ct-card[data-ct="${CSS.escape(id)}"]`), r = S.ct.res[id]; if (!el || !r) return;
+    let st;
+    if (r.erro) st = `<span class="tag bad">Erro</span><small>${esc(r.erro)}</small>`;
+    else if (!r.lancamentos) st = `<span class="tag">${r.modo === 'vazio' ? 'Nada importado' : 'Incompleta'}</span><small>${esc(r.situacao || '')}</small>`;
+    else {
+      const c = r.conferencia, p = r.prova;
+      const fecha = p && p.diferenca_com_tudo_aprovado != null && Math.abs(toNum(p.diferenca_com_tudo_aprovado)) < 0.005;
+      const [cls, lab] = fecha ? ['ok', 'Fecha com o banco'] : c ? CT[c.status] || ['', ''] : ['info', 'Extrato + financeiro'];
+      const det = fecha && c && c.status !== 'ok' ? 'centavos ajustados pelo extrato' : c && c.diferenca != null && c.status !== 'ok' ? 'diferença ' + money(c.diferenca) + (c.extrato_real ? '' : ' · importe o extrato para achar') : '';
+      st = `<span class="tag ${cls}">${esc(lab)}</span>${det ? `<small>${esc(det)}</small>` : ''}${r.lancamentos.alertas ? `<small class="err">${r.lancamentos.alertas} aprovação(ões) a revisar</small>` : ''}`;
+      const L = r.lancamentos, tot = L.total || 1;
+      el.querySelector('[data-bar]').innerHTML = `<i class="b-apr" style="width:${(L.aprovados / tot * 100).toFixed(2)}%"></i><i class="b-rec" style="width:${(Math.max(L.reconhecidos - L.aprovados, 0) / tot * 100).toFixed(2)}%"></i>`;
+      el.querySelector('[data-num]').textContent = `${L.total} lanç. · ${L.reconhecidos} reconhecidos · ${L.aprovados} aprovados`;
+    }
+    el.querySelector('[data-st]').innerHTML = st;
+  }
+  function resumoContas() {
+    const rs = Object.values(S.ct.res).filter(r => r && r.lancamentos), n = S.ct.lista.length, prontos = Object.keys(S.ct.res).length;
+    const fecha = rs.filter(r => r.prova && r.prova.diferenca_com_tudo_aprovado != null && Math.abs(toNum(r.prova.diferenca_com_tudo_aprovado)) < 0.005).length;
+    const soma = k => rs.reduce((a, r) => a + (r.lancamentos[k] || 0), 0);
+    $('ctResumo').textContent = (prontos < n ? `Conferindo… ${prontos} de ${n} · ` : '') +
+      `${fecha} de ${n} contas fecham com o banco · ${soma('total').toLocaleString('pt-BR')} lançamentos · ${soma('reconhecidos').toLocaleString('pt-BR')} reconhecidos · ${soma('aprovados').toLocaleString('pt-BR')} aprovados`;
+  }
+  async function abrirConta(id) {
+    const r = S.ct && S.ct.res[id];
+    $('bankAccount').value = id;
+    await loadBank(id, r && r.ids ? { bank: r.ids.bank_upload_id, finance: r.ids.finance_source_id } : undefined);
+    const alvo = document.querySelector('.sources'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function marcarContaAtual() { document.querySelectorAll('.ct-card').forEach(el => el.classList.toggle('cur', el.dataset.ct === S.bankId)); }
 
   /* v1.9.4 — selo do banco: sigla curta nas cores do Saldovera (não reproduz a marca do banco).
      Reconhece pelo COMPE ou pelo nome; banco desconhecido usa as iniciais do nome cadastrado. */
@@ -389,7 +452,9 @@
     const primeira = !(prefer && (prefer.bank || prefer.finance)) && !S.paired;
     if (primeira) {
       S.paired = true;
-      const par = S.sources.bank.find(b => S.sources.finance.some(f => overlap(b, f) > 0));
+      // v1.9.5: conta em modo só financeiro abre nele (o extrato, se houver, é só para conferir)
+      const par = S.sources.bank.find(b => b.origem === 'financeiro' && S.sources.finance.some(f => f.id === b.finance_source_id))
+        || S.sources.bank.find(b => S.sources.finance.some(f => overlap(b, f) > 0));
       if (par && par.id !== S.sel.bank) { S.sel.bank = par.id; renderSaved('bank'); }
     }
     if (!(prefer && prefer.finance)) pairFinance();
@@ -631,6 +696,9 @@
       $('empty').hidden = true;
       if (!keepTab) S.tab = m ? 'lanc' : 'pend';
       renderClosing(); renderTabs(); renderPanel();
+      if (S.ct && S.ct.lista.some(c => c.bank_id === S.bankId)) {   // o cartão da conta acompanha aprovações e importações
+        const id = S.bankId; api('/api/v18/company/' + enc(S.cid) + '/contas/' + enc(id) + '/resumo?mes=' + enc(S.ctMes)).then(x => { S.ct.res[id] = x; preencherConta(id); resumoContas(); }).catch(() => {});
+      }
     } catch (e) { if (seq !== runSeq) return; hideResults(); $('empty').hidden = false; $('empty').textContent = e.message; }
   }
   function hideResults() { $('closing').hidden = true; $('work').hidden = true; }

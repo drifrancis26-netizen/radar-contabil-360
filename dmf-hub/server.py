@@ -469,6 +469,8 @@ from financeiro_unico_v19 import router as financeiro_unico_router
 app.include_router(financeiro_unico_router)
 from arquivos_v194 import router as arquivos_v194_router
 app.include_router(arquivos_v194_router)
+from contas_v195 import router as contas_v195_router
+app.include_router(contas_v195_router)
 
 @app.get("/razao")
 async def razao_page():
