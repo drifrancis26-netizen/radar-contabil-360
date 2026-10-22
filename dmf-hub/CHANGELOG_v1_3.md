@@ -198,8 +198,8 @@ Testado com o extrato Itaú e o financeiro Gerente MAX de agosto/2026 da SC AGRO
 - Testes: 205 passando (PDFs sintéticos no layout do Itaú e do Gerente MAX; teste opcional com os PDFs reais
   via DMF_TEST_DOCUMENTS).
 
-## v1.9.4 (protótipo, em validação) — trocas de tela sem "pulos"
-Ramo `prototipo/transicoes`, ainda não incorporado.
+## v1.9.4 — trocas de tela sem "pulos" e Conciliação mais rápida de usar
+### Telas
 - **Conteúdo aparece pronto**: cada tela mostra a barra e o título na hora e revela o conteúdo de uma vez,
   com um esmaecimento de 0,16 s, quando os dados da primeira carga chegam (teto de ~1 s). Fim dos
   "pulos" de layout: índice CLS medido caiu para 0 em todas as ferramentas (antes: Radar 1,14; Painel 0,31;
@@ -212,8 +212,7 @@ Ramo `prototipo/transicoes`, ainda não incorporado.
 - **Opcional**: transição entre ferramentas pelo próprio navegador (sublinhado amarelo desliza, conteúdo
   esmaece). Liga com `?transicao=1` em qualquer endereço e desliga com `?transicao=0`. Custa ~0,2 s por troca.
 
-## v1.9.4 (protótipo, em validação) — Conciliação mais rápida de usar
-Ramo `prototipo/usabilidade` (inclui o protótipo de transições), ainda não incorporado.
+### Conciliação
 - **Lançamentos agrupados** (visão padrão; "Linha a linha" continua disponível): parecidos viram um grupo
   (mesmo cliente/fornecedor, ou mesmas 3 primeiras palavras do histórico, no mesmo sentido), com quantidade,
   total, quantos já aprovados e a conta. "Aprovar 25" aprova o grupo com a conta digitada ou com a sugerida
@@ -227,3 +226,4 @@ Ramo `prototipo/usabilidade` (inclui o protótipo de transições), ainda não i
   Domínio e abre a prévia no quadro certo (vários de uma vez); Razão, Balancete, Comparativo e Resumo por
   Acumulador dizem em que ferramenta entram. O reconhecimento agora distingue as notas da Domínio e o Razão
   (antes caíam como financeiro) e lê só as 2 primeiras páginas.
+- Testes: 207 passando.
