@@ -401,7 +401,8 @@
     sel.innerHTML = list.length ? list.map(x => `<option value="${esc(x.id)}">${esc(periodLabel(x))} · ${esc(x.count)} mov. · ${x.origem === 'financeiro' ? 'sem extrato (só financeiro)' : esc(shortName(x.filename))}</option>`).join('') : '<option value="">Nenhum arquivo salvo nesta conta</option>';
     sel.value = S.sel[kind] || ''; sel.disabled = !list.length;
     if (!S.busy[kind]) renderSummary(kind);
-    if (kind === 'bank') updateSoFin();
+    updateSoFin();                              // o link do modo só financeiro depende dos dois quadros
+    const del = part(kind, 'del'); if (del) del.hidden = !S.sel[kind];
   }
   function renderSummary(kind) {
     const body = part(kind, 'body'), cur = S.sources[kind].find(x => x.id === S.sel[kind]);
@@ -416,6 +417,7 @@
     const s = slot(kind), input = part(kind, 'file'), saved = part(kind, 'saved');
     const go = f => (kind === 'fiscal' ? previewFiscal : preview)(kind, f);
     if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); if (kind === 'bank') pairFinance(); autoRun(); });
+    const del = part(kind, 'del'); if (del) del.addEventListener('click', () => excluirArquivo(kind));
     input.addEventListener('change', () => { if (input.files[0]) go(input.files[0]); input.value = ''; });
     s.addEventListener('dragover', e => { e.preventDefault(); if (!s.classList.contains('off')) s.classList.add('dragover'); });
     s.addEventListener('dragleave', () => s.classList.remove('dragover'));
@@ -526,6 +528,42 @@
         catch (e) { failBody('fiscal', e, renderFiscal); toast(e.message, true); }
       };
     } catch (e) { failBody('fiscal', e, renderFiscal); }
+  }
+
+  /* ---------------- v1.9.4 — excluir extrato ou financeiro importado ---------------- */
+  async function excluirArquivo(kind) {
+    const id = S.sel[kind]; if (!id) return;
+    const cur = S.sources[kind].find(x => x.id === id) || {};
+    const tipo = kind === 'bank' ? 'extrato' : 'financeiro';
+    const base = '/api/v18/company/' + enc(S.cid) + '/arquivos/' + tipo + '/' + enc(id);
+    let imp;
+    try { imp = await api(base + '/impacto'); } catch (e) { toast(e.message, true); return; }
+    const nome = imp.virtual ? 'o modo só financeiro' : tipo === 'extrato' ? 'o extrato' : 'o relatório financeiro';
+    $('delTitle').textContent = `Excluir ${nome} de ${imp.periodo}?`;
+    const itens = [`<li><b>${esc(imp.movimentos)}</b> movimento(s) saem da Conciliação.</li>`];
+    if (imp.aprovados) itens.push(`<li><b>${esc(imp.aprovados)}</b> lançamento(s) aprovado(s) saem do arquivo da Domínio. Se você já importou esse arquivo na Domínio, os lançamentos continuam lá.</li>`);
+    if (imp.respostas_cliente) itens.push(`<li><b>${esc(imp.respostas_cliente)}</b> resposta(s) do cliente ligadas a este extrato também saem.</li>`);
+    if (imp.modo_so_financeiro && imp.modo_so_financeiro.length) itens.push(`<li>O <b>modo só financeiro</b> feito com este relatório também sai.</li>`);
+    if (!imp.virtual) itens.push('<li>O arquivo original continua guardado na pasta da empresa: dá para importar de novo depois.</li>');
+    $('delInfo').innerHTML = `<p class="del-file">${esc(imp.virtual ? 'Sem extrato · saldos informados por você' : imp.arquivo)}</p><ul class="del-list">${itens.join('')}</ul>
+      ${tipo === 'extrato' && !imp.virtual ? '<p class="small muted">Depois de excluir, use "Não tenho o extrato: usar só o financeiro" para trabalhar só com o financeiro.</p>' : ''}`;
+    $('delOk').textContent = imp.virtual ? 'Excluir modo só financeiro' : tipo === 'extrato' ? 'Excluir extrato' : 'Excluir financeiro';
+    $('delErr').hidden = true;
+    const d = $('delDialog');
+    $('delForm').onsubmit = async e => {
+      if (e.submitter && e.submitter.value === 'cancel') return;
+      e.preventDefault(); $('delOk').disabled = true;
+      try {
+        await api(base + '/excluir', { method: 'POST', json: { confirmado: true } });
+        d.close('ok');
+        S.sel[kind] = ''; S.review = null; S.motor = null;
+        await refreshSources();
+        toast(`${imp.virtual ? 'Modo só financeiro' : tipo === 'extrato' ? 'Extrato' : 'Relatório financeiro'} de ${imp.periodo} excluído.` + (tipo === 'extrato' && !imp.virtual && !S.sources.bank.length ? ' Agora você pode usar só o financeiro.' : ''));
+        autoRun();
+      } catch (x) { $('delErr').textContent = x.message; $('delErr').hidden = false; }
+      finally { $('delOk').disabled = false; }
+    };
+    d.showModal();
   }
 
   /* ---------------- modo só financeiro (v1.9.2) ---------------- */

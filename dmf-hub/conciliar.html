@@ -59,7 +59,7 @@
     <article class="slot" id="slot-bank" data-kind="bank">
       <header class="slot-head">
         <h2>Extrato bancário</h2>
-        <label class="slot-saved"><span class="sr-only">Extrato salvo</span><select data-role="saved"></select></label>
+        <label class="slot-saved"><span class="sr-only">Extrato salvo</span><select data-role="saved"></select></label><button type="button" class="btn link del-link" data-role="del" hidden title="Excluir este extrato importado">Excluir</button>
       </header>
       <div class="slot-body" data-role="body"></div>
       <label class="drop" data-role="drop">
@@ -72,7 +72,7 @@
     <article class="slot" id="slot-finance" data-kind="finance">
       <header class="slot-head">
         <h2>Relatório financeiro</h2>
-        <label class="slot-saved"><span class="sr-only">Financeiro salvo</span><select data-role="saved"></select></label>
+        <label class="slot-saved"><span class="sr-only">Financeiro salvo</span><select data-role="saved"></select></label><button type="button" class="btn link del-link" data-role="del" hidden title="Excluir este financeiro importado">Excluir</button>
       </header>
       <div class="slot-body" data-role="body"></div>
       <label class="drop" data-role="drop">
@@ -163,6 +163,18 @@
     <div class="dialog-actions">
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
       <button value="ok" class="btn primary" id="sfOk">Usar só o financeiro</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="delDialog" class="dialog" aria-labelledby="delTitle">
+  <form method="dialog" id="delForm">
+    <h2 id="delTitle">Excluir extrato?</h2>
+    <div id="delInfo"></div>
+    <p id="delErr" class="err small" hidden></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
+      <button value="ok" class="btn danger" id="delOk">Excluir</button>
     </div>
   </form>
 </dialog>

@@ -555,8 +555,10 @@ async def audit_movement(company_id:str,req:Request):
             raise HTTPException(422,'Envie Comparativo de Movimento nativo do Domínio em PDF')
         raw=await f.read(MAX_BYTES+1)
         if len(raw)>MAX_BYTES:raise HTTPException(413,'Arquivo acima de 15 MB')
-        try:parsed=parse_dominio_pdf(raw,f.filename,'contabil')
-        except Exception as ex:raise HTTPException(422,'Comparativo não reconhecido ou inconsistente: '+str(ex)) from ex
+        try:
+            from starlette.concurrency import run_in_threadpool      # 60+ páginas levam ~20 s: não trava as outras telas
+            parsed=await run_in_threadpool(parse_dominio_pdf,raw,f.filename,'contabil')
+        except Exception as ex:raise HTTPException(422,'Não consegui ler este Comparativo de Movimento. '+str(ex).rstrip('.')+'.') from ex
         with _db() as db:
             cnpj=company_record(db,id)[0]
             if re.sub(r'\D','',parsed.cnpj)!=cnpj:raise HTTPException(409,'CNPJ do Comparativo diferente da empresa selecionada')

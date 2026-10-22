@@ -535,14 +535,23 @@
   $('btnImport').onclick = openImport;
   async function upload(kind, file) {
     const em = document.querySelector(`[data-status="${kind}"]`);
-    em.className = ''; em.textContent = `Lendo "${file.name}"…`;
+    em.className = ''; em.textContent = `Lendo "${file.name}"…` + (file.size > 2 * 1048576 ? ' Relatório grande: pode levar até 1 minuto.' : '');
     try {
       const f = new FormData(); f.append('file', file);
       const url = kind === 'cmp' ? `/api/v4/company/${enc(S.cid)}/audit/movement` : `/api/v5/company/${enc(S.cid)}/audit`;
       const r = await api(url, { method: 'POST', body: f });
       em.textContent = kind === 'cmp' ? `Importado: ${(r.periods || []).length} meses.` : `Importado: ${(r.metadata || {}).count || ''} contas, ${(r.metadata || {}).start || ''} a ${(r.metadata || {}).end || ''}.`;
       await load(S.cid); await loadReports();
-    } catch (e) { em.className = 'err'; em.textContent = e.message; }
+    } catch (e) {
+      // v1.9.4: erro em caixa própria, com o motivo e o que fazer (antes era uma linha vermelha corrida)
+      const msg = String(e.message || '').replace(/^Não consegui ler este Comparativo de Movimento\.\s*/, '');
+      const dica = /CNPJ/.test(msg) ? 'Confira se o relatório é desta empresa.'
+        : /protegido|senha/i.test(msg) ? 'Exporte de novo da Domínio sem senha.'
+        : /digitalizado|camada de texto/i.test(msg) ? 'Exporte da Domínio direto em PDF (não escaneado).'
+        : 'Exporte de novo da Domínio em PDF, do mesmo período do Balancete. Se continuar, me envie o arquivo.';
+      em.className = 'imp-err';
+      em.innerHTML = `<b>Não deu para importar este arquivo.</b><span>${esc(msg)}</span><span class="tip">${esc(dica)}</span>`;
+    }
   }
   document.querySelectorAll('.imp-drop').forEach(z => {
     const inp = z.querySelector('input');

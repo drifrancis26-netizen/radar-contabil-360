@@ -240,5 +240,18 @@ Testado com o extrato Itaú e o financeiro Gerente MAX de agosto/2026 da SC AGRO
 ### Contas bancárias
 - **Selo do banco** ao lado do nome (IT, SA, BR, BB, CX, BTG…), reconhecido pelo COMPE ou pelo nome, nas cores
   do Saldovera.
-- Testes: 210 passando.
+### Testes com os 7 documentos da SC AGRO
+- **Comparativo de Movimento — correção de valor**: valores mensais de R$ 100 milhões ou mais encostam no valor
+  da coluna anterior no PDF e o leitor perdia o primeiro dígito (SC AGRO: R$ 700 mi a menos de receita e R$ 500 mi
+  a menos de custos; a conferência Comparativo × Balancete do Radar acusava). Agora a linha inteira é lida e cada
+  valor tem de terminar na borda da sua coluna. O Comparativo da Grãos é lido igual ao de antes.
+- **Comparativo com qualquer número de meses** (antes só 8 ou 12; SC AGRO tem jan–set = 9) e com até 400 páginas
+  (antes 60; SC AGRO tem 63). A leitura (~15 s) não trava as outras telas.
+- **Mensagem de erro do Radar** ao importar relatório: caixa com o motivo e o que fazer, em vez de uma linha
+  vermelha corrida.
+- **Excluir extrato ou relatório financeiro** na Conciliação (botão "Excluir" ao lado da lista): mostra antes o que
+  sai (movimentos, lançamentos aprovados, respostas do cliente, modo só financeiro ligado) e só exclui com
+  confirmação. O arquivo original continua guardado; a exclusão fica na trilha de auditoria.
+- O link "usar só o financeiro" aparecia só depois de trocar de extrato em alguns casos; agora aparece ao abrir.
+- Testes: 213 passando.
 

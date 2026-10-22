@@ -18,7 +18,7 @@ from functools import lru_cache
 import pdfplumber
 from engine import ValidationError, parse_money, periods_between
 
-MAX_PDF_PAGES=60
+MAX_PDF_PAGES=400   # v1.9.4: Comparativo consolidado da SC AGRO tem 63 páginas
 CNPJ_PATTERN=re.compile(r'\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}')
 CODE_FISCAL=re.compile(r'\d{4}')
 FISCAL_AMOUNT=re.compile(r'\d+,\d{2}')
@@ -151,8 +151,13 @@ def _accounting(doc,name,digest):
         words=_words(p)
         header=sorted((w for w in words if 45<w['top']<69 and MONTH_HEADER.fullmatch(w['text'])),key=lambda w:w['x0'])
         periods=[w['text'][3:]+'-'+w['text'][:2] for w in header]
-        if len(periods) not in (8,12) or len(set(periods))!=len(periods):
-            raise ValidationError(f'Página {index+1}: esperadas 8 ou 12 colunas mensais')
+        # v1.9.4: o Comparativo traz uma coluna por mês do período pedido (SC AGRO: jan–set = 9 colunas);
+        # antes só 8 ou 12 eram aceitas. Exige meses sem repetição e em sequência.
+        if not 1<=len(periods)<=12 or len(set(periods))!=len(periods):
+            raise ValidationError(f'Página {index+1}: colunas mensais não reconhecidas no cabeçalho')
+        seq=[int(x[:4])*12+int(x[5:])-1 for x in periods]
+        if any(b-a!=1 for a,b in zip(seq,seq[1:])):
+            raise ValidationError(f'Página {index+1}: meses fora de sequência no cabeçalho ({", ".join(periods)})')
         if first_header is None:first_header=periods
         if first_header!=periods:
             raise ValidationError(f'Página {index+1}: competências inconsistentes no cabeçalho')
@@ -168,16 +173,23 @@ def _accounting(doc,name,digest):
                 raise ValidationError(f'Página {index+1}, conta {code}: linha contábil ilegível')
             from collections import Counter
             baseline=Counter(round(c['top'],2) for c in baseline_candidates).most_common(1)[0][0]
+            # v1.9.4: valores de 100 milhões ou mais passam da largura da coluna e encostam no valor anterior
+            # ("48 954 909,32C127 494 782,10C"). Cortar pela borda da coluna perdia o "1" da frente (a SC AGRO
+            # ficou com R$ 700 mi a menos de receita). Agora a linha inteira é lida de uma vez e separada pelo
+            # formato do valor (",dd" + C/D); cada valor tem de terminar na borda direita da sua coluna.
+            glifos=sorted((c for c in _near_chars(p,baseline,0.055)
+                           if header[0]['x0']-21<=c['x0']<rights[-1]+0.6 and c['text'] in '0123456789,CD'),key=lambda c:c['x0'])
+            texto=''.join(c['text'] for c in glifos)
+            achados=list(re.finditer(r'(\d+,\d{2})([CD]?)',texto))
+            if len(achados)!=len(periods) or achados and (achados[0].start()!=0 or any(a.end()!=b.start() for a,b in zip(achados,achados[1:])) or achados[-1].end()!=len(texto)):
+                raise ValidationError(f'Página {index+1}, conta {code}: {len(achados)} valores lidos para {len(periods)} meses')
             row=[]
-            for j,period in enumerate(periods):
-                left=header[0]['x0']-21 if j==0 else rights[j-1]+2
-                right=rights[j]+0.6
-                val=_digits_at(p,baseline,left,right,baseline_tolerance=0.055,allow_nature=True)
-                match=ACCOUNT_AMOUNT.fullmatch(val)
-                if not match:
-                    raise ValidationError(f'Página {index+1}, conta {code}, mês {period}: valor não reconhecido')
-                row.append({'codigo':code,'competencia':period,'valor':_currency(match.group(1)),
-                            'natureza':match.group(2),'pagina':index+1,'linha_pdf_y':round(y,1)})
+            for j,(period,m) in enumerate(zip(periods,achados)):
+                fim=glifos[m.end()-1]['x1']
+                if abs(fim-rights[j])>3:
+                    raise ValidationError(f'Página {index+1}, conta {code}, mês {period}: valor fora da coluna')
+                row.append({'codigo':code,'competencia':period,'valor':_currency(m.group(1)),
+                            'natureza':m.group(2),'pagina':index+1,'linha_pdf_y':round(y,1)})
             entries.extend(row)
     if not entries:raise ValidationError('Nenhuma conta contábil reconhecida')
     if len(entries)!=len({(e['codigo'],e['competencia']) for e in entries}):

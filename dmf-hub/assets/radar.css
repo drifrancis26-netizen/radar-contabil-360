@@ -274,3 +274,7 @@ body.present .hint-present{display:block}
   :root[data-theme="dark"] .ind-sit{color:hsl(var(--h) 75% 72%);background:hsl(var(--h) 45% 18%)}
 }
 @media print{.ind-scale b{transition:none}}
+/* v1.9.4: erro de importação legível */
+.imp-drop em.imp-err{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding:10px 12px;border-radius:var(--r-md);background:var(--neg-soft);border:1px solid color-mix(in srgb,var(--neg) 30%,transparent);font-style:normal;font-size:var(--fs-sm);color:var(--ink-2);line-height:1.45}
+.imp-drop em.imp-err b{color:var(--neg);font-weight:600}
+.imp-drop em.imp-err .tip{color:var(--muted)}

@@ -449,3 +449,12 @@ table.lanc.grp{width:100%}
 .bank-seal{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;background:var(--brand-soft);color:var(--brand-ink);
   border:1px solid var(--brand-line);font:700 11px/1 var(--font);letter-spacing:.02em}
 .bank-seal[data-n="3"]{font-size:9.5px;letter-spacing:0}
+/* excluir arquivo importado */
+.slot-head{gap:10px}
+.del-link{color:var(--neg);font-size:var(--fs-sm);padding:4px 6px;height:auto}
+.del-link:hover{text-decoration:underline}
+.del-file{font-weight:600;color:var(--ink);word-break:break-all}
+.del-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm);color:var(--ink-2)}
+.btn.danger{background:var(--neg);color:#fff;border-color:var(--neg)}
+.btn.danger:hover{filter:brightness(.92)}
+.btn.danger:disabled{opacity:.6}
