@@ -31,12 +31,15 @@
   el.setAttribute('aria-label', 'Navegação');
   // dentro de uma ferramenta, voltar leva ao painel da empresa (as ferramentas); no painel, à lista de empresas
   const back = active === 'painel' ? ['/', 'Empresas', 'Voltar à lista de empresas'] : ['/empresa' + q(cid), 'Ferramentas', 'Voltar às ferramentas da empresa'];
-  el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><img class="ab-mark" src="/assets/brand/saldovera-simbolo.svg" width="28" height="28" alt=""><span class="ab-name">${APP}</span></a>` +
+  el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#2F4BD8"/><path d="M33.5 12.5H19.5a5 5 0 0 0 -5 5" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M14.5 24H33.5" fill="none" stroke="#FFE066" stroke-width="6" stroke-linecap="round"/><path d="M33.5 30.5a5 5 0 0 1 -5 5H14.5" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg><span class="ab-name">${APP}</span></a>` +
     (home ? '' : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
-      <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
+      <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
   const tb = document.getElementById('abTheme');
   const paintTheme = () => { const dark = window.SVTheme && SVTheme.get() === 'dark'; tb.innerHTML = dark ? SUN : MOON; tb.title = dark ? 'Modo claro' : 'Modo escuro'; tb.setAttribute('aria-label', tb.title); };
-  if (tb) { paintTheme(); tb.onclick = () => { if (window.SVTheme) { SVTheme.toggle(); paintTheme(); } }; document.addEventListener('sv-theme', paintTheme); }
+  // v1.9.4: a troca claro/escuro é um esmaecimento curto (View Transitions), não um corte seco
+  const trocar = () => { SVTheme.toggle(); paintTheme(); };
+  const suave = () => document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (tb) { paintTheme(); tb.onclick = () => { if (!window.SVTheme) return; if (suave()) { document.documentElement.classList.add('sv-theme-swap'); document.startViewTransition(trocar).finished.finally(() => document.documentElement.classList.remove('sv-theme-swap')); } else trocar(); }; document.addEventListener('sv-theme', paintTheme); }
   /* v1.9 — "onde está esse valor?": uma busca em extrato, financeiro, notas, Razão e Balancete */
   if (!home) {
     const FONTE = { extrato: 'Extrato', financeiro: 'Financeiro', nota_saidas: 'Nota de saída', nota_entradas: 'Nota de entrada', razao: 'Razão', balancete: 'Balancete' };

@@ -113,12 +113,16 @@
 
   async function load(cid) {
     remember(cid);
-    fechamento(cid);
+    // v1.9.4: tudo o que não depende de outra resposta sai junto (antes eram 5 esperas em fila)
+    const pFech = fechamento(cid);
     const C = '/api/v3/company/' + enc(cid);
+    const P = '/api/v15/company/' + enc(cid) + '/perfil';
+    const pCfg = get('/api/v11/company/' + enc(cid) + '/motor/config'), pRadar = get('/api/v12/company/' + enc(cid) + '/radar');
+    const pRazao = get('/api/v14/company/' + enc(cid) + '/razao'), pPerfil = get(P), pFiscal = get('/api/v16/company/' + enc(cid) + '/fiscal');
     const [info, imports, docs] = await Promise.all([get(C), get('/api/v9/company/' + enc(cid) + '/imports'), get('/api/v5/company/' + enc(cid) + '/documents')]);
     const plan = info && info.plan, banks = (info && info.banks) || [];
-    const [cfg, radar] = plan ? await Promise.all([get('/api/v11/company/' + enc(cid) + '/motor/config'), get('/api/v12/company/' + enc(cid) + '/radar')]) : [null, null];
-    const razao = await get('/api/v14/company/' + enc(cid) + '/razao');
+    const [cfg, radar] = plan ? await Promise.all([pCfg, pRadar]) : [null, null];
+    const razao = await pRazao;
     const co = info ? info.company : { name: '', cnpj: '' };
     $('title').textContent = co.name;
     $('coId').textContent = 'CNPJ ' + cnpj(co.cnpj);
@@ -128,8 +132,7 @@
     const last = k => (src[k] || []).slice().sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')))[0];
     const bank = last('bank');
     const bal = radar && radar.balancete, cmp = radar && radar.comparativo;
-    const P = '/api/v15/company/' + enc(cid) + '/perfil';
-    let pf = await get(P);
+    let pf = await pPerfil;
     const pinta = () => perfil(pf, co, !plan, async () => {
       $('pfAct').disabled = true; $('pfAct').textContent = 'Consultando…';
       const r = await fetch(P, { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': CSRF } });
@@ -143,7 +146,7 @@
     const state = (k, html) => { const e = document.querySelector(`[data-state="${k}"]`); if (e) e.innerHTML = html; };
     state('conc', bank ? `<span class="dot ok"></span><b>${esc(mes(bank.end))}</b> · ${esc(bank.bank_name || '')}` : `<span class="dot wait"></span>Importar o extrato do mês`);
     const q = '?c=' + enc(cid);
-    get('/api/v16/company/' + enc(cid) + '/fiscal').then(fx => {
+    pFiscal.then(fx => {
       if (!fx) return;
       const u = fx.ultima, rs = (u && u.results) || [], div = rs.filter(x => x.status === 'divergente').length;
       if (u) state('fiscal', `<span class="dot ${div ? 'wait' : 'ok'}"></span>${div ? `<b>${div} grupo(s) com diferença</b>` : '<b>Tudo conciliado</b>'} · última conferência em ${esc(br(String(u.em || '').slice(0, 10)))}`);
@@ -184,6 +187,8 @@
     const list = ((docs && docs.documents) || []).slice().sort((a, b) => String(b.created_at || b.imported_at || '').localeCompare(String(a.created_at || a.imported_at || ''))).slice(0, 12);
     $('docs').innerHTML = list.length ? `<table class="docs"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Importado</th><th></th></tr></thead><tbody>${list.map(d => `<tr><td title="${esc(d.filename)}">${esc(String(d.filename || '').replace(/^[0-9a-f]{8}-/, ''))}</td><td class="k">${esc(KIND[d.kind] || d.kind)}</td><td class="d">${esc(br(String(d.created_at || d.imported_at || '').slice(0, 10)))}</td><td>${d.url ? `<a href="${esc(d.url)}">Baixar</a>` : ''}</td></tr>`).join('')}</tbody></table>`
       : '<div class="empty-docs">Nenhum documento importado para esta empresa.</div>';
+    await pFech;
+    if (window.SVReveal) SVReveal.done();     // cabeçalho, fechamento e ferramentas aparecem juntos
   }
   boot();
 })();

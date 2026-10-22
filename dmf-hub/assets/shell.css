@@ -25,7 +25,7 @@ button,select,input{font:inherit;color:inherit}
 .ab-tabs a{position:relative;display:flex;align-items:center;height:56px;padding:0 12px;color:var(--night-ink);text-decoration:none;font-size:var(--fs-sm);font-weight:500;white-space:nowrap}
 .ab-tabs a:hover{color:#fff}
 .ab-tabs a[aria-current="page"]{color:#fff}
-.ab-tabs a[aria-current="page"]::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--mark)}
+.ab-tabs a[aria-current="page"] .ab-ind{position:absolute;left:12px;right:12px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--mark);view-transition-name:sv-tab}
 .ab-theme{margin-left:auto;flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:var(--r-md);border:1px solid var(--night-3);background:transparent;color:var(--night-ink);cursor:pointer}
 .ab-tabs+.ab-theme{margin-left:6px}
 .ab-theme:hover{background:var(--night-2);color:#fff}
@@ -129,3 +129,35 @@ a.svf-row:hover,a.svf-row:focus{background:var(--brand-soft);outline:none}
 body.svf-open{overflow:hidden}
 @media screen{:root[data-theme="dark"] .svf-src.s-razao{background:#3A3016;color:#F2CF6B}:root[data-theme="dark"] .svf-src.s-balancete{background:#163A2A;color:#7BD8A8}}
 @media (max-width:900px){.ab-find span,.ab-find kbd{display:none}.svf-row{grid-template-columns:minmax(0,1fr) auto}.svf-src,.svf-d{display:none}}
+
+/* ---------------------------------------------------------------- movimento (v1.9.4)
+   Referências: IBM Carbon (movimento "produtivo": 70–240 ms, curvas de entrada/saída) e Windows Fluent
+   (83/167/250 ms; entra desacelerando, sai acelerando). Telas de trabalho: movimento curto e discreto. */
+:root{--dur-1:90ms;--dur-2:160ms;--dur-3:240ms;
+  --ease-std:cubic-bezier(.2,0,.38,.9);--ease-in:cubic-bezier(0,0,.38,.9);--ease-out:cubic-bezier(.2,0,1,.9)}
+/* a barra superior é desenhada antes da primeira pintura (nav.js logo após #appbar); reserva a altura por segurança */
+#appbar:empty{display:block;height:56px;background:var(--night)}
+/* troca de ferramenta com transição do navegador (opcional, theme.js liga com ?transicao=1): a barra fica
+   parada, o sublinhado amarelo desliza até a aba nova e só o conteúdo esmaece. Custa ~0,2 s na troca. */
+.appbar{view-transition-name:sv-appbar}
+::view-transition-group(sv-appbar){animation:none}
+::view-transition-old(sv-appbar){display:none}
+::view-transition-new(sv-appbar){animation:none}
+::view-transition-group(sv-tab){animation-duration:var(--dur-3);animation-timing-function:var(--ease-std)}
+::view-transition-old(root){animation:var(--dur-1) var(--ease-out) both sv-sai}
+::view-transition-new(root){animation:var(--dur-2) var(--ease-in) both sv-entra}
+@keyframes sv-sai{to{opacity:0}}
+@keyframes sv-entra{from{opacity:0}}
+/* claro/escuro: esmaecimento simples de toda a tela */
+html.sv-theme-swap::view-transition-old(root){animation:var(--dur-3) var(--ease-std) both sv-sai}
+html.sv-theme-swap::view-transition-new(root){animation:var(--dur-3) var(--ease-std) both sv-entra}
+/* revelação: o conteúdo só aparece com os dados prontos (theme.js), sem empurrar nada na frente do usuário */
+html.sv-wait main{visibility:hidden}
+html.sv-in main{animation:sv-revela var(--dur-2) var(--ease-in) both}
+@keyframes sv-revela{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  @view-transition{navigation:none}
+  html.sv-wait main{visibility:visible}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
+}
+@media print{html.sv-wait main{visibility:visible}}

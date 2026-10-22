@@ -197,3 +197,17 @@ Testado com o extrato Itaú e o financeiro Gerente MAX de agosto/2026 da SC AGRO
   mostra a conferência dia a dia e quanto da diferença é arredondamento do próprio financeiro.
 - Testes: 205 passando (PDFs sintéticos no layout do Itaú e do Gerente MAX; teste opcional com os PDFs reais
   via DMF_TEST_DOCUMENTS).
+
+## v1.9.4 (protótipo, em validação) — trocas de tela sem "pulos"
+Ramo `prototipo/transicoes`, ainda não incorporado.
+- **Conteúdo aparece pronto**: cada tela mostra a barra e o título na hora e revela o conteúdo de uma vez,
+  com um esmaecimento de 0,16 s, quando os dados da primeira carga chegam (teto de ~1 s). Fim dos
+  "pulos" de layout: índice CLS medido caiu para 0 em todas as ferramentas (antes: Radar 1,14; Painel 0,31;
+  Fiscal 0,29; Razão 0,12; Conciliação 0,11; Demonstrativos 0,06).
+- **Barra superior estável**: desenhada antes da primeira pintura e com o símbolo embutido (não pisca).
+- **Painel mais rápido**: as 8 consultas da tela saem juntas em vez de 5 esperas em fila.
+- **Claro/escuro com esmaecimento** de 0,24 s em vez de corte seco.
+- **Tokens de movimento** (`--dur-1/2/3`, curvas de entrada/saída) com base na IBM Carbon e na Microsoft Fluent;
+  tudo desligado com "reduzir movimento" do Windows.
+- **Opcional**: transição entre ferramentas pelo próprio navegador (sublinhado amarelo desliza, conteúdo
+  esmaece). Liga com `?transicao=1` em qualquer endereço e desliga com `?transicao=0`. Custa ~0,2 s por troca.
