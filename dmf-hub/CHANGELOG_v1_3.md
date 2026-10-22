@@ -152,3 +152,20 @@ Primeira leva das propostas validadas (documento "Saldovera — propostas de mel
 - **Radar: "Índices financeiros"** (antes "Indicadores"), cada índice com cor contínua de vermelho (ruim)
   a verde (bom) por faixas gerais de referência, rótulo ruim / atenção / bom e a faixa no tooltip.
 - Testes: 184 passando.
+
+## v1.9.2 — modo só financeiro, com conferência de saldo
+- **Conciliação sem extrato**: no quadro "Extrato bancário", o botão "Não tenho o extrato: usar só o
+  financeiro" transforma o relatório financeiro do mês na lista de movimentos a classificar (a pessoa e a
+  descrição do financeiro já entram, e as regras, a memória e as notas da Domínio continuam valendo).
+  Nada é aprovado sozinho e o arquivo da Domínio só leva o que você aprovar.
+- **A prova passa a ser o saldo**: saldo inicial da conta + movimento do financeiro = saldo esperado, comparado
+  com o saldo final que o banco mostra (digitado na janela). O saldo inicial vem do Balancete do mês anterior;
+  se não houver, do saldo impresso no próprio financeiro; ou do que você digitar. Se o financeiro e o
+  Balancete discordarem no saldo de abertura, a tela avisa.
+- **Se não fecha**: a tela diz o valor da diferença e, havendo extrato real do mesmo período importado, lista
+  o que só o banco tem (tarifa, rendimento, IOF) e quanto da diferença é só de centavos.
+- O fechamento do mês passa a contar o mês feito só pelo financeiro ("n de m contas, x só pelo financeiro") e
+  o item "Saldo do banco confere com o Balancete" usa o saldo informado.
+- Internamente: o financeiro vira um "extrato virtual" (origem `financeiro`), então decisões, memória e
+  exportação seguem o mesmo caminho de sempre. Rotas novas em `/api/v17/.../financeiro-unico`.
+- Testes: 195 passando.

@@ -36,6 +36,9 @@ def _entry(source, row, company_id, bank_names):
         'original_url': ('/api/v2/download/'+id_+'?company_id='+company_id) if source == 'bank' else
                         ('/api/v5/company/'+company_id+'/source/'+id_),
         'requires_review': bool(warnings) or bool(m.get('requires_review')),
+        'origem': m.get('origem') or '',
+        'finance_source_id': m.get('finance_source_id') or '',
+        'saldo_final': m.get('saldo_final') or None,
     }
 
 

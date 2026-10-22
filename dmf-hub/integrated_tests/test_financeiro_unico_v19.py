@@ -1,0 +1,153 @@
+"""v1.9.2 — modo só financeiro: o financeiro vira a lista de movimentos e o saldo do banco é a prova.
+Dados sintéticos (reaproveita a empresa de teste do motor contábil: extrato real de julho com 3 movimentos,
+financeiro com 1; o banco tem uma tarifa e um Pix que o financeiro não registra)."""
+import json
+
+from test_v109_motor import client, PARAMS  # noqa: F401  (fixture: empresa 'a')
+
+from hub_api import _db
+
+URL = '/api/v17/company/a/financeiro-unico'
+
+
+def _periodo(db):
+    """O relatório real traz o período impresso (a fixture do motor não traz)."""
+    db.execute("UPDATE v08_sources SET metadata_json=? WHERE id='fn'", (json.dumps({'bank_id': 'bk', 'start': '2026-07-01', 'end': '2026-07-31'}),))
+
+
+def _criar(t, h, **kw):
+    body = {'finance_source_id': 'fn'}
+    body.update(kw)
+    return t.post(URL, json=body, headers=h)
+
+
+def _balancete(db, rid, inicio, fim, codigo, saldo_atual, saldo_anterior='0'):
+    import hub_v1
+    hub_v1.tables(db)
+    reg = {'metadata': {'start': inicio, 'end': fim}, 'rows': [
+        {'codigo': codigo, 'classificacao': '1.1.1.02.002', 'descricao': 'BANCO TESTE', 'saldo_anterior_relatorio': saldo_anterior,
+         'debito': '0', 'credito': '0', 'saldo_atual': saldo_atual, 'analitica': 'SIM'}]}
+    db.execute('INSERT INTO analysis_v1 VALUES (?,?,?,?,?,?,?,?)', (rid, 'a', 'balancete', rid * 8, 'v', rid + '.pdf', json.dumps(reg), '2026-08-05'))
+
+
+def test_exige_csrf_e_financeiro_vinculado_a_conta(client):
+    t, h = client
+    assert t.post(URL, json={'finance_source_id': 'fn'}).status_code == 403
+    assert _criar(t, h, finance_source_id='nao-existe').status_code == 404
+    with _db() as db:
+        db.execute("UPDATE v08_sources SET metadata_json='{}' WHERE id='fn'")
+    r = _criar(t, h)
+    assert r.status_code == 409 and 'conta bancária' in r.json()['detail']
+
+
+def test_saldo_invalido_e_extrato_real_recusados(client):
+    t, h = client
+    r = _criar(t, h, saldo_final={'valor': 'abc'})
+    assert r.status_code == 422
+    assert t.get(f'{URL}/up').status_code == 409      # extrato do banco não tem conferência de modo financeiro
+
+
+def test_sem_saldo_fica_sem_dado_e_nada_e_aprovado(client):
+    t, h = client
+    r = _criar(t, h)
+    assert r.status_code == 200
+    c = r.json()['conferencia']
+    assert c['status'] == 'sem_dado' and c['movimentos'] == 1 and c['saldo_banco'] is None
+    assert 'nada' in r.json()['scope'].lower() or 'nenhum' in r.json()['scope'].lower()
+
+
+def test_saldo_inicial_digitado_mais_movimento_igual_ao_banco(client):
+    t, h = client
+    c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1.100,00', 'data': '2026-07-31'}).json()['conferencia']
+    assert c['status'] == 'ok' and c['saldo_esperado'] == '1100.00' and c['saldo_inicial_origem'] == 'informado'
+    assert c['diferenca'] == '0.00' and c['faltam'] == []
+
+
+def test_diferenca_lista_o_que_so_o_banco_tem(client):
+    """Banco mostra 1.020,04 (100 + 1000 - 2,96 - 77): o financeiro não tem a tarifa nem o Pix."""
+    t, h = client
+    c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04', 'data': '2026-07-31'}).json()['conferencia']
+    assert c['status'] == 'divergente' and c['diferenca'] == '-79.96'
+    assert c['faltam_qtd'] == 2 and c['faltam_total'] == '-79.96'
+    assert {x['descricao'] for x in c['faltam']} == {'Tarifa Avulsa Envio Pix', 'Pix Enviado DESCONHECIDO'}
+
+
+def test_saldo_inicial_vem_do_balancete_do_mes_anterior(client):
+    t, h = client
+    with _db() as db:
+        _periodo(db)
+        _balancete(db, 'b0', '01/06/2026', '30/06/2026', '9', '250.00')
+    c = _criar(t, h, saldo_final={'valor': '1250,00'}).json()['conferencia']
+    assert c['saldo_inicial'] == '250.00' and c['saldo_inicial_origem'] == 'balancete' and c['status'] == 'ok'
+    # o valor digitado vale mais que o Balancete
+    c = _criar(t, h, saldo_inicial='300,00').json()['conferencia']
+    assert c['saldo_inicial_origem'] == 'informado' and c['status'] == 'divergente'
+
+
+def test_saldo_inicial_impresso_no_financeiro_avisa_se_difere_do_balancete(client):
+    t, h = client
+    with _db() as db:
+        _periodo(db)
+        fin = [{'data': '2026-07-10', 'valor': '1000,00', 'saldo_informado': '1400,00', 'descricao': 'MERCADORIA', 'pessoa': 'ALFA ALIMENTOS S/A'}]
+        db.execute('UPDATE v08_sources SET rows_json=? WHERE id=?', (json.dumps(fin), 'fn'))
+    c = _criar(t, h, saldo_final={'valor': '1400,00'}).json()['conferencia']
+    assert c['saldo_inicial'] == '400.00' and c['saldo_inicial_origem'] == 'financeiro' and c['status'] == 'ok'
+    with _db() as db:
+        _balancete(db, 'b0', '01/06/2026', '30/06/2026', '9', '350.00')
+    c = t.get(f'{URL}/{_criar(t, h).json()["upload_id"]}').json()
+    assert c['saldo_inicial_origem'] == 'balancete' and 'mas o Balancete tem' in c['aviso']
+
+
+def test_atualizar_saldos_nao_duplica_o_extrato_virtual(client):
+    t, h = client
+    a = _criar(t, h, saldo_final={'valor': '1,00'}).json()['upload_id']
+    b = _criar(t, h, saldo_final={'valor': '2,00'}).json()['upload_id']
+    assert a == b
+    with _db() as db:
+        n = db.execute("SELECT count(*) FROM uploads WHERE kind='bank' AND id=?", (a,)).fetchone()[0]
+        assert n == 1
+    assert t.get(f'{URL}/{a}').json()['saldo_banco'] == '2.00'
+
+
+def test_movimentos_vem_do_financeiro_com_a_pessoa_e_so_o_operador_aprova(client):
+    t, h = client
+    assert t.post('/api/v11/company/a/motor/params', json=PARAMS, headers=h).status_code == 200
+    with _db() as db:   # duas linhas iguais no mesmo dia: cada uma precisa manter a própria pessoa
+        fin = [{'data': '2026-07-10', 'valor': '1000,00', 'descricao': 'MERCADORIA', 'pessoa': 'ALFA ALIMENTOS S/A'},
+               {'data': '2026-07-10', 'valor': '1000,00', 'descricao': 'MERCADORIA', 'pessoa': 'BETA DESCONHECIDA'},
+               {'data': '2026-07-11', 'valor': '-2,96', 'descricao': 'TARIFA PIX', 'pessoa': 'BANCO TESTE'}]
+        db.execute('UPDATE v08_sources SET rows_json=? WHERE id=?', (json.dumps(fin), 'fn'))
+    uid = _criar(t, h, saldo_inicial='0', saldo_final={'valor': '1997,04'}).json()['upload_id']
+    L = t.get(f'/api/v11/company/a/motor/lancamentos?bank_upload_id={uid}&finance_source_id=fn').json()
+    assert [x['party'].split()[0] for x in L['items']] == ['ALFA', 'BETA', 'BANCO']
+    assert [x['layer'] for x in L['items']] == ['CLIENTE', 'PENDENTE', 'PENDENTE']
+    assert all(x['decision']['status'] == 'PENDENTE' for x in L['items'])
+    assert t.get(f'/api/v11/company/a/motor/export?bank_upload_id={uid}&finance_source_id=fn').status_code == 409
+    ok = {'bank_upload_id': uid, 'finance_source_id': 'fn', 'action': 'APROVAR', 'items': [{'bank_row': 0}, {'bank_row': 2, 'contra': '880'}]}
+    assert t.post('/api/v11/company/a/motor/decision', json=ok, headers=h).status_code == 200
+    csv = t.get(f'/api/v11/company/a/motor/export?bank_upload_id={uid}&finance_source_id=fn&formato=csv').text
+    assert 'CLIENTES DIVERSOS' in csv and 'DESPESAS BANCARIAS' in csv and 'BETA' not in csv
+
+
+def test_fechamento_conta_o_modo_so_financeiro_e_confere_o_saldo_no_balancete(client):
+    t, h = client
+    with _db() as db:
+        _periodo(db)
+        db.execute("DELETE FROM uploads WHERE id='up'")       # quem usa o modo só financeiro não importou o extrato
+        _balancete(db, 'b1', '01/07/2026', '31/07/2026', '9', '1100.00')
+    _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1.100,00', 'data': '2026-07-31'})
+    d = t.get('/api/v16/company/a/fechamento?competencia=2026-07').json()
+    it = {i['key']: i for i in d['itens']}
+    assert it['extrato']['status'] == 'ok' and 'só pelo financeiro' in it['extrato']['detalhe']
+    assert it['saldo_banco']['status'] == 'ok'
+
+
+def test_centavos_pareados_nao_viram_movimento_que_falta(client):
+    t, h = client
+    with _db() as db:
+        fin = [{'data': '2026-07-10', 'valor': '1000,01', 'descricao': 'MERCADORIA', 'pessoa': 'ALFA ALIMENTOS S/A'}]
+        db.execute('UPDATE v08_sources SET rows_json=? WHERE id=?', (json.dumps(fin), 'fn'))
+    c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04'}).json()['conferencia']
+    assert c['status'] == 'divergente' and c['diferenca'] == '-79.97' and c['extrato_real'] is True
+    assert c['faltam_total'] == '-79.96' and c['explicado_centavos'] == '-0.01'
+    assert {x['descricao'] for x in c['faltam']} == {'Tarifa Avulsa Envio Pix', 'Pix Enviado DESCONHECIDO'}

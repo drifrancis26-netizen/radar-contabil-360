@@ -66,6 +66,7 @@
         <span class="drop-main">Importar extrato</span>
         <span class="drop-sub">Solte o PDF/OFX aqui ou clique para escolher</span>
       </label>
+      <button type="button" class="linkbtn" id="btnSoFin" hidden></button>
     </article>
     <article class="slot" id="slot-finance" data-kind="finance">
       <header class="slot-head">
@@ -92,6 +93,8 @@
       <div class="ledger-cell"><span class="ledger-label">Líquido no financeiro</span><strong id="netFin" class="num"></strong></div>
       <div class="ledger-cell ledger-diff"><span class="ledger-label">Diferença</span><strong id="netDiff" class="num"></strong><span id="netDiffNote" class="ledger-note"></span></div>
     </div>
+    <div class="ledger sf" id="ledgerSF" hidden></div>
+    <div class="sf-info" id="sfInfo" hidden></div>
     <div class="meter" id="meter" role="img"></div>
     <ul class="meter-legend" id="meterLegend"></ul>
   </section>
@@ -141,6 +144,24 @@
     <div class="dialog-actions">
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
       <button value="ok" class="btn primary">Incluir conta</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="sfDialog" class="dialog" aria-labelledby="sfTitle">
+  <form method="dialog" id="sfForm">
+    <h2 id="sfTitle">Usar só o financeiro</h2>
+    <p class="muted small">Os movimentos vêm do relatório financeiro, que já traz a pessoa e a descrição. Para provar que ele fecha com o banco, o Saldovera confere: <b>saldo inicial + movimento do financeiro = saldo final no banco</b>. Nada é aprovado sozinho.</p>
+    <p class="small" id="sfFin"></p>
+    <div class="grid2">
+      <label class="field">Saldo final no banco (R$)<input id="sfSaldo" inputmode="decimal" autocomplete="off" required placeholder="0,00"></label>
+      <label class="field">Na data<input id="sfData" type="date" required></label>
+      <label class="field span"><span class="lbl">Saldo inicial da conta (R$) <span class="opt">opcional</span></span><input id="sfIni" inputmode="decimal" autocomplete="off" placeholder="Em branco: usa o Balancete do mês anterior"><small>Informe só se não houver Balancete do mês anterior importado.</small></label>
+    </div>
+    <p id="sfErr" class="err small" hidden></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
+      <button value="ok" class="btn primary" id="sfOk">Usar só o financeiro</button>
     </div>
   </form>
 </dialog>

@@ -362,3 +362,26 @@ table.banks tr.editing td{background:var(--warn-soft)}
 .saldo-check b{font-weight:600;color:var(--ink)}
 .saldo-check.ok b{color:var(--pos,#1F8A5B)}
 .saldo-check.bad b,.saldo-check.bad{color:var(--neg,#C2362B)}
+
+/* v1.9.2 — modo só financeiro */
+.linkbtn{align-self:flex-start;background:none;border:0;padding:6px 0 0;font:500 var(--fs-sm) var(--font);color:var(--brand-ink,var(--brand));cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.linkbtn:hover{color:var(--brand)} .linkbtn:focus-visible{outline:none;box-shadow:var(--ring);border-radius:4px}
+.slot-tag{display:inline-block;margin:0 0 8px;padding:2px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand-ink,var(--brand));font-size:var(--fs-xs);font-weight:600}
+.ledger.sf{grid-template-columns:repeat(5,minmax(0,1fr))}
+.ledger.sf .ledger-cell{padding:0 16px;min-width:0}
+.ledger.sf strong{font-size:var(--fs-xl,20px);overflow-wrap:anywhere}
+.ledger.sf .ledger-op{font-weight:400;color:var(--muted)}
+.sf-info{margin:-4px 0 18px;padding:12px 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface-2);font-size:var(--fs-sm);color:var(--ink-2);display:flex;flex-direction:column;gap:8px}
+.sf-info.ok{border-color:var(--pos-line,var(--line));background:var(--pos-soft,var(--surface-2))}
+.sf-info.bad{border-color:var(--neg-line,var(--warn-line));background:var(--neg-soft,var(--warn-soft))}
+.sf-info b{font-weight:600;color:var(--ink)}
+.sf-info .sf-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sf-info table{border-collapse:collapse;width:100%;font-size:var(--fs-xs)}
+.sf-info td,.sf-info th{padding:4px 8px;border-top:1px solid var(--line);text-align:left}
+.sf-info td.v,.sf-info th.v{text-align:right;white-space:nowrap}
+.sf-info .sf-scroll{max-height:220px;overflow:auto}
+@media (max-width:900px){.ledger.sf{grid-template-columns:1fr 1fr;gap:16px 0}.ledger.sf .ledger-cell:nth-child(odd){padding-left:0;border-left:0}}
+.ledger[hidden],.sf-info[hidden]{display:none!important}
+.sf-info th{position:static;background:transparent;padding:4px 8px;border-bottom:0}
+.sf-info td:first-child,.sf-info th:first-child{white-space:nowrap;width:1%}
+.ledger.sf .ledger-cell:first-child{padding-left:0}

@@ -508,10 +508,18 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     from classifier_v109 import classificar, Partes, cents, resumo
     _schema(db)
     cnpj, name = company_record(db, cid)
-    r = _result(db, cid, bank_upload_id, finance_source_id)
-    if not r.get('ready'):
-        raise HTTPException(409, r.get('reason') or 'Selecione o extrato e o financeiro da mesma conta')
-    bid, fid = r['bank_upload_id'], r['finance_source_id']
+    # v1.9.2 — modo só financeiro: o "extrato" é o próprio financeiro, linha a linha (sem confronto com banco)
+    from financeiro_unico_v19 import eh_virtual
+    pre = db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, bank_upload_id)).fetchone() if bank_upload_id else None
+    virtual = bool(pre) and eh_virtual(json.loads(pre[0] or '{}'))
+    if virtual:
+        bid, fid = bank_upload_id, json.loads(pre[0])['finance_source_id']
+        r = {'strong': [], 'review': [], 'groups': [], 'residual': []}
+    else:
+        r = _result(db, cid, bank_upload_id, finance_source_id)
+        if not r.get('ready'):
+            raise HTTPException(409, r.get('reason') or 'Selecione o extrato e o financeiro da mesma conta')
+        bid, fid = r['bank_upload_id'], r['finance_source_id']
     up = db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, bid)).fetchone()
     bmeta = json.loads(up[0])
     bank = db.execute('SELECT dominio_code,name,account_number FROM bank_accounts WHERE company_id=? AND id=?', (cid, bmeta.get('bank_id'))).fetchone()
@@ -534,7 +542,8 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 outros.append((str(x.get('data', ''))[:10], cents(x['valor'])))
             except Exception:
                 continue
-    sugs = classificar(braw, bank[0], _links(r), fraw, params, parties, Partes(clientes), Partes(fornecedores),
+    vinculos = {i: [i] for i in range(len(braw))} if virtual else _links(r)
+    sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid))
     dec = {row[0]: {'status': row[1], 'lines': json.loads(row[2]), 'rationale': row[3], 'reviewed_at': row[4]}
            for row in db.execute('SELECT bank_row,status,lines_json,rationale,reviewed_at FROM motor_decisions_v109 WHERE company_id=? AND bank_upload_id=?', (cid, bid))}

@@ -144,7 +144,9 @@ def conferencia_saldo(db, cid, extrato, bals=None, bancos=None):
     out = {'extrato_id': extrato['id'], 'banco': nome_banco, 'status': 'sem_dado'}
     data, saldo = saldo_extrato(extrato['meta'])
     if data is None:
-        out['detalhe'] = 'O extrato não traz o saldo final (OFX sem LEDGERBAL ou PDF sem saldos diários).'
+        out['detalhe'] = ('Modo só financeiro: informe na Conciliação o saldo final que o banco mostra.'
+                          if extrato['meta'].get('origem') == 'financeiro' else
+                          'O extrato não traz o saldo final (OFX sem LEDGERBAL ou PDF sem saldos diários).')
         return out
     out.update(data_extrato=data, saldo_extrato=_s(saldo))
     if not banco or not banco[0]:
@@ -194,8 +196,10 @@ def _auto(db, cid, comp):
     cobertas = {e['bank_id'] for e in ext}
     total_bancos = len(bancos) or len(cobertas)
     n = len(cobertas & set(bancos)) if bancos else len(cobertas)
+    so_fin = len({e['bank_id'] for e in ext if e['meta'].get('origem') == 'financeiro'})
     st['extrato'] = ('ok' if total_bancos and n >= total_bancos else 'pendente',
-                     f'{n} de {total_bancos} conta(s) bancária(s)' if total_bancos else 'Nenhuma conta bancária cadastrada.')
+                     (f'{n} de {total_bancos} conta(s) bancária(s)' + (f' ({so_fin} só pelo financeiro, sem extrato)' if so_fin else ''))
+                     if total_bancos else 'Nenhuma conta bancária cadastrada.')
 
     fins = []
     for fid, meta, rows in _q(db, "SELECT id,metadata_json,rows_json FROM v08_sources WHERE company_id=? AND kind='finance'", (cid,)):
