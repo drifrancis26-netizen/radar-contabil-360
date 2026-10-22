@@ -27,6 +27,9 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     if not from_account:
         raise ValueError('Extrato sem identificação confiável da conta bancária')
     statement_key = account_key(from_account)
+    # v1.9.5: OFX do Itaú traz ACCTID = agência + conta ("8885" + "997869")
+    if saved_account and meta.get('bank') == 'OFX' and bank[2] and statement_key == (digits(bank[2]) + digits(saved_account)).lstrip('0'):
+        statement_key = account_key(saved_account)
     if saved_account:
         if statement_key != account_key(saved_account):
             raise ValueError(f"Conta diferente: o PDF identifica {from_account}, mas o cadastro selecionado é {saved_account}. Selecione ou cadastre a conta correta.")
@@ -301,7 +304,7 @@ _BR_DATE = re.compile(r'\d{2}/\d{2}/\d{4}')
 
 def is_bradesco_extrato(text):
     t = text.upper()
-    return 'EXTRATO DE: AG:' in t and '| CC:' in t and 'DCTO.' in t and 'SALDO (R$)' in t
+    return 'EXTRATO DE: AG:' in t and '| CC:' in t and ('DCTO.' in t or 'NÃO HÁ LANÇAMENTOS' in t)
 
 
 def bradesco_extrato(raw):

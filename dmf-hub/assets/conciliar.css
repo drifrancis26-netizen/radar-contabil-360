@@ -504,3 +504,23 @@ table.lanc.grp{width:100%}
 .ct-bar i{display:block;height:100%}
 .ct-bar .b-apr{background:var(--pos)}
 .ct-bar .b-rec{background:var(--info)}
+
+/* v1.9.5 — importação em lote */
+.dialog.lote{max-width:980px}
+.lote form{display:grid;gap:12px}
+.lote-tab{max-height:min(56vh,520px);overflow:auto;border:1px solid var(--line);border-radius:var(--r-md)}
+.lote-tab table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.lote-tab th{position:sticky;top:0;background:var(--surface-2,var(--surface));text-align:left;font-weight:500;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line);z-index:1}
+.lote-tab td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.lote-tab td:first-child{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lote-tab td small{display:block;color:var(--muted);font-size:var(--fs-xs)}
+.lote-tab td.sit{max-width:300px}
+.lote-tab tr.off td{color:var(--muted)}
+.lote-tab select{max-width:230px}
+.seg-radio{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg-radio legend{margin-bottom:6px;color:var(--muted)}
+.seg-radio label{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);cursor:pointer}
+.seg-radio label:has(input:checked){border-color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--ink-2)}
+.seg-radio input{grid-row:span 2;margin-top:3px}
+.seg-radio small{color:var(--muted);font-size:var(--fs-xs)}
+@media (max-width:720px){.seg-radio{grid-template-columns:1fr}}

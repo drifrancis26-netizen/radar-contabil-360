@@ -440,7 +440,7 @@ def _process_sem_cache(raw,filename,kind):
 # Leitura é determinística; cada chamada recebe uma CÓPIA (quem chama pode alterar avisos).
 import copy as _copy, hashlib as _hashlib, threading as _threading, time as _time
 from collections import OrderedDict as _OrderedDict
-_CACHE=_OrderedDict();_CACHE_LOCK=_threading.Lock();_CACHE_MAX=6;_CACHE_TTL=20*60
+_CACHE=_OrderedDict();_CACHE_LOCK=_threading.Lock();_CACHE_MAX=32;_CACHE_TTL=20*60
 
 def process(raw,filename,kind):
     key=(_hashlib.sha256(raw).hexdigest(),PurePath(str(filename or '')).suffix.lower(),kind)

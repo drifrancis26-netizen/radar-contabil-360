@@ -181,6 +181,20 @@
   </form>
 </dialog>
 
+<dialog id="loteDialog" class="dialog wide lote" aria-labelledby="loteTitle">
+  <form method="dialog" id="loteForm">
+    <h2 id="loteTitle">Importar arquivos do mês</h2>
+    <p class="small muted" id="loteStatus"></p>
+    <div class="lote-modo" id="loteModo"></div>
+    <div class="lote-tab" id="loteTab"></div>
+    <p id="loteErr" class="err small" hidden></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost" formnovalidate id="loteCancel">Cancelar</button>
+      <button value="ok" class="btn primary" id="loteOk" disabled>Importar</button>
+    </div>
+  </form>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/conciliar.js"></script>
 </body>

@@ -119,3 +119,90 @@ def resumo(company_id: str, bank_id: str, req: Request, mes: str = ''):
     out['prova'] = {k: f.get(k) for k in ('diferenca_com_tudo_aprovado', 'saldo_com_tudo_aprovado', 'saldo_banco')} if f else None
     out['ids'] = {'bank_upload_id': ids[0], 'finance_source_id': ids[1]}
     return out
+
+
+# ------------------------------------------------------------------ importação em lote (vários arquivos do mês)
+
+def _digitos(v):
+    import re
+    return re.sub(r'\D', '', str(v or '')).lstrip('0')
+
+
+def casar_conta(kind, meta, bancos):
+    """Conta cadastrada que corresponde à conta impressa no arquivo. Devolve (bank_id, motivo)."""
+    import re
+    from bank_adapters import name_key
+    if kind == 'finance':
+        impressa = str(meta.get('account_printed') or meta.get('account') or '')
+        alvo = _digitos(meta.get('account') or impressa)
+        nome_banco = name_key(re.sub(r'(?i)\bBANCO\b', '', str(meta.get('bank_printed') or '')))
+    else:
+        impressa = str(meta.get('account') or '')
+        alvo = _digitos(impressa)
+        nome_banco = name_key(str(meta.get('bank') or '')) if meta.get('bank') != 'OFX' else ''
+    if not alvo:
+        return None, 'O arquivo não traz o número da conta: escolha a conta.'
+    achados = []
+    for bid, nome, compe, ag, conta, cod in bancos:
+        c = _digitos(conta)
+        if not c:
+            continue
+        mesma = (c == alvo or (kind == 'finance' and not re.search(r'-\s*[\dXx]\s*$', impressa) and len(alvo) >= 5 and c.startswith(alvo))
+                 # OFX do Itaú: ACCTID = agência + conta ("8885" + "997869")
+                 or (kind == 'bank' and meta.get('bank') == 'OFX' and _digitos(ag) and alvo == _digitos(ag) + c))
+        if mesma and (not nome_banco or nome_banco in name_key(nome) or name_key(nome) in nome_banco):
+            achados.append(bid)
+    if len(achados) == 1:
+        return achados[0], f'Conta {impressa} cadastrada.'
+    if len(achados) > 1:
+        return None, f'Mais de uma conta cadastrada com o número {impressa}: escolha.'
+    return None, f'Conta {impressa} não está cadastrada nesta empresa: cadastre-a ou escolha outra.'
+
+
+@router.post('/company/{company_id}/lote/identificar')
+async def lote_identificar(company_id: str, req: Request):
+    """Lê UM arquivo (sem gravar nada) e diz o que é, de que conta e de que período."""
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    from starlette.concurrency import run_in_threadpool
+    from hub_imports import identify_document, process
+    form = await req.form(max_files=1, max_fields=2)
+    try:
+        up = form.get('file')
+        if not up:
+            raise HTTPException(422, 'Selecione um arquivo')
+        raw = await up.read(150 * 1024 * 1024 + 1)
+        nome = up.filename
+    finally:
+        await form.close()
+    if len(raw) > 150 * 1024 * 1024:
+        raise HTTPException(413, 'Arquivo acima de 150 MB')
+    try:
+        idn = await run_in_threadpool(identify_document, raw, nome)
+    except ValueError as e:
+        return {'arquivo': nome, 'tipo': None, 'erro': str(e)}
+    kind = idn.get('kind')
+    out = {'arquivo': nome, 'tipo': kind, 'nome_tipo': idn.get('name')}
+    if kind not in ('bank', 'finance'):
+        return out
+    try:
+        r = await run_in_threadpool(process, raw, nome, kind)
+    except ValueError as e:
+        out['erro'] = str(e)
+        return out
+    m = r.get('metadata', {})
+    with _db() as db:
+        make_tables(db)
+        bancos = db.execute('SELECT id,name,compe,branch,account_number,dominio_code FROM bank_accounts WHERE company_id=?', (cid,)).fetchall()
+    bid, motivo = casar_conta(kind, m, bancos)
+    sf = m.get('saldo_final') if isinstance(m.get('saldo_final'), dict) else None
+    # saldo de fechamento de cada dia (último do dia), para usar o do último dia do financeiro
+    por_dia = {}
+    for d in m.get('daily_balances') or []:
+        if isinstance(d, dict) and d.get('data'):
+            por_dia[str(d['data'])[:10]] = d.get('valor')
+    out.update(bank_id=bid, motivo=motivo, linhas=len(r.get('rows', [])),
+               inicio=str(m.get('start') or '')[:10], fim=str(m.get('end') or '')[:10],
+               conta_impressa=m.get('account_printed') or m.get('account') or '',
+               banco_impresso=m.get('bank_printed') or m.get('bank') or '',
+               saldo_final=sf, saldo_por_dia=por_dia, avisos=[w for w in m.get('warnings', []) if 'DIVERG' in w.upper() or 'difere' in w][:3])
+    return out
