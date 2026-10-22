@@ -444,3 +444,8 @@ table.lanc.grp{width:100%}
 .actbar.on .ab-sep{background:currentColor;opacity:.25}
 .actbar.on .acct-inline small{color:var(--on-solid);opacity:.7}
 .plan-warn{display:block;margin:6px 0;padding:8px 10px;border-radius:var(--r-md);background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn-line);font-size:var(--fs-sm)}
+/* selo do banco (sigla nas cores do Saldovera) */
+.bank-id{display:inline-flex;align-items:center;gap:10px}
+.bank-seal{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;background:var(--brand-soft);color:var(--brand-ink);
+  border:1px solid var(--brand-line);font:700 11px/1 var(--font);letter-spacing:.02em}
+.bank-seal[data-n="3"]{font-size:9.5px;letter-spacing:0}

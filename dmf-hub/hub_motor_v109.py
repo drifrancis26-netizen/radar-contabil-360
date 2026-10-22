@@ -30,6 +30,7 @@ router = APIRouter(prefix='/api/v11')
 
 PAPEIS = ('cliente', 'fornecedor', 'grupo')
 MAX_BYTES = 15 * 1024 * 1024
+FISCAL_MAX_BYTES = 150 * 1024 * 1024   # notas do ano inteiro (SC AGRO: 571 páginas, 55 MB)
 
 
 def _now():
@@ -386,11 +387,13 @@ async def _read_fiscal(req, cid):
         f = form.get('file')
         if not f:
             raise HTTPException(422, 'Selecione o PDF de Acompanhamento de Entradas ou Saídas da Domínio')
-        raw = await f.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES:
-            raise HTTPException(413, 'Arquivo excede 15 MB')
+        raw = await f.read(FISCAL_MAX_BYTES + 1)
+        if len(raw) > FISCAL_MAX_BYTES:
+            raise HTTPException(413, 'Arquivo excede 150 MB. Exporte o relatório em partes (por trimestre, por exemplo).')
         try:
-            parsed = _parse_fiscal_cache(raw)
+            # fora do laço principal: um relatório do ano leva minutos e não pode travar as outras telas
+            from starlette.concurrency import run_in_threadpool
+            parsed = await run_in_threadpool(_parse_fiscal_cache, raw)
         except ValueError as e:
             raise HTTPException(422, str(e))
         with _db() as db:

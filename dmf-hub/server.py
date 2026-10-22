@@ -41,7 +41,8 @@ SESSION_TTL=60*60*3
 REPORT_TTL=60*30
 MAX_REPORTS=4
 MAX_REPORT_BYTES=70*1024*1024
-MAX_MULTIPART_BYTES=2*MAX_UPLOAD_BYTES+2*1024*1024
+# v1.9.4: relatório de notas da Domínio do ano inteiro chega a 55 MB (SC AGRO); cada rota mantém o seu limite
+MAX_MULTIPART_BYTES=max(2*MAX_UPLOAD_BYTES+2*1024*1024, 160*1024*1024)
 _LOCK=RLock()
 _SESSIONS: dict[str, dict]= {}
 _REPORTS: OrderedDict[str, dict] = OrderedDict()

@@ -231,5 +231,14 @@ Testado com o extrato Itaú e o financeiro Gerente MAX de agosto/2026 da SC AGRO
   (caso da SC AGRO: 489 e 1657 em 2.1.4.01.021). O Saldovera trabalha pelo código reduzido, mantém as duas e
   mostra o aviso na prévia. Continua bloqueando código reduzido repetido e classificação repetida com subcontas,
   agora dizendo quais contas e em que página.
+### Notas da Domínio grandes
+- **Relatório de Entradas/Saídas do ano inteiro** (SC AGRO: 571 páginas, 55 MB, 38.518 notas) agora importa:
+  o limite de envio subiu para 150 MB nesse relatório e o leitor processa em blocos de 20 páginas,
+  liberando a memória a cada bloco (antes guardava ~15 MB por página e esgotava a memória). A leitura roda
+  fora da fila principal: as outras telas continuam respondendo enquanto ela termina (~2,5 min nesse caso).
+  A tela avisa quando o arquivo é grande. O reconhecimento por "soltar arquivo" também aceita esse tamanho.
+### Contas bancárias
+- **Selo do banco** ao lado do nome (IT, SA, BR, BB, CX, BTG…), reconhecido pelo COMPE ou pelo nome, nas cores
+  do Saldovera.
 - Testes: 210 passando.
 

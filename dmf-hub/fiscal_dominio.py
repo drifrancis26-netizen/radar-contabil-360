@@ -138,20 +138,32 @@ def _retratar(page, primeira=False):
     return _Retrato(palavras, chars, (page.extract_text() or '') if primeira else '')
 
 
+# v1.9.4: relatórios do ano inteiro passam de 500 páginas (SC AGRO: 571 páginas, 55 MB). O pdfplumber guarda
+# cada página lida (~15 MB cada neste layout); lendo tudo de uma vez a memória acaba. Agora cada bloco de
+# BLOCO páginas abre o PDF, retrata as páginas, fecha cada uma e fecha o PDF: a memória fica limitada.
+BLOCO = 20
+
+
 def _retratar_intervalo(args):
     raw, inicio, fim = args
-    with pdfplumber.open(io.BytesIO(raw)) as pdf:
-        return [_retratar(pdf.pages[i], i == 0) for i in range(inicio, fim)]
+    out = []
+    for a in range(inicio, fim, BLOCO):
+        with pdfplumber.open(io.BytesIO(raw)) as pdf:
+            for i in range(a, min(a + BLOCO, fim)):
+                p = pdf.pages[i]
+                out.append(_retratar(p, i == 0))
+                p.close()
+    return out
 
 
 def _retratos(raw):
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         n = len(pdf.pages)
-        if n == 0:
-            return []
-        trabalhadores = min(4, os.cpu_count() or 1)
-        if n < 8 or trabalhadores < 2 or os.environ.get('DMF_PDF_SEQUENCIAL'):
-            return [_retratar(p, i == 0) for i, p in enumerate(pdf.pages)]
+    if n == 0:
+        return []
+    trabalhadores = min(4, os.cpu_count() or 1)
+    if n < 8 or trabalhadores < 2 or os.environ.get('DMF_PDF_SEQUENCIAL'):
+        return _retratar_intervalo((raw, 0, n))
     # Leitura em paralelo (pdfminer é CPU puro). Qualquer falha volta para o sequencial.
     passo = -(-n // trabalhadores)
     partes = [(raw, i, min(i + passo, n)) for i in range(0, n, passo)]
@@ -160,8 +172,7 @@ def _retratos(raw):
         with ProcessPoolExecutor(max_workers=len(partes)) as ex:
             return [r for bloco in ex.map(_retratar_intervalo, partes) for r in bloco]
     except Exception:
-        with pdfplumber.open(io.BytesIO(raw)) as pdf:
-            return [_retratar(p, i == 0) for i, p in enumerate(pdf.pages)]
+        return _retratar_intervalo((raw, 0, n))
 
 
 def parse_fiscal_dominio(raw: bytes):

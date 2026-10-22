@@ -487,9 +487,11 @@ async def identify_source(company_id:str,req:Request):
     try:
         up=form.get('file')
         if not up:raise HTTPException(422,'Selecione um arquivo')
-        raw=await up.read(MAX_BYTES+1)
-        if len(raw)>MAX_BYTES:raise HTTPException(413,'Arquivo acima de 15MB')
-        try:r=identify_document(raw,up.filename)
+        raw=await up.read(150*1024*1024+1)          # só as 2 primeiras páginas são lidas; notas do ano chegam a 55 MB
+        if len(raw)>150*1024*1024:raise HTTPException(413,'Arquivo acima de 150 MB')
+        try:
+            from starlette.concurrency import run_in_threadpool
+            r=await run_in_threadpool(identify_document,raw,up.filename)
         except ValueError as exc:raise HTTPException(422,str(exc)) from exc
         return r
     finally:await form.close()

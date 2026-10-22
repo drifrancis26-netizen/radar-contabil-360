@@ -100,6 +100,18 @@
     S.bankId = bankId; S.paired = false; remember('bank:' + S.cid, bankId); await refreshSources(); autoRun();
   }
 
+  /* v1.9.4 — selo do banco: sigla curta nas cores do Saldovera (não reproduz a marca do banco).
+     Reconhece pelo COMPE ou pelo nome; banco desconhecido usa as iniciais do nome cadastrado. */
+  const SIGLAS = [[/^341$|ITA[UÚ]/i, 'IT'], [/^033$|SANTANDER/i, 'SA'], [/^237$|BRADESCO/i, 'BR'], [/^001$|BANCO DO BRASIL|^BB\b/i, 'BB'],
+    [/^104$|CAIXA ECON/i, 'CX'], [/^208$|BTG/i, 'BTG'], [/^748$|SICREDI/i, 'SIC'], [/^756$|SICOOB/i, 'SCB'], [/^707$|DAYCOVAL/i, 'DAY'],
+    [/^077$|\bINTER\b/i, 'IN'], [/^260$|NUBANK|NU PAGAMENTOS/i, 'NU'], [/^422$|SAFRA/i, 'SF'], [/^041$|BANRISUL/i, 'BRS'], [/^004$|NORDESTE|\bBNB\b/i, 'BNB']];
+  function seloBanco(b) {
+    const alvo = [String(b.compe || '').padStart(3, '0'), b.name || ''];
+    const hit = SIGLAS.find(([re]) => alvo.some(a => re.test(a)));
+    const sigla = hit ? hit[1] : (String(b.name || '?').normalize('NFD').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?');
+    return `<span class="bank-seal" aria-hidden="true" data-n="${sigla.length}">${esc(sigla)}</span>`;
+  }
+
   /* ---------------- campo de conta com lista própria ---------------- */
   function acct(id, value, label, opts = {}) {
     const v = value || '';
@@ -232,7 +244,7 @@
         <div class="row-actions"><label class="btn ghost">Escolher arquivo<input type="file" id="planFile" accept=".pdf,.csv,.xlsx" hidden></label><span id="planStatus" class="small muted"></span></div>`,
         S.cid ? '' : 'Cadastre a empresa primeiro.'),
       step('bancos', 3, 'Contas bancárias', st.bancos, `
-        ${banks.length ? `<table class="mini banks"><thead><tr><th>Banco</th><th>COMPE</th><th>Agência</th><th>Conta</th><th>Conta no plano</th><th></th></tr></thead><tbody>${banks.map(b => `<tr class="${S.bankEdit === b.id ? 'editing' : ''}"><td>${esc(b.name)}</td><td>${esc(b.compe || '—')}</td><td>${esc(b.branch || '—')}</td><td>${b.account_number ? esc(b.account_number) : '<span class="muted">vincula no 1º extrato</span>'}</td><td>${esc(b.dominio_code)} · ${esc(S.accNames[b.dominio_code] || '')}</td>
+        ${banks.length ? `<table class="mini banks"><thead><tr><th>Banco</th><th>COMPE</th><th>Agência</th><th>Conta</th><th>Conta no plano</th><th></th></tr></thead><tbody>${banks.map(b => `<tr class="${S.bankEdit === b.id ? 'editing' : ''}"><td><span class="bank-id">${seloBanco(b)}<span>${esc(b.name)}</span></span></td><td>${esc(b.compe || '—')}</td><td>${esc(b.branch || '—')}</td><td>${b.account_number ? esc(b.account_number) : '<span class="muted">vincula no 1º extrato</span>'}</td><td>${esc(b.dominio_code)} · ${esc(S.accNames[b.dominio_code] || '')}</td>
             <td class="act"><button type="button" class="btn link edit-link" data-bank-edit="${esc(b.id)}">Editar</button><button type="button" class="btn link" data-bank-del="${esc(b.id)}">Excluir</button></td></tr>`).join('')}</tbody></table>
           <p class="small muted">Com mais de uma conta, o motor reconhece transferências: o mesmo valor saindo de uma e entrando na outra no mesmo dia.</p>` : ''}
         ${bankForm(banks.find(b => b.id === S.bankEdit))}`, st.plano ? '' : 'Importe o plano de contas primeiro.'),
@@ -492,7 +504,8 @@
   }
   async function previewFiscal(kind, file) {
     if (ocupado('fiscal')) return; S.busy.fiscal = 'lendo';
-    busyBody('fiscal', `Lendo "${file.name}" e conferindo os totais impressos…`);
+    const grande = file.size > 15 * 1024 * 1024;
+    busyBody('fiscal', `Lendo "${file.name}" e conferindo os totais impressos…` + (grande ? ` Arquivo grande (${Math.round(file.size / 1048576)} MB): pode levar de 2 a 4 minutos. Pode continuar usando as outras telas.` : ''));
     try {
       const f = new FormData(); f.append('file', file);
       const r = await api(M() + '/fiscal/inspect', { method: 'POST', body: f });
