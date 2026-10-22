@@ -547,9 +547,24 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 outros.append((str(x.get('data', ''))[:10], cents(x['valor'])))
             except Exception:
                 continue
+    # v1.9.5: movimentos das contas das filiais (outras empresas cadastradas com a mesma raiz de CNPJ).
+    #   Lê só data e valor, para achar a outra ponta de uma transferência matriz ↔ filial.
+    filiais = []
+    raiz = re.sub(r'\D', '', cnpj or '')[:8]
+    if len(raiz) == 8:
+        for ocid, ocnpj, onome in db.execute('SELECT company_id,cnpj,name FROM companies WHERE company_id<>?', (cid,)).fetchall():
+            if re.sub(r'\D', '', ocnpj or '')[:8] != raiz or re.sub(r'\D', '', ocnpj or '') == re.sub(r'\D', '', cnpj or ''):
+                continue
+            for (orows,) in db.execute('''SELECT e.rows_json FROM uploads u JOIN extractions e ON e.upload_id=u.id AND e.company_id=u.company_id
+                    WHERE u.company_id=? AND u.kind='bank' ''', (ocid,)):
+                for x in json.loads(orows):
+                    try:
+                        filiais.append((str(x.get('data', ''))[:10], cents(x['valor']), ocnpj, onome))
+                    except Exception:
+                        continue
     vinculos = {i: [i] for i in range(len(braw))} if virtual else _links(r)
     sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
-                       rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid))
+                       rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
     # v1.9.3 — movimento que é um lote do dia (SISPAG etc.): explica em vez de "sem par no financeiro"
     for x in r.get('residual', []):
         if x.get('tipo') != 'LOTE_DO_DIA':

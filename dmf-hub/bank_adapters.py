@@ -99,7 +99,7 @@ def santander_ibpj(pages):
 
 
 # ---------------------------------------------------------------- Itaú (v1.9.3)
-ITAU_SALDO = re.compile(r'(?i)^SALDO\s+(ANTERIOR|TOTAL\s+DISPON[IÍ]VEL\s+DIA|DO\s+DIA)\b')
+ITAU_SALDO = re.compile(r'(?i)^SALDO\s+(ANTERIOR|TOTAL\s+DISPON[IÍ]VEL\s+DIA|DO\s+DIA|EM\s+CONTA\s+CORRENTE)\b')
 _VAL = re.compile(r'^-?[\d.]+,\d{2}$')
 _DT = re.compile(r'^\d{2}/\d{2}/\d{4}$')
 
@@ -211,6 +211,7 @@ def itau_lancamentos(raw):
     soltas += len(pendente_topo_ant)
 
     rows, saldos, abertura, conferidos, falhas = [], [], None, 0, []
+    avisos_saldo = []
     seen = Counter()
     corrente = None
     for it in itens:
@@ -228,6 +229,13 @@ def itau_lancamentos(raw):
                 abertura = {'data': data, 'valor': br(valor)}; corrente = valor
             else:
                 saldos.append({'data': data, 'valor': br(valor), 'pagina': it['pagina']})
+                if m.group(1).upper().startswith('EM') and corrente is not None and corrente != valor:
+                    # v1.9.5: "SALDO EM CONTA CORRENTE" é o saldo do instante da emissão (extrato tirado no meio do
+                    # dia, pode incluir rendimento ainda não lançado); não é saldo de fechamento do dia.
+                    avisos_saldo.append(f'Saldo "em conta corrente" de {data} ({br(valor)}) difere do calculado ({br(corrente)}): '
+                                        'é o saldo do momento em que o extrato foi tirado, não o fechamento do dia.')
+                    saldos[-1]['valor'] = br(corrente)
+                    continue
                 if corrente is not None:
                     if corrente != valor:
                         falhas.append(f'{data}: calculado {br(corrente)}, impresso {br(valor)}')
@@ -257,6 +265,7 @@ def itau_lancamentos(raw):
     fim = saldos[-1] if saldos else None
     avisos = [f'Saldos diários conferidos: {conferidos} de {len(saldos)} dias fecham com o saldo anterior + movimentos lidos.' if abertura
               else 'O extrato não traz o saldo anterior: os saldos diários não puderam ser conferidos linha a linha.']
+    avisos += avisos_saldo
     if soltas:
         avisos.append(f'{soltas} trecho(s) de texto fora da tabela foram ignorados (cabeçalho, rodapé ou quebra de página).')
     return {'kind': 'bank', 'rows': rows, 'metadata': {
@@ -266,3 +275,161 @@ def itau_lancamentos(raw):
         'saldo_anterior': abertura, 'saldo_final': {'data': fim['data'], 'valor': fim['valor']} if fim else None,
         'netMovement': br(sum((dec(r['valor']) for r in rows), Decimal(0))),
         'reversals': sum(r['estorno'] == 'SIM' for r in rows), 'adapter': 'itau_lancamentos_v1', 'warnings': avisos}}
+
+
+# ---------------------------------------------------------------------------------------------
+# v1.9.5 — Bradesco Net Empresa: "Extrato de: Ag: 7914 | CC: 0000045-0 | Entre dd/mm/aaaa e dd/mm/aaaa"
+# Colunas: Data | Lançamento | Dcto. | Crédito (R$) | Débito (R$) | Saldo (R$). O histórico quebra em uma
+# linha acima e outra abaixo da linha do valor; a data só aparece no 1º lançamento do dia.
+# Prova de leitura completa: cada linha tem o saldo impresso; saldo anterior + valor = saldo da linha,
+# linha a linha. Qualquer diferença bloqueia a importação. Depois da linha "Total" vêm "Últimos
+# Lançamentos" (dias seguintes à emissão) e "Saldos Invest Fácil": nada disso entra.
+# ---------------------------------------------------------------------------------------------
+_BR_MONEY = re.compile(r'-?\d{1,3}(?:\.\d{3})*,\d{2}')
+_BR_DATE = re.compile(r'\d{2}/\d{2}/\d{4}')
+
+
+def is_bradesco_extrato(text):
+    t = text.upper()
+    return 'EXTRATO DE: AG:' in t and '| CC:' in t and 'DCTO.' in t and 'SALDO (R$)' in t
+
+
+def bradesco_extrato(raw):
+    import io
+    import pdfplumber
+    from hub_imports import dec, br
+    with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        texto = '\n'.join(p.extract_text() or '' for p in pdf.pages)
+        paginas = []
+        for p in pdf.pages:
+            linhas = []
+            for w in sorted(p.extract_words(x_tolerance=2, y_tolerance=2), key=lambda a: (a['top'], a['x0'])):
+                if linhas and abs(linhas[-1]['top'] - w['top']) <= 2:
+                    linhas[-1]['w'].append(w)
+                else:
+                    linhas.append({'top': w['top'], 'w': [w]})
+            for ln in linhas:
+                ln['w'].sort(key=lambda a: a['x0'])
+                ln['t'] = ' '.join(a['text'] for a in ln['w'])
+            paginas.append(linhas)
+    cab = re.search(r'Extrato de:\s*Ag:\s*(\d+)\s*\|\s*CC:\s*([\d.]+-[\dXx])\s*\|\s*Entre\s*(\d{2}/\d{2}/\d{4})\s*e\s*(\d{2}/\d{2}/\d{4})', texto)
+    if not cab:
+        raise ValueError('Bradesco: cabeçalho "Extrato de: Ag | CC | Entre" não encontrado')
+    agencia, conta = cab.group(1), cab.group(2)
+    iso = lambda d: datetime.strptime(d, '%d/%m/%Y').strftime('%Y-%m-%d')
+    # posição das colunas pelo cabeçalho (lado direito do "(R$)")
+    col = None
+    for ln in paginas[0]:
+        if ln['t'].startswith('Data Lançamento') or ('Dcto.' in ln['t'] and 'Saldo' in ln['t']):
+            ws = ln['w']
+            rs = [w for w in ws if w['text'] == '(R$)']
+            dc = next((w for w in ws if w['text'].startswith('Dcto')), None)
+            if len(rs) >= 3 and dc:
+                col = {'cred': rs[-3]['x1'], 'deb': rs[-2]['x1'], 'saldo': rs[-1]['x1'], 'doc': dc['x0'], 'desc': 95}
+            break
+    if not col:
+        if re.search(r'(?i)Não há lançamentos para este tipo de extrato', texto.split('Últimos Lançamentos')[0]):
+            raise ValueError(f'Bradesco: a conta {conta} não teve movimentação no período (o extrato diz "Não há lançamentos"). Não é preciso importar.')
+        raise ValueError('Bradesco: cabeçalho das colunas não encontrado')
+
+    def coluna(w):
+        if not _BR_MONEY.fullmatch(w['text']):
+            return None
+        d = {k: abs(w['x1'] - col[k]) for k in ('cred', 'deb', 'saldo')}
+        k = min(d, key=d.get)
+        return k if d[k] <= 12 else None
+
+    itens, fim, total = [], False, None
+    for pagina, linhas in enumerate(paginas, 1):
+        if fim:
+            break
+        ancoras, soltas = [], []
+        for ln in linhas:
+            if re.match(r'(?i)^(Total)\b', ln['t']) and ln['w'][0]['x0'] < col['desc']:
+                vals = [w for w in ln['w'] if coluna(w)]
+                total = {coluna(w): dec(w['text']) for w in vals}
+                fim = True
+                break
+            if re.search(r'(?i)últimos lançamentos|saldos invest', ln['t']):
+                fim = True
+                break
+            vals = [w for w in ln['w'] if coluna(w)]
+            if any(coluna(w) == 'saldo' for w in vals):
+                ancoras.append({'ln': ln, 'vals': vals, 'pagina': pagina, 'desc': []})
+            else:
+                soltas.append(ln)
+        for ln in soltas:
+            desc = [w for w in ln['w'] if col['desc'] <= w['x0'] < col['doc'] - 4]
+            if not desc:
+                continue
+            if not ancoras:
+                if itens:
+                    itens[-1]['desc'].append((ln['top'] + 1000, desc))
+                continue
+            perto = min(ancoras, key=lambda a: abs(a['ln']['top'] - ln['top']))
+            if abs(perto['ln']['top'] - ln['top']) <= 8:
+                perto['desc'].append((ln['top'], desc))
+            elif ln['top'] < ancoras[0]['ln']['top'] and itens:
+                itens[-1]['desc'].append((ln['top'] + 1000, desc))  # continuação da página anterior
+        for a in ancoras:
+            a['desc'].append((a['ln']['top'], [w for w in a['ln']['w'] if col['desc'] <= w['x0'] < col['doc'] - 4]))
+            itens.append(a)
+    if not itens:
+        raise ValueError('Bradesco: nenhuma movimentação reconhecida')
+
+    rows, saldos, falhas, abertura, corrente, data = [], [], [], None, None, None
+    seen = Counter()
+    for it in itens:
+        ln = it['ln']
+        dw = next((w['text'] for w in ln['w'] if w['x0'] < col['desc'] and _BR_DATE.fullmatch(w['text'])), None)
+        if dw:
+            data = iso(dw)
+        partes = [' '.join(w['text'] for w in ws) for _, ws in sorted(it['desc'], key=lambda d: d[0]) if ws]
+        desc = re.sub(r'\s+', ' ', ' '.join(partes)).strip()
+        doc = next((w['text'] for w in ln['w'] if abs(w['x0'] - col['doc']) <= 12 and w['text'].isdigit()), '')
+        saldo = dec(next(w['text'] for w in it['vals'] if coluna(w) == 'saldo'))
+        if re.match(r'(?i)^SALDO ANTERIOR', desc):
+            abertura = {'data': data, 'valor': br(saldo)}; corrente = saldo
+            continue
+        mov = [w for w in it['vals'] if coluna(w) in ('cred', 'deb')]
+        if len(mov) != 1 or data is None:
+            raise ValueError(f'Bradesco: linha com colunas ambíguas na página {it["pagina"]}: "{desc[:60]}"')
+        valor = dec(mov[0]['text'])
+        if coluna(mov[0]) == 'deb' and valor > 0:
+            valor = -valor
+        if corrente is not None and corrente + valor != saldo:
+            falhas.append(f'{data} "{desc[:40]}": saldo anterior {br(corrente)} + {br(valor)} ≠ {br(saldo)}')
+        corrente = saldo
+        saldos.append({'data': data, 'valor': br(saldo), 'pagina': it['pagina']})
+        fav = ''
+        if len(partes) > 1:
+            fav = re.sub(r'^(?:REMET\.|REM:\s*|DEST\.|DES:\s*)', '', partes[-1], flags=re.I)
+            fav = re.sub(r'\s+\d{2}/\d{2}$', '', fav).strip()
+        fp = hashlib.sha256(f'{data}|{desc}|{doc}|{valor}'.encode()).hexdigest()[:20]
+        seen[fp] += 1
+        rows.append({'data': data, 'descricao': desc, 'favorecido': fav, 'documento': doc, 'valor': br(valor),
+                     'referencia': f'{fp}:{seen[fp]}', 'natureza': 'C' if valor > 0 else 'D', 'banco': 'BRADESCO',
+                     'conta_bancaria': conta, 'estorno': 'SIM' if 'ESTORNO' in desc.upper() else 'NAO', 'pagina': it['pagina']})
+    if falhas:
+        raise ValueError(f'Bradesco: o saldo não fecha linha a linha em {len(falhas)} ponto(s) ({falhas[0]}); leitura bloqueada para não perder lançamento')
+    if not rows:
+        raise ValueError('Bradesco: o extrato não tem movimentação no período')
+    mov_total = sum((dec(r['valor']) for r in rows), Decimal(0))
+    avisos = ['Saldo conferido linha a linha: saldo anterior + cada lançamento = saldo impresso.' if abertura
+              else 'O extrato não traz o saldo anterior: a primeira linha não pôde ser conferida.']
+    if total:
+        c = sum((dec(r['valor']) for r in rows if dec(r['valor']) > 0), Decimal(0))
+        d = sum((dec(r['valor']) for r in rows if dec(r['valor']) < 0), Decimal(0))
+        if total.get('cred') is not None and total['cred'] != c or total.get('deb') is not None and -abs(total['deb']) != d:
+            raise ValueError(f'Bradesco: total impresso (créditos {br(total.get("cred", 0))}, débitos {br(total.get("deb", 0))}) '
+                             f'difere do lido (créditos {br(c)}, débitos {br(d)}); leitura bloqueada')
+        avisos.append('Totais de créditos e débitos conferem com a linha "Total" do extrato.')
+    if re.search(r'(?i)últimos lançamentos', texto):
+        avisos.append('A seção "Últimos Lançamentos" (dias após o período) foi ignorada; só o período do extrato entra.')
+    fim_s = saldos[-1]
+    return {'kind': 'bank', 'rows': rows, 'metadata': {
+        'bank': 'BRADESCO', 'compe': '237', 'branch': agencia, 'account': conta, 'company_detected': '', 'cnpj': '',
+        'start': iso(cab.group(3)), 'end': iso(cab.group(4)), 'competences': sorted({r['data'][:7] for r in rows}),
+        'count': len(rows), 'daily_balances': saldos, 'saldo_anterior': abertura,
+        'saldo_final': {'data': iso(cab.group(4)), 'valor': fim_s['valor']}, 'netMovement': br(mov_total),
+        'reversals': sum(r['estorno'] == 'SIM' for r in rows), 'adapter': 'bradesco_extrato_v1', 'warnings': avisos}}

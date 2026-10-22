@@ -63,8 +63,18 @@ def parse_gerente_max(raw:bytes):
     branch_printed='';bank_printed=''
     pipe=re.search(r'([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\|\s*(\d{3,5})\s*\|\s*([\d.]+-?[\dXx]?)',linha_conta)
     account_match=re.search(r'C\.C\s*([\d.-]+)',first,re.I)
+    # v1.9.5: "BRADESCO 7914 38-8 GO", "ITAU 8885 99587-1 ES", "BANCO BTG 50/02094657-0" (banco agência conta [UF])
+    solta=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+(\d{2,5})\s*[\s/]\s*([\d.]+-[\dXx])(?:\s+([A-Z]{2}))?\s*$',linha_conta.strip())
     account_full=None
+    uf_printed=''
     if pipe:
+        uf=re.search(r'\|\s*[\d.]+-?[\dXx]?\s+([A-Z]{2})\s*$',linha_conta.strip())
+        uf_printed=uf.group(1) if uf else ''
+    if solta and not pipe:
+        bank_printed,branch_printed,account_printed=solta.group(1).strip(),solta.group(2),solta.group(3)
+        uf_printed=solta.group(4) or ''
+        account_full=norm_account(account_printed)
+    elif pipe:
         bank_printed,branch_printed,account_printed=pipe.group(1).strip(),pipe.group(2),pipe.group(3)
         if '-' in account_printed:account_full=norm_account(account_printed)
     elif account_match:
@@ -188,7 +198,7 @@ def parse_gerente_max(raw:bytes):
     return {'kind':'finance','rows':allrows,'metadata':{
         'source':'GERENTE_MAX','format':'PDF - Extrato de Movimentação Financeira',
         'cnpj':cnpj.group(1),'company_detected':name,'account_printed':account_printed,
-        'bank_printed':bank_printed,'branch_printed':branch_printed,
+        'bank_printed':bank_printed,'branch_printed':branch_printed,'uf_printed':uf_printed,
         'saldo_anterior_impresso':br(saldo_anterior) if saldo_anterior is not None else '',
         'arredondamento_linhas':len(arred),'arredondamento_total':br(sum((d for _,d in arred),Decimal('0'))),
         'account_incomplete':bool(not account_full), 'account':account_full or '',

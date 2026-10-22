@@ -232,16 +232,24 @@ async def sources_save(company_id:str,kind:str,req:Request):
             # zeros à esquerda não contam (Itaú imprime 0099786-9 no extrato e 99786-9 no Gerente MAX)
             reported=digits(meta_g.get('account_printed')).lstrip('0')
             saved=digits(current_bank[3]).lstrip('0')
-            if len(reported)<5 or not saved.startswith(reported):
+            # v1.9.5: conta curta com dígito impresso (Bradesco "45-0") também é identificação completa
+            completo=bool(re.search(r'-\s*[\dXx]\s*$',str(meta_g.get('account_printed') or ''))) and len(reported)>=2
+            if (len(reported)<5 and not completo) or not saved.startswith(reported) or (completo and saved!=reported):
                 raise HTTPException(409,'A conta do relatório financeiro não corresponde à conta selecionada')
             candidate=str(meta_g.get('account_candidate_from_movements') or '')
             if candidate and saved!=digits(candidate).lstrip('0'):
                 raise HTTPException(409,'Número completo citado nas movimentações não corresponde à conta selecionada. Verifique o dígito.')
-            banco_rel=name_key(str(meta_g.get('bank_printed') or ''))
+            # "BANCO BTG" x "BTG PACTUAL": compara sem a palavra BANCO
+            banco_rel=name_key(re.sub(r'(?i)\bBANCO\b','',str(meta_g.get('bank_printed') or '')))
             if banco_rel and banco_rel not in name_key(current_bank[0]):
                 raise HTTPException(409,f'O relatório financeiro é da conta {meta_g.get("bank_printed")}; escolha a conta desse banco')
-            if meta_g.get('branch_printed') and current_bank[2] and digits(meta_g['branch_printed']).lstrip('0')!=digits(current_bank[2]).lstrip('0'):
-                raise HTTPException(409,'Agência do relatório financeiro diferente da conta selecionada')
+            ag_rel=digits(meta_g.get('branch_printed')).lstrip('0');ag_cad=digits(current_bank[2] or '').lstrip('0')
+            if ag_rel and ag_cad and ag_rel!=ag_cad:
+                # v1.9.5: o Gerente MAX às vezes imprime a agência sem um dígito ("ITAU 885 51147-0" para 8885);
+                # com a conta completa conferida, isso vira aviso em vez de bloqueio.
+                if not (len(ag_rel)>=3 and (ag_cad.endswith(ag_rel) or ag_cad.startswith(ag_rel)) and len(reported)>=5 and '-' in str(meta_g.get('account_printed') or '')):
+                    raise HTTPException(409,'Agência do relatório financeiro diferente da conta selecionada')
+                result['metadata'].setdefault('warnings',[]).append(f'Agência impressa no relatório ({meta_g.get("branch_printed")}) difere da cadastrada ({current_bank[2]}); a conta confere, provavelmente erro de digitação no cadastro do ERP.')
             result['metadata']['bank_id']=selected_bank_id
             result['metadata']['bank_account_confirmed']=saved
             result['metadata']['warnings'].append('Vínculo bancário confirmado pelo operador a partir do prefixo impresso; conferir dígito no documento bancário original.')
@@ -259,7 +267,14 @@ async def sources_save(company_id:str,kind:str,req:Request):
         with _db() as db:
             source_tables(db);cnpj=company_record(db,id)[0]
             found=re.sub(r'\D','',str(result['metadata'].get('cnpj') or ''))
-            if found and found!=cnpj:raise HTTPException(409,'CNPJ do arquivo difere do cadastro')
+            if found and found!=cnpj:
+                # v1.9.5: o Gerente MAX de uma empresa com filiais imprime o CNPJ da matriz em todos os relatórios;
+                # mesma raiz (8 primeiros dígitos) + conta da filial conferida acima = relatório da filial.
+                if not (kind=='finance' and found[:8]==cnpj[:8] and result['metadata'].get('bank_account_confirmed')):
+                    raise HTTPException(409,'CNPJ do arquivo difere do cadastro')
+                result['metadata'].setdefault('warnings',[]).append(
+                    f'Relatório emitido com o CNPJ {result["metadata"].get("cnpj")} (mesmo grupo); aceito porque a conta bancária é desta empresa.')
+                result['metadata']['cnpj_impresso']=result['metadata'].get('cnpj');result['metadata']['cnpj']=cnpj
             if not found and str(form.get('confirm_company'))!='true':raise HTTPException(409,'Confirme que o documento sem CNPJ pertence à empresa selecionada')
             digest=hashlib.sha256(raw).hexdigest();uid=secrets.token_urlsafe(15)
             known=db.execute('SELECT id FROM v08_sources WHERE company_id=? AND kind=? AND sha256=?',(id,kind,digest)).fetchone()

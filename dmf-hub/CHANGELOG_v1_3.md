@@ -255,3 +255,29 @@ Testado com o extrato Itaú e o financeiro Gerente MAX de agosto/2026 da SC AGRO
 - O link "usar só o financeiro" aparecia só depois de trocar de extrato em alguns casos; agora aparece ao abrir.
 - Testes: 213 passando.
 
+
+## v1.9.5 — todas as contas da empresa (matriz, filiais, Itaú, Bradesco, BTG) no modo só financeiro
+Testado com os 16 relatórios do Gerente MAX de agosto da SC AGRO (9 estabelecimentos) e os extratos/OFX
+de cada conta. Os 16 importam e fecham com o banco (diferença máxima de R$ 0,11, arredondamento do ERP).
+- **Gerente MAX — linha da conta**: além de `ITAU|8885|99786-9 BA`, lê `BRADESCO 7914 38-8 GO`,
+  `ITAU 8885 99587-1 ES` e `BANCO BTG 50/02094657-0` (antes 14 dos 16 eram recusados com "Conta bancária não
+  identificada"). Guarda a UF impressa (`uf_printed`).
+- **Vínculo financeiro × conta**: conta curta com dígito (Bradesco `45-0`) passa a valer; "BANCO BTG" casa
+  com a conta "BTG PACTUAL"; agência impressa sem um dígito (`885` para `8885`) com a conta completa conferida
+  vira aviso em vez de bloqueio; relatório emitido com o CNPJ da matriz é aceito numa filial cadastrada à
+  parte (mesma raiz de CNPJ e conta da filial conferida), com aviso.
+- **Extrato Bradesco PDF (Net Empresa)**: leitor novo. Histórico que quebra acima e abaixo da linha do valor,
+  saldo conferido linha a linha, totais conferidos com a linha "Total"; "Últimos Lançamentos" (dias após o
+  período) e "Saldos Invest Fácil" não entram. Extrato sem movimento explica que não precisa importar.
+- **OFX do Bradesco**: valores com vírgula decimal; saldo sem data (é o do momento da emissão) não é usado
+  como fechamento; OFX vazio explica que a conta não teve movimento.
+- **Itaú "Lançamentos do período"**: aceita a linha "SALDO EM CONTA CORRENTE" (extrato tirado no meio do
+  dia) como aviso, sem bloquear.
+- **Transferências entre contas**: o valor igual em outra conta no mesmo dia só vira transferência se o
+  financeiro não nomear um terceiro. Na SC AGRO, 53 de 251 "transferências" eram coincidência de valor
+  (ex.: recebe R$ 1.500.000 de um cliente e paga R$ 1.500.000 a um fornecedor no mesmo dia).
+- **Filial cadastrada como outra empresa** (mesma raiz de CNPJ): o par da transferência é procurado também
+  nas contas dela e sugere a conta da filial cadastrada em "Empresas do grupo" (só data e valor são lidos).
+- Identificação diz o que fazer com o extrato mensal Itaú e o PDF do BTG (ainda sem leitor: usar o PDF de
+  lançamentos ou o OFX).
+- Testes: 223 passando (+ teste opcional com os arquivos reais via DMF_TEST_DOCUMENTS).

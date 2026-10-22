@@ -132,9 +132,13 @@ def parse_bank_pdf(raw):
     if is_itau_lancamentos(txt):
         from bank_adapters import itau_lancamentos
         return itau_lancamentos(raw)
+    from bank_adapters import is_bradesco_extrato
+    if is_bradesco_extrato(txt):
+        from bank_adapters import bradesco_extrato
+        return bradesco_extrato(raw)
     sant='Internet Banking Empresarial' in txt and ('Santander' in txt or ('IBPJ' in txt and 'Conta:' in txt))
     bb='Banco do Brasil' in txt and 'Extrato de conta corrente' in txt
-    if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ, Itaú Empresas (Lançamentos do período) e Banco do Brasil conta corrente. Para outros bancos, use o OFX.')
+    if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ, Itaú Empresas (Lançamentos do período), Bradesco Net Empresa e Banco do Brasil conta corrente. Para outros bancos, use o OFX.')
     if sant:
         from bank_adapters import santander_ibpj
         return santander_ibpj(pages)
@@ -313,6 +317,8 @@ def identify_document(raw,filename):
     except Exception as e:raise ValueError('Não foi possível abrir PDF nativo: '+type(e).__name__)
     from bank_adapters import is_itau_lancamentos
     if is_itau_lancamentos(text):return {'kind':'bank','name':'Extrato Itaú PDF','confidence':'CABEÇALHO'}
+    from bank_adapters import is_bradesco_extrato
+    if is_bradesco_extrato(text):return {'kind':'bank','name':'Extrato Bradesco PDF','confidence':'CABEÇALHO'}
     if ('INTERNET BANKING EMPRESARIAL' in text and ('SANTANDER' in text or ('IBPJ' in text and 'CONTA:' in text))) or ('BANCO DO BRASIL' in text and 'EXTRATO DE CONTA CORRENTE' in text):
         return {'kind':'bank','name':'Extrato bancário PDF','confidence':'CABEÇALHO'}
     if re.search(r'\bRAZÃO\b',text) and 'CTA.C.PART' in text.replace(' ',''):
@@ -328,6 +334,11 @@ def identify_document(raw,filename):
     if 'PLANO DE CONTAS' in text:return {'kind':'plan','name':'Plano de Contas Domínio','confidence':'CABEÇALHO'}
     if any(x in text for x in ('CONTAS A PAGAR','CONTAS A RECEBER','RELATÓRIO FINANCEIRO','RELATORIO FINANCEIRO','PAGAMENTOS EFETUADOS','TÍTULOS PAGOS','TITULOS PAGOS','RECEBIMENTOS EFETUADOS','MOVIMENTAÇÃO FINANCEIRA','MOVIMENTACAO FINANCEIRA')):
         return {'kind':'finance','name':'Relatório financeiro PDF','confidence':'CABEÇALHO'}
+    # v1.9.5: extratos que ainda não têm leitor, com a saída indicada
+    if 'EXTRATO MENSAL' in text and 'MINHA CONTA' in text:
+        return {'kind':'support','name':'Extrato mensal Itaú (resumo do mês): ainda sem leitor. Use o PDF "Lançamentos do período" ou o OFX dessa conta','confidence':'INDEFINIDO'}
+    if 'CONTA CORRENTE - PJ' in text and 'SALDO DE ABERTURA' in text and '208' in text:
+        return {'kind':'support','name':'Extrato BTG Pactual PDF: ainda sem leitor. Use o OFX dessa conta','confidence':'INDEFINIDO'}
     return {'kind':'support','name':'PDF não reconhecido; suporte documental','confidence':'INDEFINIDO'}
 
 
@@ -335,8 +346,14 @@ def parse_bank_ofx(raw:bytes):
     """Leitor OFX 1.x/2.x de extrato bancário. Não cria lançamentos contábeis."""
     try:txt=raw.decode('utf-8-sig')
     except UnicodeError:txt=raw.decode('cp1252')
-    if '<OFX' not in txt.upper() or '<STMTTRN>' not in txt.upper():
+    if '<OFX' not in txt.upper():
         raise ValueError('OFX não reconhecido como extrato com transações')
+    if '<STMTTRN>' not in txt.upper():
+        raise ValueError('Este OFX não tem nenhuma movimentação no período (o banco gerou o arquivo vazio). Se a conta não teve movimento, não é preciso importar.')
+    # v1.9.5: Bradesco grava TRNAMT/BALAMT com vírgula decimal ("22000,00", "-21418,54")
+    def _amt(a):
+        a=a.strip()
+        return a.replace(',','.') if re.fullmatch(r'[+-]?\d+,\d{1,2}',a) else a
     def tag(block,key):
         m=re.search(r'<'+key+r'>\s*([^<\r\n]+)',block,re.I)
         return m.group(1).strip() if m else ''
@@ -344,7 +361,7 @@ def parse_bank_ofx(raw:bytes):
     if not account:raise ValueError('OFX sem ACCTID: não é possível vincular a uma conta')
     rows=[]; seen=set()
     for chunk in re.findall(r'<STMTTRN>\s*(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|(?=</BANKTRANLIST>))',txt,re.I|re.S):
-        dt,amount,fitid=tag(chunk,'DTPOSTED'),tag(chunk,'TRNAMT'),tag(chunk,'FITID')
+        dt,amount,fitid=tag(chunk,'DTPOSTED'),_amt(tag(chunk,'TRNAMT')),tag(chunk,'FITID')
         if not re.fullmatch(r'\d{8}(?:\d{6})?.*',dt):raise ValueError('Data OFX inválida')
         if not re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amount):raise ValueError('TRNAMT não monetário/exato')
         if not fitid:raise ValueError('Movimento sem FITID: não é possível garantir unicidade')
@@ -361,8 +378,11 @@ def parse_bank_ofx(raw:bytes):
     saldo_final=None
     lb=re.search(r'<LEDGERBAL>(.*?)(?:</LEDGERBAL>|(?=<AVAILBAL>)|(?=</STMTRS>))',txt,re.I|re.S)
     if lb:
-        amt,asof=tag(lb.group(1),'BALAMT'),tag(lb.group(1),'DTASOF')
-        if re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amt) and re.fullmatch(r'\d{8}.*',asof):
+        amt,asof=_amt(tag(lb.group(1),'BALAMT')),tag(lb.group(1),'DTASOF')
+        if re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amt):
+            # Bradesco grava DTASOF=00000000: usa a data do último movimento
+            # Bradesco grava DTASOF=00000000 e o saldo é o do momento da emissão (inclui rendimento
+            # posterior): sem data válida não serve para conferir o fechamento do período.
             try:saldo_final={'data':datetime.strptime(asof[:8],'%Y%m%d').strftime('%Y-%m-%d'),'valor':br(dec(amt))}
             except ValueError:saldo_final=None
     return {'kind':'bank','rows':rows,'metadata':{'saldo_final':saldo_final,'bank':'OFX','account':account,'bank_id_ofx':bankid,'compe':bankid,'cnpj':tag(txt,'TAXID'),'company_detected':tag(txt,'ORGNAME'),'branch':tag(txt,'BRANCHID'),'count':len(rows),

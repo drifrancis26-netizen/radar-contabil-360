@@ -117,7 +117,8 @@ def _conta_parte(partes_cadastradas, papel, nome):
 
 
 def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_cadastradas=(),
-                clientes=None, fornecedores=None, regras=(), outros_bancos=(), empresa=None, memoria=None):
+                clientes=None, fornecedores=None, regras=(), outros_bancos=(), empresa=None, memoria=None,
+                filiais=()):
     """
     movimentos: linhas do extrato [{'data','valor','descricao'}] (índice = bank_row)
     conta_banco: código reduzido Domínio da conta do extrato
@@ -131,6 +132,8 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
     empresa: {'name','cnpj'} da própria empresa
     memoria: {chave_memoria: {'conta','vezes','ultima'}} aprovações de OUTROS extratos (só chaves
              que sempre receberam a mesma conta)
+    filiais: [(data_iso, centavos, cnpj, nome)] movimentos das contas de OUTRAS empresas cadastradas
+             com a mesma raiz de CNPJ (matriz/filiais que a Domínio trata como empresas separadas)
     """
     memoria = memoria or {}
     params = params or {}
@@ -140,8 +143,13 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
     outros = {}
     for d, c in outros_bancos:
         outros[(d, c)] = outros.get((d, c), 0) + 1
+    fil = {}
+    for d, c, fc, fn in filiais:
+        fil.setdefault((d, c), []).append((digits(fc), fn))
     regras_n = [dict(r, _p=norm(r.get('pattern'))) for r in regras if norm(r.get('pattern'))]
     empresa_cnpj = (empresa or {}).get('cnpj') or ''
+    # 1ª palavra significativa da razão social, sem espaços ("SCAGRO" casa "SC AGRO" e "SCAGRO INDUSTRIAL LTD")
+    marca = next((w for w in norm((empresa or {}).get('name') or '').split() if w not in GENERICAS and len(w) >= 4), '')
 
     saida = []
     for i, mov in enumerate(movimentos):
@@ -170,6 +178,14 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
             else:
                 sug['status'] = 'SUGERIDO'
 
+        # v1.9.5: o financeiro pareado diz quem é a outra ponta. Se ele nomeia um terceiro (cliente,
+        #   fornecedor, FIDC) e não fala em transferência nem na própria empresa, um valor igual em outra
+        #   conta no mesmo dia é coincidência (ex.: recebe 1.500.000 de um cliente e paga 1.500.000 a um
+        #   fornecedor). Visto na SC AGRO: 53 de 251 "transferências" eram isso.
+        fin_contradiz = bool(fins) and not any(
+            re.search(r'TRANSF|TRASF', norm(' '.join(str(f.get(k) or '') for k in ('descricao', 'pessoa'))))
+            or (marca and marca in norm(str(f.get('pessoa') or '')).replace(' ', ''))
+            for f in fins)
         # 1. empresa do grupo (CNPJ no histórico do banco ou nome)
         g = next((p for p in grupo if p.get('cnpj') and len(digits(p['cnpj'])) >= 11
                   and (digits(p['cnpj']) in digits(desc) or digits(p['cnpj']) == doc_mov)), None)
@@ -183,9 +199,22 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         # 2. transferência entre contas da própria empresa: SOMENTE quando o mesmo valor
         #    sai de uma conta e entra em outra conta da empresa na mesma data (os dois
         #    extratos importados). Histórico "transferência" sozinho não basta.
-        elif outros.get((data, -c)):
+        elif outros.get((data, -c)) and not fin_contradiz:
             decide(params.get('transit_account'), 'TRANSFERENCIA', 'ALTA',
                    'O mesmo valor sai de uma conta e entra em outra conta da empresa na mesma data.')
+        # 2a. v1.9.5: o mesmo valor entra (ou sai) numa conta de OUTRA empresa do mesmo CNPJ raiz
+        #     (filial cadastrada à parte, como na Domínio) na mesma data → conta dessa filial,
+        #     cadastrada em "Empresas do grupo". Só uma filial pode ter o par; com duas, fica pendente.
+        elif len({f for f, _ in fil.get((data, -c), [])}) == 1 and not fin_contradiz:
+            fc, fn = fil[(data, -c)][0]
+            gf = next((p for p in grupo if digits(p.get('cnpj')) == fc), None)
+            sentido = 'entra' if c < 0 else 'sai'
+            motivo = f'O mesmo valor {sentido} na conta da filial {fn} ({_fmt_doc(fc)}) na mesma data.'
+            if gf:
+                conta = (gf.get('account_in') if c > 0 else gf.get('account_out')) or gf.get('account_in') or gf.get('account_out')
+                decide(conta, 'GRUPO', 'ALTA', motivo, gf.get('name'))
+            else:
+                decide('', 'GRUPO', 'ALTA', motivo + ' Cadastre essa filial em Empresas do grupo com a conta dela.', fn)
         # 2b. v1.9.3: o banco mostra o CNPJ da contraparte e ele tem a mesma raiz da empresa
         #     (outra conta própria, matriz ou filial). Sugestão média: confirme a outra ponta.
         elif (len(doc_mov) == 14 and len(digits(empresa_cnpj)) == 14 and doc_mov[:8] == digits(empresa_cnpj)[:8]
@@ -269,3 +298,8 @@ def resumo(sugestoes):
         out[k]['count'] += 1
         out[k]['value'] += abs(Decimal(s['amount']))
     return {k: {'count': v['count'], 'value': str(v['value'])} for k, v in out.items()}
+
+
+def _fmt_doc(d):
+    d = digits(d)
+    return f'{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}' if len(d) == 14 else d
