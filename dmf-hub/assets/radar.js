@@ -157,7 +157,7 @@
     const d = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
     const a = d + ` L${pts[pts.length - 1][0].toFixed(1)} ${hh} L${pts[0][0].toFixed(1)} ${hh} Z`;
     const s = pts[sel] || pts[pts.length - 1];
-    return `<svg class="spark" viewBox="0 0 ${w} ${hh}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sparkFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2F4BD8" stop-opacity=".16"/><stop offset="1" stop-color="#2F4BD8" stop-opacity="0"/></linearGradient></defs><path class="ar" d="${a}"/><path class="ln" d="${d}" vector-effect="non-scaling-stroke"/><circle cx="${s[0].toFixed(1)}" cy="${s[1].toFixed(1)}" r="3" vector-effect="non-scaling-stroke"/></svg>`;
+    return `<svg class="spark" viewBox="0 0 ${w} ${hh}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sparkFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#1F7A8C" stop-opacity=".16"/><stop offset="1" stop-color="#1F7A8C" stop-opacity="0"/></linearGradient></defs><path class="ar" d="${a}"/><path class="ln" d="${d}" vector-effect="non-scaling-stroke"/><circle cx="${s[0].toFixed(1)}" cy="${s[1].toFixed(1)}" r="3" vector-effect="non-scaling-stroke"/></svg>`;
   }
   function delta(curV, prevV, better = 'maior', label = '') {
     if (curV === null || prevV === null || prevV === 0 || prevV === undefined) return '';

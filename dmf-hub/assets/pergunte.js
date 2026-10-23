@@ -1,4 +1,4 @@
-/* Saldovera v1.9.7 — "Pergunte à Vera": painel de perguntas sobre os dados da empresa (somente leitura).
+/* Saldovera v1.9.8 — "Pergunte ao Vero": painel de perguntas sobre os dados da empresa (somente leitura).
    Carregado pela barra (nav.js) nas telas de uma empresa. Usa o mascote (mascote.js). */
 (function () {
   if (window.SVPergunte) return;
@@ -14,11 +14,11 @@
   const guardar = () => { try { sessionStorage.setItem('sv.vera.' + cid(), JSON.stringify(S.conversa.slice(-12))); } catch (_) {} };
 
   const btn = document.createElement('button');
-  btn.type = 'button'; btn.className = 'vera-btn'; btn.setAttribute('aria-label', 'Pergunte à Vera'); btn.title = 'Pergunte à Vera sobre os dados desta empresa';
-  btn.innerHTML = `${M('parado', 40)}<span>Pergunte à Vera</span>`;
+  btn.type = 'button'; btn.className = 'vera-btn'; btn.setAttribute('aria-label', 'Pergunte ao Vero'); btn.title = 'Pergunte ao Vero sobre os dados desta empresa';
+  btn.innerHTML = `${window.SVMascote ? SVMascote.cabeca(30) : ''}<span>Pergunte ao Vero</span>`;
   const painel = document.createElement('aside');
-  painel.className = 'vera'; painel.hidden = true; painel.setAttribute('aria-label', 'Pergunte à Vera');
-  painel.innerHTML = `<header class="vera-h">${M('parado', 44)}<div><b>Vera</b><small>Pergunte sobre lançamentos, contas, notas e indicadores desta empresa. Só leitura.</small></div><button type="button" class="vera-x" aria-label="Fechar">×</button></header>
+  painel.className = 'vera'; painel.hidden = true; painel.setAttribute('aria-label', 'Pergunte ao Vero');
+  painel.innerHTML = `<header class="vera-h">${M('parado', 44)}<div><b>Vero</b><small>Pergunte sobre lançamentos, contas, notas e indicadores desta empresa. Só leitura.</small></div><button type="button" class="vera-x" aria-label="Fechar">×</button></header>
     <div class="vera-msgs" id="veraMsgs" aria-live="polite"></div>
     <div class="vera-sug" id="veraSug"></div>
     <form class="vera-f" id="veraF"><textarea id="veraQ" rows="2" maxlength="400" placeholder="Ex.: quanto pagamos de frete em agosto?" aria-label="Pergunta"></textarea><button type="submit" class="btn primary small">Perguntar</button></form>`;
@@ -40,9 +40,9 @@
   }
   function render() {
     const box = $('veraMsgs');
-    if (!S.conversa.length) box.innerHTML = window.SVMascote ? SVMascote.fala('pergunte', 'parado', '<b>Oi! Eu sou a Vera.</b> Pergunte em português sobre os dados desta empresa: quanto foi pago de algo, maiores fornecedores, contas que não fecham, notas de um cliente, indicadores. Eu só leio, não altero nada.', 40) : '';
+    if (!S.conversa.length) box.innerHTML = window.SVMascote ? SVMascote.fala('pergunte', 'parado', '<b>Oi! Eu sou o Vero, a coruja do Saldovera.</b> Pergunte em português sobre os dados desta empresa: quanto foi pago de algo, maiores fornecedores, contas que não fecham, notas de um cliente, indicadores. Eu só leio, não altero nada.', 40) : '';
     else box.innerHTML = S.conversa.map(m => m.de === 'eu' ? `<div class="vera-eu">${esc(m.texto)}</div>`
-      : SVMascote.fala('pergunte', m.estado || 'pronto', `<div class="vera-txt">${esc(m.texto).replace(/\n/g, '<br>')}</div>${(m.resultados || []).map(r => { const t = tabela(r); return t ? `<details class="vera-dados"><summary>Ver dados${r.quantidade != null ? ` (${r.quantidade})` : ''}</summary>${t}</details>` : ''; }).join('')}<small class="vera-meta">${m.ia ? 'Resposta escrita com IA a partir das consultas acima' : 'Resposta pelas regras do Saldovera'}${m.ia_motivo ? ' · ' + esc(m.ia_motivo) : ''}</small>`, 40)).join('')
+      : SVMascote.fala('pergunte', m.estado || 'pronto', `<div class="vera-txt">${esc(m.texto).replace(/\n/g, '<br>')}</div>${(m.resultados || []).map(r => { const t = tabela(r); return t ? `<details class="vera-dados"><summary>Ver dados${r.quantidade != null ? ` (${r.quantidade})` : ''}</summary>${t}</details>` : ''; }).join('')}<small class="vera-meta">${window.SVMascote ? SVMascote.selo(m.ia ? 'ia' : 'regras') : ''} ${m.ia ? 'a partir das consultas acima' : ''}${m.ia_motivo ? ' · ' + esc(m.ia_motivo) : ''}</small>`, 40)).join('')
       + (S.ocupado ? SVMascote.fala('pergunte', 'pensando', '<span class="vera-txt">Consultando os dados das contas…</span>', 40) : '');
     box.scrollTop = box.scrollHeight;
     const sug = S.sugestoes || ['Quanto pagamos de frete este mês?', 'Quais contas não fecham com o banco?', 'Maiores fornecedores do mês', 'Como está a liquidez?'];

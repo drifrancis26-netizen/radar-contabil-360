@@ -1,4 +1,4 @@
-"""v1.9.7 — Pergunte ao Saldovera ("Vera").
+"""v1.9.7 — Pergunte ao Saldovera ("Vero").
 
 Perguntas em português sobre os dados da empresa, SOMENTE LEITURA. A resposta sempre sai de consultas locais
 (lançamentos do mês, contas, notas da Domínio, indicadores, busca geral); a IA, quando ligada, só escolhe quais
@@ -92,7 +92,7 @@ class Dados:
         return out
 
 
-# ------------------------------------------------------------------ consultas (as "ferramentas" da Vera)
+# ------------------------------------------------------------------ consultas (as "ferramentas" do Vero)
 
 def _sentido_ok(v, sentido):
     return sentido not in ('entrada', 'saida') or ((v > 0) if sentido == 'entrada' else (v < 0))
@@ -318,9 +318,9 @@ def responder_sem_ia(resultados):
 
 # ------------------------------------------------------------------ rota
 
-SISTEMA_PLANO = ('Você é Vera, assistente do Saldovera (software de contabilidade de um escritório brasileiro). Escolha de 1 a 4 '
+SISTEMA_PLANO = ('Você é Vero, o assistente do Saldovera (software de contabilidade de um escritório brasileiro). Escolha de 1 a 4 '
                  'consultas para responder à pergunta do contador. Responda SOMENTE com JSON: {"consultas":[{"ferramenta":"...","args":{...}}]}.')
-SISTEMA_RESPOSTA = ('Você é Vera, assistente do Saldovera. Responda à pergunta do contador em português, de forma curta e direta '
+SISTEMA_RESPOSTA = ('Você é Vero, o assistente do Saldovera. Responda à pergunta do contador em português, de forma curta e direta '
                     '(até 6 frases), usando SOMENTE os números dos resultados das consultas (cite valores em R$ e meses). '
                     'Não invente dados. Se os resultados não bastarem, diga o que falta importar ou perguntar. Não use markdown pesado: '
                     'no máximo listas com "-".')

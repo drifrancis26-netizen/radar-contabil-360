@@ -1,4 +1,4 @@
-/* Saldovera v1.9.7 — Pergunte à Vera */
+/* Saldovera v1.9.7 — Pergunte ao Vero */
 .vera-btn{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;align-items:center;gap:6px;padding:4px 14px 4px 6px;border:1px solid var(--line,#E2E8F0);border-radius:999px;background:var(--surface,#fff);color:var(--ink,#0F172A);box-shadow:0 6px 24px rgba(15,23,42,.16);cursor:pointer;font:inherit;font-weight:600}
 .vera-btn:hover{box-shadow:0 8px 28px rgba(15,23,42,.22)}
 .vera-btn.on{display:none}

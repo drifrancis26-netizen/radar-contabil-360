@@ -1401,7 +1401,14 @@
   /* ---------------- v1.9.6 — agentes da Conciliação ---------------- */
   const AG = () => '/api/v19/company/' + enc(S.cid) + '/agentes';
   const idsAtuais = () => ({ bank_upload_id: S.sel.bank, finance_source_id: (virtual() || {}).finance_source_id || S.sel.finance });
-  const fala = (papel, estado, html) => window.SVMascote ? SVMascote.fala(papel, estado, html, 48) : html;
+  // v1.9.8: o Vero aparece só na espera; o resultado leva o selo de autoria (IA ou regras), nunca o mascote
+  const AUTOR = { classificador: 'ia', leitor: 'ia', revisor: 'regras', investigador: 'regras' };
+  const fala = (papel, estado, html, autor) => {
+    if (!window.SVMascote) return html;
+    if (estado === 'pensando') return SVMascote.fala(papel, estado, html, 48);
+    const a = autor || AUTOR[papel];
+    return `<div class="sv-res">${a ? `<div class="sv-res-h">${SVMascote.selo(a)}</div>` : ''}${html}</div>`;
+  };
   function agDialog(titulo, html) {
     const d = $('agDialog'); $('agTitle').textContent = titulo; $('agBody').innerHTML = html; if (!d.open) d.showModal(); return $('agBody');
   }
@@ -1426,7 +1433,7 @@
         const b = agDialog('Mensagem ao cliente', fala('mensagem', 'pensando', 'Escrevendo a mensagem com os pendentes…'));
         try {
           const r = await api(AG() + '/mensagem-cliente', { method: 'POST', json: { ...ids, canal } });
-          b.innerHTML = fala('mensagem', 'pronto', r.ia ? 'Pronto! Escrevi a mensagem a partir dos pendentes. Revise antes de enviar.' : 'Pronto! Montei a mensagem com os pendentes agrupados.') + `<div class="seg ag-canal" role="radiogroup" aria-label="Canal"><button type="button" role="radio" data-c="whatsapp" aria-checked="${canal === 'whatsapp'}">WhatsApp</button><button type="button" role="radio" data-c="email" aria-checked="${canal === 'email'}">E-mail</button></div>
+          b.innerHTML = fala('mensagem', 'pronto', r.ia ? 'Pronto! Escrevi a mensagem a partir dos pendentes. Revise antes de enviar.' : 'Pronto! Montei a mensagem com os pendentes agrupados.', r.ia ? 'ia' : 'regras') + `<div class="seg ag-canal" role="radiogroup" aria-label="Canal"><button type="button" role="radio" data-c="whatsapp" aria-checked="${canal === 'whatsapp'}">WhatsApp</button><button type="button" role="radio" data-c="email" aria-checked="${canal === 'email'}">E-mail</button></div>
             <textarea class="ag-msg" id="agMsg" rows="16">${esc(r.texto)}</textarea>
             <div class="row-actions"><button type="button" class="btn primary small" id="agCopy">Copiar</button><span class="small muted">${r.ia ? 'Texto escrito pela IA a partir dos pendentes. Revise antes de enviar.' : 'Texto do modelo do Saldovera' + (r.motivo ? ` (${esc(r.motivo)})` : '') + '.'} ${r.pendentes} lançamento(s) pendente(s).</span></div>`;
           b.querySelectorAll('[data-c]').forEach(x => x.onclick = () => pedir(x.dataset.c));

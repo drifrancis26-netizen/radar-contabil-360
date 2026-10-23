@@ -436,7 +436,7 @@ tr.kf td:first-child{box-shadow:inset 3px 0 0 var(--brand)!important}
 .drop-all b{font:600 var(--fs-xl) var(--display);color:var(--ink)}
 .drop-all span{font-size:var(--fs-sm);color:var(--muted)}
 .slot.got{animation:sv-got 1.2s var(--ease-std,ease)}
-@keyframes sv-got{0%{box-shadow:0 0 0 0 rgba(47,75,216,.0)}20%{box-shadow:0 0 0 4px rgba(47,75,216,.35)}100%{box-shadow:0 0 0 0 rgba(47,75,216,0)}}
+@keyframes sv-got{0%{box-shadow:0 0 0 0 rgba(15,76,92,.0)}20%{box-shadow:0 0 0 4px rgba(15,76,92,.35)}100%{box-shadow:0 0 0 0 rgba(15,76,92,0)}}
 .drop-all[hidden]{display:none!important}
 table.lanc.grp .g-row .acct-inline input{width:170px}
 table.lanc.grp{width:100%}

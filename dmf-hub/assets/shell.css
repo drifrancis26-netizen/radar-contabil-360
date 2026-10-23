@@ -15,7 +15,8 @@ button,select,input{font:inherit;color:inherit}
 .ab-brand{display:flex;align-items:center;gap:9px;color:#fff;text-decoration:none;flex:none}
 .ab-brand{gap:10px}
 .ab-mark{display:block;width:28px;height:28px;flex:none;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
-.ab-name{font:600 18px/1 var(--display);letter-spacing:-.012em}
+.ab-name{font:500 18px/1 var(--font);letter-spacing:-.025em}
+.ab-name b{font-weight:700;color:var(--accent,#F2A541)}
 .ab-tag{margin-left:6px;padding-left:12px;border-left:1px solid var(--night-3);color:var(--night-muted);font-size:var(--fs-sm);font-weight:500;white-space:nowrap}
 .ab-back{display:inline-flex;align-items:center;gap:6px;color:var(--night-ink);text-decoration:none;font-size:var(--fs-sm);font-weight:500;padding:6px 10px;border-radius:var(--r-md);flex:none}
 .ab-back:hover{background:var(--night-2);color:#fff}

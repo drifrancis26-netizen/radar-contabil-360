@@ -51,14 +51,16 @@
     } else {
       ia = `<p class="an-vazio">${dados.ia_disponivel ? 'Peça um parecer: a IA lê índices, DRE mês a mês, estrutura patrimonial e alertas e escreve os apontamentos como um analista financeiro e tributário.' : esc(dados.ia_motivo || 'IA indisponível.') + ' <a href="/agentes' + (cid() ? '?c=' + enc(cid()) : '') + '">Configurar agentes</a>'}</p>`;
     }
-    const mv = window.SVMascote ? SVMascote.svg('analista', gerando ? 'pensando' : (P ? 'pronto' : (altas ? 'alerta' : 'parado')), 52) : '';
+    // resultado sério: sem mascote; o Vero só aparece enquanto o parecer está sendo escrito (espera)
+    const mv = gerando && window.SVMascote ? SVMascote.svg('analista', 'pensando', 44) : '';
+    const selo = t => window.SVMascote ? SVMascote.selo(t) : '';
     box.innerHTML = `<header class="an-head"><div class="an-who">${mv}<div><h2>Analista</h2><p>${esc(gerando ? 'Lendo índices, DRE mês a mês, estrutura e alertas para escrever o parecer…' : resumo)}</p></div></div>
         <div class="an-acts">${P ? '<button type="button" class="btn ghost small" data-a="copiar">Copiar parecer</button>' : ''}
         <button type="button" class="btn ${P ? 'ghost' : 'primary'} small" data-a="gerar" ${dados.ia_disponivel && !gerando ? '' : 'disabled'} title="${esc(dados.ia_disponivel ? 'Os números da empresa são enviados ao provedor de IA configurado' : dados.ia_motivo || '')}">${gerando ? 'Escrevendo parecer…' : P ? 'Atualizar parecer' : 'Gerar parecer com IA'}</button>
         <button type="button" class="btn link small" data-a="toggle" aria-expanded="${aberto}">${aberto ? 'Recolher' : 'Mostrar'}</button></div></header>
       <div class="an-body" ${aberto ? '' : 'hidden'}>
-        <div class="an-col"><h3>Leitura automática <small>regras do Saldovera, sem IA</small></h3>${L.length ? `<ul class="an-list">${(todos ? L : L.slice(0, 5)).map(ponto).join('')}</ul>${L.length > 5 ? `<button type="button" class="btn link small" data-a="todos">${todos ? 'Mostrar menos' : `Ver todos os ${L.length} pontos`}</button>` : ''}` : `<p class="an-vazio">${esc(dados.mensagem || 'Nenhum ponto pelas regras.')}</p>`}</div>
-        <div class="an-col"><h3>Parecer do analista <small>IA</small></h3>${ia}</div>
+        <div class="an-col"><h3>Leitura automática ${selo('regras')}</h3>${L.length ? `<ul class="an-list">${(todos ? L : L.slice(0, 5)).map(ponto).join('')}</ul>${L.length > 5 ? `<button type="button" class="btn link small" data-a="todos">${todos ? 'Mostrar menos' : `Ver todos os ${L.length} pontos`}</button>` : ''}` : `<p class="an-vazio">${esc(dados.mensagem || 'Nenhum ponto pelas regras.')}</p>`}</div>
+        <div class="an-col"><h3>Parecer do analista ${selo('ia')}</h3>${ia}</div>
       </div><p class="an-err" hidden></p>`;
     box.hidden = false;
     box.querySelector('[data-a=toggle]').onclick = () => { aberto = !aberto; try { localStorage.setItem(CH, aberto ? '1' : '0'); } catch (_) {} render(); };

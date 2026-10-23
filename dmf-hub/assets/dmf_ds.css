@@ -1,4 +1,4 @@
-/* DMF Hub — identidade visual 2 (v1.1). Fonte única de tokens para todas as telas.
+/* Saldovera — identidade visual 3 (v1.9.8, Petróleo & Âmbar; tipos da v1.1). Fonte única de tokens para todas as telas.
    Arquétipo: o Sábio que governa os números — o contador que traduz o balancete para o dono.
    Metáfora: caneta azul sobre o papel do razão + marca-texto no número que importa.
    Tipos locais (OFL, assets/fonts/): Source Serif 4 (voz da marca, títulos e grandes números)
@@ -18,60 +18,62 @@
   --serif:"DMF Serif","Source Serif 4",Georgia,serif;
   --display:"DMF Display","DMF Serif",Georgia,serif;
   --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:21px; --fs-2xl:30px; --fs-3xl:44px;
-  /* papel e tinta: neutros frios, levemente azulados (papel de razão, não creme) */
-  --bg:#F2F3F5; --surface:#FFFFFF; --surface-2:#F8F9FB; --surface-3:#ECEEF2;
-  --ink:#121A2B; --ink-2:#39425A; --muted:#636C80; --faint:#9AA1B1;
-  --line:#E2E5EB; --line-strong:#CDD2DC;
-  /* marca: cobalto (caneta) — ação, seleção, foco e série principal dos gráficos */
-  --brand:#2F4BD8; --brand-hover:#2239B5; --brand-soft:#EBEEFC; --brand-line:#C9D1F6; --brand-ink:#1A2C8C;
-  --ring:0 0 0 3px rgba(47,75,216,.20);
-  /* marca-texto: um único destaque por tela, atrás do número que conta a história */
-  --mark:#FFE066; --mark-soft:#FFF4C2;
-  /* tinta da barra lateral */
-  --night:#121A2B; --night-2:#1A2438; --night-3:#26314A; --night-ink:#C9D0DF; --night-muted:#8892A8;
-  /* dados: divergente cobalto (aumenta) × vermelhão (diminui); validado para daltonismo */
-  --up:#2F4BD8; --down:#E0532A; --up-soft:#E4E9FC; --down-soft:#FCE8E1;
+  /* v1.9.8 — marca "Petróleo & Âmbar": papel quente de livro contábil, tinta petróleo, visto âmbar */
+  --bg:#F7F5F0; --surface:#FFFFFF; --surface-2:#FBFAF7; --surface-3:#EFECE5;
+  --ink:#12242B; --ink-2:#34474F; --muted:#5E6E74; --faint:#98A4A8;
+  --line:#E5E1D8; --line-strong:#D2CCBF;
+  /* marca: petróleo — ação, seleção, foco e série principal dos gráficos */
+  --brand:#0F4C5C; --brand-hover:#0A3440; --brand-soft:#E4EFF1; --brand-line:#B8D3D9; --brand-ink:#0A3440;
+  --ring:0 0 0 3px rgba(15,76,92,.22);
+  /* âmbar: o "visto" da marca e o marca-texto (um destaque por tela) */
+  --accent:#F2A541; --accent-ink:#7A4A06;
+  --mark:#F7C77A; --mark-soft:#FDEFD6;
+  /* barra superior */
+  --night:#0A3440; --night-2:#0F4C5C; --night-3:#1A5C6C; --night-ink:#D5E4E7; --night-muted:#8FB0B8;
+  /* dados: divergente petróleo (aumenta) × terracota (diminui) */
+  --up:#1F7A8C; --down:#C2412D; --up-soft:#E1F0F3; --down-soft:#FBE9E5;
   /* estados (reservados, sempre com texto/ícone) */
-  --pos:#1E7F55; --pos-soft:#E5F4EC;
-  --neg:#C8372D; --neg-soft:#FBEBE9;
-  --warn:#9A5B00; --warn-soft:#FFF5DE; --warn-line:#F2D9A5;
-  --info:#39425A; --info-soft:#EEF0F5;
+  --pos:#1F8A5B; --pos-soft:#E5F4EC;
+  --neg:#C2412D; --neg-soft:#FBEAE6;
+  --warn:#A86B12; --warn-soft:#FDF3E1; --warn-line:#EFD3A2;
+  --info:#2F6FB0; --info-soft:#E9F1FA;
   --violet:#5D4BB8; --violet-soft:#F0EDFA;
   /* forma */
   --r-sm:6px; --r-md:8px; --r-lg:14px; --r-xl:20px; --r-pill:999px;
-  --shadow-1:0 1px 2px rgba(18,26,43,.05);
-  --shadow-2:0 1px 2px rgba(18,26,43,.04),0 6px 20px -6px rgba(18,26,43,.10);
-  --shadow-pop:0 2px 6px rgba(18,26,43,.08),0 20px 48px -12px rgba(18,26,43,.24);
+  --shadow-1:0 1px 2px rgba(18,36,43,.05);
+  --shadow-2:0 1px 2px rgba(18,36,43,.04),0 6px 20px -6px rgba(18,36,43,.10);
+  --shadow-pop:0 2px 6px rgba(18,36,43,.08),0 20px 48px -12px rgba(18,36,43,.24);
   --ease:cubic-bezier(.2,.7,.2,1);
   /* bloco sólido (botão principal, aviso flutuante): tinta com texto claro */
-  --solid:#121A2B; --solid-hover:#1F2A40; --on-solid:#FFFFFF;
-  --glass:rgba(242,243,245,.9);
+  --solid:#12242B; --solid-hover:#0A3440; --on-solid:#FFFFFF;
+  --glass:rgba(247,245,240,.9);
   --paper:#FFFFFF;   /* folha de documento (DRE): continua branca no modo escuro, como papel */
 }
 /* modo escuro: mesma tinta da barra superior, papel azul-noite; contraste AA nos textos */
 @media screen{   /* impressão e PDF saem sempre claros */
 :root[data-theme="dark"]{
-  --bg:#0D1320; --surface:#151D2D; --surface-2:#1A2335; --surface-3:#222C41;
-  --ink:#E7EBF3; --ink-2:#C2C9D7; --muted:#8F98AC; --faint:#6A7389;
-  --line:#253048; --line-strong:#34405A;
-  --brand:#5B74F5; --brand-hover:#7489FF; --brand-soft:#1C2752; --brand-line:#33449A; --brand-ink:#B7C3FF;
-  --ring:0 0 0 3px rgba(91,116,245,.40);
-  --mark:#FFE066; --mark-soft:#3A3417;
-  --night:#090E19; --night-2:#131A2A; --night-3:#222B40; --night-ink:#C9D0DF; --night-muted:#8892A8;
-  --up:#6F86FF; --down:#FF7A52; --up-soft:#1C2752; --down-soft:#3A2018;
+  --bg:#0B1A1F; --surface:#11252B; --surface-2:#152C33; --surface-3:#1C363E;
+  --ink:#E8EEEF; --ink-2:#C3D0D3; --muted:#8EA2A7; --faint:#66797E;
+  --line:#1F3A42; --line-strong:#2C4A53;
+  --brand:#4FB3C8; --brand-hover:#6CC4D6; --brand-soft:#133640; --brand-line:#275866; --brand-ink:#A9DEE8;
+  --ring:0 0 0 3px rgba(79,179,200,.38);
+  --accent:#F2A541; --accent-ink:#F7C77A;
+  --mark:#F2A541; --mark-soft:#3A2A12;
+  --night:#071419; --night-2:#0E2228; --night-3:#1A343C; --night-ink:#D5E4E7; --night-muted:#8FB0B8;
+  --up:#5CC0D3; --down:#F07A62; --up-soft:#133640; --down-soft:#3A1E18;
   --pos:#4CC38A; --pos-soft:#11291F;
-  --neg:#FF6B5E; --neg-soft:#371A1A;
+  --neg:#FF7A62; --neg-soft:#371C17;
   --warn:#F2B84B; --warn-soft:#2D2412; --warn-line:#5A4520;
-  --info:#C2C9D7; --info-soft:#1E2638;
+  --info:#7DB3E8; --info-soft:#14283D;
   --violet:#A595FF; --violet-soft:#241F3D;
   --shadow-1:0 1px 2px rgba(0,0,0,.35);
   --shadow-2:0 1px 2px rgba(0,0,0,.3),0 8px 24px -8px rgba(0,0,0,.5);
   --shadow-pop:0 2px 6px rgba(0,0,0,.4),0 24px 56px -12px rgba(0,0,0,.65);
-  --solid:#E7EBF3; --solid-hover:#FFFFFF; --on-solid:#0D1320;
-  --glass:rgba(13,19,32,.88);
+  --solid:#E8EEEF; --solid-hover:#FFFFFF; --on-solid:#0B1A1F;
+  --glass:rgba(11,26,31,.88);
 }
 /* no escuro o marca-texto fica translúcido: o texto claro continua legível por cima */
-:root[data-theme="dark"] .mark{background:linear-gradient(transparent 58%,rgba(255,224,102,.32) 58%,rgba(255,224,102,.32) 92%,transparent 92%)}
+:root[data-theme="dark"] .mark{background:linear-gradient(transparent 58%,rgba(242,165,65,.32) 58%,rgba(242,165,65,.32) 92%,transparent 92%)}
 :root[data-theme="dark"] dialog{background:var(--surface);color:var(--ink)}
 }
 /* marca-texto: traço de caneta atrás do texto, não fundo de bloco */

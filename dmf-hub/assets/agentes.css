@@ -36,3 +36,10 @@
 .ag-tab .v{text-align:right;font-variant-numeric:tabular-nums}
 .ag-tab small.muted{color:var(--muted);font-size:var(--fs-xs)}
 .ag-pill.mix{background:var(--info-soft);color:var(--info)}
+
+/* v1.9.8 — Vero */
+.ag-vero{display:flex;gap:18px;align-items:center}
+.ag-vero-fig:empty{display:none}
+.ag-switch{display:inline-flex;gap:8px;align-items:center;margin-top:6px;font-weight:600;cursor:pointer}
+.ag-switch input{width:18px;height:18px;accent-color:var(--brand)}
+.ag-switch small{font-weight:400;color:var(--muted)}
