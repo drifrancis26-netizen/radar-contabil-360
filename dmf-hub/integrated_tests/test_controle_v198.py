@@ -1,6 +1,7 @@
 """v1.9.8 — Controle de documentos da carteira: importação da planilha, documentos esperados, situação do mês,
 sinal automático das importações, atraso, painel, cobrança e trilha. Planilha e empresas SINTÉTICAS."""
 import io
+import json
 from datetime import date
 
 import pytest
@@ -161,3 +162,50 @@ def test_modelo_e_planilha_simples_com_cnpj_numerico(client):
     assert res['novas'] == 2, res
     docs = {e['documento'] for e in t.get('/api/v20/controle', params={'comp': '2026-08'}).json()['empresas']}
     assert docs == {'01234567000182', '52998224725'}
+
+
+def test_regime_do_cadastro_da_empresa_aparece_no_controle(client):
+    t, h = client
+    _importar(t, h, _planilha())
+    # BETA não tem regime na planilha? tem (Simples). Apaga e confere que vem do cadastro do Saldovera.
+    from hub_api import _db
+    with _db() as db:
+        db.execute("UPDATE carteira_v20 SET regime='' WHERE documento='11222333000181'")
+        db.execute("CREATE TABLE IF NOT EXISTS v08_company_meta (company_id TEXT PRIMARY KEY, tax_regime TEXT NOT NULL DEFAULT '', dominio_company_code TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)")
+        db.execute("INSERT OR REPLACE INTO v08_company_meta VALUES ('a','Lucro Real','52','2026-01-01')")
+    e = {x['documento']: x for x in t.get('/api/v20/controle', params={'comp': '2026-08'}).json()['empresas']}
+    assert e['11222333000181']['regime'] == 'Lucro Real' and e['11222333000181'].get('regime_do_cadastro')
+    assert len(t.get('/api/v20/controle', params={'comp': '2026-08', 'regime': 'Lucro Real'}).json()['empresas']) == 1
+
+
+def test_alerta_do_que_veio_no_mes_anterior_e_nao_veio_agora(client):
+    t, h = client
+    _importar(t, h, _planilha())
+    cid = 'ct_11222333000181'
+    t.post('/api/v20/controle/itens', headers=h, json={'carteira_id': cid, 'itens': [
+        {'tipo': 'extrato', 'descricao': 'Santander ag. 1 c/c 2'}, {'tipo': 'extrato', 'descricao': 'Itaú ag. 3 c/c 4'}, {'tipo': 'financeiro', 'descricao': 'Financeiro'}]})
+    itens = {i['descricao']: i['id'] for i in t.get(f'/api/v20/controle/empresa/{cid}', params={'comp': '2026-08'}).json()['meses']['2026-08']['itens']}
+    marcas = [{'carteira_id': cid, 'competencia': '2026-08', 'item_id': i, 'status': 'recebido'} for i in itens.values()]
+    assert t.post('/api/v20/controle/status', headers=h, json={'marcas': marcas}).status_code == 200
+    # setembro: só os dois extratos
+    set_itens = {i['descricao']: i['id'] for i in t.get(f'/api/v20/controle/empresa/{cid}', params={'comp': '2026-09'}).json()['meses']['2026-09']['itens']}
+    t.post('/api/v20/controle/status', headers=h, json={'marcas': [{'carteira_id': cid, 'competencia': '2026-09', 'item_id': set_itens['Santander ag. 1 c/c 2'], 'status': 'recebido'},
+                                                                   {'carteira_id': cid, 'competencia': '2026-09', 'item_id': set_itens['Itaú ag. 3 c/c 4'], 'status': 'recebido'}]})
+    m = t.get(f'/api/v20/controle/empresa/{cid}', params={'comp': '2026-09'}).json()['meses']['2026-09']
+    assert m['faltou_vs_anterior'] == ['Financeiro']
+    p = t.get('/api/v20/controle/painel', params={'comp': '2026-09'}).json()
+    assert p['regrediram_total'] == 1 and p['regrediram'][0]['falta'] == ['Financeiro']
+    assert [e['id'] for e in t.get('/api/v20/controle', params={'comp': '2026-09', 'situacao': 'regrediu'}).json()['empresas']] == [cid]
+
+
+def test_arquivo_que_abrange_varios_meses_marca_todos(client):
+    t, h = client
+    _importar(t, h, _planilha())
+    cid = 'ct_11222333000181'
+    t.post('/api/v20/controle/itens', headers=h, json={'carteira_id': cid, 'itens': [{'tipo': 'financeiro', 'descricao': 'Financeiro', 'bank_account_id': 'bk'}]})
+    from hub_api import _db
+    with _db() as db:      # um financeiro cobrindo de maio a julho
+        db.execute("UPDATE v08_sources SET metadata_json=? WHERE id='fn'", (json.dumps({'bank_id': 'bk', 'start': '2026-05-01', 'end': '2026-07-31'}),))
+    for comp, esperado in (('2026-05', 'recebido'), ('2026-06', 'recebido'), ('2026-07', 'recebido'), ('2026-08', 'pendente')):
+        m = t.get(f'/api/v20/controle/empresa/{cid}', params={'comp': comp}).json()['meses'][comp]
+        assert m['itens'][0]['status'] == esperado, (comp, m['itens'][0])

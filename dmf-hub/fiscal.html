@@ -25,8 +25,9 @@
   </header>
   <main class="fx">
     <section class="fx-files" aria-label="Relatórios da Domínio">
-      <label class="drop" id="dropF"><input type="file" accept=".pdf" id="fFiscal">
-        <b>Resumo por Acumulador</b><span>Escrita Fiscal da Domínio, PDF do período inteiro</span><em id="stF">Solte o PDF aqui ou clique para escolher</em></label>
+      <label class="drop" id="dropF"><input type="file" accept=".pdf" id="fFiscal" multiple>
+        <b>Resumo por Acumulador</b><span>Escrita Fiscal da Domínio, PDF do período inteiro. Um por estabelecimento: a Domínio não consolida este relatório, e o Saldovera soma os acumuladores.</span><em id="stF">Solte o(s) PDF(s) aqui ou clique para escolher</em></label>
+      <ul class="fx-lista" id="listaF" hidden></ul>
       <label class="drop" id="dropC"><input type="file" accept=".pdf" id="fContabil">
         <b>Comparativo de Movimento</b><span>Contabilidade da Domínio, PDF com os mesmos meses</span><em id="stC">Solte o PDF aqui ou clique para escolher</em></label>
       <label class="confirm"><input type="checkbox" id="okScope"> Os dois relatórios cobrem os mesmos estabelecimentos e as mesmas competências.</label>

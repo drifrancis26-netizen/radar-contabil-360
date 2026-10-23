@@ -25,6 +25,7 @@
       <button type="button" role="radio" data-v="painel" aria-checked="true">Painel</button>
       <button type="button" role="radio" data-v="empresas" aria-checked="false">Empresas</button>
       <button type="button" role="radio" data-v="ano" aria-checked="false">Ano</button>
+      <button type="button" role="radio" data-v="equipes" aria-checked="false">Equipes</button>
     </div>
     <div class="top-actions">
       <button type="button" class="btn ghost" id="bNova">Nova empresa</button>
@@ -57,6 +58,7 @@
   <button type="button" class="btn ghost small" data-bulk="pendente">Não recebido</button>
   <button type="button" class="btn ghost small" data-bulk="na">Sem obrigação</button>
   <span class="ct-bulk-sep"></span>
+  <button type="button" class="btn ghost small" data-bulk="atribuir">Atribuir responsável</button>
   <button type="button" class="btn ghost small" data-bulk="cobranca">Registrar cobrança</button>
   <button type="button" class="btn link small" data-bulk="limpar">Desmarcar</button>
 </div>
@@ -79,6 +81,30 @@
     <label class="fld">Prazo padrão de entrega<small>Dia do mês seguinte à competência. Cada empresa pode ter o seu.</small><input id="cPrazo" type="number" min="1" max="28"></label>
     <p class="err" id="cErr" hidden></p>
     <div class="dialog-actions"><button type="button" class="btn ghost" id="cCancel">Cancelar</button><button type="submit" class="btn primary">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="dAtr">
+  <form method="dialog" id="fAtr">
+    <h2>Atribuir empresas</h2>
+    <p class="muted" id="atrQuem"></p>
+    <label class="fld">Responsável<select id="atrResp"></select><small>Deixe "— sem responsável —" para desatribuir. A empresa passa a contar na equipe da pessoa escolhida.</small></label>
+    <label class="fld">Equipe<span class="opt">opcional</span><select id="atrEq"></select><small>Vazio: usa a equipe do responsável.</small></label>
+    <p class="err" id="atrErr" hidden></p>
+    <div class="dialog-actions"><button type="button" class="btn ghost" id="atrNao">Cancelar</button><button type="submit" class="btn primary">Atribuir</button></div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="dPes">
+  <form method="dialog" id="fPes">
+    <h2 id="pesT">Pessoa</h2>
+    <label class="fld">Nome<input id="pesNome" maxlength="80" required></label>
+    <label class="fld">Equipe<input id="pesEq" list="lEqs" maxlength="80" placeholder="Ex.: EQUIPE A"></label>
+    <datalist id="lEqs"></datalist>
+    <label class="fld">Papel<select id="pesPapel"><option value="analista">Analista — cuida das empresas dela</option><option value="supervisor">Supervisor — acompanha a equipe inteira</option></select></label>
+    <label class="fld">E-mail<span class="opt">opcional</span><input id="pesMail" type="email" maxlength="120"></label>
+    <p class="err" id="pesErr" hidden></p>
+    <div class="dialog-actions"><button type="button" class="btn danger" id="pesDel" hidden>Excluir</button><button type="button" class="btn ghost" id="pesNao">Cancelar</button><button type="submit" class="btn primary">Salvar</button></div>
   </form>
 </dialog>
 

@@ -230,3 +230,51 @@ def present(pdf:ParsedPDF)->dict:
             'monthly_available':pdf.kind=='contabil',
             'warnings':(['O relatório fiscal é total do período, sem quebra mensal.'] if pdf.kind=='fiscal' else
                         ['Relatório marcado CONSOLIDADO. Verifique correspondência com a origem fiscal.'] if pdf.scope=='CONSOLIDADO' else [])}
+
+
+def somar_fiscais(docs):
+    """v1.9.9 — um Resumo por Acumulador por filial (a Domínio não consolida esse relatório).
+    Soma os acumuladores de vários PDFs da mesma empresa (mesma raiz de CNPJ) e do mesmo período.
+    O documento somado fica com o CNPJ da matriz (o menor sufixo), para conferir com o Comparativo consolidado."""
+    docs=[d for d in docs if d]
+    if not docs:raise ValidationError('Nenhum Resumo por Acumulador enviado')
+    if len(docs)==1:return docs[0],[]
+    raizes={re.sub(r'\D','',d.cnpj)[:8] for d in docs}
+    if len(raizes)!=1:
+        raise ValidationError('Os Resumos por Acumulador são de empresas diferentes (raiz do CNPJ não confere)')
+    periodos={(d.start,d.end) for d in docs}
+    if len(periodos)!=1:
+        raise ValidationError('Os Resumos por Acumulador são de períodos diferentes: '+'; '.join(f'{a} a {b}' for a,b in sorted(periodos)))
+    hashes={d.hash for d in docs}
+    if len(hashes)!=len(docs):
+        raise ValidationError('O mesmo Resumo por Acumulador foi enviado duas vezes')
+    cnpjs=sorted({d.cnpj for d in docs},key=lambda c:re.sub(r'\D','',c)[8:12])
+    if len(cnpjs)!=len(docs):
+        raise ValidationError('Dois Resumos por Acumulador do mesmo estabelecimento (CNPJ repetido)')
+    soma={}
+    for d in docs:
+        for e in d.entries:
+            k=(e['codigo'],e['secao'])
+            if k in soma:
+                soma[k]={**soma[k],'valor':soma[k]['valor']+e['valor'],'origens':soma[k]['origens']+[d.cnpj]}
+            else:
+                soma[k]={**e,'origens':[d.cnpj]}
+    totais={}
+    for d in docs:
+        for sec,val in (d.totals or {}).items():
+            totais[sec]=totais.get(sec,Decimal('0'))+val
+    entries=tuple(sorted(soma.values(),key=lambda e:(e['secao'],e['codigo'])))
+    for sec in ('ENTRADAS','SAÍDAS'):
+        if sec in totais:
+            s=sum((e['valor'] for e in entries if e['secao']==sec),Decimal('0'))
+            if s!=totais[sec]:
+                raise ValidationError(f'A soma dos acumuladores de {sec} ({s}) não bate com a soma dos totais impressos ({totais[sec]})')
+    base=docs[0]
+    somado=ParsedPDF(kind='fiscal',file=' + '.join(d.file for d in docs)[:240],
+                     hash=hashlib.sha256(''.join(sorted(hashes)).encode()).hexdigest(),
+                     cnpj=cnpjs[0],company=base.company,start=base.start,end=base.end,scope='SOMA DE ESTABELECIMENTOS',
+                     entries=entries,totals=totais,pages=sum(d.pages for d in docs))
+    aviso=(f'Resumo por Acumulador somado de {len(docs)} estabelecimento(s): '+', '.join(cnpjs)+
+           '. A Domínio não consolida este relatório; a soma foi feita pelo Saldovera, acumulador por acumulador, '
+           'e confere com os totais impressos de cada arquivo.')
+    return somado,[aviso]

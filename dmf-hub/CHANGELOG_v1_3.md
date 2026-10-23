@@ -408,3 +408,48 @@ nada sai do computador sem provedor configurado + empresa autorizada. Nenhum age
   ordem; CNPJ salvo como número no Excel tem os zeros à esquerda recompostos. Planilha-modelo para baixar no diálogo.
 - Excluir empresa na tela inicial (lixeira na linha): exige digitar o nome; antes de apagar guarda backup completo em
   `<dados>/exclusoes/<empresa>_<data>/` e move para lá as pastas de arquivos da empresa. O Controle de documentos não muda.
+
+## v1.9.9 — pacote de melhorias apontadas pelos usuários
+
+### Controle de documentos
+- **Equipes e pessoas** (aba Equipes): cadastro das pessoas do escritório, com papel (supervisor ou analista) e equipe.
+  O cadastro nasce sozinho de quem já está nas empresas da carteira. Renomear alguém ou mudar de equipe leva junto as
+  empresas dela; excluir pergunta quem assume. Renomear a equipe atualiza empresas e pessoas.
+- **Atribuir em lote**: na aba Empresas, selecione as empresas e use "Atribuir responsável" — a empresa passa a contar
+  na equipe da pessoa escolhida. Dá para desatribuir (sem responsável) e trocar só a equipe.
+- **Tributação automática**: a empresa sem regime na carteira usa o regime do cadastro dela no Saldovera.
+- **Alerta "mandaram menos que no mês passado"**: documento recebido no mês anterior e pendente agora aparece no painel,
+  na lista (filtro) e na gaveta da empresa, para confirmar com o cliente.
+- **Arquivo que abrange vários meses** já marca todos os meses que ele cobre (continua valendo para meses retroativos).
+- **Gráfico de evolução**: mês sem nenhum registro deixa de ser desenhado como "sem registro" (barra cheia) e vira um
+  contorno vazio — não dá mais a entender que ninguém enviou nada. Meses futuros repetidos pela planilha antiga não
+  entram como histórico.
+
+### Radar 360
+- Índices financeiros em três tons da marca: vermelho (ruim), **âmbar** (atenção) e verde (bom) — sem o verde-limão.
+- **Contas viradas no Balancete** (natureza invertida) passam a ser o primeiro ponto da lista, destacadas em vermelho
+  como "Urgente", com a contagem no alto do quadro.
+
+### Demonstrativos
+- **Marca do escritório**: em "Dados do escritório" (tela inicial) cadastre nome e logotipo; a DRE e o Balanço passam a
+  sair com a faixa do escritório no topo e "Elaborado por …" no rodapé, na tela, na impressão e no PDF.
+
+### Correções apontadas na SC AGRO
+- **Balancete**: nome de conta longo invadindo a coluna de valores ("…LT0D,A00") fazia a linha ser recusada. O leitor
+  refaz a linha na ordem em que a Domínio escreveu os caracteres. As 1.264 contas do Balancete da SC AGRO passam a ser
+  lidas sem nenhuma rejeição.
+- **DRE "Não confere com o Balancete"**: conta analítica fora da hierarquia do plano (3.1.7.01.002 sem 3.1.7 e 3.1.7.01,
+  que a Domínio imprime sob 3.1.6) fazia o grupo ser contado em dobro. Agora vale o que o plano aprovado diz, e a
+  demonstração avisa qual conta está fora da hierarquia para corrigir na Domínio.
+- **Conciliador de Razão**: no Razão consolidado a linha do CNPJ traz "Emissão: dd/mm/aaaa" junto, e a data entrava no
+  CNPJ; as colunas "Cta.C.Part." e "Filial" passam a ser lidas pela posição do cabeçalho.
+
+### Fiscal × Contábil
+- **Um Resumo por Acumulador por estabelecimento**: a Domínio não consolida esse relatório. A tela aceita vários PDFs e
+  o Saldovera soma acumulador por acumulador, exigindo mesma raiz de CNPJ e mesmo período, recusando arquivo repetido ou
+  do mesmo estabelecimento, e conferindo a soma com os totais impressos de cada arquivo.
+
+### Limitações desta versão
+- O confronto Fiscal × Contábil continua homologado só para a empresa 743 (Grãos da Terra): as regras de acumulador ×
+  conta são dela. Para rodar na SC AGRO é preciso montar e aprovar as regras dessa empresa.
+- Nenhuma ECD real foi testada; a auditoria não substitui o programa oficial (PGE).

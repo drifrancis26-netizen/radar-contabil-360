@@ -329,30 +329,37 @@ async def fiscal_compare(company_id:str,req:Request):
     _local(req);id=only(company_id);ensure_plan(id)
     from dominio_pdf import parse_dominio_pdf
     from dominio_compare import reconcile_total_period
-    form=await req.form(max_files=2,max_fields=7)
+    form=await req.form(max_files=21,max_fields=26)
     try:
-        f,c=form.get('fiscal'),form.get('contabil')
-        if not f or not c or not f.filename.lower().endswith('.pdf') or not c.filename.lower().endswith('.pdf'):
+        # v1.9.9: a Domínio não consolida o Resumo por Acumulador — aceita um por filial e soma
+        fs=[x for x in form.getlist('fiscal') if getattr(x,'filename','')]
+        c=form.get('contabil')
+        f=fs[0] if fs else None
+        if not fs or not c or not all(x.filename.lower().endswith('.pdf') for x in fs) or not c.filename.lower().endswith('.pdf'):
             raise HTTPException(422,'Selecione Resumo por Acumulador e Comparativo de Movimento em PDF')
+        if len(fs)>20:raise HTTPException(422,'No máximo 20 Resumos por Acumulador por conferência')
         if str(form.get('confirmed_scope')).lower()!='true' or str(form.get('confirmed_rules')).lower()!='true':
             raise HTTPException(409,'Confirme regras e equivalência entre escopo fiscal e contábil')
         from engine import ValidationError
-        raw_f=await f.read(15*1024*1024+1);raw_c=await c.read(15*1024*1024+1)
-        if max(len(raw_f),len(raw_c))>15*1024*1024:raise HTTPException(413,'Arquivo acima de 15MB')
+        brutos=[await x.read(15*1024*1024+1) for x in fs];raw_c=await c.read(15*1024*1024+1)
+        raw_f=brutos[0]
+        if max([len(raw_c)]+[len(b) for b in brutos])>15*1024*1024:raise HTTPException(413,'Arquivo acima de 15MB')
         try:
-            fp=parse_dominio_pdf(raw_f,f.filename,'fiscal')
+            from dominio_pdf import somar_fiscais
+            fp,avisos_soma=somar_fiscais([parse_dominio_pdf(b,x.filename,'fiscal') for b,x in zip(brutos,fs)])
             cp=parse_dominio_pdf(raw_c,c.filename,'contabil')
             with _db() as db:cnpj=company_record(db,id)[0]
-            if re.sub(r'\D','',fp.cnpj)!=cnpj or re.sub(r'\D','',cp.cnpj)!=cnpj:
+            if re.sub(r'\D','',fp.cnpj)[:8]!=cnpj[:8] or re.sub(r'\D','',cp.cnpj)!=cnpj:
                 raise HTTPException(409,'CNPJ diferente da empresa selecionada')
             result,package=reconcile_total_period(fp,cp,confirmed_rules=True,confirmed_scope=True,
                                                    scope_start=str(form.get('start') or fp.start),
                                                    scope_end=str(form.get('end') or fp.end))
+            result['warnings']=list(result.get('warnings') or [])+avisos_soma
         except (ValueError,ValidationError) as exc:raise HTTPException(422,str(exc)) from exc
         # persistent report evidence by company (no automatic posting)
         from hub_api import STORE
         import os
-        digest=hashlib.sha256(raw_f+raw_c).hexdigest()
+        digest=hashlib.sha256(b''.join(brutos)+raw_c).hexdigest()
         folder=STORE/'fiscal_evidences'/id;folder.mkdir(parents=True,exist_ok=True)
         output=folder/(digest+'.zip')
         if not output.exists():

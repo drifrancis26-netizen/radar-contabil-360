@@ -44,27 +44,48 @@
     $('btnRun').title = ok ? '' : !S.ctx || !S.ctx.homologado ? 'Regras não configuradas para esta empresa' : 'Escolha os dois PDFs e confirme o escopo e as regras';
   }
 
-  function pick(lado, file) {
+  // v1.9.9 — o lado fiscal aceita vários arquivos (um Resumo por Acumulador por estabelecimento)
+  S.fiscais = [];
+  function listaFiscal() {
+    const ul = $('listaF');
+    ul.hidden = S.fiscais.length < 2;
+    ul.innerHTML = S.fiscais.map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" class="btn link small" data-rm="${i}">tirar</button></li>`).join('');
+    ul.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.fiscais.splice(Number(b.dataset.rm), 1); S.files.f = S.fiscais[0] || null; marcarF(); });
+  }
+  function marcarF() {
+    const st = $('stF');
+    st.textContent = !S.fiscais.length ? 'Solte o(s) PDF(s) aqui ou clique para escolher'
+      : S.fiscais.length === 1 ? S.fiscais[0].name : `${S.fiscais.length} arquivos — os acumuladores serão somados`;
+    st.className = S.fiscais.length ? 'ok' : '';
+    $('dropF').classList.toggle('has', !!S.fiscais.length);
+    listaFiscal(); state();
+  }
+  function pick(lado, file, lista) {
     const st = lado === 'f' ? $('stF') : $('stC');
-    if (!file) return;
-    if (!/\.pdf$/i.test(file.name)) { st.textContent = 'Escolha um PDF exportado da Domínio.'; st.className = 'err'; S.files[lado] = null; state(); return; }
-    S.files[lado] = file; st.textContent = file.name; st.className = 'ok';
-    (lado === 'f' ? $('dropF') : $('dropC')).classList.add('has');
+    const arquivos = lista && lista.length ? [...lista] : (file ? [file] : []);
+    if (!arquivos.length) return;
+    if (arquivos.some(f => !/\.pdf$/i.test(f.name))) { st.textContent = 'Escolha PDFs exportados da Domínio.'; st.className = 'err'; if (lado === 'c') S.files.c = null; state(); return; }
+    if (lado === 'f') {
+      for (const f of arquivos) if (!S.fiscais.some(x => x.name === f.name && x.size === f.size)) S.fiscais.push(f);
+      S.files.f = S.fiscais[0] || null; marcarF(); return;
+    }
+    S.files.c = arquivos[0]; st.textContent = arquivos[0].name; st.className = 'ok';
+    $('dropC').classList.add('has');
     state();
   }
   [['f', 'fFiscal', 'dropF'], ['c', 'fContabil', 'dropC']].forEach(([lado, inp, drop]) => {
-    $(inp).onchange = e => pick(lado, e.target.files[0]);
+    $(inp).onchange = e => pick(lado, null, e.target.files);
     const d = $(drop);
     d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('over'); });
     d.addEventListener('dragleave', () => d.classList.remove('over'));
-    d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); pick(lado, e.dataTransfer.files[0]); });
+    d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('over'); pick(lado, null, e.dataTransfer.files); });
   });
   $('okScope').onchange = state;
 
   $('btnRun').onclick = async () => {
     const b = $('btnRun'); b.disabled = true; b.textContent = 'Comparando…';
     const fd = new FormData();
-    fd.append('fiscal', S.files.f); fd.append('contabil', S.files.c); fd.append('confirmed_scope', 'true'); fd.append('confirmed_rules', 'true');
+    S.fiscais.forEach(f => fd.append('fiscal', f)); fd.append('contabil', S.files.c); fd.append('confirmed_scope', 'true'); fd.append('confirmed_rules', 'true');
     try {
       const r = await fetch('/api/v4/company/' + enc(S.cid) + '/fiscal/reconcile', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf }, body: fd });
       const d = await r.json().catch(() => ({}));

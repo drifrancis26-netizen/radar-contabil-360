@@ -47,7 +47,7 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | `/api/v17` | `financeiro_unico_v19.py` | **modo só financeiro**: extrato virtual, conferência, ajuste pelo extrato |
 | `/api/v18` | `arquivos_v194.py`, `contas_v195.py` | excluir arquivo; Contas do mês; importação em lote |
 | `/api/v19` | `agentes_v196.py`, `layouts_v197.py`, `pergunte_v197.py` (+ `ia_nucleo.py`) | agentes: classificador (IA), revisor, investigador de diferenças, mensagem ao cliente, analista do Radar/Demonstrativos |
-| `/api/v20` | `controle_v198.py`, `ecd_v198.py` | controle de documentos da carteira; auditoria da ECD |
+| `/api/v20` | `controle_v198.py`, `ecd_v198.py`, `escritorio_v199.py` | controle de documentos da carteira; auditoria da ECD; dados do escritório (marca nos demonstrativos) |
 
 ## Leitores de arquivo
 | Arquivo | Leitor |
@@ -120,3 +120,8 @@ Importação da planilha DMF: prévia antes de gravar; nada registrado no Saldov
 Leiaute 9, linha, conta, lançamento, período, evidência, como investigar e onde corrigir) e `_cruzar()` (Balancete e
 extratos do Saldovera). O TXT original fica em `<dados>/ecd/<empresa>/<sha256>.txt`; nada é alterado. Testes com ECD
 sintética (`integrated_tests/ecd_sintetica.py`, defeitos injetáveis).
+
+## Equipes e pessoas (v1.9.9)
+`pessoas_v20` (id, nome, equipe, papel, email) é o cadastro do escritório, semeado de quem já está em `carteira_v20`.
+Renomear uma pessoa ou mudar de equipe atualiza as empresas dela; `/controle/pessoa/excluir` move a carteira para outra
+pessoa (ou deixa sem responsável); `/controle/atribuir` faz a atribuição em lote e leva a equipe da pessoa escolhida.

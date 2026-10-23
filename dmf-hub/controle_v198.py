@@ -71,6 +71,9 @@ def _schema(db):
         competencia TEXT PRIMARY KEY, completa INTEGER, parcial INTEGER, nao_recebida INTEGER, sem_registro INTEGER,
         fonte TEXT NOT NULL, importado_em TEXT NOT NULL)''')
     db.execute('''CREATE TABLE IF NOT EXISTS docs_config_v20 (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS pessoas_v20 (
+        id TEXT PRIMARY KEY, nome TEXT NOT NULL, equipe TEXT NOT NULL DEFAULT '', papel TEXT NOT NULL DEFAULT 'analista',
+        email TEXT NOT NULL DEFAULT '', ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL)''')
     db.execute('CREATE INDEX IF NOT EXISTS docs_status_comp ON docs_status_v20(competencia)')
     db.execute('CREATE INDEX IF NOT EXISTS docs_mes_comp ON docs_mes_v20(competencia)')
 
@@ -202,6 +205,8 @@ def carregar(db, comps, cfg=None, hoje=None):
             for r in _q(db, 'SELECT id,documento,nome,codigo_dominio,equipe,responsavel,grupo,regime,contabilizado_ate,prazo_dia,observacao,ativo '
                             'FROM carteira_v20 WHERE ativo=1 ORDER BY nome')]
     saldovera = {r[0]: r[1] for r in _q(db, 'SELECT cnpj,company_id FROM companies')}
+    # tributação cadastrada na empresa do Saldovera: preenche a coluna Regime de quem está sem
+    regime_cadastro = {r[0]: r[1] for r in _q(db, 'SELECT company_id,tax_regime FROM v08_company_meta') if r[1]}
     itens = {}
     for r in _q(db, 'SELECT id,carteira_id,tipo,descricao,bank_account_id,desde,ate,ordem,ativo FROM docs_itens_v20 ORDER BY ordem,descricao'):
         it = dict(zip(('id', 'carteira_id', 'tipo', 'descricao', 'bank_account_id', 'desde', 'ate', 'ordem', 'ativo'), r))
@@ -221,6 +226,9 @@ def carregar(db, comps, cfg=None, hoje=None):
     out = []
     for e in cart:
         e['company_id'] = saldovera.get(e['documento'], '')
+        if not e['regime'] and e['company_id'] and regime_cadastro.get(e['company_id']):
+            e['regime'] = regime_cadastro[e['company_id']]
+            e['regime_do_cadastro'] = True
         e['itens'] = itens.get(e['id'], [])
         e['meses'] = {}
         for comp in comps:
@@ -251,7 +259,13 @@ def carregar(db, comps, cfg=None, hoje=None):
             concluida = sit in ('completa', 'conferida', 'na')
             atraso = (hoje - prazo).days if not concluida and hoje > prazo else 0
             falta = [l['descricao'] + (f' ({l["obs"]})' if l['obs'] else '') for l in linhas if l['status'] in ('pendente', 'parcial')]
-            e['meses'][comp] = {'situacao': sit, 'itens': linhas, 'mes': m, 'prazo': prazo.isoformat(), 'atraso_dias': atraso,
+            # o que o cliente mandou no mês anterior e não mandou neste (só para quem tem documentos detalhados)
+            ant_comp = _mais(comp, -1)
+            faltou = []
+            if vig and ant_comp in comps:
+                veio_antes = {l['id'] for l in e['meses'].get(ant_comp, {}).get('itens', []) if l['status'] in ('recebido', 'conferido')}
+                faltou = [l['descricao'] for l in linhas if l['id'] in veio_antes and l['status'] == 'pendente']
+            e['meses'][comp] = {'situacao': sit, 'itens': linhas, 'mes': m, 'prazo': prazo.isoformat(), 'atraso_dias': atraso, 'faltou_vs_anterior': faltou,
                                 'recebido_em': recebido_em, 'no_prazo': bool(recebido_em and concluida and recebido_em[:10] <= prazo.isoformat()),
                                 'falta': falta, 'cobranca': cob.get((e['id'], comp)), 'cobrancas': ncob.get((e['id'], comp), 0),
                                 'a_conferir': sum(1 for l in linhas if l['status'] == 'recebido')}
@@ -291,12 +305,14 @@ def controle(req: Request, comp: str):
     f = _filtros(req)
     with _db() as db:
         cfg = _config(db)
-        todas = carregar(db, [comp], cfg)
+        todas = carregar(db, [_mais(comp, -1), comp], cfg)
     lista = _filtra(todas, f)
     if f['situacao'] == 'atrasada':
         lista = [e for e in lista if e['meses'][comp]['atraso_dias'] > 0]
     elif f['situacao'] == 'a_conferir':
         lista = [e for e in lista if e['meses'][comp]['a_conferir']]
+    elif f['situacao'] == 'regrediu':
+        lista = [e for e in lista if e['meses'][comp].get('faltou_vs_anterior')]
     elif f['situacao']:
         lista = [e for e in lista if e['meses'][comp]['situacao'] == f['situacao']]
     opc = {k: sorted({e[k] for e in todas if e[k]}) for k in ('equipe', 'responsavel', 'grupo', 'regime')}
@@ -315,6 +331,7 @@ def _contagem(lista, comp):
     c['pct_conferida'] = round(100 * c['conferida'] / base) if base else 0
     c['atrasadas'] = sum(1 for e in lista if e['meses'][comp]['atraso_dias'] > 0)
     c['a_conferir'] = sum(1 for e in lista if e['meses'][comp]['a_conferir'])
+    c['regrediram'] = sum(1 for e in lista if e['meses'][comp].get('faltou_vs_anterior'))
     rec = [e for e in lista if e['meses'][comp]['recebido_em'] and e['meses'][comp]['situacao'] in ('completa', 'conferida')]
     c['no_prazo'] = sum(1 for e in rec if e['meses'][comp]['no_prazo'])
     c['pct_no_prazo'] = round(100 * c['no_prazo'] / len(rec)) if rec else None
@@ -363,6 +380,8 @@ def painel(req: Request, comp: str):
         for t in tipos:
             travas[t]['empresas'] += 1
     sem_itens = sum(1 for e in lista if not any(_vigente(i, comp) for i in e['itens']))
+    regrediram = [{'id': e['id'], 'nome': e['nome'], 'equipe': e['equipe'], 'responsavel': e['responsavel'], 'falta': e['meses'][comp]['faltou_vs_anterior']}
+                  for e in lista if e['meses'][comp].get('faltou_vs_anterior')]
     cobrar = sorted((e for e in lista if e['meses'][comp]['situacao'] in ('parcial', 'nao_recebida', 'sem_registro') and e['meses'][comp]['atraso_dias'] > 0),
                     key=lambda e: (-e['meses'][comp]['atraso_dias'], e['meses'][comp]['situacao'] != 'parcial', e['nome']))
     cobrar_out = [{'id': e['id'], 'nome': e['nome'], 'documento': e['documento'], 'equipe': e['equipe'], 'responsavel': e['responsavel'],
@@ -370,6 +389,7 @@ def painel(req: Request, comp: str):
                    'cobranca': e['meses'][comp]['cobranca'], 'cobrancas': e['meses'][comp]['cobrancas']} for e in cobrar[:60]]
     return {'competencia': comp, 'config': cfg, 'atual': atual, 'evolucao': evolucao, 'por_equipe': grupos['equipe'], 'por_responsavel': grupos['responsavel'],
             'travas': [t for t in travas.values() if t['itens']], 'sem_itens': sem_itens, 'cobrar': cobrar_out, 'cobrar_total': len(cobrar),
+            'regrediram': regrediram[:40], 'regrediram_total': len(regrediram),
             'situacoes': SITUACOES}
 
 
@@ -392,7 +412,7 @@ def empresa(req: Request, cid: str, comp: str):
     _local(req, False)
     _comp_ok(comp)
     with _db() as db:
-        e = next((x for x in carregar(db, [comp]) if x['id'] == cid), None)
+        e = next((x for x in carregar(db, [_mais(comp, -1), comp]) if x['id'] == cid), None)
         if not e:
             raise HTTPException(404, 'Empresa não encontrada na carteira')
         e['cobrancas_lista'] = [dict(zip(('em', 'canal', 'obs', 'por'), r)) for r in _q(db, 'SELECT em,canal,obs,por FROM docs_cobrancas_v20 WHERE carteira_id=? AND competencia=? ORDER BY em DESC', (cid, comp))]
@@ -733,6 +753,8 @@ def ler_planilha(raw: bytes):
                         comp = _comp_texto(r[0], periodo[:4]) if r and r[0] else None
                         if not comp:
                             break
+                        if comp > periodo:
+                            continue       # a planilha repete o retrato do mês atual nos meses futuros: não é histórico
                         historico.append({'competencia': comp, 'completa': r[1], 'parcial': r[2], 'nao_recebida': r[3], 'sem_registro': r[4]})
     wb.close()
     return {'periodo': periodo, 'empresas': empresas, 'marcas': marcas, 'historico': historico, 'avisos': avisos}
@@ -844,3 +866,170 @@ def mensagem(req: Request, cid: str, comp: str):
              f'Prazo combinado: {m["prazo"][8:10]}/{m["prazo"][5:7]}. Se algum desses não se aplica (conta sem movimento, aplicação resgatada), '
              'é só nos avisar.\n\nObrigado!') if corpo else ''
     return {'texto': texto, 'falta': m['falta']}
+
+
+# ------------------------------------------------------------------ equipes e pessoas (tela do supervisor)
+
+PAPEIS = {'supervisor': 'Supervisor', 'analista': 'Analista'}
+
+
+def _slug(nome):
+    return re.sub(r'[^a-z0-9]+', '-', _norm(nome)).strip('-')[:40] or 'pessoa'
+
+
+def _semear_pessoas(db):
+    """Na primeira abertura, cria as pessoas a partir de quem já está nas empresas da carteira."""
+    if db.execute('SELECT COUNT(*) FROM pessoas_v20').fetchone()[0]:
+        return
+    vistos = {}
+    for resp, eq in _q(db, 'SELECT responsavel,equipe FROM carteira_v20 WHERE ativo=1'):
+        for nome, equipe, papel in ((resp, eq, 'analista'), (eq, eq, 'supervisor')):
+            nome = (nome or '').strip()
+            if nome and nome not in vistos:
+                vistos[nome] = (equipe or '').strip(), papel
+    agora = _now()
+    for nome, (equipe, papel) in vistos.items():
+        db.execute('INSERT OR IGNORE INTO pessoas_v20 (id,nome,equipe,papel,email,ativo,criado_em) VALUES (?,?,?,?,"",1,?)',
+                   (_slug(nome), nome, equipe, papel, agora))
+
+
+def _pessoas(db):
+    return [dict(zip(('id', 'nome', 'equipe', 'papel', 'email', 'ativo'), r))
+            for r in _q(db, 'SELECT id,nome,equipe,papel,email,ativo FROM pessoas_v20 ORDER BY equipe,papel DESC,nome')]
+
+
+@router.get('/controle/equipes')
+def equipes(req: Request):
+    _local(req, False)
+    with _db() as db:
+        _schema(db)
+        _semear_pessoas(db)
+        pessoas = _pessoas(db)
+        carteira = _q(db, 'SELECT equipe,responsavel,COUNT(*) FROM carteira_v20 WHERE ativo=1 GROUP BY equipe,responsavel')
+    por_resp, por_eq, total = {}, {}, 0
+    for eq, resp, n in carteira:
+        por_resp[(resp or '').strip()] = por_resp.get((resp or '').strip(), 0) + n
+        por_eq[(eq or '').strip()] = por_eq.get((eq or '').strip(), 0) + n
+        total += n
+    for p in pessoas:
+        p['empresas'] = por_resp.get(p['nome'], 0)
+    nomes = {p['nome'] for p in pessoas}
+    grupos = {}
+    for p in pessoas:
+        grupos.setdefault(p['equipe'] or '', []).append(p)
+    for eq in por_eq:
+        grupos.setdefault(eq, [])
+    out = [{'equipe': eq, 'empresas': por_eq.get(eq, 0), 'pessoas': sorted(ps, key=lambda x: (x['papel'] != 'supervisor', x['nome']))}
+           for eq, ps in sorted(grupos.items(), key=lambda kv: (kv[0] == '', kv[0]))]
+    orfas = [{'nome': n, 'empresas': q} for n, q in sorted(por_resp.items(), key=lambda kv: -kv[1]) if n and n not in nomes]
+    return {'equipes': out, 'papeis': PAPEIS, 'total_empresas': total,
+            'sem_responsavel': por_resp.get('', 0), 'sem_equipe': por_eq.get('', 0), 'responsaveis_fora_do_cadastro': orfas}
+
+
+@router.post('/controle/pessoa')
+async def salvar_pessoa(req: Request):
+    """Cria, renomeia, muda de equipe/papel ou desativa. Renomear/mudar de equipe atualiza as empresas da pessoa."""
+    _local(req)
+    obj = await req.json()
+    por = _por(obj)
+    nome = str(obj.get('nome') or '').strip()[:80]
+    if len(nome) < 2:
+        raise HTTPException(422, 'Nome da pessoa obrigatório')
+    equipe = str(obj.get('equipe') or '').strip()[:80]
+    papel = obj.get('papel') if obj.get('papel') in PAPEIS else 'analista'
+    with _db() as db:
+        _schema(db)
+        _semear_pessoas(db)
+        pid = str(obj.get('id') or '')
+        ant = db.execute('SELECT nome,equipe,papel FROM pessoas_v20 WHERE id=?', (pid,)).fetchone() if pid else None
+        if db.execute('SELECT 1 FROM pessoas_v20 WHERE nome=? AND id<>?', (nome, pid or '')).fetchone():
+            raise HTTPException(409, 'Já existe uma pessoa com esse nome')
+        ativo = int(bool(obj.get('ativo', True)))
+        if ant:
+            db.execute('UPDATE pessoas_v20 SET nome=?,equipe=?,papel=?,email=?,ativo=? WHERE id=?',
+                       (nome, equipe, papel, str(obj.get('email') or '').strip()[:120], ativo, pid))
+            if ant[0] != nome:        # renomeou: as empresas acompanham
+                db.execute('UPDATE carteira_v20 SET responsavel=? WHERE responsavel=?', (nome, ant[0]))
+                if ant[1] == ant[0]:          # a equipe tinha o nome da pessoa (planilha antiga): renomeia junto
+                    db.execute('UPDATE carteira_v20 SET equipe=? WHERE equipe=?', (nome, ant[0]))
+                    db.execute('UPDATE pessoas_v20 SET equipe=? WHERE equipe=?', (nome, ant[0]))
+            if equipe and ant[1] != equipe and obj.get('mover_empresas', True):
+                db.execute('UPDATE carteira_v20 SET equipe=? WHERE responsavel=?', (equipe, nome))
+        else:
+            pid = _slug(nome)
+            if db.execute('SELECT 1 FROM pessoas_v20 WHERE id=?', (pid,)).fetchone():
+                pid = f'{pid}-{uuid.uuid4().hex[:4]}'
+            db.execute('INSERT INTO pessoas_v20 VALUES (?,?,?,?,?,?,?)', (pid, nome, equipe, papel, str(obj.get('email') or '').strip()[:120], ativo, _now()))
+        _trilha(db, por, '*', '', 'pessoa', dict(zip(('nome', 'equipe', 'papel'), ant)) if ant else '', {'nome': nome, 'equipe': equipe, 'papel': papel, 'ativo': ativo})
+    return {'ok': True, 'id': pid}
+
+
+@router.post('/controle/pessoa/excluir')
+async def excluir_pessoa(req: Request):
+    """Tira a pessoa do cadastro. As empresas dela vão para `mover_para` (outra pessoa) ou ficam sem responsável."""
+    _local(req)
+    obj = await req.json()
+    por = _por(obj)
+    with _db() as db:
+        _schema(db)
+        r = db.execute('SELECT nome FROM pessoas_v20 WHERE id=?', (str(obj.get('id') or ''),)).fetchone()
+        if not r:
+            raise HTTPException(404, 'Pessoa não encontrada')
+        destino = str(obj.get('mover_para') or '').strip()[:80]
+        if destino and not db.execute('SELECT 1 FROM pessoas_v20 WHERE nome=?', (destino,)).fetchone():
+            raise HTTPException(422, 'Escolha uma pessoa do cadastro para receber as empresas')
+        n = db.execute('UPDATE carteira_v20 SET responsavel=? WHERE responsavel=?', (destino, r[0])).rowcount
+        db.execute('DELETE FROM pessoas_v20 WHERE id=?', (str(obj.get('id')),))
+        _trilha(db, por, '*', '', 'pessoa:excluir', {'nome': r[0]}, {'mover_para': destino, 'empresas': n})
+    return {'ok': True, 'empresas_movidas': n, 'destino': destino}
+
+
+@router.post('/controle/equipe')
+async def salvar_equipe(req: Request):
+    """Renomeia uma equipe (ou cria pelo cadastro de pessoas). Atualiza empresas e pessoas."""
+    _local(req)
+    obj = await req.json()
+    por = _por(obj)
+    de, para = str(obj.get('de') or '').strip()[:80], str(obj.get('para') or '').strip()[:80]
+    if not para:
+        raise HTTPException(422, 'Nome da equipe obrigatório')
+    with _db() as db:
+        _schema(db)
+        n = db.execute('UPDATE carteira_v20 SET equipe=? WHERE equipe=?', (para, de)).rowcount
+        db.execute('UPDATE pessoas_v20 SET equipe=? WHERE equipe=?', (para, de))
+        _trilha(db, por, '*', '', 'equipe', {'nome': de}, {'nome': para, 'empresas': n})
+    return {'ok': True, 'empresas': n}
+
+
+@router.post('/controle/atribuir')
+async def atribuir(req: Request):
+    """Atribui (ou tira) responsável e equipe de várias empresas de uma vez."""
+    _local(req)
+    obj = await req.json()
+    por = _por(obj)
+    ids = [str(x) for x in (obj.get('carteira_ids') or [])][:5000]
+    if not ids:
+        raise HTTPException(422, 'Nenhuma empresa selecionada')
+    resp = obj.get('responsavel')
+    eq = obj.get('equipe')
+    if resp is None and eq is None:
+        raise HTTPException(422, 'Informe responsável e/ou equipe')
+    with _db() as db:
+        _schema(db)
+        _semear_pessoas(db)
+        campos, vals = [], []
+        if resp is not None:
+            resp = str(resp).strip()[:80]
+            if resp and not db.execute('SELECT 1 FROM pessoas_v20 WHERE nome=?', (resp,)).fetchone():
+                raise HTTPException(422, 'Responsável não está no cadastro de pessoas')
+            campos.append('responsavel=?'); vals.append(resp)
+            if eq is None and resp:      # sem equipe explícita, leva a equipe da pessoa
+                p = db.execute('SELECT equipe FROM pessoas_v20 WHERE nome=?', (resp,)).fetchone()
+                if p and p[0]:
+                    campos.append('equipe=?'); vals.append(p[0])
+        if eq is not None:
+            campos.append('equipe=?'); vals.append(str(eq).strip()[:80])
+        marca = ','.join('?' * len(ids))
+        n = db.execute(f'UPDATE carteira_v20 SET {",".join(campos)},atualizado_em=? WHERE id IN ({marca})', (*vals, _now(), *ids)).rowcount
+        _trilha(db, por, '*', '', 'atribuir', '', {'empresas': n, 'responsavel': resp, 'equipe': eq})
+    return {'ok': True, 'empresas': n}
