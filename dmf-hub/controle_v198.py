@@ -704,8 +704,11 @@ def ler_planilha(raw: bytes):
                 st = _SIT_PLANILHA.get(_norm(g('sit')))
                 if st == 'recebido':          # na planilha antiga "Recebido" só era marcado depois de conferir a documentação
                     st = 'conferido'
+                obs_col = str(g('obs') or '').strip()
                 if st and periodo:
-                    marcas.append({'documento': doc, 'competencia': periodo, 'status': st, 'obs': str(g('obs') or '').strip()})
+                    marcas.append({'documento': doc, 'competencia': periodo, 'status': st, 'obs': obs_col})
+                elif obs_col:            # sem situação do mês, a observação é da empresa
+                    empresas[-1]['observacao'] = '; '.join(x for x in (empresas[-1]['observacao'], obs_col) if x)
         elif nome_aba.startswith(('pendencias', 'observacoes')):
             i, cab = cabecalho(ws, ('empresa', 'cnpj', 'mes'))
             if i is None:
