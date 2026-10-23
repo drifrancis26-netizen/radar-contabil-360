@@ -592,6 +592,59 @@ def _comp_texto(s, ano_padrao=None):
     return None
 
 
+def _doc_celula(v):
+    """CNPJ/CPF de uma célula. Se o Excel guardou como número, os zeros à esquerda somem: recompõe pelo dígito verificador."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        d = str(int(v))
+        if len(d) <= 11 and _cpf_valido(d.zfill(11)):
+            return d.zfill(11)
+        return d.zfill(14) if len(d) <= 14 else d
+    return _so_digitos(v)
+
+
+def _cpf_valido(d):
+    if len(d) != 11 or len(set(d)) == 1:
+        return False
+    for n in (9, 10):
+        r = sum(int(d[i]) * (n + 1 - i) for i in range(n)) * 10 % 11
+        if r % 10 != int(d[n]):
+            return False
+    return True
+
+
+def modelo_planilha():
+    """Planilha-modelo para a carteira (dados de exemplo inventados)."""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Empresas'
+    cab = ['Empresa', 'CNPJ / CPF', 'Código Domínio', 'Equipe', 'Responsável', 'Grupo', 'Regime', 'Contabilizado até', 'Situação', 'Observação']
+    ws.append(cab)
+    for col in 'BC':                      # CNPJ e código como texto: o Excel não come os zeros à esquerda
+        for r in range(2, 2000):
+            ws[f'{col}{r}'].number_format = '@'
+    for cel in ws[1]:
+        cel.font = Font(bold=True, color='FFFFFF')
+        cel.fill = PatternFill('solid', fgColor='0F4C5C')
+    for col, w in zip('ABCDEFGHIJ', (46, 22, 15, 14, 16, 16, 18, 18, 14, 36)):
+        ws.column_dimensions[col].width = w
+    ins = wb.create_sheet('Instruções')
+    for linha in ['Como preencher a planilha da carteira',
+                  'Obrigatórias: Empresa e CNPJ / CPF (com ou sem pontuação; formate a coluna como Texto para não perder zeros à esquerda).',
+                  'Opcionais: Código Domínio, Equipe, Responsável, Grupo, Regime, Contabilizado até (AAAA-MM), Observação.',
+                  'Situação (opcional): Recebido, Parcial, Não recebido ou Sem movimento — vale para a competência do título "Período: Set/2026"',
+                  '  numa linha acima do cabeçalho; sem esse período, a coluna é ignorada.',
+                  'A ordem das colunas não importa. Texto entre parênteses no fim do nome vira observação.',
+                  'Exemplo: EMPRESA EXEMPLO LTDA | 11.222.333/0001-81 | 123 | EQUIPE A | ANA | GRUPO X | Lucro Presumido | 2026-07 | | ',
+                  'Reimportar atualiza o cadastro; campo vazio não apaga o que já existe e nada que a equipe marcou no Saldovera é sobrescrito.']:
+        ins.append([linha])
+    ins.column_dimensions['A'].width = 120
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
 def ler_planilha(raw: bytes):
     """Lê a planilha de controle da carteira (formato do relatório gerencial DMF). Tolerante a colunas fora de ordem."""
     import openpyxl
@@ -605,26 +658,29 @@ def ler_planilha(raw: bytes):
     empresas, marcas, historico, avisos = [], [], [], []
 
     def cabecalho(ws, exigidos):
+        # cada item de `exigidos` é um rótulo ou uma tupla de rótulos alternativos
         for i, row in enumerate(ws.iter_rows(max_row=15, values_only=True)):
             nomes = [_norm(v) for v in row]
-            if all(any(n.startswith(e) for n in nomes) for e in exigidos):
+            if all(any(n.startswith(a) for n in nomes for a in (e if isinstance(e, tuple) else (e,))) for e in exigidos):
                 return i, nomes
         return None, None
 
+    NOME = ('empresa', 'razao social', 'nome')
+    DOC = ('cnpj', 'cpf', 'documento', 'inscricao')
     for ws in wb.worksheets:
         nome_aba = _norm(ws.title)
-        if nome_aba.startswith('empresas'):
-            i, cab = cabecalho(ws, ('empresa', 'cnpj'))
+        if not nome_aba.startswith(('pendencias', 'observacoes', 'painel', 'resumo', 'instruc')):
+            i, cab = cabecalho(ws, (NOME, DOC))
             if i is None:
                 continue
             col = lambda *alvos: next((k for k, n in enumerate(cab) if any(n.startswith(a) for a in alvos)), None)
-            c = {k: col(*v) for k, v in {'nome': ('empresa',), 'doc': ('cnpj',), 'cod': ('codigo dominio', 'codigo'), 'equipe': ('equipe',),
+            c = {k: col(*v) for k, v in {'nome': NOME, 'doc': DOC, 'cod': ('codigo dominio', 'codigo'), 'equipe': ('equipe',),
                                           'resp': ('responsavel',), 'grupo': ('grupo',), 'regime': ('regime',), 'contab': ('contabilizado',),
                                           'sit': ('situacao',), 'obs': ('observacao',)}.items()}
             for n_linha, row in enumerate(ws.iter_rows(min_row=i + 2, values_only=True), start=i + 2):
                 g = lambda k: (row[c[k]] if c[k] is not None and c[k] < len(row) else None)
                 nome = str(g('nome') or '').strip()
-                doc = _so_digitos(g('doc'))
+                doc = _doc_celula(g('doc'))
                 if not nome and not doc:
                     continue
                 if len(doc) not in (11, 14):
@@ -729,6 +785,14 @@ async def importar(req: Request, file: UploadFile = File(...), aplicar: str = Fo
                                                                                              'planilha:' + (file.filename or '')[:80], agora))
         _trilha(db, por, '*', lido['periodo'] or '', 'importacao', '', {'arquivo': file.filename, **{k: resumo[k] for k in ('novas', 'atualizadas', 'situacoes')}})
     return {'ok': True, 'aplicado': True, 'resumo': resumo}
+
+
+@router.get('/controle/modelo')
+def baixar_modelo(req: Request):
+    _local(req, False)
+    from fastapi.responses import Response
+    return Response(modelo_planilha(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': 'attachment; filename="modelo_carteira_saldovera.xlsx"'})
 
 
 @router.post('/controle/itens/sugerir')

@@ -402,3 +402,9 @@ nada sai do computador sem provedor configurado + empresa autorizada. Nenhum age
   uma instalação central (o servidor hoje só aceita acesso da própria máquina).
 - A auditoria não substitui o PGE: regras que dependem de tabelas oficiais ou da versão do programa ficam como "não
   verificado aqui". Nenhum arquivo real de ECD da Domínio foi testado nesta versão (só ECD sintética).
+
+## v1.9.8.1 — importar a carteira com qualquer planilha e excluir empresa
+- Importação da carteira aceita qualquer aba com as colunas Empresa (ou Razão social/Nome) e CNPJ / CPF, em qualquer
+  ordem; CNPJ salvo como número no Excel tem os zeros à esquerda recompostos. Planilha-modelo para baixar no diálogo.
+- Excluir empresa na tela inicial (lixeira na linha): exige digitar o nome; antes de apagar guarda backup completo em
+  `<dados>/exclusoes/<empresa>_<data>/` e move para lá as pastas de arquivos da empresa. O Controle de documentos não muda.

@@ -68,3 +68,7 @@ main.start{max-width:1080px}
 .bh-name{font-family:var(--font)!important;font-weight:500!important;letter-spacing:-.03em!important}
 .bh-name b{font-weight:700;color:#C77D14}
 :root[data-theme="dark"] .bh-name b{color:var(--accent)}
+.co-acts{display:flex;align-items:center;gap:8px}
+.co-del{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--r-md);border:1px solid transparent;background:none;color:var(--faint);cursor:pointer;opacity:0;transition:opacity .15s}
+.co-row:hover .co-del,.co-row:focus-within .co-del,.co-del:focus-visible{opacity:1}
+.co-del:hover{color:var(--neg);border-color:var(--line-strong);background:var(--neg-soft)}

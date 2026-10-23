@@ -143,3 +143,21 @@ def test_lote_e_cadastro(client):
     assert t.post('/api/v20/controle/empresa', headers=h, json={'documento': '11.444.777/0001-61', 'nome': 'Duplicada'}).status_code == 409
     assert t.post('/api/v20/controle/empresa', headers=h, json={'id': 'ct_52998224725', 'ativo': False}).status_code == 200
     assert t.get('/api/v20/controle', params={'comp': '2026-09'}).json()['total_carteira'] == 2                  # inativa sai da lista, histórico fica
+
+
+def test_modelo_e_planilha_simples_com_cnpj_numerico(client):
+    t, h = client
+    import openpyxl
+    r = t.get('/api/v20/controle/modelo')
+    assert r.status_code == 200 and r.content.startswith(b'PK')
+    wb = openpyxl.load_workbook(io.BytesIO(r.content))
+    ws = wb['Empresas']
+    assert [c.value for c in ws[1]][:2] == ['Empresa', 'CNPJ / CPF'] and not any(c.value for c in ws[2])          # modelo sem linhas de exemplo
+    # aba com outro nome, colunas em outra ordem e CNPJ salvo como número (zeros à esquerda perdidos)
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Clientes 2026'
+    ws.append(['CNPJ', 'Razão Social', 'Equipe']); ws.append([1234567000182, 'ZERO A ESQUERDA LTDA', 'X']); ws.append([52998224725, 'PESSOA FISICA', 'Y'])
+    buf = io.BytesIO(); wb.save(buf)
+    res = _importar(t, h, buf.getvalue())['resumo']
+    assert res['novas'] == 2, res
+    docs = {e['documento'] for e in t.get('/api/v20/controle', params={'comp': '2026-08'}).json()['empresas']}
+    assert docs == {'01234567000182', '52998224725'}
