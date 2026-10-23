@@ -486,3 +486,19 @@ async def razao_page():
 @app.get("/agentes")
 async def agentes_page():
     return FileResponse(ROOT/"agentes.html",media_type="text/html")
+
+# v1.9.8 — Controle de documentos da carteira e auditoria da ECD.
+from controle_v198 import router as controle_v198_router
+app.include_router(controle_v198_router)
+from ecd_v198 import router as ecd_v198_router
+app.include_router(ecd_v198_router)
+
+
+@app.get("/controle")
+async def controle_page():
+    return FileResponse(ROOT/"controle.html",media_type="text/html")
+
+
+@app.get("/ecd")
+async def ecd_page():
+    return FileResponse(ROOT/"ecd.html",media_type="text/html")

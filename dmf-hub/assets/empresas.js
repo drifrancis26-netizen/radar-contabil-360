@@ -12,7 +12,8 @@
     csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
     all = ((await fetch('/api/v13/companies', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).companies) || [];
     render();
-    if (!all.length) openNew();
+    resumoControle();
+    if (!all.length && !document.getElementById('ctlCard')) openNew();
     // v1.9: andamento do fechamento de cada empresa (pode demorar um pouco com muitas empresas)
     cart = ((await fetch('/api/v16/carteira', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))).carteira) || {};
     render();
@@ -42,6 +43,18 @@
         <span class="btn ghost">Entrar</span></li>`;
     }).join('') : `<li class="empty-start">${all.length ? 'Nenhuma empresa encontrada.' : '<img src="/assets/brand/saldovera-simbolo.svg" width="88" height="88" alt=""><b>Bem-vindo ao Saldovera</b>Cadastre a primeira empresa em <b style="display:inline;font:inherit;color:var(--ink)">Nova empresa</b> para começar.'}</li>`;
     $('list').querySelectorAll('.co-row').forEach(r => { r.onclick = () => enter(r.dataset.id); r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(r.dataset.id); } }; });
+  }
+  // v1.9.8 — resumo do Controle de documentos (competência anterior ao mês atual)
+  async function resumoControle() {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
+    const comp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const p = await fetch('/api/v20/controle/painel?comp=' + comp, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!p || !p.atual.empresas) return;
+    const A = p.atual, m = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][d.getMonth()];
+    $('ctlResumo').textContent = `${m}/${d.getFullYear()}: ${A.concluidas} de ${A.base} empresas com a documentação completa · ${A.parcial} parcial(is) · ${A.atrasadas} em atraso`;
+    const seg = (k, c) => A[k] ? `<i class="${c}" style="flex:${A[k]}"></i>` : '';
+    $('ctlBar').innerHTML = seg('conferida', 'b-conf') + seg('completa', 'b-rec') + seg('parcial', 'b-parc') + seg('nao_recebida', 'b-nao') + seg('sem_registro', 'b-sem');
+    $('ctlCard').href = '/controle?comp=' + comp;
   }
   function openNew() { $('newPanel').hidden = false; $('btnNew').hidden = true; $('nCnpj').focus(); }
   function closeNew() { $('newPanel').hidden = true; $('btnNew').hidden = false; $('fNew').reset(); $('newErr').hidden = true; }

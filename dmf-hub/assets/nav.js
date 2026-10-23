@@ -7,19 +7,21 @@
   const params = new URLSearchParams(location.search);
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (_) { return ''; } };
   let cid = params.get('c') || params.get('empresa') || store('dmf_company_selected') || store('dmf.cid');
-  const home = el && el.dataset.active === 'empresas';
+  // telas do escritório (sem empresa escolhida): lista de empresas e controle de documentos da carteira
+  const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle']];
+  const home = el && HOME.some(([k]) => k === el.dataset.active);
   if (!cid && !home) { location.replace('/'); return; }
   if (cid && !home) { store('dmf_company_selected', cid); store('dmf.cid', cid); store('dmf.conciliar.cid', cid); }
   const APP = 'Saldovera';                                   // nome do produto: só aqui e nos <title>
   const q = c => '?c=' + encodeURIComponent(c);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const TOOLS = [['painel', 'Painel', '/empresa'], ['conciliar', 'Conciliação', '/conciliar'], ['radar', 'Radar 360', '/radar'],
-                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['agentes', 'Agentes', '/agentes']];
+                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
   // cada aba fica presa à própria empresa: o endereço sempre leva ?c= (outra aba aberta com outra
   // empresa muda o "último usado", mas nunca a empresa desta aba)
   if (cid && !home && params.get('c') !== cid) { params.set('c', cid); params.delete('empresa'); history.replaceState(null, '', location.pathname + '?' + params + location.hash); }
   window.DMF = { cid: home ? '' : cid, companyName: '', app: APP };
-  // v1.9.7 — mascote e "Pergunte à Vera" nas telas de uma empresa
+  // mascote (Vero) e "Pergunte ao Vero" nas telas de uma empresa
   if (!home && cid) {
     const add = (tag, attrs) => { const e = document.createElement(tag); Object.assign(e, attrs); document.head.appendChild(e); return e; };
     add('link', { rel: 'stylesheet', href: '/assets/pergunte.css' });
@@ -39,8 +41,8 @@
   el.setAttribute('aria-label', 'Navegação');
   // dentro de uma ferramenta, voltar leva ao painel da empresa (as ferramentas); no painel, à lista de empresas
   const back = active === 'painel' ? ['/', 'Empresas', 'Voltar à lista de empresas'] : ['/empresa' + q(cid), 'Ferramentas', 'Voltar às ferramentas da empresa'];
-  el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#2F4BD8"/><path d="M33.5 12.5H19.5a5 5 0 0 0 -5 5" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M14.5 24H33.5" fill="none" stroke="#FFE066" stroke-width="6" stroke-linecap="round"/><path d="M33.5 30.5a5 5 0 0 1 -5 5H14.5" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/></svg><span class="ab-name">${APP}</span></a>` +
-    (home ? '' : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
+  el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0F4C5C"/><path d="M31 11.5H19a5.6 5.6 0 0 0 0 11.2h6a5.6 5.6 0 0 1 0 11.2H11.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29.5 30.5l4 4 7.5-8.5" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
+    (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
       <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
   const tb = document.getElementById('abTheme');
   const paintTheme = () => { const dark = window.SVTheme && SVTheme.get() === 'dark'; tb.innerHTML = dark ? SUN : MOON; tb.title = dark ? 'Modo claro' : 'Modo escuro'; tb.setAttribute('aria-label', tb.title); };

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controle de documentos · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/controle.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="controle"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline ct-top">
+    <h1 class="tl">Controle de documentos</h1>
+    <div class="ct-mes" role="group" aria-label="Competência">
+      <button type="button" class="icon-btn" id="mPrev" aria-label="Mês anterior">‹</button>
+      <label class="ct-mes-lbl"><span class="sr-only">Competência</span><input type="month" id="mComp"></label>
+      <button type="button" class="icon-btn" id="mNext" aria-label="Próximo mês">›</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Visão" id="vista">
+      <button type="button" role="radio" data-v="painel" aria-checked="true">Painel</button>
+      <button type="button" role="radio" data-v="empresas" aria-checked="false">Empresas</button>
+      <button type="button" role="radio" data-v="ano" aria-checked="false">Ano</button>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="bNova">Nova empresa</button>
+      <button type="button" class="btn ghost" id="bImport">Importar planilha</button>
+      <button type="button" class="btn ghost" id="bConfig" title="Prazo padrão e seu nome">Ajustes</button>
+    </div>
+  </header>
+
+  <div class="ct-filtros" id="filtros">
+    <label class="ct-busca"><span class="sr-only">Buscar</span><input type="search" id="fQ" placeholder="Empresa, CNPJ, código Domínio ou grupo" autocomplete="off"></label>
+    <select id="fEquipe" aria-label="Equipe"><option value="">Todas as equipes</option></select>
+    <select id="fResp" aria-label="Responsável"><option value="">Todos os responsáveis</option></select>
+    <select id="fGrupo" aria-label="Grupo"><option value="">Todos os grupos</option></select>
+    <select id="fRegime" aria-label="Regime"><option value="">Todos os regimes</option></select>
+    <button type="button" class="btn link small" id="fLimpar" hidden>Limpar filtros</button>
+  </div>
+
+  <main class="ct-main" id="main" aria-live="polite"></main>
+</div>
+
+<aside class="ct-drawer" id="drawer" hidden aria-label="Documentos da empresa">
+  <div class="ct-dw-in" id="dw"></div>
+</aside>
+
+<div class="ct-bulk" id="bulk" hidden role="region" aria-label="Ações em lote">
+  <b id="bulkN"></b>
+  <span class="muted">marcar o mês inteiro como</span>
+  <button type="button" class="btn ghost small" data-bulk="recebido">Recebido</button>
+  <button type="button" class="btn ghost small" data-bulk="conferido">Conferido</button>
+  <button type="button" class="btn ghost small" data-bulk="pendente">Não recebido</button>
+  <button type="button" class="btn ghost small" data-bulk="na">Sem obrigação</button>
+  <span class="ct-bulk-sep"></span>
+  <button type="button" class="btn ghost small" data-bulk="cobranca">Registrar cobrança</button>
+  <button type="button" class="btn link small" data-bulk="limpar">Desmarcar</button>
+</div>
+
+<dialog class="dialog wide" id="dImport">
+  <form method="dialog" id="fImport">
+    <h2>Importar planilha da carteira</h2>
+    <p class="muted">Lê a aba <b>Empresas</b> (empresa, CNPJ/CPF, código Domínio, equipe, responsável, grupo, regime, contabilizado até, situação, observação), as abas <b>Pendências</b> e <b>Observações</b> e o quadro de evolução do <b>Painel gerencial</b>. Primeiro mostra o que vai mudar; nada é gravado antes de você confirmar. O que já foi registrado no Saldovera não é sobrescrito.</p>
+    <label class="fld">Planilha (.xlsx)<input type="file" id="iFile" accept=".xlsx"></label>
+    <div id="iPrev"></div>
+    <div class="dialog-actions"><button type="button" class="btn ghost" value="cancel" id="iCancel">Fechar</button><button type="button" class="btn primary" id="iOk" disabled>Importar</button></div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="dConfig">
+  <form method="dialog" id="fConfig">
+    <h2>Ajustes do controle</h2>
+    <label class="fld">Seu nome<small>Fica registrado em cada marcação (neste computador).</small><input id="cPor" maxlength="80" placeholder="Ex.: Beatriz"></label>
+    <label class="fld">Prazo padrão de entrega<small>Dia do mês seguinte à competência. Cada empresa pode ter o seu.</small><input id="cPrazo" type="number" min="1" max="28"></label>
+    <p class="err" id="cErr" hidden></p>
+    <div class="dialog-actions"><button type="button" class="btn ghost" id="cCancel">Cancelar</button><button type="submit" class="btn primary">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="dCob">
+  <form method="dialog" id="fCob">
+    <h2>Registrar cobrança</h2>
+    <p class="muted" id="cobQuem"></p>
+    <label class="fld">Canal<select id="cobCanal"><option>WhatsApp</option><option>E-mail</option><option>Telefone</option><option>Pessoalmente</option><option>Outro</option></select></label>
+    <label class="fld">Observação<span class="opt">opcional</span><input id="cobObs" maxlength="300" placeholder="Ex.: cliente prometeu enviar até sexta"></label>
+    <div class="dialog-actions"><button type="button" class="btn ghost" id="cobCancel">Cancelar</button><button type="submit" class="btn primary">Registrar</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/controle.js"></script>
+</body>
+</html>
