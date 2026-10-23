@@ -57,20 +57,28 @@
     try { await api('/api/v19/company/' + enc(cid()) + '/ia', { method: 'POST', body: JSON.stringify({ ativo: $('swAtivo').checked, mascarar: $('swMascarar').checked }) }); await carregarEmpresa(); }
     catch (e) { msg('msgEmpresa', e.message, true); }
   }
+  const PAP = { 'Classificador': 'classificador', 'Revisor': 'revisor', 'Investigador de diferenças': 'investigador', 'Mensagem ao cliente': 'mensagem', 'Analista financeiro e tributário': 'analista', 'Leitor de layouts': 'leitor', 'Vera — Pergunte ao Saldovera': 'pergunte' };
   const CAT = [
+    ['Vera — Pergunte ao Saldovera', 'Botão "Pergunte à Vera" no canto de todas as telas da empresa', 'mix', 'Responde perguntas sobre os dados: quanto foi pago de algo, maiores fornecedores, contas que não fecham, notas de um cliente, indicadores. Sem IA atende as perguntas comuns por regras; com IA entende perguntas livres. Só lê.'],
+    ['Leitor de layouts', 'Conciliação → ao importar um arquivo que o Saldovera não conhece → "Ensinar o Saldovera a ler este arquivo"', true, 'A IA escreve a receita de leitura de um extrato ou financeiro novo; o Saldovera lê o arquivo inteiro e só aceita se o saldo fechar. Aprovado, o layout vale nos próximos meses sem IA.'],
     ['Classificador', 'Conciliação → Lançamentos → "Sugerir contas (IA)"', true, 'Sugere a conta dos grupos sem contrapartida, seguindo o plano e as decisões que o escritório já tomou nesta empresa. Aparece como "Sugestão da IA" e só vale depois da sua aprovação.'],
     ['Revisor', 'Conciliação → Lançamentos → "Revisar"', false, 'Antes de exportar: entrada contra despesa, saída contra receita, pagamento na conta de clientes, valor fora do padrão da conta, possível duplicidade.'],
     ['Investigador de diferenças', 'Conciliação → modo só financeiro, quando não fecha com o banco', false, 'Data trocada, sinal invertido, valor digitado com algarismos trocados, lançamento agrupado de um lado e separado do outro, tarifas e rendimentos.'],
-    ['Mensagem ao cliente', 'Conciliação → "Mensagem ao cliente"', false, 'Escreve o pedido de explicação dos pendentes para e-mail ou WhatsApp. Com IA, o texto fica mais natural; sem IA, sai de um modelo.'],
-    ['Analista financeiro e tributário', 'Radar 360 e Demonstrativos → quadro "Analista"', true, 'Leitura automática por regras (liquidez, endividamento, margens, carga tributária efetiva, regime, consistência) e parecer escrito pela IA com perguntas ao cliente e próximos passos.']];
+    ['Mensagem ao cliente', 'Conciliação → "Mensagem ao cliente"', 'mix', 'Escreve o pedido de explicação dos pendentes para e-mail ou WhatsApp. Com IA, o texto fica mais natural; sem IA, sai de um modelo.'],
+    ['Analista financeiro e tributário', 'Radar 360 e Demonstrativos → quadro "Analista"', 'mix', 'Leitura automática por regras (liquidez, endividamento, margens, carga tributária efetiva, regime, consistência) e parecer escrito pela IA com perguntas ao cliente e próximos passos.']];
   function renderCatalogo() {
-    $('catalogo').innerHTML = CAT.map(([n, onde, ia, d]) => `<article class="ag-ag"><div class="ag-ag-h"><b>${esc(n)}</b><span class="ag-pill ${ia ? 'ia' : ''}">${ia ? 'Usa IA' : 'Funciona sem IA'}</span></div><p>${esc(d)}</p><small>${esc(onde)}</small></article>`).join('');
+    $('catalogo').innerHTML = CAT.map(([n, onde, ia, d]) => `<article class="ag-ag"><div class="ag-ag-h">${window.SVMascote ? SVMascote.svg(PAP[n] || 'pergunte', 'parado', 44) : ''}<b>${esc(n)}</b><span class="ag-pill ${ia === true ? 'ia' : ia === 'mix' ? 'mix' : ''}">${ia === true ? 'Usa IA' : ia === 'mix' ? 'Regras + IA' : 'Funciona sem IA'}</span></div><p>${esc(d)}</p><small>${esc(onde)}</small></article>`).join('');
   }
   async function carregarUso() {
     const r = await api('/api/v19/ia/chamadas');
-    const F = { classificar: 'Classificador', mensagem_cliente: 'Mensagem ao cliente', analista_radar: 'Analista (Radar)', analista_demonstrativos: 'Analista (Demonstrativos)', teste: 'Teste de conexão' };
+    const F = { pergunte_plano: 'Vera (entender a pergunta)', pergunte_resposta: 'Vera (escrever a resposta)', leitor_layout: 'Leitor de layouts', classificar: 'Classificador', mensagem_cliente: 'Mensagem ao cliente', analista_radar: 'Analista (Radar)', analista_demonstrativos: 'Analista (Demonstrativos)', teste: 'Teste de conexão' };
     $('uso').innerHTML = r.chamadas.length ? `<div class="ag-scroll"><table class="ag-tab"><thead><tr><th>Quando</th><th>Agente</th><th>Empresa</th><th>Modelo</th><th class="v">Enviado</th><th class="v">Tokens</th><th>Resultado</th></tr></thead><tbody>${r.chamadas.map(c => `<tr><td>${esc(new Date(c.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${esc(F[c.ferramenta] || c.ferramenta)}</td><td>${esc(c.empresa || '—')}</td><td>${esc(c.modelo)}</td><td class="v">${(c.enviado || 0).toLocaleString('pt-BR')} car.</td><td class="v">${c.tokens_entrada != null ? (c.tokens_entrada + ' / ' + c.tokens_saida) : '—'}</td><td>${c.ok ? '<span class="ag-pill ok">ok</span>' : `<span class="ag-pill bad" title="${esc(c.erro)}">erro</span> <small>${esc(c.erro || '')}</small>`}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted small">Nenhuma chamada à IA ainda.</p>';
+  }
+  async function carregarLayouts() {
+    const r = await api('/api/v19/layouts');
+    $('layouts').innerHTML = r.layouts.length ? `<div class="ag-scroll"><table class="ag-tab"><thead><tr><th>Layout</th><th>Tipo</th><th>Origem</th><th></th></tr></thead><tbody>${r.layouts.map(l => `<tr><td>${esc(l.nome)}<small class="muted"> ${esc(l.id)}</small></td><td>${l.tipo === 'finance' ? 'Financeiro' : 'Extrato'}</td><td>${l.origem === 'embutida' ? 'Vem com o Saldovera' : 'Ensinado em ' + esc(String(l.salvo_em || '').slice(0, 10))}</td><td>${l.origem === 'embutida' ? '' : `<button type="button" class="btn link small" data-del="${esc(l.id)}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum layout ainda.</p>';
+    $('layouts').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { try { await api('/api/v19/agentes/layout/' + enc(b.dataset.del), { method: 'DELETE' }); carregarLayouts(); } catch (e) { alert(e.message); } });
   }
   async function boot() {
     S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
@@ -78,7 +86,7 @@
     renderConexao(); renderCatalogo();
     $('btnSalvar').onclick = salvar; $('btnTestar').onclick = testar;
     $('swAtivo').onchange = salvarEmpresa; $('swMascarar').onchange = salvarEmpresa;
-    await Promise.all([carregarEmpresa().catch(() => {}), carregarUso().catch(() => {})]);
+    await Promise.all([carregarEmpresa().catch(() => {}), carregarUso().catch(() => {}), carregarLayouts().catch(() => {})]);
     if (window.SVReveal) window.SVReveal.done();
   }
   boot().catch(e => { document.querySelector('.ag-top p').textContent = e.message; if (window.SVReveal) window.SVReveal.done(); });

@@ -473,6 +473,10 @@ from contas_v195 import router as contas_v195_router
 app.include_router(contas_v195_router)
 from agentes_v196 import router as agentes_v196_router
 app.include_router(agentes_v196_router)
+from layouts_v197 import router as layouts_v197_router
+app.include_router(layouts_v197_router)
+from pergunte_v197 import router as pergunte_v197_router
+app.include_router(pergunte_v197_router)
 
 @app.get("/razao")
 async def razao_page():

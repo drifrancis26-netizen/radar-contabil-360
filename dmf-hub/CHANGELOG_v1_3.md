@@ -330,3 +330,26 @@ nada sai do computador sem provedor configurado + empresa autorizada. Nenhum age
 - Limitação: a chamada real à API da Anthropic não pôde ser exercitada neste ambiente (sem acesso à internet);
   os testes usam transporte falso. Faça o "Testar conexão" na tela Agentes depois de colocar a chave.
 - Testes: 244 passando.
+
+
+## v1.9.7 — Vera, leitor de layouts e mascote
+- **Pergunte à Vera** (botão no canto de todas as telas da empresa): perguntas em português sobre os dados,
+  somente leitura. Consultas locais — lançamentos do mês de todas as contas, ranking (sem transferências entre
+  contas próprias), contas que fecham com o banco, notas da Domínio por pessoa/mês, indicadores do Balancete,
+  busca geral por valor/texto. Sem IA, um interpretador por regras atende as perguntas comuns ("quanto pagamos de
+  frete em agosto?", "quais contas não fecham?", "maiores fornecedores", "notas do fornecedor X", "liquidez");
+  com IA, a Vera escolhe as consultas e escreve a resposta só com os números devolvidos. Cada resposta traz
+  "Ver dados" com a tabela que a sustenta. Testado na SC AGRO: frete de agosto = 1.007 saídas, R$ 8.251.318,62.
+- **Leitor de layouts** (agente "Leitor"): receita de leitura (JSON) aplicada por um motor local; a IA só
+  escreve a receita a partir das 2 primeiras páginas, o arquivo inteiro é lido e a receita só é aceita se o saldo
+  fechar linha a linha (ou saldo final/totais). Se falhar, a IA corrige uma vez com o erro. Aprovada, fica na
+  biblioteca (pasta de dados) e vale nos próximos meses sem IA. Na Conciliação, arquivo não reconhecido mostra
+  "Ensinar o Saldovera a ler este arquivo". Tela Agentes lista os layouts.
+- **Extrato BTG Pactual em PDF** passa a ser lido (primeira receita embutida): ordem decrescente, histórico nas
+  linhas vizinhas, saldo conferido linha a linha — SC AGRO agosto: 65 movimentos, iguais ao OFX.
+- **Mascote "Vera"** (desenho próprio): o corpo é o ícone do Saldovera e a faixa amarela da marca vira o cinto;
+  cada agente tem cor e objeto (Analista, Investigador, Revisor, Classificador, Mensageiro, Leitor, Vera) e
+  estados parado / pensando / pronto / alerta. Aparece no Analista, nos diálogos dos agentes, na investigação de
+  diferenças, na tela Agentes e na Vera. Animação desliga com "reduzir movimento" do sistema.
+- Extrato mensal do Itaú (mistura conta e aplicação automática) continua sem leitor: use o PDF de lançamentos ou o OFX.
+- Testes: 250 passando.

@@ -1,0 +1,71 @@
+/* Saldovera v1.9.7 — "Pergunte à Vera": painel de perguntas sobre os dados da empresa (somente leitura).
+   Carregado pela barra (nav.js) nas telas de uma empresa. Usa o mascote (mascote.js). */
+(function () {
+  if (window.SVPergunte) return;
+  const cid = () => (window.DMF && window.DMF.cid) || new URLSearchParams(location.search).get('c') || '';
+  if (!cid()) return;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const enc = encodeURIComponent;
+  const M = (e, t) => window.SVMascote ? SVMascote.svg('pergunte', e, t) : '';
+  const brl = v => { const n = Number(v); return isFinite(n) ? n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : esc(v); };
+  const dt = s => /^\d{4}-\d{2}-\d{2}/.test(s || '') ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : esc(s || '');
+  const S = { aberto: false, conversa: [], ocupado: false, anterior: '' };
+  try { S.conversa = JSON.parse(sessionStorage.getItem('sv.vera.' + cid()) || '[]').slice(-12); } catch (_) {}
+  const guardar = () => { try { sessionStorage.setItem('sv.vera.' + cid(), JSON.stringify(S.conversa.slice(-12))); } catch (_) {} };
+
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'vera-btn'; btn.setAttribute('aria-label', 'Pergunte à Vera'); btn.title = 'Pergunte à Vera sobre os dados desta empresa';
+  btn.innerHTML = `${M('parado', 40)}<span>Pergunte à Vera</span>`;
+  const painel = document.createElement('aside');
+  painel.className = 'vera'; painel.hidden = true; painel.setAttribute('aria-label', 'Pergunte à Vera');
+  painel.innerHTML = `<header class="vera-h">${M('parado', 44)}<div><b>Vera</b><small>Pergunte sobre lançamentos, contas, notas e indicadores desta empresa. Só leitura.</small></div><button type="button" class="vera-x" aria-label="Fechar">×</button></header>
+    <div class="vera-msgs" id="veraMsgs" aria-live="polite"></div>
+    <div class="vera-sug" id="veraSug"></div>
+    <form class="vera-f" id="veraF"><textarea id="veraQ" rows="2" maxlength="400" placeholder="Ex.: quanto pagamos de frete em agosto?" aria-label="Pergunta"></textarea><button type="submit" class="btn primary small">Perguntar</button></form>`;
+  document.body.appendChild(btn); document.body.appendChild(painel);
+  const $ = id => painel.querySelector('#' + id);
+
+  function tabela(r) {
+    if (r.erro) return `<p class="vera-err">${esc(r.erro)}</p>`;
+    const T = (cab, linhas) => linhas.length ? `<div class="vera-tab"><table><thead><tr>${cab.map(c => `<th${c.endsWith('$') ? ' class="v"' : ''}>${esc(c.replace(/\$$/, ''))}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>` : '';
+    switch (r.consulta) {
+      case 'lancamentos': return T(['Data', 'Histórico', 'Conta', 'Valor$'], r.itens.map(x => `<tr><td>${dt(x.data)}</td><td>${esc(x.historico)}<small>${esc(x.conta_bancaria)}</small></td><td>${esc(x.conta_contabil || '—')}</td><td class="v">${brl(x.valor)}</td></tr>`));
+      case 'maiores': return T(['Quem', 'Qtde', 'Total$'], r.itens.map(x => `<tr><td>${esc(x.nome)}</td><td>${x.quantidade}</td><td class="v">${brl(x.total)}</td></tr>`));
+      case 'contas': return T(['Conta', 'Fecha?', 'Lanç.', 'Aprov.'], r.itens.map(x => `<tr><td>${esc(x.conta)}</td><td>${x.fecha_com_banco ? 'sim' : `<b>não</b>${x.diferenca ? ' (' + brl(x.diferenca) + ')' : ''}`}</td><td>${x.lancamentos ?? '—'}</td><td>${x.aprovados ?? '—'}</td></tr>`));
+      case 'notas': return T(['Data', 'NF', 'Pessoa', 'Valor$'], r.itens.map(x => `<tr><td>${dt(x.data)}</td><td>${esc(x.numero)}</td><td>${esc(x.pessoa)}</td><td class="v">${brl(x.valor)}</td></tr>`));
+      case 'indicadores': return T(['Indicador', 'Início', 'Atual'], r.indicadores.map(x => `<tr><td>${esc(x.indicador)}</td><td>${x.inicio == null ? '—' : Number(x.inicio).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</td><td>${x.atual == null ? '—' : Number(x.atual).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}</td></tr>`));
+      case 'buscar': return T(['Fonte', 'Data', 'Descrição', 'Valor$'], r.itens.map(x => `<tr><td>${esc(x.fonte_nome)}</td><td>${dt(x.data)}</td><td>${esc(x.descricao)}</td><td class="v">${brl(x.valor)}</td></tr>`));
+    }
+    return '';
+  }
+  function render() {
+    const box = $('veraMsgs');
+    if (!S.conversa.length) box.innerHTML = window.SVMascote ? SVMascote.fala('pergunte', 'parado', '<b>Oi! Eu sou a Vera.</b> Pergunte em português sobre os dados desta empresa: quanto foi pago de algo, maiores fornecedores, contas que não fecham, notas de um cliente, indicadores. Eu só leio, não altero nada.', 40) : '';
+    else box.innerHTML = S.conversa.map(m => m.de === 'eu' ? `<div class="vera-eu">${esc(m.texto)}</div>`
+      : SVMascote.fala('pergunte', m.estado || 'pronto', `<div class="vera-txt">${esc(m.texto).replace(/\n/g, '<br>')}</div>${(m.resultados || []).map(r => { const t = tabela(r); return t ? `<details class="vera-dados"><summary>Ver dados${r.quantidade != null ? ` (${r.quantidade})` : ''}</summary>${t}</details>` : ''; }).join('')}<small class="vera-meta">${m.ia ? 'Resposta escrita com IA a partir das consultas acima' : 'Resposta pelas regras do Saldovera'}${m.ia_motivo ? ' · ' + esc(m.ia_motivo) : ''}</small>`, 40)).join('')
+      + (S.ocupado ? SVMascote.fala('pergunte', 'pensando', '<span class="vera-txt">Consultando os dados das contas…</span>', 40) : '');
+    box.scrollTop = box.scrollHeight;
+    const sug = S.sugestoes || ['Quanto pagamos de frete este mês?', 'Quais contas não fecham com o banco?', 'Maiores fornecedores do mês', 'Como está a liquidez?'];
+    $('veraSug').innerHTML = S.ocupado ? '' : sug.map(s => `<button type="button" class="vera-chip">${esc(s)}</button>`).join('');
+    $('veraSug').querySelectorAll('.vera-chip').forEach(b => b.onclick = () => { $('veraQ').value = b.textContent; enviar(); });
+  }
+  async function enviar(ev) {
+    if (ev) ev.preventDefault();
+    const q = $('veraQ').value.trim(); if (!q || S.ocupado) return;
+    $('veraQ').value = ''; S.conversa.push({ de: 'eu', texto: q }); S.ocupado = true; render();
+    try {
+      const r = await fetch(`/api/v19/company/${enc(cid())}/agentes/perguntar?` + new URLSearchParams({ q, anterior: S.anterior }), { credentials: 'same-origin', cache: 'no-store' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Não consegui responder agora');
+      S.conversa.push({ de: 'vera', texto: j.resposta, resultados: j.resultados, ia: j.ia, ia_motivo: j.ia ? '' : '', estado: 'pronto' });
+      S.sugestoes = j.sugestoes; S.anterior = q;
+    } catch (e) { S.conversa.push({ de: 'vera', texto: e.message, estado: 'alerta' }); }
+    S.ocupado = false; guardar(); render();
+  }
+  function abrir(v) { S.aberto = v ?? !S.aberto; painel.hidden = !S.aberto; btn.classList.toggle('on', S.aberto); if (S.aberto) { render(); setTimeout(() => $('veraQ').focus(), 50); } }
+  btn.onclick = () => abrir();
+  painel.querySelector('.vera-x').onclick = () => abrir(false);
+  $('veraF').onsubmit = enviar;
+  $('veraQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } if (e.key === 'Escape') abrir(false); });
+  window.SVPergunte = { abrir, perguntar: q => { abrir(true); $('veraQ').value = q; enviar(); } };
+})();

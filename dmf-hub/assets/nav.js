@@ -19,6 +19,14 @@
   // empresa muda o "último usado", mas nunca a empresa desta aba)
   if (cid && !home && params.get('c') !== cid) { params.set('c', cid); params.delete('empresa'); history.replaceState(null, '', location.pathname + '?' + params + location.hash); }
   window.DMF = { cid: home ? '' : cid, companyName: '', app: APP };
+  // v1.9.7 — mascote e "Pergunte à Vera" nas telas de uma empresa
+  if (!home && cid) {
+    const add = (tag, attrs) => { const e = document.createElement(tag); Object.assign(e, attrs); document.head.appendChild(e); return e; };
+    add('link', { rel: 'stylesheet', href: '/assets/pergunte.css' });
+    const m = window.SVMascote ? null : add('script', { src: '/assets/mascote.js' });
+    const go = () => add('script', { src: '/assets/pergunte.js', defer: true });
+    if (m) m.onload = go; else go();
+  }
   if (!el) return;
   const active = el.dataset.active;
   el.className = 'appbar';

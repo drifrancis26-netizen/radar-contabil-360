@@ -138,6 +138,11 @@ def parse_bank_pdf(raw):
         return bradesco_extrato(raw)
     sant='Internet Banking Empresarial' in txt and ('Santander' in txt or ('IBPJ' in txt and 'Conta:' in txt))
     bb='Banco do Brasil' in txt and 'Extrato de conta corrente' in txt
+    if not sant and not bb:
+        # v1.9.7: layouts da biblioteca (embutidos ou ensinados ao Saldovera)
+        from layouts_v197 import achar, aplicar
+        rec=achar('\n'.join(pages[:2]))
+        if rec and rec.get('tipo')=='bank':return aplicar(rec,raw)
     if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ, Itaú Empresas (Lançamentos do período), Bradesco Net Empresa e Banco do Brasil conta corrente. Para outros bancos, use o OFX.')
     if sant:
         from bank_adapters import santander_ibpj
@@ -334,12 +339,16 @@ def identify_document(raw,filename):
     if 'PLANO DE CONTAS' in text:return {'kind':'plan','name':'Plano de Contas Domínio','confidence':'CABEÇALHO'}
     if any(x in text for x in ('CONTAS A PAGAR','CONTAS A RECEBER','RELATÓRIO FINANCEIRO','RELATORIO FINANCEIRO','PAGAMENTOS EFETUADOS','TÍTULOS PAGOS','TITULOS PAGOS','RECEBIMENTOS EFETUADOS','MOVIMENTAÇÃO FINANCEIRA','MOVIMENTACAO FINANCEIRA')):
         return {'kind':'finance','name':'Relatório financeiro PDF','confidence':'CABEÇALHO'}
+    # v1.9.7: layouts da biblioteca (embutidos ou ensinados ao Saldovera pelo agente leitor)
+    from layouts_v197 import achar
+    rec=achar(text)
+    if rec:return {'kind':rec.get('tipo','bank'),'name':'Layout: '+str(rec.get('nome')),'confidence':'LAYOUT '+('EMBUTIDO' if rec.get('origem')=='embutida' else 'APROVADO')}
     # v1.9.5: extratos que ainda não têm leitor, com a saída indicada
     if 'EXTRATO MENSAL' in text and 'MINHA CONTA' in text:
-        return {'kind':'support','name':'Extrato mensal Itaú (resumo do mês): ainda sem leitor. Use o PDF "Lançamentos do período" ou o OFX dessa conta','confidence':'INDEFINIDO'}
+        return {'kind':'support','name':'Extrato mensal Itaú (resumo do mês, mistura conta e aplicação automática): use o PDF "Lançamentos do período" ou o OFX dessa conta','confidence':'INDEFINIDO'}
     if 'CONTA CORRENTE - PJ' in text and 'SALDO DE ABERTURA' in text and '208' in text:
-        return {'kind':'support','name':'Extrato BTG Pactual PDF: ainda sem leitor. Use o OFX dessa conta','confidence':'INDEFINIDO'}
-    return {'kind':'support','name':'PDF não reconhecido; suporte documental','confidence':'INDEFINIDO'}
+        return {'kind':'support','name':'Extrato BTG Pactual PDF em layout diferente do conhecido: use o OFX ou ensine o layout (Agentes)','confidence':'INDEFINIDO'}
+    return {'kind':'support','name':'PDF não reconhecido. Se for extrato ou financeiro, o agente Leitor pode aprender este layout (com IA ligada)','confidence':'INDEFINIDO','pode_ensinar':True}
 
 
 def parse_bank_ofx(raw:bytes):
@@ -403,7 +412,12 @@ def _process_sem_cache(raw,filename,kind):
             raise ValueError(f'Arquivo identificado como {detected}, mas tipo selecionado foi {kind}. Escolha a fonte correta antes de enviar.')
         if kind=='bank':return parse_bank_pdf(raw)
         if kind=='balancete':return parse_balancete_pdf(raw)
-        if kind=='finance':return parse_finance(raw,'source'+ext)
+        if kind=='finance':
+            from layouts_v197 import achar, aplicar
+            try:rec=achar('\n'.join(_pdf_text(raw)[:2]))
+            except ValueError:rec=None
+            if rec and rec.get('tipo')=='finance':return aplicar(rec,raw)
+            return parse_finance(raw,'source'+ext)
         if kind=='support':
             pages=_pdf_text(raw)
             return {'kind':'support','rows':[],'metadata':{'pages':len(pages),'status':'Documento de suporte preservado; vínculo exige seleção manual do título.', 'warnings':['Arquivo PDF não foi convertido automaticamente em comprovação de liquidação.']}}

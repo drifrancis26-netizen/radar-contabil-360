@@ -51,7 +51,8 @@
     } else {
       ia = `<p class="an-vazio">${dados.ia_disponivel ? 'Peça um parecer: a IA lê índices, DRE mês a mês, estrutura patrimonial e alertas e escreve os apontamentos como um analista financeiro e tributário.' : esc(dados.ia_motivo || 'IA indisponível.') + ' <a href="/agentes' + (cid() ? '?c=' + enc(cid()) : '') + '">Configurar agentes</a>'}</p>`;
     }
-    box.innerHTML = `<header class="an-head"><div><h2>Analista</h2><p>${esc(resumo)}</p></div>
+    const mv = window.SVMascote ? SVMascote.svg('analista', gerando ? 'pensando' : (P ? 'pronto' : (altas ? 'alerta' : 'parado')), 52) : '';
+    box.innerHTML = `<header class="an-head"><div class="an-who">${mv}<div><h2>Analista</h2><p>${esc(gerando ? 'Lendo índices, DRE mês a mês, estrutura e alertas para escrever o parecer…' : resumo)}</p></div></div>
         <div class="an-acts">${P ? '<button type="button" class="btn ghost small" data-a="copiar">Copiar parecer</button>' : ''}
         <button type="button" class="btn ${P ? 'ghost' : 'primary'} small" data-a="gerar" ${dados.ia_disponivel && !gerando ? '' : 'disabled'} title="${esc(dados.ia_disponivel ? 'Os números da empresa são enviados ao provedor de IA configurado' : dados.ia_motivo || '')}">${gerando ? 'Escrevendo parecer…' : P ? 'Atualizar parecer' : 'Gerar parecer com IA'}</button>
         <button type="button" class="btn link small" data-a="toggle" aria-expanded="${aberto}">${aberto ? 'Recolher' : 'Mostrar'}</button></div></header>

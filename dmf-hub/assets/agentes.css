@@ -23,7 +23,8 @@
 .ag-sw input{margin-top:3px}
 .ag-cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
 .ag-ag{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);display:grid;gap:6px}
-.ag-ag-h{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.ag-ag-h{display:flex;gap:10px;align-items:center}
+.ag-ag-h .ag-pill{margin-left:auto}
 .ag-ag p{margin:0;color:var(--ink-2);font-size:var(--fs-sm);line-height:1.45}
 .ag-ag small{color:var(--muted);font-size:var(--fs-xs)}
 .ag-pill{font-size:var(--fs-xs);line-height:18px;padding:0 7px;border-radius:var(--r-pill);background:var(--surface-3);color:var(--ink-2);white-space:nowrap}
@@ -33,3 +34,5 @@
 .ag-tab th{position:sticky;top:0;background:var(--surface);text-align:left;font-weight:500;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
 .ag-tab td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .ag-tab .v{text-align:right;font-variant-numeric:tabular-nums}
+.ag-tab small.muted{color:var(--muted);font-size:var(--fs-xs)}
+.ag-pill.mix{background:var(--info-soft);color:var(--info)}

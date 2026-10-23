@@ -1,0 +1,30 @@
+/* Saldovera v1.9.7 — Pergunte à Vera */
+.vera-btn{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;align-items:center;gap:6px;padding:4px 14px 4px 6px;border:1px solid var(--line,#E2E8F0);border-radius:999px;background:var(--surface,#fff);color:var(--ink,#0F172A);box-shadow:0 6px 24px rgba(15,23,42,.16);cursor:pointer;font:inherit;font-weight:600}
+.vera-btn:hover{box-shadow:0 8px 28px rgba(15,23,42,.22)}
+.vera-btn.on{display:none}
+.vera{position:fixed;right:16px;bottom:16px;top:72px;z-index:61;width:min(440px,calc(100vw - 32px));display:flex;flex-direction:column;background:var(--surface,#fff);border:1px solid var(--line,#E2E8F0);border-radius:18px;box-shadow:0 18px 60px rgba(15,23,42,.25);overflow:hidden}
+.vera[hidden]{display:none}
+.vera-h{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line,#E2E8F0)}
+.vera-h div{display:grid;flex:1;min-width:0}
+.vera-h small{color:var(--muted,#64748B);font-size:12px;line-height:1.35}
+.vera-x{border:0;background:none;font-size:22px;line-height:1;color:var(--muted,#64748B);cursor:pointer;padding:4px 8px;border-radius:8px}
+.vera-x:hover{background:var(--surface-3,#F1F5F9)}
+.vera-msgs{flex:1;overflow:auto;padding:14px;display:grid;gap:12px;align-content:start}
+.vera-eu{justify-self:end;max-width:85%;padding:8px 12px;border-radius:14px 14px 4px 14px;background:var(--ink,#0F172A);color:#fff;font-size:14px}
+.vera-txt{font-size:14px;line-height:1.5;color:var(--ink,#0F172A)}
+.vera-meta{display:block;margin-top:6px;color:var(--muted,#64748B);font-size:11px}
+.vera-err{color:var(--neg,#C8372D);font-size:13px}
+.vera-dados{margin-top:8px}
+.vera-dados summary{cursor:pointer;font-size:12px;color:var(--ink-2,#334155)}
+.vera-tab{max-height:260px;overflow:auto;margin-top:6px;border:1px solid var(--line,#E2E8F0);border-radius:8px}
+.vera-tab table{width:100%;border-collapse:collapse;font-size:12px}
+.vera-tab th{position:sticky;top:0;background:var(--surface,#fff);text-align:left;font-weight:500;color:var(--muted,#64748B);padding:5px 7px;border-bottom:1px solid var(--line,#E2E8F0)}
+.vera-tab td{padding:5px 7px;border-bottom:1px solid var(--line,#E2E8F0);vertical-align:top}
+.vera-tab td small{display:block;color:var(--muted,#64748B)}
+.vera-tab .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.vera-sug{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 8px}
+.vera-chip{border:1px solid var(--line,#E2E8F0);background:var(--surface,#fff);color:var(--ink-2,#334155);border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.vera-chip:hover{border-color:var(--line-strong,#CBD5E1)}
+.vera-f{display:flex;gap:8px;align-items:flex-end;padding:10px 14px 14px;border-top:1px solid var(--line,#E2E8F0)}
+.vera-f textarea{flex:1;resize:none;font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line-strong,#CBD5E1);border-radius:10px;background:var(--surface,#fff);color:var(--ink,#0F172A)}
+@media print{.vera,.vera-btn{display:none!important}}

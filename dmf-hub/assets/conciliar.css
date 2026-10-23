@@ -541,3 +541,4 @@ table.lanc.grp{width:100%}
 .ag-rev th{position:static}
 .ag-rev th:nth-child(1){width:92px} .ag-rev th:nth-child(3){width:170px} .ag-rev th:nth-child(4){width:120px} .ag-rev th:nth-child(5){width:280px}
 .ag-rev td{vertical-align:top;overflow-wrap:anywhere}
+.ag-pre{max-height:220px;overflow:auto;font-size:11px;background:var(--surface-3);padding:8px;border-radius:8px;white-space:pre-wrap}

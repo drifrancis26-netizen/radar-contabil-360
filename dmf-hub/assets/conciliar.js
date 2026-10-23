@@ -490,10 +490,31 @@
     s.addEventListener('drop', e => { e.preventDefault(); s.classList.remove('dragover'); if (!s.classList.contains('off') && e.dataTransfer.files[0]) go(e.dataTransfer.files[0]); });
   }
   const busyBody = (kind, text) => { part(kind, 'body').innerHTML = `<div class="status-line"><span class="spinner" aria-hidden="true"></span>${esc(text)}</div>`; };
-  function failBody(kind, e, back) {
-    part(kind, 'body').innerHTML = `<p class="err">${esc(e.message)}</p><div class="row-actions"><button type="button" class="btn ghost small" data-act="back">Voltar</button></div>`;
+  function failBody(kind, e, back, file) {
+    // v1.9.7: arquivo que o Saldovera ainda não sabe ler → o agente Leitor pode aprender o layout
+    const ensinar = file && (kind === 'bank' || kind === 'finance') && /não reconhecido|não homologad|sem leitor|layout|Formato aceito|não possui leitor/i.test(e.message);
+    part(kind, 'body').innerHTML = `<p class="err">${esc(e.message)}</p><div class="row-actions">${ensinar ? '<button type="button" class="btn ghost small" data-act="ensinar">Ensinar o Saldovera a ler este arquivo</button>' : ''}<button type="button" class="btn ghost small" data-act="back">Voltar</button></div>`;
     part(kind, 'body').querySelector('[data-act=back]').onclick = () => { S.busy[kind] = false; back(); };
+    const en = part(kind, 'body').querySelector('[data-act=ensinar]'); if (en) en.onclick = () => ensinarLayout(kind, file);
     S.busy[kind] = false;
+  }
+  async function ensinarLayout(kind, file) {
+    const b = agDialog('Ensinar um layout novo', fala('leitor', 'pensando', `Estou olhando "${esc(file.name)}" para escrever a receita de leitura. Depois leio o arquivo inteiro e só aceito se o saldo fechar.`));
+    try {
+      const f = new FormData(); f.append('file', file); f.append('tipo', kind);
+      const r = await api(AG() + '/layout/propor', { method: 'POST', body: f });
+      if (!r.ok) { b.innerHTML = fala('leitor', 'alerta', `<p><b>Não consegui um layout que feche.</b></p><p class="small">${esc(r.erro)}</p>`) + (r.receita ? `<details><summary class="small">Receita tentada</summary><pre class="ag-pre">${esc(JSON.stringify(r.receita, null, 1))}</pre></details>` : ''); return; }
+      const L = r.leitura, PROVA = { saldo_por_linha: 'saldo conferido linha a linha', saldo_final: 'saldo final confere', totais: 'totais conferem', sem_prova: 'SEM PROVA: confira com o original' };
+      b.innerHTML = fala('leitor', L.prova === 'sem_prova' ? 'alerta' : 'pronto', `<p><b>${esc(r.receita.nome || 'Layout novo')}</b></p><p class="small">${L.movimentos} movimento(s) · ${esc(dateFull(L.inicio))} a ${esc(dateFull(L.fim))}${L.conta ? ' · conta ' + esc(L.conta) : ''}${L.saldo_final ? ' · saldo final ' + money(L.saldo_final.replace(',', '.')) : ''} · <b>${esc(PROVA[L.prova] || L.prova)}</b></p>`)
+        + `<div class="sf-scroll ag-rev"><table><thead><tr><th>Data</th><th>Histórico</th><th class="v">Valor</th></tr></thead><tbody>${L.amostra.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td>${esc(x.descricao)}</td><td class="v num">${money(String(x.valor).replace('.', '').replace(',', '.'))}</td></tr>`).join('')}</tbody></table></div>
+        <details><summary class="small">Receita (técnico)</summary><pre class="ag-pre">${esc(JSON.stringify(r.receita, null, 1))}</pre></details>
+        <div class="row-actions"><button type="button" class="btn primary" id="lyOk">Aprovar layout e ler o arquivo</button><span class="small muted">O layout fica guardado neste computador e vale para os próximos meses, sem IA.</span></div>`;
+      $('lyOk').onclick = async () => {
+        try { await api('/api/v19/agentes/layout/salvar', { method: 'POST', json: { receita: r.receita } }); }
+        catch (e) { toast(e.message, true); return; }
+        $('agDialog').close(); toast('Layout aprovado. Lendo o arquivo…'); preview(kind, file);
+      };
+    } catch (e) { b.innerHTML = fala('leitor', 'alerta', `<p class="err">${esc(e.message)}</p>${/Agentes/.test(e.message) ? `<p><a class="btn ghost small" href="/agentes?c=${enc(S.cid)}">Abrir Agentes</a></p>` : ''}`); }
   }
   const ocupado = kind => S.busy[kind] === 'lendo' || S.busy[kind] === 'salvando';
   async function preview(kind, file) {
@@ -508,7 +529,7 @@
         if (!r.valid) throw new Error(r.reason || 'Leitura não homologada para este arquivo.'); meta = r.metadata || {}; count = r.rows_count || 0; }
       renderPreview(kind, file, meta, count, sha);
     } catch (e) {
-      failBody(kind, e, () => renderSummary(kind));
+      failBody(kind, e, () => renderSummary(kind), file);
       // cadastro com número errado: oferece corrigir pelo número que o extrato mostra
       const m = /o PDF identifica ([\w.\/-]+), mas o cadastro selecionado é ([\w.\/-]+)/.exec(e.message || '');
       const b = (S.detail.banks || []).find(x => x.id === S.bankId);
@@ -1380,31 +1401,32 @@
   /* ---------------- v1.9.6 — agentes da Conciliação ---------------- */
   const AG = () => '/api/v19/company/' + enc(S.cid) + '/agentes';
   const idsAtuais = () => ({ bank_upload_id: S.sel.bank, finance_source_id: (virtual() || {}).finance_source_id || S.sel.finance });
+  const fala = (papel, estado, html) => window.SVMascote ? SVMascote.fala(papel, estado, html, 48) : html;
   function agDialog(titulo, html) {
     const d = $('agDialog'); $('agTitle').textContent = titulo; $('agBody').innerHTML = html; if (!d.open) d.showModal(); return $('agBody');
   }
   async function agente(tipo) {
     const ids = idsAtuais();
     if (tipo === 'classificar') {
-      const b = agDialog('Sugerir contas com IA', '<div class="status-line"><span class="spinner" aria-hidden="true"></span>A IA está lendo os grupos sem contrapartida, o plano de contas e as decisões já tomadas nesta empresa…</div>');
+      const b = agDialog('Sugerir contas com IA', fala('classificador', 'pensando', 'Estou lendo os grupos sem contrapartida, o plano de contas e as decisões que vocês já tomaram nesta empresa…'));
       try {
         const r = await api(AG() + '/classificar', { method: 'POST', json: ids });
-        b.innerHTML = `<p>${esc(r.mensagem)}</p><p class="small muted">Use o filtro "Sugeridos a aprovar" para conferir. Cada sugestão traz o motivo; aprovar um grupo também oferece criar regra para os próximos meses.</p>`;
+        b.innerHTML = fala('classificador', 'pronto', `<p>${esc(r.mensagem)}</p><p class="small muted">Use o filtro "Sugeridos a aprovar" para conferir. Cada sugestão traz o motivo; aprovar um grupo também oferece criar regra para os próximos meses.</p>`);
         S.lfilter = 'sug'; await autoRun(true);
-      } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>${/Agentes/.test(e.message) ? `<p><a class="btn ghost small" href="/agentes?c=${enc(S.cid)}">Abrir Agentes</a></p>` : ''}`; }
+      } catch (e) { b.innerHTML = fala('classificador', 'alerta', `<p class="err">${esc(e.message)}</p>${/Agentes/.test(e.message) ? `<p><a class="btn ghost small" href="/agentes?c=${enc(S.cid)}">Abrir Agentes</a></p>` : ''}`); }
     } else if (tipo === 'revisar') {
-      const b = agDialog('Revisor', '<div class="status-line"><span class="spinner" aria-hidden="true"></span>Revisando os lançamentos com conta…</div>');
+      const b = agDialog('Revisor', fala('revisor', 'pensando', 'Revisando os lançamentos com conta…'));
       try {
         const r = await api(AG() + '/revisar?' + new URLSearchParams(ids));
         const T = { natureza: 'Natureza da conta', papel: 'Cliente × fornecedor', valor: 'Valor fora do padrão', duplicidade: 'Possível duplicidade' };
-        b.innerHTML = `<p>${esc(r.resumo)}</p>` + (r.achados.length ? `<div class="sf-scroll ag-rev"><table><thead><tr><th>Data</th><th>Movimento</th><th>Conta</th><th class="v">Valor</th><th>Por quê</th></tr></thead><tbody>${r.achados.map(a => `<tr><td>${esc(dateFull(a.data))}</td><td>${esc(a.historico)}${a.aprovado ? ' <span class="tag ok">aprovado</span>' : ''}</td><td><b class="num">${esc(a.conta)}</b><small>${esc(a.conta_nome)}</small></td><td class="v num">${money(a.valor)}</td><td><span class="tag ${a.gravidade === 'atencao' ? 'warn' : 'info'}">${esc(T[a.tipo] || a.tipo)}</span><small>${esc(a.texto)}</small></td></tr>`).join('')}</tbody></table></div><p class="small muted">São pontos para conferir, não erros certos. O revisor usa só regras do Saldovera (sem IA).</p>` : '');
+        b.innerHTML = fala('revisor', r.achados.length ? 'alerta' : 'pronto', `<p>${esc(r.resumo)}</p>`) + (r.achados.length ? `<div class="sf-scroll ag-rev"><table><thead><tr><th>Data</th><th>Movimento</th><th>Conta</th><th class="v">Valor</th><th>Por quê</th></tr></thead><tbody>${r.achados.map(a => `<tr><td>${esc(dateFull(a.data))}</td><td>${esc(a.historico)}${a.aprovado ? ' <span class="tag ok">aprovado</span>' : ''}</td><td><b class="num">${esc(a.conta)}</b><small>${esc(a.conta_nome)}</small></td><td class="v num">${money(a.valor)}</td><td><span class="tag ${a.gravidade === 'atencao' ? 'warn' : 'info'}">${esc(T[a.tipo] || a.tipo)}</span><small>${esc(a.texto)}</small></td></tr>`).join('')}</tbody></table></div><p class="small muted">São pontos para conferir, não erros certos. O revisor usa só regras do Saldovera (sem IA).</p>` : '');
       } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
     } else if (tipo === 'mensagem') {
       const pedir = async canal => {
-        const b = agDialog('Mensagem ao cliente', '<div class="status-line"><span class="spinner" aria-hidden="true"></span>Escrevendo…</div>');
+        const b = agDialog('Mensagem ao cliente', fala('mensagem', 'pensando', 'Escrevendo a mensagem com os pendentes…'));
         try {
           const r = await api(AG() + '/mensagem-cliente', { method: 'POST', json: { ...ids, canal } });
-          b.innerHTML = `<div class="seg ag-canal" role="radiogroup" aria-label="Canal"><button type="button" role="radio" data-c="whatsapp" aria-checked="${canal === 'whatsapp'}">WhatsApp</button><button type="button" role="radio" data-c="email" aria-checked="${canal === 'email'}">E-mail</button></div>
+          b.innerHTML = fala('mensagem', 'pronto', r.ia ? 'Pronto! Escrevi a mensagem a partir dos pendentes. Revise antes de enviar.' : 'Pronto! Montei a mensagem com os pendentes agrupados.') + `<div class="seg ag-canal" role="radiogroup" aria-label="Canal"><button type="button" role="radio" data-c="whatsapp" aria-checked="${canal === 'whatsapp'}">WhatsApp</button><button type="button" role="radio" data-c="email" aria-checked="${canal === 'email'}">E-mail</button></div>
             <textarea class="ag-msg" id="agMsg" rows="16">${esc(r.texto)}</textarea>
             <div class="row-actions"><button type="button" class="btn primary small" id="agCopy">Copiar</button><span class="small muted">${r.ia ? 'Texto escrito pela IA a partir dos pendentes. Revise antes de enviar.' : 'Texto do modelo do Saldovera' + (r.motivo ? ` (${esc(r.motivo)})` : '') + '.'} ${r.pendentes} lançamento(s) pendente(s).</span></div>`;
           b.querySelectorAll('[data-c]').forEach(x => x.onclick = () => pedir(x.dataset.c));
@@ -1416,12 +1438,12 @@
   }
   async function investigarDiferenca() {
     const box = $('agInv'), v = virtual(); if (!box || !v) return;
-    box.innerHTML = '<div class="status-line"><span class="spinner" aria-hidden="true"></span>Investigando…</div>';
+    box.innerHTML = fala('investigador', 'pensando', 'Comparando o financeiro com o extrato…');
     try {
       const r = await api(AG() + '/diferencas?upload_id=' + enc(v.id));
       const ex = h => { const fin = h.financeiro, ban = h.banco, um = x => x && !Array.isArray(x) ? [x] : (x || []);
         return [...um(fin).slice(0, 3).map(x => `Financeiro ${dateFull(x.data)} ${money(x.valor)} · ${x.descricao}`), ...um(ban).slice(0, 3).map(x => `Banco ${dateFull(x.data)} ${money(x.valor)} · ${x.descricao}`)]; };
-      box.innerHTML = `<b>Investigação</b><span class="small">${esc(r.mensagem)}</span>` + (r.hipoteses.length ? `<ul class="ag-hip">${r.hipoteses.map(h => `<li><span>${esc(h.texto)}</span>${ex(h).length ? `<small>${ex(h).map(esc).join('<br>')}</small>` : ''}</li>`).join('')}</ul>` : '');
+      box.innerHTML = fala('investigador', r.hipoteses.length ? 'alerta' : 'pronto', `<b>Investigação</b><br><span class="small">${esc(r.mensagem)}</span>`) + (r.hipoteses.length ? `<ul class="ag-hip">${r.hipoteses.map(h => `<li><span>${esc(h.texto)}</span>${ex(h).length ? `<small>${ex(h).map(esc).join('<br>')}</small>` : ''}</li>`).join('')}</ul>` : '');
     } catch (e) { box.innerHTML = `<span class="err small">${esc(e.message)}</span>`; }
   }
 

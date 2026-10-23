@@ -22,7 +22,7 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | Razão `/razao` | `razao.html`, `assets/razao.js` | v14 |
 | Demonstrativos `/demonstrativos` | `demonstrativos.html`, `assets/demonstrativos.js` | v5, v13 |
 | Fiscal × Contábil `/fiscal` | `fiscal.html`, `assets/fiscal.js` | v4, v16 |
-| Agentes `/agentes` | `agentes.html`, `assets/agentes.js` | v19 (quadro Analista: `assets/analista.js` no Radar e nos Demonstrativos) |
+| Agentes `/agentes` | `agentes.html`, `assets/agentes.js` | v19 (quadro Analista: `assets/analista.js` no Radar e nos Demonstrativos; Vera: `assets/pergunte.js`, injetada pelo `nav.js` nas telas da empresa; mascote: `assets/mascote.js`) |
 
 ## APIs por prefixo
 | Prefixo | Módulo | O que faz |
@@ -44,7 +44,7 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | `/api/v16` | `fechamento_v19.py` | fechamento do mês (checklist) |
 | `/api/v17` | `financeiro_unico_v19.py` | **modo só financeiro**: extrato virtual, conferência, ajuste pelo extrato |
 | `/api/v18` | `arquivos_v194.py`, `contas_v195.py` | excluir arquivo; Contas do mês; importação em lote |
-| `/api/v19` | `agentes_v196.py` (+ `ia_nucleo.py`) | agentes: classificador (IA), revisor, investigador de diferenças, mensagem ao cliente, analista do Radar/Demonstrativos |
+| `/api/v19` | `agentes_v196.py`, `layouts_v197.py`, `pergunte_v197.py` (+ `ia_nucleo.py`) | agentes: classificador (IA), revisor, investigador de diferenças, mensagem ao cliente, analista do Radar/Demonstrativos |
 
 ## Leitores de arquivo
 | Arquivo | Leitor |
@@ -90,3 +90,10 @@ Todo leitor de extrato confere o saldo (linha a linha ou por dia) e **bloqueia**
   do analista e mensagem-modelo funcionam sem IA. Pareceres ficam em `ia_pareceres`.
 - Regra: a IA sugere e escreve; aprovação e exportação continuam humanas. Conta sugerida que não existe no plano é
   descartada.
+
+## Layouts e Vera (v1.9.7)
+- `layouts_v197.py`: receitas embutidas (`EMBUTIDAS`, ex.: BTG PDF) + aprovadas (`<dados>/layouts/*.json`).
+  `hub_imports.identify_document`, `parse_bank_pdf` e o caminho de financeiro em PDF consultam `achar()` antes de
+  recusar o arquivo. `aplicar()` bloqueia se o saldo não fechar.
+- `pergunte_v197.py`: `CONSULTAS` (lancamentos, maiores, contas, notas, indicadores, buscar) são a única fonte da
+  resposta; `interpretar()` é o caminho sem IA. Rota GET (somente leitura).
