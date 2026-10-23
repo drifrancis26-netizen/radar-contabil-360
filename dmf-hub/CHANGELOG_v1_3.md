@@ -353,3 +353,52 @@ nada sai do computador sem provedor configurado + empresa autorizada. Nenhum age
   diferenças, na tela Agentes e na Vera. Animação desliga com "reduzir movimento" do sistema.
 - Extrato mensal do Itaú (mistura conta e aplicação automática) continua sem leitor: use o PDF de lançamentos ou o OFX.
 - Testes: 250 passando.
+
+## v1.9.8 — Controle de documentos, auditoria da ECD, bateria do leitor de layouts e nova marca
+
+### Controle de documentos da carteira (`/controle`, API `/api/v20/controle`)
+- Acesso na tela inicial, com o resumo do mês anterior. Funciona para todas as empresas do escritório, mesmo as que não
+  usam o Saldovera para conciliar (CNPJ ou CPF).
+- Por empresa: documentos esperados todo mês (extrato de cada conta, de cada aplicação, financeiro, outro), com vigência
+  para conta aberta/encerrada no meio do ano. "Trazer contas do Saldovera" sugere a lista a partir das contas cadastradas.
+- Por documento e mês: pendente, parcial, recebido, conferido ou não se aplica, com observação, quem e quando. Empresa sem
+  documentos detalhados é controlada pelo mês inteiro.
+- Recebido × conferido: o Saldovera marca sozinho só "recebido (importado)" quando o extrato/financeiro daquela conta foi
+  importado cobrindo o mês; "conferido" é sempre uma pessoa.
+- Prazo padrão (dia do mês seguinte) e prazo por empresa; atraso em dias; cobranças registradas (canal, observação) e
+  mensagem de cobrança com exatamente o que falta (copiada, nunca enviada pelo Saldovera).
+- Visões: Painel (percentual completo, em atraso, parciais, a conferir, quem cobrar, o que trava por tipo de documento,
+  evolução no ano, por equipe/responsável), Empresas (filtros, seleção e marcação em lote, teclado) e Ano (matriz 12 meses).
+- Importação da planilha de controle do escritório (abas Empresas, Pendências, Observações e quadro de evolução):
+  prévia antes de gravar; "Recebido" da planilha antiga entra como Conferida; anotação no nome vai para a observação;
+  reimportar não sobrescreve o que a equipe já registrou. A evolução antiga (só totais) aparece marcada como "planilha".
+- Trilha de cada alteração. Empresa que sai da carteira fica inativa, com o histórico.
+
+### Auditoria da ECD (`/ecd`, API `/api/v20/company/{id}/ecd`)
+- Lê o TXT da ECD (leiaute 9) e confere estrutura e totalizadores, abertura, plano de contas (hierarquia, natureza, nível
+  das analíticas, I051/I052), saldos periódicos (equação, continuidade, soma zero, débitos/créditos = lançamentos),
+  lançamentos e partidas (soma, conta, histórico, datas, extemporâneos), encerramento do resultado (I350/I355 × lançamentos
+  E), Balanço (somas, Ativo = Passivo, linha × I155), DRE (linha × I355) e signatários.
+- Três classes: erro comprovado (regra do Manual do Leiaute 9 provada no arquivo), alerta para revisão (aviso do PGE ou
+  ponto contábil: natureza invertida, resultado não encerrado, 4ª fórmula, diferença com Balancete/extrato do Saldovera) e
+  não verificado aqui (plano referencial da RFB, Junta, assinatura, municípios, versão do PGE).
+- Cada apontamento: regra, linha do arquivo, conta, lançamento, período, evidência numérica, como investigar e onde corrigir.
+  Repetições agrupadas. Relatório copiável e para impressão; histórico de auditorias; original guardado; nada é alterado.
+- Geração da ECD pelo Saldovera: etapa futura, depende de dados que o Saldovera não tem (lista em `/api/v20/ecd/lacunas`).
+
+### Leitor de layouts
+- Bateria com 19 documentos sintéticos difíceis e 11 receitas erradas que têm de ser bloqueadas; receitas genéricas leem
+  igual aos leitores nativos nos 18 PDFs reais do cliente de teste (teste opcional com `DMF_TEST_DOCUMENTS`).
+- Correções do motor: cabeçalho repetido no meio da página, fronteira de colunas de texto pelo rótulo, texto que transborda
+  para coluna numérica, `fim`, `arredondamento_centavo`, aviso de linha com cara de movimento pulada por `ignorar`.
+
+### Marca
+- Paleta Petróleo & Âmbar, símbolo "S com visto", wordmark saldo**vera** ("o saldo que confere"), favicon e ícones novos.
+- Mascote Vero (coruja-buraqueira) substitui o robô: aparece só na conversa (Pergunte ao Vero), na espera e em telas
+  vazias; resultados sérios levam o selo "Escrito por IA · revise" ou "Regras do Saldovera". Opção "Mostrar mascote".
+
+### Limitações
+- O controle de documentos é local (SQLite deste computador). Para a equipe inteira usar a mesma base é preciso decidir
+  uma instalação central (o servidor hoje só aceita acesso da própria máquina).
+- A auditoria não substitui o PGE: regras que dependem de tabelas oficiais ou da versão do programa ficam como "não
+  verificado aqui". Nenhum arquivo real de ECD da Domínio foi testado nesta versão (só ECD sintética).

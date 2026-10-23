@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auditoria da ECD · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/ecd.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="ecd"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Auditoria da ECD</h1>
+    <span class="period">antes de levar ao programa oficial (PGE)</span>
+    <div class="top-actions">
+      <select id="hist" aria-label="Auditorias anteriores" hidden></select>
+      <button type="button" class="btn ghost" id="bCopiar" hidden>Copiar relatório</button>
+      <button type="button" class="btn ghost" id="bImprimir" hidden>Imprimir</button>
+      <label class="btn primary ecd-up">Auditar arquivo da ECD<input type="file" id="fEcd" accept=".txt" hidden></label>
+    </div>
+  </header>
+  <main class="ecd" id="main"></main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/ecd.js"></script>
+</body>
+</html>

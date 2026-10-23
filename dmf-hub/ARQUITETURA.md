@@ -15,14 +15,16 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 ## Telas → JS → APIs
 | Tela (rota) | Arquivos | APIs que usa |
 |---|---|---|
-| Empresas `/` | `empresas.html`, `assets/empresas.js` | v4, v13, v16 |
+| Empresas `/` | `empresas.html`, `assets/empresas.js` | v4, v13, v16, v20 (resumo do controle) |
+| Controle de documentos `/controle` (escritório, sem empresa) | `controle.html`, `assets/controle.js/.css` | v20 |
 | Painel da empresa `/empresa` | `inicio.html`, `assets/inicio.js` | v3, v4, v5, v9, v11, v12, v14, v15, v16 |
 | Conciliação `/conciliar` | `conciliar.html`, `assets/conciliar.js/.css` | v3, v4, v7, v9, v10, v11, v16, v17, v18 |
 | Radar 360 `/radar` | `radar.html`, `assets/radar*.js` | v4, v5, v6, v12, v13 |
 | Razão `/razao` | `razao.html`, `assets/razao.js` | v14 |
 | Demonstrativos `/demonstrativos` | `demonstrativos.html`, `assets/demonstrativos.js` | v5, v13 |
 | Fiscal × Contábil `/fiscal` | `fiscal.html`, `assets/fiscal.js` | v4, v16 |
-| Agentes `/agentes` | `agentes.html`, `assets/agentes.js` | v19 (quadro Analista: `assets/analista.js` no Radar e nos Demonstrativos; Vera: `assets/pergunte.js`, injetada pelo `nav.js` nas telas da empresa; mascote: `assets/mascote.js`) |
+| Auditoria da ECD `/ecd` | `ecd.html`, `assets/ecd.js/.css` | v20 |
+| Agentes `/agentes` | `agentes.html`, `assets/agentes.js` | v19 (quadro Analista: `assets/analista.js` no Radar e nos Demonstrativos; Vero: `assets/pergunte.js`, injetada pelo `nav.js` nas telas da empresa; mascote: `assets/mascote.js`) |
 
 ## APIs por prefixo
 | Prefixo | Módulo | O que faz |
@@ -45,6 +47,7 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | `/api/v17` | `financeiro_unico_v19.py` | **modo só financeiro**: extrato virtual, conferência, ajuste pelo extrato |
 | `/api/v18` | `arquivos_v194.py`, `contas_v195.py` | excluir arquivo; Contas do mês; importação em lote |
 | `/api/v19` | `agentes_v196.py`, `layouts_v197.py`, `pergunte_v197.py` (+ `ia_nucleo.py`) | agentes: classificador (IA), revisor, investigador de diferenças, mensagem ao cliente, analista do Radar/Demonstrativos |
+| `/api/v20` | `controle_v198.py`, `ecd_v198.py` | controle de documentos da carteira; auditoria da ECD |
 
 ## Leitores de arquivo
 | Arquivo | Leitor |
@@ -91,9 +94,29 @@ Todo leitor de extrato confere o saldo (linha a linha ou por dia) e **bloqueia**
 - Regra: a IA sugere e escreve; aprovação e exportação continuam humanas. Conta sugerida que não existe no plano é
   descartada.
 
-## Layouts e Vera (v1.9.7)
+## Layouts e Vero (v1.9.7)
 - `layouts_v197.py`: receitas embutidas (`EMBUTIDAS`, ex.: BTG PDF) + aprovadas (`<dados>/layouts/*.json`).
   `hub_imports.identify_document`, `parse_bank_pdf` e o caminho de financeiro em PDF consultam `achar()` antes de
   recusar o arquivo. `aplicar()` bloqueia se o saldo não fechar.
 - `pergunte_v197.py`: `CONSULTAS` (lancamentos, maiores, contas, notas, indicadores, buscar) são a única fonte da
   resposta; `interpretar()` é o caminho sem IA. Rota GET (somente leitura).
+
+## Leitor de layouts: modos (v1.9.8)
+Receita em três modos: `linha` (regex por linha; `linha_sem_data` herda a data), `colunas` (PDF pela posição dos rótulos do
+cabeçalho; texto alinhado à esquerda, número à direita; cabeçalho pode se repetir no meio da página) e `csv`. Chaves de
+prova: saldo por linha, `saldo_dia`, `saldo_final`, `total_creditos/total_debitos`, `total_csv`. `fim` encerra a leitura;
+`arredondamento_centavo` aceita (e marca) diferença de 1 centavo por linha de ERP. Linha com data e valor pulada por
+`ignorar` gera aviso. Bateria: `integrated_tests/bateria_layouts_docs.py` + `test_bateria_layouts_v198.py`.
+
+## Controle de documentos (v1.9.8)
+`controle_v198.py` (tabelas `carteira_v20`, `docs_itens_v20`, `docs_status_v20`, `docs_mes_v20`, `docs_cobrancas_v20`,
+`docs_trilha_v20`, `docs_historico_v20`, `docs_config_v20`). A carteira é separada de `companies`: liga pelo CNPJ quando a
+empresa existe no Saldovera. Situação do mês: por documento esperado (extrato, aplicação, financeiro, outro) ou pelo mês
+inteiro. "Recebido" automático só quando o arquivo da conta foi importado cobrindo o mês; "conferido" é sempre humano.
+Importação da planilha DMF: prévia antes de gravar; nada registrado no Saldovera é sobrescrito.
+
+## Auditoria da ECD (v1.9.8)
+`ecd_v198.py`: `ler()` (TXT → estrutura), `auditar()` (achados `erro` / `alerta` / `nao_verificado`, com regra do Manual do
+Leiaute 9, linha, conta, lançamento, período, evidência, como investigar e onde corrigir) e `_cruzar()` (Balancete e
+extratos do Saldovera). O TXT original fica em `<dados>/ecd/<empresa>/<sha256>.txt`; nada é alterado. Testes com ECD
+sintética (`integrated_tests/ecd_sintetica.py`, defeitos injetáveis).
