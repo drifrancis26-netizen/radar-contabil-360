@@ -1,0 +1,85 @@
+/* Saldovera v1.9.6 — tela Agentes: conexão com a IA, autorização por empresa, catálogo e registro de uso. */
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const enc = encodeURIComponent;
+  const S = { csrf: '', cfg: null, prov: 'desligado' };
+  const cid = () => (window.DMF && window.DMF.cid) || new URLSearchParams(location.search).get('c') || '';
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    if (opts.method && opts.method !== 'GET') { headers['x-dmf-csrf'] = S.csrf; headers['content-type'] = 'application/json'; }
+    const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir');
+    return b;
+  }
+  const PROVS = [['desligado', 'Desligada', 'Os agentes usam só as regras do Saldovera. Nada sai deste computador.'],
+                 ['anthropic', 'Claude (Anthropic)', 'IA na nuvem, a mais capaz para contabilidade em português. Precisa de chave da API e internet.'],
+                 ['local', 'Modelo local', 'Ollama ou LM Studio rodando nesta máquina ou na rede do escritório. Os dados não saem do escritório; o resultado é mais fraco.']];
+  function renderConexao() {
+    const c = S.cfg;
+    $('provs').innerHTML = PROVS.map(([k, t, d]) => `<label class="ag-prov"><input type="radio" name="prov" value="${k}" ${S.prov === k ? 'checked' : ''}><span><b>${esc(t)}</b><small>${esc(d)}</small></span></label>`).join('');
+    $('provs').querySelectorAll('input').forEach(i => i.onchange = () => { S.prov = i.value; renderConexao(); });
+    const modelo = S.prov === c.provedor ? c.modelo : (S.prov === 'anthropic' ? 'claude-sonnet-5-5' : 'llama3.1');
+    $('campos').innerHTML = S.prov === 'anthropic' ? `
+      <label class="field"><span class="lbl">Modelo</span><input id="fModelo" value="${esc(modelo)}" autocomplete="off"><small>Padrão: claude-sonnet-5-5 (bom e mais barato). Para pareceres mais finos: claude-opus-5-5.</small></label>
+      <label class="field"><span class="lbl">Chave da API ${c.chave_configurada ? `<em>configurada ${esc(c.chave_final)}</em>` : ''}</span><input id="fChave" type="password" autocomplete="off" placeholder="${c.chave_configurada ? 'deixe em branco para manter a atual' : 'sk-ant-…'}" ${c.chave_do_ambiente ? 'disabled' : ''}><small>${c.chave_do_ambiente ? 'Chave definida pela variável DMF_IA_CHAVE deste computador.' : 'Fica guardada só neste computador, na pasta de dados do Saldovera. Para apagar, digite APAGAR.'}</small></label>`
+      : S.prov === 'local' ? `
+      <label class="field"><span class="lbl">Endereço do servidor</span><input id="fUrl" value="${esc(c.url_local)}" autocomplete="off"><small>Ollama: http://127.0.0.1:11434 · LM Studio: http://127.0.0.1:1234</small></label>
+      <label class="field"><span class="lbl">Modelo</span><input id="fModelo" value="${esc(modelo)}" autocomplete="off"></label>` : '';
+    $('notaDados').innerHTML = S.prov === 'anthropic' ? 'Quando um agente com IA é usado, os dados necessários (números, históricos e nomes, com CNPJ/CPF escondidos se você marcar) vão para a Anthropic pela internet. Confira com o cliente e com a política de privacidade do escritório (LGPD). A IA só é usada em empresa autorizada abaixo.'
+      : S.prov === 'local' ? 'Os dados vão só para o servidor informado acima.' : '';
+    $('btnTestar').disabled = S.prov === 'desligado';
+  }
+  async function salvar() {
+    const body = { provedor: S.prov };
+    if ($('fModelo')) body.modelo = $('fModelo').value.trim();
+    if ($('fUrl')) body.url_local = $('fUrl').value.trim();
+    if ($('fChave') && $('fChave').value.trim()) body.chave = $('fChave').value.trim();
+    try { S.cfg = await api('/api/v19/ia/config', { method: 'POST', body: JSON.stringify(body) }); S.prov = S.cfg.provedor; renderConexao(); msg('msgConexao', S.cfg.pronta || S.prov === 'desligado' ? 'Salvo.' : 'Salvo. Falta a chave.'); carregarEmpresa(); }
+    catch (e) { msg('msgConexao', e.message, true); }
+  }
+  async function testar() {
+    msg('msgConexao', 'Testando…');
+    try { const r = await api('/api/v19/ia/teste', { method: 'POST', body: '{}' }); msg('msgConexao', `Conectado: ${r.modelo} respondeu "${r.resposta}".`); carregarUso(); }
+    catch (e) { msg('msgConexao', e.message, true); carregarUso(); }
+  }
+  function msg(id, t, err) { const el = $(id); el.textContent = t; el.className = 'small' + (err ? ' err' : ' ok'); }
+  async function carregarEmpresa() {
+    if (!cid()) { $('cEmpresa').hidden = true; return; }
+    const e = await api('/api/v19/company/' + enc(cid()) + '/ia');
+    $('cEmpresa').hidden = false;
+    $('tEmpresa').textContent = 'Nesta empresa' + (window.DMF && window.DMF.companyName ? ': ' + window.DMF.companyName : '');
+    $('swAtivo').checked = e.ativo; $('swMascarar').checked = e.mascarar;
+    msg('msgEmpresa', e.disponivel ? 'IA disponível para esta empresa.' : e.motivo, !e.disponivel && e.ativo);
+  }
+  async function salvarEmpresa() {
+    try { await api('/api/v19/company/' + enc(cid()) + '/ia', { method: 'POST', body: JSON.stringify({ ativo: $('swAtivo').checked, mascarar: $('swMascarar').checked }) }); await carregarEmpresa(); }
+    catch (e) { msg('msgEmpresa', e.message, true); }
+  }
+  const CAT = [
+    ['Classificador', 'Conciliação → Lançamentos → "Sugerir contas (IA)"', true, 'Sugere a conta dos grupos sem contrapartida, seguindo o plano e as decisões que o escritório já tomou nesta empresa. Aparece como "Sugestão da IA" e só vale depois da sua aprovação.'],
+    ['Revisor', 'Conciliação → Lançamentos → "Revisar"', false, 'Antes de exportar: entrada contra despesa, saída contra receita, pagamento na conta de clientes, valor fora do padrão da conta, possível duplicidade.'],
+    ['Investigador de diferenças', 'Conciliação → modo só financeiro, quando não fecha com o banco', false, 'Data trocada, sinal invertido, valor digitado com algarismos trocados, lançamento agrupado de um lado e separado do outro, tarifas e rendimentos.'],
+    ['Mensagem ao cliente', 'Conciliação → "Mensagem ao cliente"', false, 'Escreve o pedido de explicação dos pendentes para e-mail ou WhatsApp. Com IA, o texto fica mais natural; sem IA, sai de um modelo.'],
+    ['Analista financeiro e tributário', 'Radar 360 e Demonstrativos → quadro "Analista"', true, 'Leitura automática por regras (liquidez, endividamento, margens, carga tributária efetiva, regime, consistência) e parecer escrito pela IA com perguntas ao cliente e próximos passos.']];
+  function renderCatalogo() {
+    $('catalogo').innerHTML = CAT.map(([n, onde, ia, d]) => `<article class="ag-ag"><div class="ag-ag-h"><b>${esc(n)}</b><span class="ag-pill ${ia ? 'ia' : ''}">${ia ? 'Usa IA' : 'Funciona sem IA'}</span></div><p>${esc(d)}</p><small>${esc(onde)}</small></article>`).join('');
+  }
+  async function carregarUso() {
+    const r = await api('/api/v19/ia/chamadas');
+    const F = { classificar: 'Classificador', mensagem_cliente: 'Mensagem ao cliente', analista_radar: 'Analista (Radar)', analista_demonstrativos: 'Analista (Demonstrativos)', teste: 'Teste de conexão' };
+    $('uso').innerHTML = r.chamadas.length ? `<div class="ag-scroll"><table class="ag-tab"><thead><tr><th>Quando</th><th>Agente</th><th>Empresa</th><th>Modelo</th><th class="v">Enviado</th><th class="v">Tokens</th><th>Resultado</th></tr></thead><tbody>${r.chamadas.map(c => `<tr><td>${esc(new Date(c.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${esc(F[c.ferramenta] || c.ferramenta)}</td><td>${esc(c.empresa || '—')}</td><td>${esc(c.modelo)}</td><td class="v">${(c.enviado || 0).toLocaleString('pt-BR')} car.</td><td class="v">${c.tokens_entrada != null ? (c.tokens_entrada + ' / ' + c.tokens_saida) : '—'}</td><td>${c.ok ? '<span class="ag-pill ok">ok</span>' : `<span class="ag-pill bad" title="${esc(c.erro)}">erro</span> <small>${esc(c.erro || '')}</small>`}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="muted small">Nenhuma chamada à IA ainda.</p>';
+  }
+  async function boot() {
+    S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+    S.cfg = await api('/api/v19/ia/config'); S.prov = S.cfg.provedor;
+    renderConexao(); renderCatalogo();
+    $('btnSalvar').onclick = salvar; $('btnTestar').onclick = testar;
+    $('swAtivo').onchange = salvarEmpresa; $('swMascarar').onchange = salvarEmpresa;
+    await Promise.all([carregarEmpresa().catch(() => {}), carregarUso().catch(() => {})]);
+    if (window.SVReveal) window.SVReveal.done();
+  }
+  boot().catch(e => { document.querySelector('.ag-top p').textContent = e.message; if (window.SVReveal) window.SVReveal.done(); });
+})();

@@ -305,3 +305,28 @@ de cada conta. Os 16 importam e fecham com o banco (diferença máxima de R$ 0,1
 - OFX do Itaú (ACCTID = agência + conta) reconhecido; extrato Bradesco vazio explica que não precisa importar.
 - `ARQUITETURA.md`: mapa de telas, rotas por prefixo, leitores e fluxo do motor.
 - Testes: 233 passando (+ teste opcional com os arquivos reais via DMF_TEST_DOCUMENTS).
+
+
+## v1.9.6 — agentes
+Tela nova **Agentes** (`/agentes`): conexão com a IA (desligada, Claude/Anthropic ou modelo local tipo Ollama),
+autorização por empresa, esconder CNPJ/CPF/contas, catálogo dos agentes e registro de uso. IA vem **desligada**;
+nada sai do computador sem provedor configurado + empresa autorizada. Nenhum agente aprova ou lança.
+- **Classificador (IA)** — Conciliação → "Sugerir contas (IA)": a IA recebe os grupos sem contrapartida, o plano,
+  as regras e as decisões já aprovadas na empresa e sugere a conta por grupo. Aparece como "Sugestão da IA" com o
+  motivo; conta fora do plano é descartada; só vale depois da aprovação.
+- **Revisor** (sem IA) — Conciliação → "Revisar": entrada contra custo/despesa, saída contra receita, pagamento na
+  conta de clientes / recebimento na de fornecedores, valor muito acima do normal da conta, possível duplicidade
+  (só quando os movimentos não foram confirmados pelo extrato).
+- **Investigador de diferenças** (sem IA) — modo só financeiro com extrato: data trocada, sinal invertido,
+  algarismos trocados, lançamento agrupado × separado, tarifas/rendimentos, o que falta e o que sobra.
+- **Mensagem ao cliente** — texto para WhatsApp ou e-mail com os pendentes agrupados; modelo local sem IA, a IA
+  reescreve quando ligada.
+- **Analista financeiro e tributário** — quadro no Radar 360 e nos Demonstrativos: leitura automática por regras
+  (liquidez, caixa, endividamento, dívida de curto prazo, margens, peso dos tributos, IRPJ/CSLL × resultado,
+  limite do Lucro Presumido, saltos de saldo, natureza invertida, receita fora do padrão, Comparativo × Balancete)
+  e **parecer escrito pela IA** (resumo, situação, pontos com números, perguntas ao cliente, próximos passos),
+  guardado com data/modelo e marcado quando os números mudam. Não sai na impressão.
+- Correção: o quadro Analista usa a sessão da página (`window.DMF.token`) em vez de abrir outra.
+- Limitação: a chamada real à API da Anthropic não pôde ser exercitada neste ambiente (sem acesso à internet);
+  os testes usam transporte falso. Faça o "Testar conexão" na tela Agentes depois de colocar a chave.
+- Testes: 244 passando.

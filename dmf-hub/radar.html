@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/radar.css">
+<link rel="stylesheet" href="/assets/analista.css">
 </head>
 <body class="app">
 <div id="appbar" data-active="radar"></div>
@@ -39,6 +40,8 @@
     </section>
 
     <section class="kpis" id="kpis" aria-label="Indicadores do mês" hidden></section>
+
+    <section class="analista" id="analista" data-ferramenta="radar" hidden aria-label="Analista"></section>
 
     <div class="board" id="board" hidden>
       <section class="panel span-8" id="pTrend">
@@ -120,5 +123,6 @@
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/radar.js"></script>
+<script src="/assets/analista.js"></script>
 </body>
 </html>

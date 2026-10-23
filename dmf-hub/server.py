@@ -471,7 +471,14 @@ from arquivos_v194 import router as arquivos_v194_router
 app.include_router(arquivos_v194_router)
 from contas_v195 import router as contas_v195_router
 app.include_router(contas_v195_router)
+from agentes_v196 import router as agentes_v196_router
+app.include_router(agentes_v196_router)
 
 @app.get("/razao")
 async def razao_page():
     return FileResponse(ROOT/"razao.html",media_type="text/html")
+
+
+@app.get("/agentes")
+async def agentes_page():
+    return FileResponse(ROOT/"agentes.html",media_type="text/html")

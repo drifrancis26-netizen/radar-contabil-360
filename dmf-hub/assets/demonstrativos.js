@@ -27,6 +27,7 @@
 
   async function boot() {
     S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+    if (window.DMF) window.DMF.token = S.csrf;   // v1.9.6: o quadro Analista usa a mesma sessão (um 2º bootstrap derrubaria esta)
     S.cid = window.DMF && window.DMF.cid; if (!S.cid) return;
     S.accounts = pref('accounts') === '1'; S.av = pref('av') !== '0';
     $('optAccounts').checked = S.accounts; $('optAv').checked = S.av;

@@ -603,6 +603,14 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
             s['lines'] = d['lines']
     if virtual:
         _marcar_ajustes(sugs, ajinfo)
+    # v1.9.6: grupos ainda sem contrapartida recebem a conta sugerida pela IA (se o operador pediu)
+    from agentes_v196 import aplicar_sugestoes_ia
+    aplicar_sugestoes_ia(db, cid, sugs, bank[0])
+    for s in sugs:
+        if s.get('layer') == 'IA':
+            for ln in s['lines']:
+                ln['debit_name'] = plan.get(ln['debit'], {}).get('description', '')
+                ln['credit_name'] = plan.get(ln['credit'], {}).get('description', '')
     fechamento = _fechamento_do_arquivo(db, cid, bmeta, fid, sugs, ajinfo, bank[0]) if virtual else None
     return {'bank_upload_id': bid, 'fechamento': fechamento, 'conferido_com_extrato': bool(ajinfo) and {
                 'extrato': ajinfo.get('extrato_nome'), 'ajustes_centavos': len(ajinfo.get('ajustes', {})),

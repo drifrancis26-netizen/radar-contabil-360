@@ -74,6 +74,7 @@
   /* ---------------- início ---------------- */
   async function boot() {
     S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+    if (window.DMF) window.DMF.token = S.csrf;   // v1.9.6: o quadro Analista usa a mesma sessão (um 2º bootstrap derrubaria esta)
     if (window.DMF && window.DMF.cid) await load(window.DMF.cid);
   }
   async function load(cid) {

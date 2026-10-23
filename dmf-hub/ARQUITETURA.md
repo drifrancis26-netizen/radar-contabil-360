@@ -22,6 +22,7 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | Razão `/razao` | `razao.html`, `assets/razao.js` | v14 |
 | Demonstrativos `/demonstrativos` | `demonstrativos.html`, `assets/demonstrativos.js` | v5, v13 |
 | Fiscal × Contábil `/fiscal` | `fiscal.html`, `assets/fiscal.js` | v4, v16 |
+| Agentes `/agentes` | `agentes.html`, `assets/agentes.js` | v19 (quadro Analista: `assets/analista.js` no Radar e nos Demonstrativos) |
 
 ## APIs por prefixo
 | Prefixo | Módulo | O que faz |
@@ -43,6 +44,7 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | `/api/v16` | `fechamento_v19.py` | fechamento do mês (checklist) |
 | `/api/v17` | `financeiro_unico_v19.py` | **modo só financeiro**: extrato virtual, conferência, ajuste pelo extrato |
 | `/api/v18` | `arquivos_v194.py`, `contas_v195.py` | excluir arquivo; Contas do mês; importação em lote |
+| `/api/v19` | `agentes_v196.py` (+ `ia_nucleo.py`) | agentes: classificador (IA), revisor, investigador de diferenças, mensagem ao cliente, analista do Radar/Demonstrativos |
 
 ## Leitores de arquivo
 | Arquivo | Leitor |
@@ -77,3 +79,14 @@ Todo leitor de extrato confere o saldo (linha a linha ou por dia) e **bloqueia**
 - Uma mudança por commit, com teste. Nada de lançar ou aprovar sozinho.
 - Rota nova: módulo próprio com `APIRouter(prefix=...)` e `app.include_router` no fim de `server.py`.
 - Valor monetário: sempre `Decimal` (ou centavos inteiros); nunca `float`.
+
+## Agentes (v1.9.6)
+- `ia_nucleo.py`: provedor (desligado / Anthropic / servidor local compatível com OpenAI), chave só na pasta
+  de dados (`ia/chave`, nunca devolvida pela API) ou `DMF_IA_CHAVE`, autorização por empresa (`ia_empresa`),
+  mascaramento de CNPJ/CPF/conta, registro de cada chamada (`ia_chamadas`, sem o conteúdo). Testes trocam a rede
+  por `ia_nucleo._transporte`.
+- `agentes_v196.py`: o classificador grava `ia_sugestoes` (por grupo de histórico) e o motor aplica como camada
+  `IA` só em lançamento sem contrapartida e não aprovado; revisor, investigador de diferenças, leitura automática
+  do analista e mensagem-modelo funcionam sem IA. Pareceres ficam em `ia_pareceres`.
+- Regra: a IA sugere e escreve; aprovação e exportação continuam humanas. Conta sugerida que não existe no plano é
+  descartada.

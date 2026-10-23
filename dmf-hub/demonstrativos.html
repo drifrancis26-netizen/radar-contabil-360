@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/demonstrativos.css">
+<link rel="stylesheet" href="/assets/analista.css">
 </head>
 <body class="app">
 <div id="appbar" data-active="demonstrativos"></div>
@@ -26,6 +27,7 @@
   </header>
   <main class="demo">
     <div id="empty" class="d-empty" hidden></div>
+    <section class="analista" id="analista" data-ferramenta="demonstrativos" hidden aria-label="Analista"></section>
     <div class="d-grid" id="grid" hidden>
       <article class="sheet" id="sheet" aria-label="Demonstração do Resultado do Exercício"></article>
       <aside class="side" aria-label="Opções">
@@ -83,5 +85,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/demonstrativos.js"></script>
+<script src="/assets/analista.js"></script>
 </body>
 </html>

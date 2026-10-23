@@ -746,7 +746,9 @@
       <span class="small muted">${c.sobram_qtd} lançamento(s) do financeiro que não saíram nem entraram no banco nesse período (lançado em duplicidade, data errada ou ainda não compensado).</span>` : '';
     const parcial = c.extrato_parcial ? `<span class="small err">${esc(c.extrato_parcial)}</span>` : '';
     $('sfInfo').className = 'sf-info ' + (c.status === 'ok' ? 'ok' : c.status === 'divergente' ? 'bad' : c.status === 'centavos' ? 'warn' : '');
-    $('sfInfo').innerHTML = `<div class="sf-head"><b>${esc(SF_TXT[c.status] || '')}</b><span>${esc(c.detalhe)}</span></div>${c.aviso ? `<span class="small">${esc(c.aviso)}</span>` : ''}${parcial}${blocoComp}${tbl}${tblSobra}${tabDias}${arr}${comp.length ? '' : cent}${dica}`;
+    const investigar = c.extrato_real && c.status !== 'ok' ? '<div class="ag-inv" id="agInv"><button type="button" class="btn ghost small" id="btnInvestigar">Investigar a diferença</button><span class="small muted">O agente compara financeiro e extrato e aponta data trocada, sinal invertido, valor digitado errado e lançamentos agrupados.</span></div>' : '';
+    $('sfInfo').innerHTML = `<div class="sf-head"><b>${esc(SF_TXT[c.status] || '')}</b><span>${esc(c.detalhe)}</span></div>${c.aviso ? `<span class="small">${esc(c.aviso)}</span>` : ''}${parcial}${blocoComp}${investigar}${tbl}${tblSobra}${tabDias}${arr}${comp.length ? '' : cent}${dica}`;
+    if ($('btnInvestigar')) $('btnInvestigar').onclick = investigarDiferenca;
     $('sfInfo').hidden = false;
     // saldo do banco × Balancete (a mesma conferência do fechamento do mês)
     if (c.saldo_banco !== null) {
@@ -844,7 +846,7 @@
   function renderPanel() { $('panel').innerHTML = S.tab === 'lanc' ? panelLanc() : panelPending(derived()); wirePanel(); }
 
   /* ---------- Lançamentos ---------- */
-  const LAYER = { CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const LAYER = { IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
   const isDone = x => x.decision.status === 'APROVADO';
   const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
   // ainda sem contrapartida: nem sugerida pelo motor, nem digitada, nem aprovada
@@ -904,10 +906,12 @@
           <button type="button" class="btn primary" id="approveReady" ${prontos.length ? '' : 'disabled'} title="Aprova de uma vez todos os lançamentos deste filtro que já têm conta (sugerida ou preenchida)">Aprovar todos com conta (${prontos.length})</button>
           <button type="button" class="btn ghost" data-export="dominio" ${appr ? '' : 'disabled'}>Arquivo Domínio (${appr})</button>
           <button type="button" class="btn ghost" data-export="csv" ${appr ? '' : 'disabled'}>Planilha</button>
+          <button type="button" class="btn ghost" data-ag="revisar" title="Revisor: aponta o que parece errado nos lançamentos com conta antes de exportar">Revisar</button>
+          <button type="button" class="btn ghost" data-ag="classificar" ${L.some(x => x.layer === 'PENDENTE' && !isDone(x)) ? '' : 'disabled'} title="Agente classificador: a IA sugere a conta dos grupos sem contrapartida (você aprova)">Sugerir contas (IA)</button>
         </div></div>
       ${semCodigo && appr ? `<div class="hint-bar"><span>Para gerar o arquivo da Domínio, informe o código da empresa na Domínio (passo 1).</span><button type="button" class="btn ghost small" data-go="empresa">Informar código</button></div>` : ''}
       ${semContra || respondidos ? `<div class="client-bar"><div><b>Não dá para classificar só com o financeiro?</b><span>Envie ao cliente a planilha com os ${semContra} lançamentos sem contrapartida. Ele descreve cada operação e você importa a resposta aqui: a descrição aparece no lançamento e entra no histórico.${respondidos ? ` <b>${respondidos} já respondido(s) pelo cliente.</b>` : ''}</span></div>
-        <div class="row-actions"><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
+        <div class="row-actions"><button type="button" class="btn ghost small" data-ag="mensagem" ${semContra ? '' : 'disabled'}>Mensagem ao cliente</button><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
@@ -1153,6 +1157,7 @@
     p.querySelectorAll('input[id^=gacc]').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && $('acctPop').hidden) aprovarGrupo(+i.id.slice(4)); }));
     p.querySelectorAll('[data-kf]').forEach(r => r.addEventListener('mousedown', () => { if (S.kf !== r.dataset.kf) { p.querySelectorAll('.kf').forEach(e => e.classList.remove('kf')); r.classList.add('kf'); S.kf = r.dataset.kf; } }));
     const ul = $('undoLast'); if (ul) ul.onclick = desfazer;
+    p.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => agente(b.dataset.ag));
     p.querySelectorAll('[data-lpick]').forEach(cb => cb.onchange = () => { const k = +cb.dataset.lpick; cb.checked ? S.lpicked.add(k) : S.lpicked.delete(k); syncBtn(); });
     const la = $('lpAll'); if (la) la.onchange = () => { p.querySelectorAll('[data-lpick]').forEach(cb => { cb.checked = la.checked; const k = +cb.dataset.lpick; la.checked ? S.lpicked.add(k) : S.lpicked.delete(k); }); syncBtn(); };
     const ap = $('approvePicked'); if (ap) ap.onclick = () => approveRows([...S.lpicked].filter(r => !isDone(byRow(r))));
@@ -1372,6 +1377,54 @@
       (dest === 'fiscal' ? previewFiscal : preview)(dest, file);
     }
   }
+  /* ---------------- v1.9.6 — agentes da Conciliação ---------------- */
+  const AG = () => '/api/v19/company/' + enc(S.cid) + '/agentes';
+  const idsAtuais = () => ({ bank_upload_id: S.sel.bank, finance_source_id: (virtual() || {}).finance_source_id || S.sel.finance });
+  function agDialog(titulo, html) {
+    const d = $('agDialog'); $('agTitle').textContent = titulo; $('agBody').innerHTML = html; if (!d.open) d.showModal(); return $('agBody');
+  }
+  async function agente(tipo) {
+    const ids = idsAtuais();
+    if (tipo === 'classificar') {
+      const b = agDialog('Sugerir contas com IA', '<div class="status-line"><span class="spinner" aria-hidden="true"></span>A IA está lendo os grupos sem contrapartida, o plano de contas e as decisões já tomadas nesta empresa…</div>');
+      try {
+        const r = await api(AG() + '/classificar', { method: 'POST', json: ids });
+        b.innerHTML = `<p>${esc(r.mensagem)}</p><p class="small muted">Use o filtro "Sugeridos a aprovar" para conferir. Cada sugestão traz o motivo; aprovar um grupo também oferece criar regra para os próximos meses.</p>`;
+        S.lfilter = 'sug'; await autoRun(true);
+      } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>${/Agentes/.test(e.message) ? `<p><a class="btn ghost small" href="/agentes?c=${enc(S.cid)}">Abrir Agentes</a></p>` : ''}`; }
+    } else if (tipo === 'revisar') {
+      const b = agDialog('Revisor', '<div class="status-line"><span class="spinner" aria-hidden="true"></span>Revisando os lançamentos com conta…</div>');
+      try {
+        const r = await api(AG() + '/revisar?' + new URLSearchParams(ids));
+        const T = { natureza: 'Natureza da conta', papel: 'Cliente × fornecedor', valor: 'Valor fora do padrão', duplicidade: 'Possível duplicidade' };
+        b.innerHTML = `<p>${esc(r.resumo)}</p>` + (r.achados.length ? `<div class="sf-scroll ag-rev"><table><thead><tr><th>Data</th><th>Movimento</th><th>Conta</th><th class="v">Valor</th><th>Por quê</th></tr></thead><tbody>${r.achados.map(a => `<tr><td>${esc(dateFull(a.data))}</td><td>${esc(a.historico)}${a.aprovado ? ' <span class="tag ok">aprovado</span>' : ''}</td><td><b class="num">${esc(a.conta)}</b><small>${esc(a.conta_nome)}</small></td><td class="v num">${money(a.valor)}</td><td><span class="tag ${a.gravidade === 'atencao' ? 'warn' : 'info'}">${esc(T[a.tipo] || a.tipo)}</span><small>${esc(a.texto)}</small></td></tr>`).join('')}</tbody></table></div><p class="small muted">São pontos para conferir, não erros certos. O revisor usa só regras do Saldovera (sem IA).</p>` : '');
+      } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    } else if (tipo === 'mensagem') {
+      const pedir = async canal => {
+        const b = agDialog('Mensagem ao cliente', '<div class="status-line"><span class="spinner" aria-hidden="true"></span>Escrevendo…</div>');
+        try {
+          const r = await api(AG() + '/mensagem-cliente', { method: 'POST', json: { ...ids, canal } });
+          b.innerHTML = `<div class="seg ag-canal" role="radiogroup" aria-label="Canal"><button type="button" role="radio" data-c="whatsapp" aria-checked="${canal === 'whatsapp'}">WhatsApp</button><button type="button" role="radio" data-c="email" aria-checked="${canal === 'email'}">E-mail</button></div>
+            <textarea class="ag-msg" id="agMsg" rows="16">${esc(r.texto)}</textarea>
+            <div class="row-actions"><button type="button" class="btn primary small" id="agCopy">Copiar</button><span class="small muted">${r.ia ? 'Texto escrito pela IA a partir dos pendentes. Revise antes de enviar.' : 'Texto do modelo do Saldovera' + (r.motivo ? ` (${esc(r.motivo)})` : '') + '.'} ${r.pendentes} lançamento(s) pendente(s).</span></div>`;
+          b.querySelectorAll('[data-c]').forEach(x => x.onclick = () => pedir(x.dataset.c));
+          $('agCopy').onclick = async () => { try { await navigator.clipboard.writeText($('agMsg').value); toast('Mensagem copiada.'); } catch (_) { $('agMsg').select(); } };
+        } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      };
+      pedir('whatsapp');
+    }
+  }
+  async function investigarDiferenca() {
+    const box = $('agInv'), v = virtual(); if (!box || !v) return;
+    box.innerHTML = '<div class="status-line"><span class="spinner" aria-hidden="true"></span>Investigando…</div>';
+    try {
+      const r = await api(AG() + '/diferencas?upload_id=' + enc(v.id));
+      const ex = h => { const fin = h.financeiro, ban = h.banco, um = x => x && !Array.isArray(x) ? [x] : (x || []);
+        return [...um(fin).slice(0, 3).map(x => `Financeiro ${dateFull(x.data)} ${money(x.valor)} · ${x.descricao}`), ...um(ban).slice(0, 3).map(x => `Banco ${dateFull(x.data)} ${money(x.valor)} · ${x.descricao}`)]; };
+      box.innerHTML = `<b>Investigação</b><span class="small">${esc(r.mensagem)}</span>` + (r.hipoteses.length ? `<ul class="ag-hip">${r.hipoteses.map(h => `<li><span>${esc(h.texto)}</span>${ex(h).length ? `<small>${ex(h).map(esc).join('<br>')}</small>` : ''}</li>`).join('')}</ul>` : '');
+    } catch (e) { box.innerHTML = `<span class="err small">${esc(e.message)}</span>`; }
+  }
+
   /* ---------------- v1.9.5 — importação em lote: financeiros e extratos de todas as contas ---------------- */
   async function importarLote(files) {
     const dlg = $('loteDialog'), banks = S.detail.banks || [];
