@@ -190,17 +190,29 @@ def montar(registro, mapa):
     linhas = []
     for r in rows:
         cls = str(r.get('classificacao') or '')
-        linhas.append({'code': str(r.get('codigo')), 'cls': cls, 'desc': r.get('descricao', ''), 'debit': D(r.get('debito')), 'credit': D(r.get('credito'))})
+        linhas.append({'code': str(r.get('codigo')), 'cls': cls, 'desc': r.get('descricao', ''), 'debit': D(r.get('debito')), 'credit': D(r.get('credito')),
+                       'analitica': r.get('analitica')})
     clss = [l['cls'] for l in linhas]
     descs = {l['cls']: l['desc'] for l in linhas}
     tops = {l['cls']: l for l in linhas if '.' not in l['cls']}
     # grupos de resultado: 3 e 4 por padrão; outros grupos de 1º nível só se o nome indicar resultado
     grupos = {g for g, l in tops.items() if g in ('3', '4') or (re.search(r'RESULTADO|RECEITA|CUSTO|DESPESA', l['desc'].upper()) and not re.search(r'ATIVO|PASSIVO|PATRIM', l['desc'].upper()))}
     contas, avisos = [], []
+    cls_set = set(clss)
+    orfas = []
     for l in linhas:
         g = l['cls'].split('.')[0]
-        if g not in grupos or any(c.startswith(l['cls'] + '.') for c in clss):
+        if g not in grupos:
             continue
+        # analítica = o que o plano aprovado diz; sem plano, pela classificação (sem filhas no Balancete).
+        # Isso importa quando o plano da Domínio tem analítica fora da hierarquia (ex.: 3.1.7.01.002 sem 3.1.7 e
+        # 3.1.7.01, impressa sob 3.1.6): pela classificação o grupo 3.1.6 pareceria analítico e contaria em dobro.
+        if l['analitica'] == 'NAO':
+            continue
+        if l['analitica'] != 'SIM' and any(c.startswith(l['cls'] + '.') for c in clss):
+            continue
+        if l['analitica'] == 'SIM' and '.' in l['cls'] and l['cls'].rsplit('.', 1)[0] not in cls_set and l['debit'] is not None and (l['debit'] or l['credit']):
+            orfas.append(l)
         if l['debit'] is None or l['credit'] is None:
             continue
         mov = l['debit'] - l['credit']
@@ -221,6 +233,10 @@ def montar(registro, mapa):
     # conferência: resultado pelos grupos (sintéticas do Balancete) × soma das analíticas
     pelo_grupo = sum((-(tops[g]['debit'] - tops[g]['credit']) for g in grupos if tops[g]['debit'] is not None and tops[g]['credit'] is not None), Z)
     total = sum(soma.values(), Z)
+    for l in orfas[:5]:
+        avisos.append(f'A conta analítica {l["cls"]} {l["desc"]} (código {l["code"]}) está fora da hierarquia do plano: o grupo '
+                      f'{l["cls"].rsplit(".", 1)[0]} não existe. A Domínio a imprime sob outro grupo; o Saldovera conta só a analítica. '
+                      'Corrija a classificação no plano de contas da Domínio.')
     # encerramento do exercício (zeramento) dentro do período: receitas e despesas se anulam
     for g in grupos:
         t = tops[g]

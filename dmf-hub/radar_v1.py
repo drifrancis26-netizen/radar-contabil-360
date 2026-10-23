@@ -6,6 +6,26 @@ from hub_imports import dec,_pdf_text
 
 MONEY=r'(?:\d{1,3}(?:[ .]\d{3})*|\d+),\d{2}[DC]?'
 
+def _linhas_em_ordem(chars):
+    """{texto da linha sem espaços (ordem visual): texto refeito por blocos}. A Domínio escreve cada campo de uma
+    vez (o nome inteiro, cada valor); um novo bloco começa quando o caractere seguinte volta para a esquerda ou
+    salta mais de 1,5 pt, e os blocos são postos na ordem da coluna (borda esquerda)."""
+    grupos=[]
+    for c in chars:
+        g=next((g for g in grupos if abs(g['top']-c['top'])<=2),None)
+        if g is None:g={'top':c['top'],'cs':[]};grupos.append(g)
+        g['cs'].append(c)
+    out={}
+    for g in grupos:
+        visual=''.join(c['text'] for c in sorted(g['cs'],key=lambda c:c['x0']) if c['text'].strip())
+        blocos,prev=[],None
+        for c in g['cs']:
+            if prev is None or c['x0']<prev['x1']-0.5 or c['x0']-prev['x1']>1.5:blocos.append([])
+            blocos[-1].append(c);prev=c
+        blocos.sort(key=lambda b:b[0]['x0'])
+        out[visual]=re.sub(r'\s+',' ',' '.join(''.join(c['text'] for c in b) for b in blocos)).strip()
+    return out
+
 def balance_pdf(raw,plan):
     full='\n'.join(_pdf_text(raw))
     if 'BALANCETE' not in full:raise ValueError('Balancete Domínio não identificado')
@@ -26,8 +46,21 @@ def balance_pdf(raw,plan):
             if not sizes:raise ValueError('Coluna de códigos ausente')
             size=sizes.most_common(1)[0][0]
             table=page.filter(lambda o:o.get('object_type')=='char' and o.get('top',0)>top+size and abs(o.get('size',0)-size)<.06)
+            sobrepostas=None
             for line in (table.extract_text(x_tolerance=2) or '').splitlines():
                 m=re.match(r'^\s*(\d+)\s+(\d+(?:\.\d+)*)\s+(.+?)\s+('+MONEY+r')\s+('+MONEY+r')\s+('+MONEY+r')\s+('+MONEY+r')\s*$',line)
+                def _fecha(mm):
+                    if not mm:return False
+                    sg=lambda t:dec(t.rstrip('DC'))*(-1 if t.endswith('C') else 1)
+                    a_,d_,c_,z_=mm.groups()[3:]
+                    return sg(a_)+sg(d_)-sg(c_)==sg(z_)
+                if (not m or not _fecha(m)) and re.match(r'^\d+\s+\d+(?:\.|\s)',line):
+                    # nome longo invadindo a coluna de valores ("...LT0D,A00"): refaz a linha na ordem em que a Domínio
+                    # escreveu os caracteres (o nome inteiro, depois cada número)
+                    if sobrepostas is None:sobrepostas=_linhas_em_ordem(table.chars)
+                    alt=sobrepostas.get(re.sub(r'\s','',line))
+                    m2=re.match(r'^\s*(\d+)\s+(\d+(?:\.\d+)*)\s+(.+?)\s+('+MONEY+r')\s+('+MONEY+r')\s+('+MONEY+r')\s+('+MONEY+r')\s*$',alt) if alt else None
+                    if m2 and _fecha(m2):m=m2
                 if not m:
                     if re.match(r'^\d+\s+\d+(?:\.|\s)',line) and re.search(r'\d,\d{2}',line):rejected.append({'page':pn,'line':line,'reason':'Colunas ambíguas'})
                     continue

@@ -278,3 +278,16 @@ body.present .hint-present{display:block}
 .imp-drop em.imp-err{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding:10px 12px;border-radius:var(--r-md);background:var(--neg-soft);border:1px solid color-mix(in srgb,var(--neg) 30%,transparent);font-style:normal;font-size:var(--fs-sm);color:var(--ink-2);line-height:1.45}
 .imp-drop em.imp-err b{color:var(--neg);font-weight:600}
 .imp-drop em.imp-err .tip{color:var(--muted)}
+
+/* v1.9.9 — índices em três tons da marca (sem verde-limão) e contas viradas em vermelho */
+.ind.q.t-r{--ic:var(--neg);--ic-soft:var(--neg-soft)}
+.ind.q.t-a{--ic:#C77D14;--ic-soft:#FDEFD6}
+.ind.q.t-b{--ic:var(--pos);--ic-soft:var(--pos-soft)}
+:root[data-theme="dark"] .ind.q.t-a{--ic:#F2A541;--ic-soft:#3A2A12}
+.ind.q .ind-scale b{background:var(--ic)!important}
+.ind.q .ind-val{color:var(--ic)!important}
+.ind.q .ind-sit{color:var(--ic)!important;background:var(--ic-soft)!important}
+.al.urg{border-color:color-mix(in srgb,var(--neg) 45%,transparent);background:linear-gradient(var(--neg-soft),var(--surface) 80%);box-shadow:inset 3px 0 0 var(--neg)}
+.al.urg:hover{border-color:var(--neg);background:var(--neg-soft)}
+.al-kind.urg{color:#fff;background:var(--neg);font-weight:600}
+.urg-txt{color:var(--neg)}

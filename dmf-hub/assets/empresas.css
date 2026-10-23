@@ -72,3 +72,6 @@ main.start{max-width:1080px}
 .co-del{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--r-md);border:1px solid transparent;background:none;color:var(--faint);cursor:pointer;opacity:0;transition:opacity .15s}
 .co-row:hover .co-del,.co-row:focus-within .co-del,.co-del:focus-visible{opacity:1}
 .co-del:hover{color:var(--neg);border-color:var(--line-strong);background:var(--neg-soft)}
+.esc-logo{display:flex;align-items:center;min-height:72px;padding:10px 14px;border:1px dashed var(--line-strong);border-radius:var(--r-md);background:#fff}
+.esc-chk{display:flex;gap:8px;align-items:center;font-size:var(--fs-sm)}
+.s-foot-links .btn.link{background:none;border:0;color:var(--brand);padding:0;height:auto;font-size:inherit;cursor:pointer}

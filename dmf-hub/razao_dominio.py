@@ -67,7 +67,11 @@ def _colunas(runs):
     """Bordas direitas das colunas numéricas a partir do cabeçalho."""
     pos = {t: x1 for x0, x1, t in runs}
     if 'Débito' not in pos or 'Crédito' not in pos: return None
-    return {'debito': pos['Débito'], 'credito': pos['Crédito'], 'saldo': pos.get('Saldo', pos['Crédito'] + 80)}
+    col = {'debito': pos['Débito'], 'credito': pos['Crédito'], 'saldo': pos.get('Saldo', pos['Crédito'] + 80)}
+    # Razão consolidado: colunas "Cta.C.Part." e "Filial" (números alinhados à direita do rótulo)
+    for rot, chave in (('Cta.C.Part.', 'cpart'), ('C.Part.', 'cpart'), ('Filial', 'filial')):
+        if rot in pos and chave not in col: col[chave] = pos[rot]
+    return col
 
 
 def ler(raw: bytes) -> dict:
@@ -82,7 +86,9 @@ def ler(raw: bytes) -> dict:
                 if texto.startswith('Empresa:'):
                     meta['empresa'] = re.sub(r'\s*Folha:.*$', '', texto[8:]).strip(); continue
                 if texto.startswith('C.N.P.J.:'):
-                    meta['cnpj'] = re.sub(r'\D', '', texto); continue
+                    # a mesma linha pode trazer "Emissão: 23/10/2026": só o número no formato de CNPJ conta
+                    mc = re.search(r'\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}', texto)
+                    meta['cnpj'] = re.sub(r'\D', '', mc.group()) if mc else ''; continue
                 m = re.match(r'^Per[ií]odo:\s*(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})', texto)
                 if m: meta['inicio'], meta['fim'] = m.groups(); continue
                 if texto.startswith('Data ') and 'Débito' in texto:
@@ -114,6 +120,9 @@ def ler(raw: bytes) -> dict:
                             elif x1 <= col['saldo'] + 8: e['saldo'] = v
                             else: e['saldo_exercicio'] = v
                         elif x0 < 80 and t.isdigit() and not e['numero']: e['numero'] = t
+                        elif t.isdigit() and col and ('cpart' in col or 'filial' in col) and min(abs(x1 - col.get(k, -999)) for k in ('cpart', 'filial')) <= 12:
+                            k = min(('cpart', 'filial'), key=lambda k: abs(x1 - col.get(k, -999)))
+                            e['contrapartida' if k == 'cpart' else 'filial'] = t
                         elif t.isdigit() and x1 > 240 and x1 < (col['debito'] - 30 if col else 330):
                             if x1 < 280 and not e['contrapartida']: e['contrapartida'] = t
                             else: e['filial'] = t

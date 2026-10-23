@@ -492,6 +492,8 @@ from controle_v198 import router as controle_v198_router
 app.include_router(controle_v198_router)
 from ecd_v198 import router as ecd_v198_router
 app.include_router(ecd_v198_router)
+from escritorio_v199 import router as escritorio_v199_router
+app.include_router(escritorio_v199_router)
 
 
 @app.get("/controle")

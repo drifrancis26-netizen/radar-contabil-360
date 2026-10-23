@@ -80,12 +80,21 @@
   $('segDoc').addEventListener('click', e => { const b = e.target.closest('[data-doc]'); if (!b || b.dataset.doc === S.doc) return; S.doc = b.dataset.doc; pref('doc', S.doc); if (S.d && S.d.statement) showDoc(); });
   $('selNivel').onchange = e => { S.nivel = Number(e.target.value); pref('nivel', String(S.nivel)); showDoc(); };
 
+  // v1.9.9 — marca do escritório (Dados do escritório, na tela inicial): faixa no topo e "Elaborado por" no rodapé
+  let ESC = null;
+  fetch('/api/v20/escritorio', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { ESC = d; if (d && d.mostrar && (d.logo || d.nome) && S.d && S.d.statement) showDoc(); }).catch(() => {});
+  function marcaEscritorio() {
+    if (!ESC || !ESC.mostrar || !(ESC.logo || ESC.nome)) return '';
+    return `<div class="sh-brand">${ESC.logo ? `<img src="/api/v20/escritorio/logo?v=${ESC.versao}" alt="${esc(ESC.nome || 'Logotipo do escritório')}">` : ''}
+      <div class="sh-brand-t">${ESC.nome ? `<b>${esc(ESC.nome)}</b>` : ''}${ESC.rodape ? `<span>${esc(ESC.rodape)}</span>` : ''}</div></div>`;
+  }
+  function elaborado() { return ESC && ESC.mostrar && ESC.nome ? `<p class="sh-by">Elaborado por ${esc(ESC.nome)}</p>` : ''; }
   function footSign() {
     const st = (S.d && S.d.settings) || {};
     const hoje = new Date(), data = `${hoje.getDate()} de ${MES[hoje.getMonth()]} de ${hoje.getFullYear()}`;
     return `<footer class="sh-foot"><p class="sh-date">${esc(st.local ? st.local + ', ' : '')}${data}.</p>
         <div class="signs"><div class="sig"><b>${esc(st.responsavel || ' ')}</b><span>${esc(st.cargo || 'Responsável pela empresa')}</span></div>
-        <div class="sig"><b>${esc(st.contador || ' ')}</b><span>Contador${st.crc ? ' · ' + esc(st.crc) : ''}</span></div></div></footer>`;
+        <div class="sig"><b>${esc(st.contador || ' ')}</b><span>Contador${st.crc ? ' · ' + esc(st.crc) : ''}</span></div></div>${elaborado()}</footer>`;
   }
   function renderBP() {
     const d = S.bp, b = d.balanco, av = S.av, colsN = av ? 5 : 3;
@@ -108,7 +117,7 @@
         rows += `<tr class="line bp-res"><td>Resultado do período (ainda não levado ao patrimônio líquido)</td>${cell(b.resultado.curr, pct(b.resultado.curr, b.total_ativo.curr))}${cell(b.resultado.prev, pct(b.resultado.prev, b.total_ativo.prev))}</tr>`;
       rows += `<tr class="total final"><td>Total do passivo e patrimônio líquido</td>${cell(b.total_passivo_pl.curr, pct(b.total_passivo_pl.curr, b.total_ativo.curr))}${cell(b.total_passivo_pl.prev, pct(b.total_passivo_pl.prev, b.total_ativo.prev))}</tr>`;
     });
-    $('sheet').innerHTML = `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
+    $('sheet').innerHTML = marcaEscritorio() + `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
         <h2 class="sh-title">Balanço Patrimonial</h2>
         <p class="sh-period">Posição em ${esc(b.end)}, comparada com ${b.comparacao === 'inicio' ? `o início do período (${esc(b.start)})` : esc(b.start)}</p>
         <p class="sh-unit">Valores expressos em reais (R$)</p></header>
@@ -174,7 +183,7 @@
     const hoje = new Date(), data = `${hoje.getDate()} de ${MES[hoje.getMonth()]} de ${hoje.getFullYear()}`;
     const per = p => `${p.start} a ${p.end}`;
     const incompleta = !d.complete ? `<div class="sh-incomplete"><b>Demonstração incompleta — não emitir.</b> ${esc(d.warnings[0] || 'O Balancete não cobre receitas e custos/despesas do período.')}</div>` : '';
-    $('sheet').innerHTML = incompleta + `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
+    $('sheet').innerHTML = incompleta + marcaEscritorio() + `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
         <h2 class="sh-title">Demonstração do Resultado do Exercício</h2>
         <p class="sh-period">${esc(b.label)} · ${esc(per(b))}${cmp ? ` · comparado com ${esc(per(c))}` : ''}</p>
         <p class="sh-unit">Valores expressos em reais (R$)</p></header>

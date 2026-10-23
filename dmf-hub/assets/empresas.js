@@ -83,6 +83,34 @@
     };
     d.showModal(); $('delNome').focus();
   }
+  // v1.9.9 — Dados do escritório: nome e logotipo que saem nos demonstrativos
+  async function escritorio() {
+    let d = $('dEsc');
+    if (!d) { d = document.createElement('dialog'); d.id = 'dEsc'; d.className = 'dialog'; document.body.appendChild(d); }
+    const cur = await fetch('/api/v20/escritorio', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
+    const prev = c => c.logo ? `<img src="/api/v20/escritorio/logo?v=${c.versao}" alt="" style="max-height:64px;max-width:260px">` : '<span class="muted small">Sem logotipo</span>';
+    d.innerHTML = `<form method="dialog" id="fEsc"><h2>Dados do escritório</h2>
+      <p class="muted">Saem no topo da DRE e do Balanço impressos ou em PDF ("Elaborado por …"). Fica só neste computador.</p>
+      <label class="fld">Nome do escritório<input id="escNome" maxlength="120" value="${esc(cur.nome || '')}" placeholder="Ex.: DMF Soluções Empresariais"></label>
+      <label class="fld">Linha abaixo do nome<span class="opt">opcional</span><input id="escLinha" maxlength="200" value="${esc(cur.rodape || '')}" placeholder="Ex.: Contabilidade e consultoria · CRC-BA 000000/O"></label>
+      <div class="fld">Logotipo<div class="esc-logo" id="escPrev">${prev(cur)}</div>
+        <span><label class="btn ghost small">Escolher arquivo (SVG, PNG ou JPG)<input type="file" id="escFile" accept=".svg,.png,.jpg,.jpeg" hidden></label>
+        ${cur.logo ? '<button type="button" class="btn link small" id="escRm">Remover</button>' : ''}</span><small>Prefira SVG ou PNG com fundo transparente, pelo menos 600 px de largura.</small></div>
+      <label class="esc-chk"><input type="checkbox" id="escOn" ${cur.mostrar !== false ? 'checked' : ''}> Mostrar a marca do escritório nos demonstrativos</label>
+      <p class="err" id="escErr" hidden></p>
+      <div class="dialog-actions"><button type="button" class="btn ghost" id="escNao">Fechar</button><button type="submit" class="btn primary">Salvar</button></div></form>`;
+    const post = (url, body, json = true) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': csrf, ...(json ? { 'content-type': 'application/json' } : {}) }, body })
+      .then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Falha'); return b; });
+    $('escFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; const fd = new FormData(); fd.append('file', f);
+      try { const r = await post('/api/v20/escritorio/logo', fd, false); $('escPrev').innerHTML = prev(r); } catch (x) { $('escErr').textContent = x.message; $('escErr').hidden = false; } };
+    if ($('escRm')) $('escRm').onclick = async () => { const r = await post('/api/v20/escritorio/logo/remover', '{}'); $('escPrev').innerHTML = prev(r); };
+    $('escNao').onclick = () => d.close();
+    $('fEsc').onsubmit = async ev => { ev.preventDefault();
+      try { await post('/api/v20/escritorio', JSON.stringify({ nome: $('escNome').value, rodape: $('escLinha').value, mostrar: $('escOn').checked })); d.close(); }
+      catch (x) { $('escErr').textContent = x.message; $('escErr').hidden = false; } };
+    d.showModal();
+  }
+  if ($('btnEsc')) $('btnEsc').onclick = escritorio;
   function openNew() { $('newPanel').hidden = false; $('btnNew').hidden = true; $('nCnpj').focus(); }
   function closeNew() { $('newPanel').hidden = true; $('btnNew').hidden = false; $('fNew').reset(); $('newErr').hidden = true; }
   $('btnNew').onclick = openNew;

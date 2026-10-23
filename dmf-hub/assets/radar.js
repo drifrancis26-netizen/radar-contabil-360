@@ -418,7 +418,7 @@
   function renderIndicators() {
     const el = $('cIndicators'), b = B();
     if (!b || !b.indicators.length) { $('indSub').textContent = ''; el.innerHTML = '<div class="empty-note" style="grid-column:1/-1">Os índices financeiros são calculados do <b>Balancete</b>.</div>'; return; }
-    $('indSub').innerHTML = 'Fim do período comparado com o início. A cor vai do vermelho (ruim) ao verde (bom) por faixas gerais de referência, que variam por setor. Passe o mouse para ver a fórmula.';
+    $('indSub').innerHTML = 'Fim do período comparado com o início. Vermelho (ruim), âmbar (atenção) e verde (bom) por faixas gerais de referência, que variam por setor. Passe o mouse para ver a fórmula.';
     el.innerHTML = b.indicators.map(i => {
       const v = N(i.value), s = N(i.start), isPct = i.unit === '%';
       const max = isPct ? 1 : Math.max(2, v * 1.2, (s || 0) * 1.2), pos = x => Math.max(0, Math.min(100, x / max * 100)).toFixed(1);
@@ -431,7 +431,8 @@
       const q = nota(i.key, v), f = FAIXA[i.key];
       const ref = f ? (f[0] > f[2] ? `Referência: bom até ${fmt(f[2])}; atenção até ${fmt(f[1])}; ruim acima de ${fmt(f[0])}.` : `Referência: bom a partir de ${fmt(f[2])}; atenção a partir de ${fmt(f[1])}; ruim abaixo de ${fmt(f[0])}.`) : '';
       const sit = situacao(q);
-      return `<div class="ind${q === null ? '' : ' q'}" style="${q === null ? '' : `--h:${matiz(q).toFixed(0)}`}" data-tip="${esc(`<b>${i.label}</b><br><span>${i.formula}</span>${ref ? `<br><span>${ref}</span>` : ''}`)}"><div class="ind-top"><span class="ind-name">${esc(i.label)}${sit ? `<em class="ind-sit">${sit}</em>` : ''}</span><span class="ind-val">${esc(fmt(v))}</span></div>
+      const tom = sit === 'ruim' ? 'r' : sit === 'atenção' ? 'a' : sit === 'bom' ? 'b' : '';
+      return `<div class="ind${q === null ? '' : ' q t-' + tom}" data-tip="${esc(`<b>${i.label}</b><br><span>${i.formula}</span>${ref ? `<br><span>${ref}</span>` : ''}`)}"><div class="ind-top"><span class="ind-name">${esc(i.label)}${sit ? `<em class="ind-sit">${sit}</em>` : ''}</span><span class="ind-val">${esc(fmt(v))}</span></div>
         <div class="ind-scale">${!isPct ? `<u style="left:${pos(1)}%"></u>` : ''}<b data-w="${pos(v)}" style="width:0"></b>${s !== null ? `<i class="was" style="left:${pos(s)}%"></i>` : ''}<i class="now" style="left:${pos(v)}%"></i></div>
         <div class="ind-read">${read}</div></div>`;
     }).join('');
@@ -449,16 +450,17 @@
       if (p && a !== null && Math.abs(a - p) >= 50000 && Math.abs((a - p) / p) >= 0.5)
         list.push({ code: l.code, rule: 'VARIACAO', title: l.desc, text: `${mName(cur())}: ${short(a)} contra ${short(p)} em ${mName(prevP())} (${(a > p ? '+' : MINUS) + pct(Math.abs((a - p) / p), 0)}).`, warn: true });
     }
-    const ORDEM = ['VARIACAO', 'NATUREZA_INVERTIDA', 'COMPOSICAO_SINTETICA', 'CONCENTRACAO_GRUPO', 'SEM_MOVIMENTO', 'CONTA_FORA_PLANO'];
+    const ORDEM = ['NATUREZA_INVERTIDA', 'VARIACAO', 'COMPOSICAO_SINTETICA', 'CONCENTRACAO_GRUPO', 'SEM_MOVIMENTO', 'CONTA_FORA_PLANO'];
     for (const a of (b ? b.alerts : [])) list.push({ code: a.code, rule: a.rule, title: a.description, text: a.details, warn: a.severity !== 'INFORMATIVO' });
     list.sort((p, q) => ORDEM.indexOf(p.rule) - ORDEM.indexOf(q.rule));
     const head = ck ? (ck.status === 'OK' ? `<div class="check-ok"><span>✓</span><span><b>Comparativo e Balancete conferem.</b> ${ck.items.map(i => `${esc(i.label)}: ${esc(money(N(i.comparativo)))} nos dois relatórios.`).join(' ')}</span></div>`
       : `<div class="check-ok bad"><span>!</span><span><b>Os relatórios não conferem.</b> ${esc(ck.detail || ck.items.map(i => `${i.label}: Comparativo ${money(N(i.comparativo))}, Balancete ${money(N(i.balancete))}.`).join(' '))}</span></div>`) : '';
     const warns = [...(C() ? C().warnings : []), ...(b && b.unmapped ? [`${b.unmapped} conta(s) do Balancete não estão no plano de contas do Saldovera: atualize o plano para que entrem nas análises por conta.`] : [])];
-    $('alertsSub').textContent = list.length ? `${list.length} ponto(s): variações fortes do mês e regras de consistência do Balancete. Nada aqui é erro por si só.` : 'Nenhum ponto de atenção.';
+    const viradas = list.filter(a => a.rule === 'NATUREZA_INVERTIDA').length;
+    $('alertsSub').innerHTML = list.length ? `${viradas ? `<b class="urg-txt">${viradas} conta(s) virada(s) no Balancete</b> (saldo com natureza invertida) · ` : ''}${list.length} ponto(s) no total: contas viradas primeiro, depois variações fortes do mês e regras de consistência. Nada aqui é erro por si só.` : 'Nenhum ponto de atenção.';
     const shown = S.showAllAlerts ? list : list.slice(0, 9);
     el.innerHTML = head + (warns.length ? `<p class="st-note" style="margin-bottom:14px">${warns.map(esc).join(' ')}</p>` : '') +
-      `<div class="alerts">${shown.map(a => `<div class="al" data-code="${esc(a.code)}"><div class="al-top"><span>${esc(a.title)}</span><span class="al-kind${a.warn ? '' : ' info'}">${esc(RULE[a.rule] || a.rule)}</span></div><p>${esc(a.text)}</p></div>`).join('')}</div>` +
+      `<div class="alerts">${shown.map(a => `<div class="al${a.rule === 'NATUREZA_INVERTIDA' ? ' urg' : ''}" data-code="${esc(a.code)}"><div class="al-top"><span>${esc(a.title)}</span><span class="al-kind${a.rule === 'NATUREZA_INVERTIDA' ? ' urg' : a.warn ? '' : ' info'}">${a.rule === 'NATUREZA_INVERTIDA' ? 'Urgente · ' : ''}${esc(RULE[a.rule] || a.rule)}</span></div><p>${esc(a.text)}</p></div>`).join('')}</div>` +
       (list.length > 9 ? `<div style="margin-top:12px"><button type="button" class="btn ghost" id="moreAlerts">${S.showAllAlerts ? 'Mostrar menos' : `Ver todos os ${list.length}`}</button></div>` : '');
     el.querySelectorAll('.al').forEach(a => a.onclick = () => openDrawer({ code: a.dataset.code }));
     const m = $('moreAlerts'); if (m) m.onclick = () => { S.showAllAlerts = !S.showAllAlerts; renderAlerts(); };

@@ -137,3 +137,12 @@ table.st.bp tr.final td{padding-top:10px}
 .comp-hint{display:block;margin-top:6px;font-size:var(--fs-xs);font-weight:400;color:var(--muted);line-height:1.45}
 .comp-hint .lnk{background:none;border:0;padding:0;color:var(--brand);font:inherit;font-weight:500;cursor:pointer}
 .comp-hint .lnk:hover{text-decoration:underline}
+
+/* v1.9.9 — marca do escritório no documento */
+.sh-brand{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:-20px 0 28px;padding-bottom:14px;border-bottom:2px solid var(--brand)}
+.sh-brand img{height:52px;width:auto;max-width:260px;object-fit:contain}
+.sh-brand-t{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-family:var(--font)}
+.sh-brand-t b{font-size:13px;letter-spacing:.02em;color:var(--ink)}
+.sh-brand-t span{font-size:11.5px;color:var(--muted)}
+.sh-by{margin:28px 0 0;text-align:center;font:400 11.5px var(--font);color:var(--muted);letter-spacing:.02em}
+@media print{.sh-brand{margin:0 0 16px;padding-bottom:10px;border-bottom-color:#0F4C5C}.sh-brand img{height:44px}}
