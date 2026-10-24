@@ -57,8 +57,8 @@ def _meta_agrees(metadata,cnpj,name,kind):
  # ("SC AGRO" no Itaú) e o nome sozinho bloquearia um extrato correto.
  if len(file_cnpj)==14 and file_cnpj==cnpj:return
  if detected and kind in ('bank','finance'):
-  from bank_adapters import name_key
-  if name_key(detected)!=name_key(name):
+  from bank_adapters import titular_confere
+  if not titular_confere(detected,name):
    raise HTTPException(409,'Razão social detectada no documento difere da empresa cadastrada. Importação bloqueada.')
 
 async def _get_file(request,max_files=1):

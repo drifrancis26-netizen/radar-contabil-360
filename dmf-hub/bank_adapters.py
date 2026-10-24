@@ -15,6 +15,18 @@ def account_key(value):
 def name_key(value):
     return re.sub(r'[^A-Z0-9]','',unicodedata.normalize('NFKD',value.upper()).encode('ascii','ignore').decode())
 
+def titular_confere(impresso, cadastrado):
+    """'EXATO', 'CORTADO' (v1.9.11: o banco cortou o nome, ex. Santander em 40 caracteres) ou None.
+
+    O corte só vale se o nome impresso for o começo exato da razão social e tiver ao menos 25 letras/números,
+    para não confundir empresas de nome parecido."""
+    a, b = name_key(impresso), name_key(cadastrado)
+    if a and a == b:
+        return 'EXATO'
+    if len(a) >= 25 and b.startswith(a):
+        return 'CORTADO'
+    return None
+
 def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     """Validate bank, account and legal owner; never mistake empty registration for a bad PDF.
 
@@ -59,8 +71,11 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
                 raise ValueError('CNPJ do titular diferente da empresa')
             holder = 'CNPJ_FILIAL'
     elif meta.get('company_detected'):
-        if name_key(meta['company_detected']) != name_key(name):
+        conf = titular_confere(meta['company_detected'], name)
+        if not conf:
             raise ValueError('Titular do extrato diferente da razão social cadastrada')
+        if conf == 'CORTADO':
+            holder = 'NOME_CORTADO_PELO_BANCO'
     elif linked and ((re.search(r'-[\dXx]$', from_account) and meta.get('branch') and bank[2])
                      or (meta.get('bank') == 'OFX' and len(digits(from_account).lstrip('0')) >= 6)):
         # v1.9.5: o extrato do Bradesco não imprime titular; agência + conta com dígito iguais às da conta
@@ -453,3 +468,185 @@ def bradesco_extrato(raw):
         'count': len(rows), 'daily_balances': saldos, 'saldo_anterior': abertura,
         'saldo_final': {'data': iso(cab.group(4)), 'valor': fim_s['valor']}, 'netMovement': br(mov_total),
         'reversals': sum(r['estorno'] == 'SIM' for r in rows), 'adapter': 'bradesco_extrato_v1', 'warnings': avisos}}
+
+
+# ---------------------------------------------------------------------------------------------
+# v1.9.11 — Santander Empresas (app/portal novo): cabeçalho "Santander Empresas", "<TITULAR> Agência: N Conta: N",
+# "Períodos: dd/mm/aaaa a dd/mm/aaaa" e colunas Data | Histórico | Documento | Valor (R$) | Saldo (R$).
+# O extrato vem do mais novo para o mais antigo; o histórico quebra em uma linha acima e outra abaixo da data
+# (e às vezes continua no topo da página seguinte). O nome do titular sai cortado em 40 caracteres.
+# Prova de leitura completa: cada linha tem o saldo impresso; em ordem cronológica, saldo anterior + valor =
+# saldo da linha, linha a linha. Qualquer diferença bloqueia a importação. O quadro "Saldo / Posição em"
+# do fim (saldo de hoje, ContaMax, limites) não entra.
+# ---------------------------------------------------------------------------------------------
+_SE_FIM = re.compile(r'(?i)^(Saldo de ContaMax|Saldo Dispon[ií]vel\s+-?[\d.]+,\d{2}|Saldo$|Posição em|Entenda a composição)')
+
+
+def is_santander_empresas(text):
+    t = re.sub(r'\s+', '', text.upper())
+    return ('SANTANDEREMPRESAS' in t and 'PERÍODOS:' in t and 'HISTÓRICO' in t and 'DOCUMENTO' in t
+            and 'VALOR(R$)' in t and 'SALDO(R$)' in t)
+
+
+def santander_empresas(raw):
+    import io
+    import pdfplumber
+    from hub_imports import dec, br
+    with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        texto = '\n'.join(p.extract_text() or '' for p in pdf.pages)
+        paginas = []
+        for p in pdf.pages:
+            linhas = []
+            for w in sorted(p.extract_words(x_tolerance=2, y_tolerance=2), key=lambda a: (round(a['top']), a['x0'])):
+                if linhas and abs(linhas[-1]['top'] - w['top']) <= 2:
+                    linhas[-1]['w'].append(w)
+                else:
+                    linhas.append({'top': w['top'], 'w': [w]})
+            for ln in linhas:
+                ln['w'].sort(key=lambda a: a['x0'])
+                ln['t'] = ' '.join(a['text'] for a in ln['w'])
+            paginas.append(linhas)
+    cab = re.search(r'(?m)^(.+?)\s+Ag[eê]ncia:\s*([\d.-]+)\s+Conta:\s*([\d.-]+)\s*$', texto)
+    if not cab:
+        raise ValueError('Santander Empresas: cabeçalho titular/agência/conta não encontrado')
+    nome, agencia, conta = cab.group(1).strip(), cab.group(2), cab.group(3)
+    for outra in re.findall(r'Ag[eê]ncia:\s*([\d.-]+)\s+Conta:\s*([\d.-]+)', texto):
+        if account_key(outra[0]) != account_key(agencia) or account_key(outra[1]) != account_key(conta):
+            raise ValueError('Santander Empresas: o PDF mistura contas bancárias')
+    per = re.search(r'Per[ií]odos?:\s*(\d{2}/\d{2}/\d{4})\s*a\s*(\d{2}/\d{2}/\d{4})', texto)
+    iso = lambda d: datetime.strptime(d, '%d/%m/%Y').strftime('%Y-%m-%d')
+    col, cab_pag, cab_top = None, None, None
+    for pi, linhas in enumerate(paginas):
+        for ln in linhas:
+            if ln['t'].startswith('Data Histórico') and 'Documento' in ln['t']:
+                ws = ln['w']
+                rs = [w for w in ws if w['text'].endswith('(R$)')]
+                h = next(w for w in ws if w['text'] == 'Histórico')
+                d = next(w for w in ws if w['text'] == 'Documento')
+                if len(rs) >= 2:
+                    col = {'desc': h['x0'] - 6, 'doc': d['x0'] - 10, 'valor': rs[-2]['x1'], 'saldo': rs[-1]['x1']}
+                    cab_pag, cab_top = pi, ln['top']
+                break
+        if col:
+            break
+    if not col:
+        raise ValueError('Santander Empresas: cabeçalho das colunas (Data | Histórico | Documento | Valor | Saldo) não encontrado')
+
+    def coluna(w):
+        if not _BR_MONEY.fullmatch(w['text']):
+            return None
+        dist = {k: abs(w['x1'] - col[k]) for k in ('valor', 'saldo')}
+        k = min(dist, key=dist.get)
+        return k if dist[k] <= 14 else None
+
+    def trecho(ln):
+        return [w for w in ln['w'] if col['desc'] <= w['x0'] < col['doc']]
+
+    itens, soltos, fim = [], [], False
+    for pagina, linhas in enumerate(paginas, 1):
+        if fim or pagina - 1 < cab_pag:
+            continue
+        ancoras, resto = [], []
+        for ln in linhas:
+            if pagina - 1 == cab_pag and ln['top'] <= cab_top:
+                continue
+            if _SE_FIM.match(ln['t']):
+                fim = True
+                break
+            dw = ln['w'][0]
+            if dw['x0'] < col['desc'] and _BR_DATE.fullmatch(dw['text']):
+                ancoras.append({'ln': ln, 'pagina': pagina, 'desc': [], 'data': iso(dw['text'])})
+            elif trecho(ln):
+                resto.append(ln)
+        for ln in resto:
+            if ancoras:
+                perto = min(ancoras, key=lambda a: abs(a['ln']['top'] - ln['top']))
+                if abs(perto['ln']['top'] - ln['top']) <= 10:
+                    perto['desc'].append((ln['top'], trecho(ln)))
+                    continue
+                if ln['top'] < ancoras[0]['ln']['top'] and itens:
+                    itens[-1]['desc'].append((ln['top'] + 10000, trecho(ln)))  # continuação da página anterior
+                    continue
+            elif itens:
+                itens[-1]['desc'].append((ln['top'] + 10000, trecho(ln)))
+                continue
+            soltos.append((pagina, ln['t'][:60]))
+        for a in ancoras:
+            a['desc'].append((a['ln']['top'], trecho(a['ln'])))
+            itens.append(a)
+    if soltos:
+        raise ValueError(f'Santander Empresas: texto do histórico sem lançamento correspondente na página {soltos[0][0]} '
+                         f'("{soltos[0][1]}"); leitura bloqueada')
+    if not itens:
+        raise ValueError('Santander Empresas: nenhuma movimentação reconhecida')
+
+    lidos, recusadas = [], []
+    for it in itens:
+        ln = it['ln']
+        partes = [' '.join(w['text'] for w in ws) for _, ws in sorted(it['desc'], key=lambda d: d[0]) if ws]
+        desc = re.sub(r'\s+', ' ', ' '.join(partes)).strip()
+        vals = [w for w in ln['w'] if coluna(w)]
+        v = [w for w in vals if coluna(w) == 'valor']
+        s = [w for w in vals if coluna(w) == 'saldo']
+        if len(v) != 1 or len(s) != 1 or not desc:
+            recusadas.append((it['pagina'], f'{it["data"]} {desc}'[:60])); continue
+        valor = dec(v[0]['text'])
+        if valor == 0:
+            recusadas.append((it['pagina'], f'{it["data"]} {desc} valor zero'[:60])); continue
+        doc = next((w['text'] for w in ln['w'] if col['doc'] <= w['x0'] and w['x1'] < col['valor'] - 40 and w['text'].isdigit()), '')
+        if ('pix enviado' in desc.lower() and valor > 0) or ('pix recebido' in desc.lower() and valor < 0):
+            raise ValueError(f'Santander Empresas: sinal do Pix inconsistente na página {it["pagina"]} ("{desc[:50]}"); revisar PDF')
+        lidos.append({'data': it['data'], 'desc': desc, 'doc': doc, 'valor': valor, 'saldo': dec(s[0]['text']), 'pagina': it['pagina']})
+    if recusadas:
+        raise ValueError(f'Santander Empresas: {len(recusadas)} linha(s) com colunas ambíguas; leitura bloqueada. '
+                         f'Exemplo: página {recusadas[0][0]}, "{recusadas[0][1]}"')
+
+    def falhas_em(seq):
+        return [f'{b["data"]} "{b["desc"][:40]}": saldo anterior {br(a["saldo"])} + {br(b["valor"])} ≠ {br(b["saldo"])}'
+                for a, b in zip(seq, seq[1:]) if a['saldo'] + b['valor'] != b['saldo']]
+    # O Santander imprime do mais novo para o mais antigo; aceita também a ordem crescente.
+    candidatas = [list(reversed(lidos)), lidos] if lidos[0]['data'] >= lidos[-1]['data'] else [lidos, list(reversed(lidos))]
+    cron, falhas = None, None
+    for seq in candidatas:
+        f = falhas_em(seq)
+        if falhas is None or len(f) < len(falhas):
+            cron, falhas = seq, f
+        if not f:
+            break
+    if falhas:
+        raise ValueError(f'Santander Empresas: o saldo não fecha linha a linha em {len(falhas)} ponto(s) ({falhas[0]}); '
+                         'leitura bloqueada para não perder lançamento')
+    if any(a['data'] > b['data'] for a, b in zip(cron, cron[1:])):
+        raise ValueError('Santander Empresas: datas fora de ordem no extrato; leitura bloqueada')
+
+    rows, seen, por_dia = [], Counter(), {}
+    for r in cron:
+        desc = r['desc']
+        resto_desc = re.sub(r'(?i)^(?:Pix (?:Enviado|Recebido)|Ted (?:Enviada|Recebida)|Pagamento De Boleto(?: Outros Bancos)?|'
+                            r'Pagamento Cartao De (?:Debito|Credito)|Pagamento Darf Em Canais(?: INTERNET)?)\s*', '', desc).strip()
+        doc_fav = resto_desc if re.fullmatch(r'\d{11}|\d{14}', resto_desc) else ''
+        fav = '' if doc_fav else re.sub(r'^\d{1,10}\s+', '', resto_desc)
+        fp = hashlib.sha256(f'{account_key(conta)}|{r["data"]}|{desc}|{r["valor"]}|{r["saldo"]}'.encode()).hexdigest()
+        seen[fp] += 1
+        rows.append({'data': r['data'], 'descricao': desc, 'favorecido': fav, 'cnpj_cpf': doc_fav, 'documento': r['doc'],
+                     'valor': br(r['valor']), 'referencia': f'{fp}:{seen[fp]}', 'natureza': 'C' if r['valor'] > 0 else 'D',
+                     'banco': 'SANTANDER', 'conta_bancaria': conta, 'estorno': 'SIM' if 'ESTORNO' in desc.upper() else 'NAO',
+                     'pagina': r['pagina']})
+        por_dia[r['data']] = r['saldo']
+    inicio = iso(per.group(1)) if per else cron[0]['data']
+    final = iso(per.group(2)) if per else cron[-1]['data']
+    abertura = cron[0]['saldo'] - cron[0]['valor']
+    avisos = [f'Saldo conferido linha a linha ({len(rows)} lançamentos): saldo anterior + cada lançamento = saldo impresso.',
+              'Extrato impresso do mais novo para o mais antigo: os lançamentos foram colocados em ordem cronológica.']
+    if len(nome) >= 40:
+        avisos.append(f'O Santander imprime o titular cortado em 40 caracteres ("{nome}").')
+    if fim:
+        avisos.append('O quadro "Saldo / Posição em" do fim do extrato (saldo de hoje, ContaMax, limites) foi ignorado.')
+    return {'kind': 'bank', 'rows': rows, 'metadata': {
+        'bank': 'SANTANDER', 'compe': '033', 'branch': agencia, 'account': conta, 'company_detected': nome, 'cnpj': '',
+        'start': inicio, 'end': final, 'competences': sorted({r['data'][:7] for r in rows}), 'count': len(rows),
+        'daily_balances': [{'data': d, 'valor': br(v)} for d, v in sorted(por_dia.items())],
+        'saldo_anterior': {'data': inicio, 'valor': br(abertura)},
+        'saldo_final': {'data': final, 'valor': br(cron[-1]['saldo'])},
+        'netMovement': br(sum((r['valor'] for r in cron), Decimal(0))),
+        'reversals': sum(r['estorno'] == 'SIM' for r in rows), 'adapter': 'santander_empresas_v1', 'warnings': avisos}}

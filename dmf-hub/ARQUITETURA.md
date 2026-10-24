@@ -55,6 +55,7 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | Extrato Itaú "Lançamentos do período" (PDF) | `bank_adapters.itau_lancamentos` |
 | Extrato Bradesco Net Empresa (PDF) | `bank_adapters.bradesco_extrato` |
 | Extrato Santander IBPJ / Banco do Brasil (PDF) | `bank_adapters.santander_ibpj`, `hub_imports.parse_bank_pdf` |
+| Extrato Santander Empresas (PDF do portal/app novo) | `bank_adapters.santander_empresas` |
 | OFX (qualquer banco; Bradesco com vírgula; Itaú com agência+conta) | `hub_imports.parse_bank_ofx` |
 | Financeiro Gerente MAX (PDF) | `finance_gerente_max.parse_gerente_max` |
 | Financeiro CSV/XLSX | `hub_imports.parse_finance` |
@@ -138,3 +139,14 @@ pessoa (ou deixa sem responsável); `/controle/atribuir` faz a atribuição em l
   `saldos`, `resumo`, `comparar`, `contas`, `notas`, `indicadores`, `buscar`, `ajuda`). `TEMAS` mapeia gatilhos da
   pergunta → padrões no histórico. Cache de lançamentos por (empresa, mês) invalidado pelo mtime/tamanho do SQLite.
 - `ferramentas/bateria_conciliacao.py`: bateria contra servidor local numa cópia dos dados.
+
+## Importação sem financeiro, OFX e Santander Empresas (v1.9.10.1 a v1.9.11)
+- `extrato_unico_v1910.py` (`POST /api/v17/company/{id}/so-extrato`): cria um financeiro derivado do extrato
+  (`v08_sources`, metadata `origem='extrato'`, sha `so-extrato:{sha}`), idempotente. Botão na Conciliação.
+- `bank_adapters.validate_identity`: OFX sem titular é identificado pela conta cadastrada (`CONTA_CADASTRADA`) ou fica
+  `VINCULO_A_CONFIRMAR` na prévia. `titular_confere()` é a regra única de nome do titular (exato, ou cortado pelo banco
+  quando o impresso é o começo da razão social com 25+ caracteres) — usada também em `hub_api` (conferência da empresa).
+- `bank_adapters.santander_empresas`: colunas pelo cabeçalho; histórico montado pelas linhas a até 10 pt da data e
+  continuação no topo da página seguinte; prova de saldo linha a linha na ordem cronológica (o banco imprime do mais
+  novo para o mais antigo); o quadro "Saldo / Posição em" do fim é ignorado.
+- `fiscal_dominio`: valores com milhar em ponto ou espaço.

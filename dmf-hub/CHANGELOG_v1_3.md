@@ -504,3 +504,22 @@ Rodada na cópia da base da SC AGRO (16 contas, até 1.924 movimentos por conta)
 - O leitor do relatório de líquidos foi validado com PDF/CSV/XLSX no formato padrão (nome, CPF, líquido, total); ainda
   não com um relatório real da Domínio Folha da SC AGRO.
 - O Resumo por Acumulador real da SC AGRO ainda não foi lido pelo Fiscal × Contábil.
+
+## v1.9.10.1 / v1.9.10.2
+- **Importar sem relatório financeiro** (empresa nova, sem sistema financeiro): botão "Não tenho o financeiro: usar só o
+  extrato" na Conciliação. As linhas do extrato viram o financeiro; motor, aprovação humana e arquivo da Domínio
+  funcionam igual. Nada é aprovado sozinho; um financeiro de verdade importado depois passa a ser usado.
+- **OFX "Titular não identificado"**: o OFX não traz titular; agora a conta cadastrada com o mesmo número identifica a
+  empresa, e conta cadastrada sem número vai para confirmação na prévia.
+- **Notas de Saídas "Total Geral 0,00"**: relatórios com milhar em ponto (9.494,11) passam a ser lidos.
+
+## v1.9.11 — Extrato Santander Empresas
+- Novo leitor do PDF do **Santander Empresas** (portal/app novo, "Períodos: … Data | Histórico | Documento | Valor |
+  Saldo"), que antes dava "Extrato PDF não reconhecido". Junta o histórico em duas linhas (inclusive quando continua na
+  página seguinte), coloca em ordem cronológica e confere o saldo **linha a linha**: se um lançamento faltar ou um valor
+  for lido errado, a importação é bloqueada. O quadro de saldo do fim (ContaMax, limites) não entra.
+- O Santander imprime o titular cortado em 40 caracteres; o nome agora confere quando é o começo exato da razão social
+  (com pelo menos 25 letras/números). Nome diferente ou curto continua bloqueado; banco, agência e conta seguem conferidos.
+- Testes: `test_santander_empresas_v1911.py` (PDF fictício no mesmo desenho). Conferido no extrato real de setembro
+  (12 páginas, 296 lançamentos, saldo 1.917,23 → 11,38, contagem independente igual) — arquivo de cliente não versionado.
+
