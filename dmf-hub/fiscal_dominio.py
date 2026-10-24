@@ -31,7 +31,7 @@ from decimal import Decimal
 import pdfplumber
 
 DATA = re.compile(r'^\d{2}/\d{2}/\d{4}$')
-DINHEIRO = re.compile(r'\d{1,3}(?: \d{3})*,\d{2}')
+DINHEIRO = re.compile(r'\d{1,3}(?:[ .]\d{3})*,\d{2}')   # v1.9.10: milhar com espaço ou com ponto
 CFOP = re.compile(r'^\d-\d{3}$')
 # Impostos que o comprador RETÉM do fornecedor: o pagamento sai líquido deles.
 RETENCOES = ('FUNRURAL', 'IRRF', 'CSRF', 'ISS RET')
@@ -85,7 +85,7 @@ def _nota_serie(page, top, tipo):
 def _dinheiro_da_linha(tokens, x_min=0):
     """Valores monetários de uma linha, tolerando separador de milhar com espaço."""
     partes = [w['text'] for w in sorted(tokens, key=lambda w: w['x0'])
-              if w['x0'] >= x_min and re.fullmatch(r'[\d,]+', w['text'])]
+              if w['x0'] >= x_min and re.fullmatch(r'\d{1,3}(?:\.\d{3})+,\d{2}|[\d,]+', w['text'])]
     return [_dec(m) for m in DINHEIRO.findall(' '.join(partes))]
 
 

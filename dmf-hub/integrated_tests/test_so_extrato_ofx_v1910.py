@@ -38,3 +38,13 @@ def test_so_extrato_cria_financeiro_derivado_e_o_motor_sugere(client):
     assert any(x['origem'] == 'extrato' and x['bank_upload_id'] == 'up' for x in imp)
     assert t.post('/api/v17/company/a/so-extrato', headers=h, json={'bank_upload_id': 'nao-existe'}).status_code == 404
     assert t.post('/api/v17/company/a/so-extrato', json={'bank_upload_id': 'up'}).status_code in (401, 403)
+
+
+def test_relatorio_fiscal_com_milhar_com_ponto():
+    """Domínio imprime '9.494,11' em alguns relatórios (antes só '9 494,11'): o Total Geral era lido como 0,00."""
+    import fiscal_dominio as F
+    from decimal import Decimal
+    tk = lambda *pares: [{'text': t, 'x0': x} for t, x in pares]
+    assert F._dinheiro_da_linha(tk(('9.494,11', 340), ('ICMS', 363), ('0,00', 420), ('9.494,11', 543)))[0] == Decimal('9494.11')
+    assert F._dinheiro_da_linha(tk(('9', 340), ('494,11', 346), ('0,00', 420)))[0] == Decimal('9494.11')
+    assert F._dinheiro_da_linha(tk(('1.234.567,89', 340)))[0] == Decimal('1234567.89')
