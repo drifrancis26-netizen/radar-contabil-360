@@ -32,7 +32,7 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
         statement_key = account_key(saved_account)
     if saved_account:
         if statement_key != account_key(saved_account):
-            raise ValueError(f"Conta diferente: o PDF identifica {from_account}, mas o cadastro selecionado é {saved_account}. Selecione ou cadastre a conta correta.")
+            raise ValueError(f"Conta diferente: o extrato identifica {from_account}, mas o cadastro selecionado é {saved_account}. Selecione ou cadastre a conta correta.")
     elif not allow_unlinked:
         raise ValueError(f"Cadastro bancário incompleto: o extrato identifica a conta {from_account}, mas a conta selecionada não tem número. Confirme o vínculo exibido na prévia.")
     compe = meta.get('compe') or meta.get('bank_id_ofx')
@@ -66,8 +66,15 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
         # v1.9.5: o extrato do Bradesco não imprime titular; agência + conta com dígito iguais às da conta
         # cadastrada nesta empresa identificam o titular (OFX: ACCTID completo igual ao da conta cadastrada)
         holder = 'CONTA_CADASTRADA'
+    elif meta.get('bank') == 'OFX' and linked and len(digits(from_account).lstrip('0')) >= 4:
+        # v1.9.10: OFX nunca traz o titular; conta com número curto igual ao da conta cadastrada nesta empresa basta
+        holder = 'CONTA_CADASTRADA'
+    elif meta.get('bank') == 'OFX' and not linked and allow_unlinked:
+        # v1.9.10: conta cadastrada ainda sem número — só na prévia; o operador confirma o vínculo e o número fica gravado
+        holder = 'VINCULO_A_CONFIRMAR'
     else:
-        raise ValueError('Titular não identificado: envie o documento para revisão, sem importação financeira')
+        raise ValueError('Titular não identificado: o arquivo não traz CNPJ nem nome do titular. Confira se a conta bancária '
+                         'cadastrada tem o mesmo número do extrato (botão Editar da conta) e importe de novo.')
     return {'account': 'MATCH' if linked else 'VINCULO_PENDENTE',
             'branch': 'MATCH' if meta.get('branch') and bank[2] else 'NAO_CADASTRADA',
             'holder': holder,

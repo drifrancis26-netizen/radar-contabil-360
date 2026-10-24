@@ -38,6 +38,7 @@ def _entry(source, row, company_id, bank_names):
         'requires_review': bool(warnings) or bool(m.get('requires_review')),
         'origem': m.get('origem') or '',
         'finance_source_id': m.get('finance_source_id') or '',
+        'bank_upload_id': m.get('bank_upload_id') or '',
         'saldo_final': m.get('saldo_final') or None,
     }
 

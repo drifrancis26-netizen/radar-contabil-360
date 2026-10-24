@@ -508,7 +508,7 @@
   const periodLabel = x => x.start && x.end ? `${dateFull(x.start)} a ${dateFull(x.end)}` : 'período não informado';
   function renderSaved(kind) {
     const list = S.sources[kind], sel = part(kind, 'saved');
-    sel.innerHTML = list.length ? list.map(x => `<option value="${esc(x.id)}">${esc(periodLabel(x))} · ${esc(x.count)} mov. · ${x.origem === 'financeiro' ? 'sem extrato (só financeiro)' : esc(shortName(x.filename))}</option>`).join('') : '<option value="">Nenhum arquivo salvo nesta conta</option>';
+    sel.innerHTML = list.length ? list.map(x => `<option value="${esc(x.id)}">${esc(periodLabel(x))} · ${esc(x.count)} mov. · ${x.origem === 'financeiro' ? 'sem extrato (só financeiro)' : x.origem === 'extrato' ? 'sem financeiro (só extrato)' : esc(shortName(x.filename))}</option>`).join('') : '<option value="">Nenhum arquivo salvo nesta conta</option>';
     sel.value = S.sel[kind] || ''; sel.disabled = !list.length;
     if (!S.busy[kind]) renderSummary(kind);
     updateSoFin();                              // o link do modo só financeiro depende dos dois quadros
@@ -575,7 +575,7 @@
     } catch (e) {
       failBody(kind, e, () => renderSummary(kind), file);
       // cadastro com número errado: oferece corrigir pelo número que o extrato mostra
-      const m = /o PDF identifica ([\w.\/-]+), mas o cadastro selecionado é ([\w.\/-]+)/.exec(e.message || '');
+      const m = /o (?:PDF|extrato) identifica ([\w.\/-]+), mas o cadastro selecionado é ([\w.\/-]+)/.exec(e.message || '');
       const b = (S.detail.banks || []).find(x => x.id === S.bankId);
       if (kind === 'bank' && m && b) {
         const box = part(kind, 'body').querySelector('.row-actions');
@@ -700,6 +700,9 @@
   /* ---------------- modo só financeiro (v1.9.2) ---------------- */
   function updateSoFin() {
     const b = $('btnSoFin'), fin = S.sources.finance.find(x => x.id === S.sel.finance), v = virtual();
+    // v1.9.10 — modo só extrato: extrato real escolhido e nenhum financeiro do mesmo período
+    const ext = S.sources.bank.find(x => x.id === S.sel.bank && x.origem !== 'financeiro'), se = $('btnSoExt');
+    if (se) se.hidden = !(ext && !S.sources.finance.some(f => overlap(ext, f) > 0));
     b.hidden = !(fin || v);
     b.textContent = v ? 'Editar saldos do modo só financeiro' : 'Não tenho o extrato: usar só o financeiro';
   }
@@ -731,6 +734,14 @@
     d.showModal(); setTimeout(() => $('sfSaldo').focus(), 30);
   }
   $('btnSoFin').addEventListener('click', openSoFin);
+  $('btnSoExt').addEventListener('click', async () => {
+    const bid = S.sel.bank; if (!bid) return;
+    try {
+      const r = await api('/api/v17/company/' + enc(S.cid) + '/so-extrato', { method: 'POST', json: { bank_upload_id: bid } });
+      toast(`Modo só extrato: ${r.linhas} movimento(s) do extrato viram os lançamentos do mês. Sem financeiro não há confronto; confira cada contrapartida antes de aprovar.`);
+      await refreshSources({ bank: bid, finance: r.finance_source_id }); autoRun();
+    } catch (e) { toast(e.message, true); }
+  });
 
   /* ---------------- conciliação + lançamentos ---------------- */
   let runSeq = 0;
