@@ -1,5 +1,6 @@
 """DMF v0.8: readers and audits, company-scoped persistent API. No ledger postings."""
 from __future__ import annotations
+from starlette.concurrency import run_in_threadpool as _rtp
 import hashlib, io, json, re, sqlite3, secrets, urllib.request, urllib.error
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -213,7 +214,7 @@ async def sources_save(company_id:str,kind:str,req:Request):
             except ValueError as e:raise HTTPException(422,str(e))
         else:
             from hub_imports import process
-            try:result=process(raw,file.filename,kind)
+            try:result=await _rtp(process,raw,file.filename,kind)
             except ValueError as e:raise HTTPException(422,str(e))
         # Gerente MAX: vincule explicitamente o relatório à conta antes de salvar.
         # O cabeçalho do PDF pode trazer apenas o prefixo, nunca suponha o dígito.
@@ -346,8 +347,8 @@ async def fiscal_compare(company_id:str,req:Request):
         if max([len(raw_c)]+[len(b) for b in brutos])>15*1024*1024:raise HTTPException(413,'Arquivo acima de 15MB')
         try:
             from dominio_pdf import somar_fiscais
-            fp,avisos_soma=somar_fiscais([parse_dominio_pdf(b,x.filename,'fiscal') for b,x in zip(brutos,fs)])
-            cp=parse_dominio_pdf(raw_c,c.filename,'contabil')
+            fp,avisos_soma=somar_fiscais(await _rtp(lambda:[parse_dominio_pdf(b,x.filename,'fiscal') for b,x in zip(brutos,fs)]))
+            cp=await _rtp(parse_dominio_pdf,raw_c,c.filename,'contabil')
             with _db() as db:cnpj=company_record(db,id)[0]
             if re.sub(r'\D','',fp.cnpj)[:8]!=cnpj[:8] or re.sub(r'\D','',cp.cnpj)!=cnpj:
                 raise HTTPException(409,'CNPJ diferente da empresa selecionada')

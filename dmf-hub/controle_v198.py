@@ -770,52 +770,56 @@ def ler_planilha(raw: bytes):
 async def importar(req: Request, file: UploadFile = File(...), aplicar: str = Form('0'), por: str = Form('')):
     _local(req)
     raw = await file.read()
-    if not raw.startswith(b'PK'):
-        raise HTTPException(422, 'Envie a planilha em .xlsx')
-    try:
-        lido = ler_planilha(raw)
-    except Exception as e:
-        raise HTTPException(422, f'Não consegui ler a planilha: {e}')
-    por = (por or 'importação').strip()[:80]
-    with _db() as db:
-        _schema(db)
-        existentes = {r[0]: r[1] for r in _q(db, 'SELECT documento,id FROM carteira_v20')}
-        novas = [e for e in lido['empresas'] if e['documento'] not in existentes]
-        ja_marcados = {(r[0], r[1]) for r in _q(db, 'SELECT carteira_id,competencia FROM docs_mes_v20 WHERE status<>""')}
-        resumo = {'periodo': lido['periodo'], 'empresas_na_planilha': len(lido['empresas']), 'novas': len(novas),
-                  'atualizadas': len(lido['empresas']) - len(novas), 'situacoes': len([m for m in lido['marcas'] if m['status']]),
-                  'meses_historico': len(lido['historico']), 'avisos': lido['avisos'][:30],
-                  'equipes': sorted({e['equipe'] for e in lido['empresas'] if e['equipe']}),
-                  'preservadas': 0}
-        if aplicar not in ('1', 'true', 'sim'):
-            return {'ok': True, 'aplicado': False, 'resumo': resumo}
-        agora = _now()
-        for e in lido['empresas']:
-            cid = existentes.get(e['documento'])
-            if cid:      # atualiza cadastro; não apaga o que a equipe já preencheu no Saldovera (campo vazio na planilha não sobrescreve)
-                cols = [k for k in CAMPOS if e.get(k)]
-                if cols:
-                    db.execute('UPDATE carteira_v20 SET ' + ','.join(f'{k}=?' for k in cols) + ',atualizado_em=? WHERE id=?', (*[e[k] for k in cols], agora, cid))
-            else:
-                cid = 'ct_' + e['documento']
-                db.execute('INSERT INTO carteira_v20 (id,documento,' + ','.join(CAMPOS) + ',prazo_dia,ativo,criado_em,atualizado_em) VALUES (?,?,' + '?,' * len(CAMPOS) + 'NULL,1,?,?)',
-                           (cid, e['documento'], *[e[k] for k in CAMPOS], agora, agora))
-                existentes[e['documento']] = cid
-        for m in lido['marcas']:
-            cid = existentes.get(m['documento'])
-            if not cid:
-                continue
-            if (cid, m['competencia']) in ja_marcados:          # já registrado no Saldovera: a planilha não sobrescreve
-                resumo['preservadas'] += 1
-                continue
-            ant = db.execute('SELECT obs FROM docs_mes_v20 WHERE carteira_id=? AND competencia=?', (cid, m['competencia'])).fetchone()
-            obs = m['obs'] or (ant[0] if ant else '')
-            db.execute('INSERT OR REPLACE INTO docs_mes_v20 VALUES (?,?,?,?,?,?,?)', (cid, m['competencia'], m['status'], obs, por, agora, ''))
-        for h in lido['historico']:
-            db.execute('INSERT OR REPLACE INTO docs_historico_v20 VALUES (?,?,?,?,?,?,?)', (h['competencia'], h['completa'], h['parcial'], h['nao_recebida'], h['sem_registro'],
-                                                                                             'planilha:' + (file.filename or '')[:80], agora))
-        _trilha(db, por, '*', lido['periodo'] or '', 'importacao', '', {'arquivo': file.filename, **{k: resumo[k] for k in ('novas', 'atualizadas', 'situacoes')}})
-    return {'ok': True, 'aplicado': True, 'resumo': resumo}
+    def _corpo():  # v1.9.10: trabalho pesado fora do laço do servidor
+        nonlocal por
+        if not raw.startswith(b'PK'):
+            raise HTTPException(422, 'Envie a planilha em .xlsx')
+        try:
+            lido = ler_planilha(raw)
+        except Exception as e:
+            raise HTTPException(422, f'Não consegui ler a planilha: {e}')
+        por = (por or 'importação').strip()[:80]
+        with _db() as db:
+            _schema(db)
+            existentes = {r[0]: r[1] for r in _q(db, 'SELECT documento,id FROM carteira_v20')}
+            novas = [e for e in lido['empresas'] if e['documento'] not in existentes]
+            ja_marcados = {(r[0], r[1]) for r in _q(db, 'SELECT carteira_id,competencia FROM docs_mes_v20 WHERE status<>""')}
+            resumo = {'periodo': lido['periodo'], 'empresas_na_planilha': len(lido['empresas']), 'novas': len(novas),
+                      'atualizadas': len(lido['empresas']) - len(novas), 'situacoes': len([m for m in lido['marcas'] if m['status']]),
+                      'meses_historico': len(lido['historico']), 'avisos': lido['avisos'][:30],
+                      'equipes': sorted({e['equipe'] for e in lido['empresas'] if e['equipe']}),
+                      'preservadas': 0}
+            if aplicar not in ('1', 'true', 'sim'):
+                return {'ok': True, 'aplicado': False, 'resumo': resumo}
+            agora = _now()
+            for e in lido['empresas']:
+                cid = existentes.get(e['documento'])
+                if cid:      # atualiza cadastro; não apaga o que a equipe já preencheu no Saldovera (campo vazio na planilha não sobrescreve)
+                    cols = [k for k in CAMPOS if e.get(k)]
+                    if cols:
+                        db.execute('UPDATE carteira_v20 SET ' + ','.join(f'{k}=?' for k in cols) + ',atualizado_em=? WHERE id=?', (*[e[k] for k in cols], agora, cid))
+                else:
+                    cid = 'ct_' + e['documento']
+                    db.execute('INSERT INTO carteira_v20 (id,documento,' + ','.join(CAMPOS) + ',prazo_dia,ativo,criado_em,atualizado_em) VALUES (?,?,' + '?,' * len(CAMPOS) + 'NULL,1,?,?)',
+                               (cid, e['documento'], *[e[k] for k in CAMPOS], agora, agora))
+                    existentes[e['documento']] = cid
+            for m in lido['marcas']:
+                cid = existentes.get(m['documento'])
+                if not cid:
+                    continue
+                if (cid, m['competencia']) in ja_marcados:          # já registrado no Saldovera: a planilha não sobrescreve
+                    resumo['preservadas'] += 1
+                    continue
+                ant = db.execute('SELECT obs FROM docs_mes_v20 WHERE carteira_id=? AND competencia=?', (cid, m['competencia'])).fetchone()
+                obs = m['obs'] or (ant[0] if ant else '')
+                db.execute('INSERT OR REPLACE INTO docs_mes_v20 VALUES (?,?,?,?,?,?,?)', (cid, m['competencia'], m['status'], obs, por, agora, ''))
+            for h in lido['historico']:
+                db.execute('INSERT OR REPLACE INTO docs_historico_v20 VALUES (?,?,?,?,?,?,?)', (h['competencia'], h['completa'], h['parcial'], h['nao_recebida'], h['sem_registro'],
+                                                                                                 'planilha:' + (file.filename or '')[:80], agora))
+            _trilha(db, por, '*', lido['periodo'] or '', 'importacao', '', {'arquivo': file.filename, **{k: resumo[k] for k in ('novas', 'atualizadas', 'situacoes')}})
+        return {'ok': True, 'aplicado': True, 'resumo': resumo}
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_corpo)
 
 
 @router.get('/controle/modelo')

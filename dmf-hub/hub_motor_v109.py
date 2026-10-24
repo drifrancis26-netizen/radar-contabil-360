@@ -420,21 +420,24 @@ async def fiscal_inspect(company_id: str, req: Request):
 async def fiscal_save(company_id: str, req: Request):
     _local(req); cid = only(company_id); ensure_plan(cid)
     parsed, raw, filename, confirmed = await _read_fiscal(req, cid)
-    digest = hashlib.sha256(raw).hexdigest()
-    if confirmed != digest:
-        raise HTTPException(409, 'Leia e confira a prévia do relatório antes de salvar')
-    keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'valor', 'valor_liquido', 'cfop', 'zerada')
-    notes = [{k: n.get(k) for k in keep} for n in parsed['notas']]
-    with _db() as db:
-        _schema(db)
-        old = db.execute('SELECT id FROM motor_fiscal_v109 WHERE company_id=? AND tipo=? AND sha256=?', (cid, parsed['tipo'], digest)).fetchone()
-        if old:
-            return {'saved': True, 'duplicate': True, 'id': old[0], 'tipo': parsed['tipo']}
-        fid = secrets.token_urlsafe(12)
-        db.execute('INSERT INTO motor_fiscal_v109 VALUES (?,?,?,?,?,?,?,?)',
-                   (fid, cid, parsed['tipo'], digest, filename[:170], json.dumps(parsed['metadata'], ensure_ascii=False),
-                    json.dumps(notes, ensure_ascii=False, default=str), _now()))
-    return {'saved': True, 'duplicate': False, 'id': fid, 'tipo': parsed['tipo'], 'count': len(notes)}
+    def _corpo():  # v1.9.10: trabalho pesado fora do laço do servidor
+        digest = hashlib.sha256(raw).hexdigest()
+        if confirmed != digest:
+            raise HTTPException(409, 'Leia e confira a prévia do relatório antes de salvar')
+        keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'valor', 'valor_liquido', 'cfop', 'zerada')
+        notes = [{k: n.get(k) for k in keep} for n in parsed['notas']]
+        with _db() as db:
+            _schema(db)
+            old = db.execute('SELECT id FROM motor_fiscal_v109 WHERE company_id=? AND tipo=? AND sha256=?', (cid, parsed['tipo'], digest)).fetchone()
+            if old:
+                return {'saved': True, 'duplicate': True, 'id': old[0], 'tipo': parsed['tipo']}
+            fid = secrets.token_urlsafe(12)
+            db.execute('INSERT INTO motor_fiscal_v109 VALUES (?,?,?,?,?,?,?,?)',
+                       (fid, cid, parsed['tipo'], digest, filename[:170], json.dumps(parsed['metadata'], ensure_ascii=False),
+                        json.dumps(notes, ensure_ascii=False, default=str), _now()))
+        return {'saved': True, 'duplicate': False, 'id': fid, 'tipo': parsed['tipo'], 'count': len(notes)}
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_corpo)
 
 
 @router.delete('/company/{company_id}/motor/fiscal/{report_id}')
@@ -689,45 +692,50 @@ def lancamentos(company_id: str, req: Request, bank_upload_id: str = '', finance
 async def decision(company_id: str, req: Request):
     _local(req); cid = only(company_id); ensure_plan(cid)
     obj = await req.json()
-    action = obj.get('action')
-    if action not in ('APROVAR', 'REJEITAR', 'REABRIR'):
-        raise HTTPException(422, 'Ação inválida')
-    items = obj.get('items')
-    if not isinstance(items, list) or not 1 <= len(items) <= 500:
-        raise HTTPException(422, 'Selecione de 1 a 500 movimentos')
-    # Justificativa opcional (pedido do usuário): a decisão continua sendo humana e auditada.
-    rationale = str(obj.get('rationale') or '').strip()[:2000] or {
-        'APROVAR': 'Aprovado pelo operador', 'REJEITAR': 'Rejeitado pelo operador', 'REABRIR': 'Reaberto pelo operador'}[action]
-    with _db() as db:
-        out, plan = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
-        by_row = {s['bank_row']: s for s in out['items']}
-        bid = out['bank_upload_id']; now = _now(); n = 0
-        for it in items:
-            row = it.get('bank_row')
-            s = by_row.get(row)
-            if s is None:
-                raise HTTPException(404, f'Movimento {row} não pertence a este extrato')
-            if action == 'APROVAR' and s.get('fora_do_banco'):
-                raise HTTPException(409, f'O lançamento de {_br(s["date"])} ({s["amount"]}) não aparece no extrato do banco: '
-                                         'não pode ir para a Domínio. Rejeite-o ou confira com o cliente.')
-            if action == 'APROVAR':
-                contra = str(it.get('contra') or s['contra'] or '').strip()
-                contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
-                c = Decimal(s['amount'])
-                deb, cred = (out['bank_code'], contra) if c > 0 else (contra, out['bank_code'])
-                hist = re.sub(r'[|\r\n]', ' ', str(it.get('history') or s['history']))[:512]
-                lines = [{'debit': deb, 'credit': cred, 'value': str(abs(c)), 'history': hist}]
-                status = 'APROVADO'
-            else:
-                lines = []; status = 'REJEITADO' if action == 'REJEITAR' else 'PENDENTE'
-            db.execute('''INSERT INTO motor_decisions_v109 VALUES (?,?,?,?,?,?,?) ON CONFLICT(company_id,bank_upload_id,bank_row)
-                DO UPDATE SET status=excluded.status,lines_json=excluded.lines_json,rationale=excluded.rationale,reviewed_at=excluded.reviewed_at''',
-                       (cid, bid, row, status, json.dumps(lines), rationale, now))
-            db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)',
-                       (secrets.token_urlsafe(14), cid, bid, row, action, json.dumps(lines), rationale, now, 'OPERADOR_LOCAL'))
-            n += 1
-    return {'saved': True, 'count': n, 'action': action,
-            'scope': 'Aprovação de lançamento sugerido para exportação; nada foi lançado na Domínio.'}
+    def _corpo():  # v1.9.10: trabalho pesado fora do laço do servidor
+        action = obj.get('action')
+        if action not in ('APROVAR', 'REJEITAR', 'REABRIR'):
+            raise HTTPException(422, 'Ação inválida')
+        items = obj.get('items')
+        if not isinstance(items, list) or not 1 <= len(items) <= 500:
+            raise HTTPException(422, 'Selecione de 1 a 500 movimentos')
+        if not all(isinstance(it, dict) for it in items):
+            raise HTTPException(422, 'Movimento em formato inválido')
+        # Justificativa opcional (pedido do usuário): a decisão continua sendo humana e auditada.
+        rationale = str(obj.get('rationale') or '').strip()[:2000] or {
+            'APROVAR': 'Aprovado pelo operador', 'REJEITAR': 'Rejeitado pelo operador', 'REABRIR': 'Reaberto pelo operador'}[action]
+        with _db() as db:
+            out, plan = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
+            by_row = {s['bank_row']: s for s in out['items']}
+            bid = out['bank_upload_id']; now = _now(); n = 0
+            for it in items:
+                row = it.get('bank_row')
+                s = by_row.get(row)
+                if s is None:
+                    raise HTTPException(404, f'Movimento {row} não pertence a este extrato')
+                if action == 'APROVAR' and s.get('fora_do_banco'):
+                    raise HTTPException(409, f'O lançamento de {_br(s["date"])} ({s["amount"]}) não aparece no extrato do banco: '
+                                             'não pode ir para a Domínio. Rejeite-o ou confira com o cliente.')
+                if action == 'APROVAR':
+                    contra = str(it.get('contra') or s['contra'] or '').strip()
+                    contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
+                    c = Decimal(s['amount'])
+                    deb, cred = (out['bank_code'], contra) if c > 0 else (contra, out['bank_code'])
+                    hist = re.sub(r'[|\r\n]', ' ', str(it.get('history') or s['history']))[:512]
+                    lines = [{'debit': deb, 'credit': cred, 'value': str(abs(c)), 'history': hist}]
+                    status = 'APROVADO'
+                else:
+                    lines = []; status = 'REJEITADO' if action == 'REJEITAR' else 'PENDENTE'
+                db.execute('''INSERT INTO motor_decisions_v109 VALUES (?,?,?,?,?,?,?) ON CONFLICT(company_id,bank_upload_id,bank_row)
+                    DO UPDATE SET status=excluded.status,lines_json=excluded.lines_json,rationale=excluded.rationale,reviewed_at=excluded.reviewed_at''',
+                           (cid, bid, row, status, json.dumps(lines), rationale, now))
+                db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)',
+                           (secrets.token_urlsafe(14), cid, bid, row, action, json.dumps(lines), rationale, now, 'OPERADOR_LOCAL'))
+                n += 1
+        return {'saved': True, 'count': n, 'action': action,
+                'scope': 'Aprovação de lançamento sugerido para exportação; nada foi lançado na Domínio.'}
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_corpo)
 
 
 @router.get('/company/{company_id}/motor/pendencias.xlsx')
@@ -762,42 +770,45 @@ async def pendencias_import(company_id: str, req: Request):
         raw = await f.read(MAX_BYTES + 1)
     finally:
         await form.close()
-    if len(raw) > MAX_BYTES:
-        raise HTTPException(413, 'Arquivo excede 15 MB')
-    try:
-        meta, respostas = ler(raw)
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    if meta.get('company_id') != cid:
-        raise HTTPException(409, 'Esta planilha é de outra empresa')
-    bid = str(meta.get('bank_upload_id') or '')
-    with _db() as db:
-        _schema(db)
-        row = db.execute("SELECT 1 FROM uploads WHERE company_id=? AND id=? AND kind='bank'", (cid, bid)).fetchone()
-        if not row:
-            raise HTTPException(409, 'O extrato desta planilha não está mais salvo nesta empresa')
-        from classifier_v109 import cents
-        extrato = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
-        from financeiro_unico_v19 import eh_virtual, movimentos_do_virtual
-        vmeta = json.loads(db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, bid)).fetchone()[0] or '{}')
-        if eh_virtual(vmeta):   # v1.9.5: as linhas que vieram do extrato de conferência também recebem resposta
-            fr = db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, vmeta.get('finance_source_id'))).fetchone()
-            if fr:
-                extrato, _ = movimentos_do_virtual(db, cid, vmeta, extrato, json.loads(fr[0]))
-        ok, recusadas, now = 0, [], _now()
-        for r in respostas:
-            i = r['bank_row']
-            x = extrato[i] if 0 <= i < len(extrato) else None
-            # a linha precisa continuar sendo o mesmo movimento (data e valor), senão é ignorada
-            if not x or str(x.get('data', ''))[:10] != r['date'] or cents(x['valor']) != int(r['amount'] * 100):
-                recusadas.append(i); continue
-            db.execute('''INSERT INTO motor_client_notes_v109 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(company_id,bank_upload_id,bank_row)
-                DO UPDATE SET tipo=excluded.tipo,descricao=excluded.descricao,documento=excluded.documento,obs=excluded.obs,imported_at=excluded.imported_at''',
-                       (cid, bid, i, r['tipo'], r['descricao'], r['documento'], r['obs'], now))
-            ok += 1
-        db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, bid, -1,
-                   'RESPOSTAS_CLIENTE', json.dumps({'gravadas': ok, 'recusadas': recusadas}), 'Planilha do cliente importada', now, 'OPERADOR_LOCAL'))
-    return {'saved': ok, 'rejected': len(recusadas), 'bank_upload_id': bid}
+    def _corpo():  # v1.9.10: trabalho pesado fora do laço do servidor
+        if len(raw) > MAX_BYTES:
+            raise HTTPException(413, 'Arquivo excede 15 MB')
+        try:
+            meta, respostas = ler(raw)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        if meta.get('company_id') != cid:
+            raise HTTPException(409, 'Esta planilha é de outra empresa')
+        bid = str(meta.get('bank_upload_id') or '')
+        with _db() as db:
+            _schema(db)
+            row = db.execute("SELECT 1 FROM uploads WHERE company_id=? AND id=? AND kind='bank'", (cid, bid)).fetchone()
+            if not row:
+                raise HTTPException(409, 'O extrato desta planilha não está mais salvo nesta empresa')
+            from classifier_v109 import cents
+            extrato = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
+            from financeiro_unico_v19 import eh_virtual, movimentos_do_virtual
+            vmeta = json.loads(db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, bid)).fetchone()[0] or '{}')
+            if eh_virtual(vmeta):   # v1.9.5: as linhas que vieram do extrato de conferência também recebem resposta
+                fr = db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, vmeta.get('finance_source_id'))).fetchone()
+                if fr:
+                    extrato, _ = movimentos_do_virtual(db, cid, vmeta, extrato, json.loads(fr[0]))
+            ok, recusadas, now = 0, [], _now()
+            for r in respostas:
+                i = r['bank_row']
+                x = extrato[i] if 0 <= i < len(extrato) else None
+                # a linha precisa continuar sendo o mesmo movimento (data e valor), senão é ignorada
+                if not x or str(x.get('data', ''))[:10] != r['date'] or cents(x['valor']) != int(r['amount'] * 100):
+                    recusadas.append(i); continue
+                db.execute('''INSERT INTO motor_client_notes_v109 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(company_id,bank_upload_id,bank_row)
+                    DO UPDATE SET tipo=excluded.tipo,descricao=excluded.descricao,documento=excluded.documento,obs=excluded.obs,imported_at=excluded.imported_at''',
+                           (cid, bid, i, r['tipo'], r['descricao'], r['documento'], r['obs'], now))
+                ok += 1
+            db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, bid, -1,
+                       'RESPOSTAS_CLIENTE', json.dumps({'gravadas': ok, 'recusadas': recusadas}), 'Planilha do cliente importada', now, 'OPERADOR_LOCAL'))
+        return {'saved': ok, 'rejected': len(recusadas), 'bank_upload_id': bid}
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_corpo)
 
 
 def _fmt_cnpj(c):

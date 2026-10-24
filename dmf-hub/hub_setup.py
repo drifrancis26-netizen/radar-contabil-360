@@ -2,6 +2,7 @@
 Sem conexão SIEG ou lançamentos no Domínio. Não publicar na rede.
 """
 from __future__ import annotations
+from starlette.concurrency import run_in_threadpool as _rtp
 import csv, hashlib, io, json, os, re, secrets, sqlite3, unicodedata
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -232,7 +233,7 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
         digest=hashlib.sha256(raw).hexdigest()
         if str(form.get('confirmed_hash') or '')!=digest:
             raise HTTPException(409,'Arquivo diferente da prévia. Releia antes de vincular')
-        parsed=process(raw,up.filename,'bank');m=parsed['metadata']
+        parsed=await _rtp(process,raw,up.filename,'bank');m=parsed['metadata']
         with _db() as db:
             make_tables(db);cnpj,name=company_record(db,cid)
             _meta_agrees(m,cnpj,name,'bank')
@@ -266,7 +267,7 @@ async def plan_inspect(company_id:str,req:Request):
     try:
         form,up,data=await multipart(req)
         with _db() as db:make_tables(db);cnpj,name=company_record(db,id)
-        parsed=parse_plan(data,up.filename)
+        parsed=await _rtp(parse_plan,data,up.filename)
         detected=re.sub(r'\D','',parsed['metadata']['cnpj'])
         if detected and detected!=cnpj:raise HTTPException(409,'CNPJ do Plano de Contas não corresponde à empresa')
         return {'metadata':parsed['metadata'],'preview':parsed['rows']}
@@ -280,7 +281,7 @@ async def plan_save(company_id:str,req:Request):
     try:
         form,up,data=await multipart(req)
         if str(form.get('confirm_all') or '')!='true':raise HTTPException(409,'Confirme a completude e a prévia antes de salvar')
-        parsed=parse_plan(data,up.filename)
+        parsed=await _rtp(parse_plan,data,up.filename)
         with _db() as db:
             make_tables(db);cnpj,name=company_record(db,id)
             detected=re.sub(r'\D','',parsed['metadata']['cnpj'])
@@ -321,7 +322,7 @@ async def scoped_upload(company_id:str,req:Request):
         form,up,data=await multipart(req)
         kind=str(form.get('kind') or '')
         if kind not in ALLOWED_TYPES:raise HTTPException(422,'Tipo suportado neste fluxo: extrato ou balancete')
-        parsed=process(data,up.filename,kind)
+        parsed=await _rtp(process,data,up.filename,kind)
         meta=parsed['metadata']
         bank_id=str(form.get('bank_id') or '')
         with _db() as db:

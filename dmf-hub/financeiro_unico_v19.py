@@ -333,54 +333,57 @@ async def criar_ou_atualizar(company_id: str, req: Request):
     """Cria (ou atualiza os saldos de) o extrato virtual de um financeiro."""
     _local(req); cid = only(company_id); ensure_plan(cid)
     obj = await req.json()
-    fid = str(obj.get('finance_source_id') or '')
-    try:
-        saldo_final = _num((obj.get('saldo_final') or {}).get('valor'))
-        saldo_ini = _num(obj.get('saldo_inicial'))
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    data_saldo = str((obj.get('saldo_final') or {}).get('data') or '')[:10]
-    with _db() as db:
-        make_tables(db); company_record(db, cid)
-        fid, fname, fin_meta, fin_rows = _carregar_financeiro(db, cid, fid)
-        bank_id = fin_meta.get('bank_id')
-        if not bank_id:
-            raise HTTPException(409, 'Este financeiro não está vinculado a uma conta bancária. Importe-o de novo escolhendo a conta.')
-        if not fin_rows:
-            raise HTTPException(409, 'O financeiro não tem movimentos')
-        datas = sorted(str(r.get('data', ''))[:10] for r in fin_rows if r.get('data'))
-        inicio = str(fin_meta.get('start') or datas[0])[:10]; fim = str(fin_meta.get('end') or datas[-1])[:10]
-        linhas = linhas_do_financeiro(fin_rows)
-        sha = hashlib.sha256(f'financeiro:{cid}:{fid}'.encode()).hexdigest()
-        antigo = db.execute("SELECT id,metadata_json FROM uploads WHERE company_id=? AND kind='bank' AND sha256=?", (cid, sha)).fetchone()
-        meta_ant = json.loads(antigo[1]) if antigo else {}
-        meta = {'origem': ORIGEM, 'finance_source_id': fid, 'bank_id': bank_id, 'start': inicio, 'end': fim, 'count': len(linhas),
-                'netMovement': br(sum((dec(r['valor']) for r in fin_rows), Z)), 'bank': 'Financeiro (sem extrato)',
-                'warnings': ['Sem extrato do banco: os movimentos vêm do relatório financeiro e a prova é a conferência de saldo.'],
-                'saldo_final': {'data': data_saldo or fim, 'valor': _s(saldo_final)} if saldo_final is not None else meta_ant.get('saldo_final'),
-                'saldo_inicial': {'valor': _s(saldo_ini)} if 'saldo_inicial' in obj else meta_ant.get('saldo_inicial')}
-        if 'saldo_final' in obj and saldo_final is None:
-            meta['saldo_final'] = None
-        if antigo:
-            uid = antigo[0]
-            db.execute('UPDATE uploads SET metadata_json=?,filename=? WHERE company_id=? AND id=?',
-                       (json.dumps(meta, ensure_ascii=False), 'Financeiro sem extrato · ' + fname[:150], cid, uid))
-            db.execute('UPDATE extractions SET rows_json=? WHERE company_id=? AND upload_id=?', (json.dumps(linhas, ensure_ascii=False), cid, uid))
-            acao = 'FINANCEIRO_SEM_EXTRATO_ATUALIZADO'
-        else:
-            uid = secrets.token_urlsafe(15)
-            db.execute('INSERT INTO uploads VALUES (?,?,?,?,?,?,?,?)',
-                       (uid, cid, 'bank', sha, 'Financeiro sem extrato · ' + fname[:150], 0, _now(), json.dumps(meta, ensure_ascii=False)))
-            db.execute('INSERT INTO extractions VALUES (?,?,?)', (uid, cid, json.dumps(linhas, ensure_ascii=False)))
-            acao = 'FINANCEIRO_SEM_EXTRATO'
-        from hub_motor_v109 import _schema as _ms
-        _ms(db)
-        db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)',
-                   (secrets.token_urlsafe(14), cid, uid, -1, acao,
-                    json.dumps({'financeiro': fid, 'saldo_final': (meta.get('saldo_final') or {}).get('valor')}), 'Modo só financeiro', _now(), 'OPERADOR_LOCAL'))
-        conf = conferencia(db, cid, uid)
-    return {'saved': True, 'upload_id': uid, 'conferencia': conf,
-            'scope': 'Nenhum lançamento foi aprovado. Os movimentos do financeiro aguardam a sua decisão.'}
+    def _corpo():  # v1.9.10: trabalho pesado fora do laço do servidor
+        fid = str(obj.get('finance_source_id') or '')
+        try:
+            saldo_final = _num((obj.get('saldo_final') or {}).get('valor'))
+            saldo_ini = _num(obj.get('saldo_inicial'))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        data_saldo = str((obj.get('saldo_final') or {}).get('data') or '')[:10]
+        with _db() as db:
+            make_tables(db); company_record(db, cid)
+            fid, fname, fin_meta, fin_rows = _carregar_financeiro(db, cid, fid)
+            bank_id = fin_meta.get('bank_id')
+            if not bank_id:
+                raise HTTPException(409, 'Este financeiro não está vinculado a uma conta bancária. Importe-o de novo escolhendo a conta.')
+            if not fin_rows:
+                raise HTTPException(409, 'O financeiro não tem movimentos')
+            datas = sorted(str(r.get('data', ''))[:10] for r in fin_rows if r.get('data'))
+            inicio = str(fin_meta.get('start') or datas[0])[:10]; fim = str(fin_meta.get('end') or datas[-1])[:10]
+            linhas = linhas_do_financeiro(fin_rows)
+            sha = hashlib.sha256(f'financeiro:{cid}:{fid}'.encode()).hexdigest()
+            antigo = db.execute("SELECT id,metadata_json FROM uploads WHERE company_id=? AND kind='bank' AND sha256=?", (cid, sha)).fetchone()
+            meta_ant = json.loads(antigo[1]) if antigo else {}
+            meta = {'origem': ORIGEM, 'finance_source_id': fid, 'bank_id': bank_id, 'start': inicio, 'end': fim, 'count': len(linhas),
+                    'netMovement': br(sum((dec(r['valor']) for r in fin_rows), Z)), 'bank': 'Financeiro (sem extrato)',
+                    'warnings': ['Sem extrato do banco: os movimentos vêm do relatório financeiro e a prova é a conferência de saldo.'],
+                    'saldo_final': {'data': data_saldo or fim, 'valor': _s(saldo_final)} if saldo_final is not None else meta_ant.get('saldo_final'),
+                    'saldo_inicial': {'valor': _s(saldo_ini)} if 'saldo_inicial' in obj else meta_ant.get('saldo_inicial')}
+            if 'saldo_final' in obj and saldo_final is None:
+                meta['saldo_final'] = None
+            if antigo:
+                uid = antigo[0]
+                db.execute('UPDATE uploads SET metadata_json=?,filename=? WHERE company_id=? AND id=?',
+                           (json.dumps(meta, ensure_ascii=False), 'Financeiro sem extrato · ' + fname[:150], cid, uid))
+                db.execute('UPDATE extractions SET rows_json=? WHERE company_id=? AND upload_id=?', (json.dumps(linhas, ensure_ascii=False), cid, uid))
+                acao = 'FINANCEIRO_SEM_EXTRATO_ATUALIZADO'
+            else:
+                uid = secrets.token_urlsafe(15)
+                db.execute('INSERT INTO uploads VALUES (?,?,?,?,?,?,?,?)',
+                           (uid, cid, 'bank', sha, 'Financeiro sem extrato · ' + fname[:150], 0, _now(), json.dumps(meta, ensure_ascii=False)))
+                db.execute('INSERT INTO extractions VALUES (?,?,?)', (uid, cid, json.dumps(linhas, ensure_ascii=False)))
+                acao = 'FINANCEIRO_SEM_EXTRATO'
+            from hub_motor_v109 import _schema as _ms
+            _ms(db)
+            db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)',
+                       (secrets.token_urlsafe(14), cid, uid, -1, acao,
+                        json.dumps({'financeiro': fid, 'saldo_final': (meta.get('saldo_final') or {}).get('valor')}), 'Modo só financeiro', _now(), 'OPERADOR_LOCAL'))
+            conf = conferencia(db, cid, uid)
+        return {'saved': True, 'upload_id': uid, 'conferencia': conf,
+                'scope': 'Nenhum lançamento foi aprovado. Os movimentos do financeiro aguardam a sua decisão.'}
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_corpo)
 
 
 @router.get('/company/{company_id}/financeiro-unico/{upload_id}')

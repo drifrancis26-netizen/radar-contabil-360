@@ -18,6 +18,7 @@ Cada sugestão traz o motivo e a confiança. NADA é aprovado aqui: a aprovaçã
 e a exportação só leva lançamentos aprovados.
 """
 from __future__ import annotations
+import functools
 import re
 import unicodedata
 from decimal import Decimal
@@ -28,9 +29,19 @@ GENERICAS = {'LTDA', 'EIRELI', 'ME', 'EPP', 'SA', 'S', 'A', 'DE', 'DA', 'DO', 'D
              'COMERCIO', 'INDUSTRIA', 'SERVICOS', 'TRANSPORTES', 'TRANSP', 'LTD'}
 
 
+_NAO_ALNUM = re.compile(r'[^A-Z0-9 ]')
+_ESPACOS = re.compile(r'\s+')
+
+
 def norm(s):
-    s = unicodedata.normalize('NFKD', str(s or '').upper()).encode('ascii', 'ignore').decode()
-    return re.sub(r'\s+', ' ', re.sub(r'[^A-Z0-9 ]', ' ', s)).strip()
+    return _norm_txt(str(s or ''))
+
+
+@functools.lru_cache(maxsize=65536)
+def _norm_txt(s):
+    # v1.9.10: função pura chamada dezenas de milhares de vezes por cálculo do motor
+    s = unicodedata.normalize('NFKD', s.upper()).encode('ascii', 'ignore').decode()
+    return _ESPACOS.sub(' ', _NAO_ALNUM.sub(' ', s)).strip()
 
 
 def digits(s):

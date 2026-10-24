@@ -73,6 +73,12 @@ def _session(req:Request, mutating=False):
     return sid
 
 
+@app.exception_handler(json.JSONDecodeError)
+async def _json_quebrado(request:Request,exc):
+    # v1.9.10: corpo JSON malformado é erro do pedido (400), não falha do servidor (500)
+    return JSONResponse({'detail':'Conteúdo enviado não é um JSON válido'},status_code=400)
+
+
 @app.middleware('http')
 async def safety(request:Request,call_next):
     host=request.headers.get('host','').split(':',1)[0].lower()

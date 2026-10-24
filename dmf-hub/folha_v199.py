@@ -79,7 +79,10 @@ def _tabela(raw, nome):
     """CSV/XLSX: procura colunas de nome e de líquido (e CPF, se houver)."""
     rows = []
     if raw[:2] == b'PK':
-        import openpyxl
+        import openpyxl, zipfile
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:      # mesmo limite do leitor de extratos (zip-bomba)
+            if sum(i.file_size for i in z.infolist()) > 200 * 1024 * 1024 or len(z.infolist()) > 5000:
+                raise ValueError('XLSX excede limite de expansão seguro')
         wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
         for ws in wb.worksheets:
             rows += [list(r) for r in ws.iter_rows(values_only=True)]

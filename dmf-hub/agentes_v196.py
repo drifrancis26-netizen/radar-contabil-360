@@ -162,71 +162,74 @@ def _exemplos_aprovados(db, cid, limite=60):
 async def classificar(company_id: str, req: Request):
     _local(req); cid = only(company_id); ensure_plan(cid)
     obj = await req.json()
-    from hub_motor_v109 import _compute, _plan, _load_config
-    with _db() as db:
-        make_tables(db); _schema(db)
-        cnpj, nome = company_record(db, cid)
-        ok, motivo = IA.disponivel(db, cid)
-        if not ok:
-            raise HTTPException(409, motivo)
-        out, plan = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
-        params, parties, rules, _ = _load_config(db, cid)
-        grupos = defaultdict(list)
-        for s in out['items']:
-            if s['layer'] == 'PENDENTE' and s['decision']['status'] != 'APROVADO' and not s.get('fora_do_banco'):
-                k = chave_ia(s)
-                if k:
-                    grupos[k].append(s)
-        if not grupos:
-            return {'grupos': 0, 'sugeridos': 0, 'mensagem': 'Não há lançamentos sem contrapartida para a IA olhar.'}
-        ordem = sorted(grupos.items(), key=lambda kv: -len(kv[1]))[:120]
-        contas = [(c, v['class_code'], v['description']) for c, v in plan.items() if v['analytical'] and c != str(out['bank_code'])]
-        plano_txt = '\n'.join(f'{c} | {cl} | {d}' for c, cl, d in sorted(contas, key=lambda x: str(x[1])))
-        exemplos = _exemplos_aprovados(db, cid)
-        regras_txt = '\n'.join(f'- "{r["pattern"]}" ({"entrada" if r["sign"] == "+" else "saída" if r["sign"] == "-" else "ambos"}) → {r["account"]}' for r in rules[:60])
-        ex_txt = '\n'.join(f'- {h} → D {d} / C {c}' for h, d, c in exemplos)
-        sistema = ('Você é um contador brasileiro sênior que classifica movimentos bancários de uma empresa no plano de contas '
-                   'da Domínio. Para cada grupo, escolha UMA conta analítica do plano (pelo código reduzido) que deve ser a '
-                   'contrapartida do banco. Siga o critério do escritório mostrado nos exemplos e regras. Entradas no banco '
-                   'normalmente creditam receita, cliente, empréstimo recebido ou transferência; saídas debitam despesa, custo, '
-                   'fornecedor, imposto ou adiantamento. Se não houver conta adequada ou faltar informação, use null. '
-                   'Responda SOMENTE com JSON: {"grupos":[{"id":n,"conta":"codigo ou null","confianca":"alta|media|baixa",'
-                   '"motivo":"frase curta em português"}]}.')
-        sugeridos, lotes = 0, [ordem[i:i + 60] for i in range(0, len(ordem), 60)]
-        validas = {c for c, _, _ in contas}
-        agora = IA._agora()
-        for lote in lotes:
-            linhas = []
-            for i, (k, itens) in enumerate(lote):
-                tot = sum((abs(Decimal(s['amount'])) for s in itens), Z)
-                amostra = '; '.join(dict.fromkeys(s['history'][:110] for s in itens))[:420]
-                linhas.append(f'{i}. {"ENTRADA" if k.startswith("+") else "SAÍDA"} | {len(itens)} mov. | R$ {_br_num(tot)} | ex.: {amostra}')
-            usuario = (f'Empresa: {nome}.\nConta do banco (não use): {out["bank_code"]}.\n'
-                       f'Contas padrão: clientes {params.get("client_account") or "—"}, fornecedores {params.get("supplier_account") or "—"}, '
-                       f'transitória {params.get("transit_account") or "—"}.\n\n'
-                       f'Regras já cadastradas:\n{regras_txt or "(nenhuma)"}\n\nDecisões já aprovadas pelo escritório:\n{ex_txt or "(nenhuma)"}\n\n'
-                       f'Plano de contas (código | classificação | descrição):\n{plano_txt}\n\nGrupos a classificar:\n' + '\n'.join(linhas))
-            try:
-                resp = IA.perguntar(db, cid, 'classificar', sistema, usuario, max_tokens=6000)
-                dados = IA.json_da_resposta(resp)
-            except IA.IAIndisponivel as e:
-                raise HTTPException(502, str(e))
-            for g in (dados.get('grupos') if isinstance(dados, dict) else dados) or []:
+    def _corpo():  # v1.9.10: trabalho pesado fora do laço do servidor
+        from hub_motor_v109 import _compute, _plan, _load_config
+        with _db() as db:
+            make_tables(db); _schema(db)
+            cnpj, nome = company_record(db, cid)
+            ok, motivo = IA.disponivel(db, cid)
+            if not ok:
+                raise HTTPException(409, motivo)
+            out, plan = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
+            params, parties, rules, _ = _load_config(db, cid)
+            grupos = defaultdict(list)
+            for s in out['items']:
+                if s['layer'] == 'PENDENTE' and s['decision']['status'] != 'APROVADO' and not s.get('fora_do_banco'):
+                    k = chave_ia(s)
+                    if k:
+                        grupos[k].append(s)
+            if not grupos:
+                return {'grupos': 0, 'sugeridos': 0, 'mensagem': 'Não há lançamentos sem contrapartida para a IA olhar.'}
+            ordem = sorted(grupos.items(), key=lambda kv: -len(kv[1]))[:120]
+            contas = [(c, v['class_code'], v['description']) for c, v in plan.items() if v['analytical'] and c != str(out['bank_code'])]
+            plano_txt = '\n'.join(f'{c} | {cl} | {d}' for c, cl, d in sorted(contas, key=lambda x: str(x[1])))
+            exemplos = _exemplos_aprovados(db, cid)
+            regras_txt = '\n'.join(f'- "{r["pattern"]}" ({"entrada" if r["sign"] == "+" else "saída" if r["sign"] == "-" else "ambos"}) → {r["account"]}' for r in rules[:60])
+            ex_txt = '\n'.join(f'- {h} → D {d} / C {c}' for h, d, c in exemplos)
+            sistema = ('Você é um contador brasileiro sênior que classifica movimentos bancários de uma empresa no plano de contas '
+                       'da Domínio. Para cada grupo, escolha UMA conta analítica do plano (pelo código reduzido) que deve ser a '
+                       'contrapartida do banco. Siga o critério do escritório mostrado nos exemplos e regras. Entradas no banco '
+                       'normalmente creditam receita, cliente, empréstimo recebido ou transferência; saídas debitam despesa, custo, '
+                       'fornecedor, imposto ou adiantamento. Se não houver conta adequada ou faltar informação, use null. '
+                       'Responda SOMENTE com JSON: {"grupos":[{"id":n,"conta":"codigo ou null","confianca":"alta|media|baixa",'
+                       '"motivo":"frase curta em português"}]}.')
+            sugeridos, lotes = 0, [ordem[i:i + 60] for i in range(0, len(ordem), 60)]
+            validas = {c for c, _, _ in contas}
+            agora = IA._agora()
+            for lote in lotes:
+                linhas = []
+                for i, (k, itens) in enumerate(lote):
+                    tot = sum((abs(Decimal(s['amount'])) for s in itens), Z)
+                    amostra = '; '.join(dict.fromkeys(s['history'][:110] for s in itens))[:420]
+                    linhas.append(f'{i}. {"ENTRADA" if k.startswith("+") else "SAÍDA"} | {len(itens)} mov. | R$ {_br_num(tot)} | ex.: {amostra}')
+                usuario = (f'Empresa: {nome}.\nConta do banco (não use): {out["bank_code"]}.\n'
+                           f'Contas padrão: clientes {params.get("client_account") or "—"}, fornecedores {params.get("supplier_account") or "—"}, '
+                           f'transitória {params.get("transit_account") or "—"}.\n\n'
+                           f'Regras já cadastradas:\n{regras_txt or "(nenhuma)"}\n\nDecisões já aprovadas pelo escritório:\n{ex_txt or "(nenhuma)"}\n\n'
+                           f'Plano de contas (código | classificação | descrição):\n{plano_txt}\n\nGrupos a classificar:\n' + '\n'.join(linhas))
                 try:
-                    k, itens = lote[int(g.get('id'))]
-                except Exception:
-                    continue
-                conta = str(g.get('conta') or '').strip()
-                if conta not in validas:
-                    continue           # código inventado ou sintético: descartado
-                conf = str(g.get('confianca') or 'baixa').lower()[:5]
-                conf = 'alta' if conf.startswith('alt') else 'media' if conf.startswith('m') else 'baixa'
-                db.execute('''INSERT INTO ia_sugestoes VALUES (?,?,?,?,?,?,?) ON CONFLICT(company_id,chave) DO UPDATE SET
-                    conta=excluded.conta,confianca=excluded.confianca,motivo=excluded.motivo,modelo=excluded.modelo,quando=excluded.quando''',
-                           (cid, k, conta, conf, str(g.get('motivo') or '')[:300], IA.config()['modelo'], agora))
-                sugeridos += 1
-    return {'grupos': len(ordem), 'sugeridos': sugeridos,
-            'mensagem': f'A IA sugeriu conta para {sugeridos} de {len(ordem)} grupo(s). Elas aparecem como "Sugestão da IA" e só valem depois da sua aprovação.'}
+                    resp = IA.perguntar(db, cid, 'classificar', sistema, usuario, max_tokens=6000)
+                    dados = IA.json_da_resposta(resp)
+                except IA.IAIndisponivel as e:
+                    raise HTTPException(502, str(e))
+                for g in (dados.get('grupos') if isinstance(dados, dict) else dados) or []:
+                    try:
+                        k, itens = lote[int(g.get('id'))]
+                    except Exception:
+                        continue
+                    conta = str(g.get('conta') or '').strip()
+                    if conta not in validas:
+                        continue           # código inventado ou sintético: descartado
+                    conf = str(g.get('confianca') or 'baixa').lower()[:5]
+                    conf = 'alta' if conf.startswith('alt') else 'media' if conf.startswith('m') else 'baixa'
+                    db.execute('''INSERT INTO ia_sugestoes VALUES (?,?,?,?,?,?,?) ON CONFLICT(company_id,chave) DO UPDATE SET
+                        conta=excluded.conta,confianca=excluded.confianca,motivo=excluded.motivo,modelo=excluded.modelo,quando=excluded.quando''',
+                               (cid, k, conta, conf, str(g.get('motivo') or '')[:300], IA.config()['modelo'], agora))
+                    sugeridos += 1
+        return {'grupos': len(ordem), 'sugeridos': sugeridos,
+                'mensagem': f'A IA sugeriu conta para {sugeridos} de {len(ordem)} grupo(s). Elas aparecem como "Sugestão da IA" e só valem depois da sua aprovação.'}
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_corpo)
 
 
 @router.delete('/company/{company_id}/agentes/sugestoes')
@@ -417,32 +420,35 @@ def _mensagem_modelo(nome, banco, grupos, canal):
 async def mensagem_cliente(company_id: str, req: Request):
     _local(req); cid = only(company_id); ensure_plan(cid)
     obj = await req.json()
-    canal = 'whatsapp' if obj.get('canal') == 'whatsapp' else 'email'
-    from hub_motor_v109 import _compute
-    with _db() as db:
-        make_tables(db); _schema(db)
-        cnpj, nome = company_record(db, cid)
-        out, _ = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
-        pend = [s for s in out['items'] if s['decision']['status'] != 'APROVADO' and s['layer'] == 'PENDENTE' and not s.get('fora_do_banco')]
-        if not pend:
-            raise HTTPException(409, 'Não há lançamentos sem contrapartida para perguntar ao cliente')
-        g = defaultdict(list)
-        for s in pend:
-            g[chave_ia(s) or '-Outros'].append(s)
-        grupos = sorted(g.items(), key=lambda kv: -sum(abs(Decimal(s['amount'])) for s in kv[1]))
-        modelo = _mensagem_modelo(nome, out['bank_name'], grupos, canal)
-        ok, motivo = IA.disponivel(db, cid)
-        if not ok or obj.get('sem_ia'):
-            return {'texto': modelo, 'ia': False, 'motivo': motivo, 'pendentes': len(pend)}
-        sistema = ('Você é assistente de um escritório de contabilidade brasileiro. Reescreva a mensagem ao cliente para ficar clara, '
-                   'cordial e objetiva, agrupando por assunto e perguntando o que for preciso para classificar cada movimento '
-                   '(natureza, documento, se é empréstimo, adiantamento, despesa pessoal, transferência). Não invente movimentos '
-                   'nem valores: use só os listados. ' + ('Formato de WhatsApp, frases curtas.' if canal == 'whatsapp' else 'Formato de e-mail com assunto na primeira linha.'))
-        try:
-            texto = IA.perguntar(db, cid, 'mensagem_cliente', sistema, modelo, max_tokens=2000)
-        except IA.IAIndisponivel as e:
-            return {'texto': modelo, 'ia': False, 'motivo': str(e), 'pendentes': len(pend)}
-        return {'texto': texto.strip(), 'ia': True, 'pendentes': len(pend)}
+    def _corpo():  # v1.9.10: trabalho pesado fora do laço do servidor
+        canal = 'whatsapp' if obj.get('canal') == 'whatsapp' else 'email'
+        from hub_motor_v109 import _compute
+        with _db() as db:
+            make_tables(db); _schema(db)
+            cnpj, nome = company_record(db, cid)
+            out, _ = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
+            pend = [s for s in out['items'] if s['decision']['status'] != 'APROVADO' and s['layer'] == 'PENDENTE' and not s.get('fora_do_banco')]
+            if not pend:
+                raise HTTPException(409, 'Não há lançamentos sem contrapartida para perguntar ao cliente')
+            g = defaultdict(list)
+            for s in pend:
+                g[chave_ia(s) or '-Outros'].append(s)
+            grupos = sorted(g.items(), key=lambda kv: -sum(abs(Decimal(s['amount'])) for s in kv[1]))
+            modelo = _mensagem_modelo(nome, out['bank_name'], grupos, canal)
+            ok, motivo = IA.disponivel(db, cid)
+            if not ok or obj.get('sem_ia'):
+                return {'texto': modelo, 'ia': False, 'motivo': motivo, 'pendentes': len(pend)}
+            sistema = ('Você é assistente de um escritório de contabilidade brasileiro. Reescreva a mensagem ao cliente para ficar clara, '
+                       'cordial e objetiva, agrupando por assunto e perguntando o que for preciso para classificar cada movimento '
+                       '(natureza, documento, se é empréstimo, adiantamento, despesa pessoal, transferência). Não invente movimentos '
+                       'nem valores: use só os listados. ' + ('Formato de WhatsApp, frases curtas.' if canal == 'whatsapp' else 'Formato de e-mail com assunto na primeira linha.'))
+            try:
+                texto = IA.perguntar(db, cid, 'mensagem_cliente', sistema, modelo, max_tokens=2000)
+            except IA.IAIndisponivel as e:
+                return {'texto': modelo, 'ia': False, 'motivo': str(e), 'pendentes': len(pend)}
+            return {'texto': texto.strip(), 'ia': True, 'pendentes': len(pend)}
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_corpo)
 
 
 # ================================================================== Radar 360 / Demonstrativos: analista
@@ -587,33 +593,36 @@ def analista_ver(company_id: str, req: Request, ferramenta: str = 'radar'):
 async def analista_gerar(company_id: str, req: Request):
     _local(req); cid = only(company_id)
     obj = await req.json() if (await req.body()) else {}
-    ferramenta = 'demonstrativos' if obj.get('ferramenta') == 'demonstrativos' else 'radar'
-    from radar_v2 import radar as radar_dados
-    r = radar_dados(cid, req)
-    if not r.get('balancete'):
-        raise HTTPException(409, 'Importe o Balancete antes de pedir o parecer')
-    resumo = resumo_para_analista(r)
-    leitura = leitura_automatica(resumo)
-    foco = ('Foco: relatório de demonstrativos (DRE e Balanço) que o escritório vai entregar ao cliente.' if ferramenta == 'demonstrativos'
-            else 'Foco: diagnóstico geral da empresa no período, com o que mudou no último mês.')
-    usuario = (foco + '\n\nDados da empresa (JSON, valores em R$, índices como fração):\n' + json.dumps(resumo, ensure_ascii=False, default=str)
-               + '\n\nPontos já identificados pelas regras automáticas (confirme, aprofunde ou descarte com justificativa):\n'
-               + json.dumps(leitura, ensure_ascii=False))
-    with _db() as db:
-        make_tables(db); _schema(db); company_record(db, cid)
-        try:
-            texto = IA.perguntar(db, cid, 'analista_' + ferramenta, SISTEMA_ANALISTA, usuario, max_tokens=5000)
-            dados = IA.json_da_resposta(texto)
-        except IA.IAIndisponivel as e:
-            raise HTTPException(409 if 'desligada' in str(e) or 'autorizada' in str(e) or 'Falta a chave' in str(e) else 502, str(e))
-        if not isinstance(dados, dict) or not dados.get('resumo'):
-            raise HTTPException(502, 'A IA não devolveu um parecer válido. Tente de novo.')
-        limpo = {'resumo': str(dados.get('resumo'))[:2000], 'situacao': str(dados.get('situacao') or '')[:10],
-                 'pontos': [{k: str(p.get(k) or '')[:1200] for k in ('titulo', 'tipo', 'gravidade', 'texto')} for p in (dados.get('pontos') or [])[:15] if isinstance(p, dict)],
-                 'perguntas_ao_cliente': [str(x)[:400] for x in (dados.get('perguntas_ao_cliente') or [])[:10]],
-                 'proximos_passos': [str(x)[:400] for x in (dados.get('proximos_passos') or [])[:10]]}
-        ref = f'{resumo["balancete_periodo"]} · {resumo["comparativo_periodo"]}'
-        db.execute('INSERT INTO ia_pareceres VALUES (?,?,?,?,?,?,?)', (secrets.token_urlsafe(10), cid, ferramenta, ref,
-                   json.dumps(limpo, ensure_ascii=False), IA.config()['modelo'], IA._agora()))
-    return {'parecer': {'conteudo': limpo, 'modelo': IA.config()['modelo'], 'quando': IA._agora(), 'referencia': ref, 'desatualizado': False},
-            'leitura': leitura}
+    def _corpo():  # v1.9.10: trabalho pesado fora do laço do servidor
+        ferramenta = 'demonstrativos' if obj.get('ferramenta') == 'demonstrativos' else 'radar'
+        from radar_v2 import radar as radar_dados
+        r = radar_dados(cid, req)
+        if not r.get('balancete'):
+            raise HTTPException(409, 'Importe o Balancete antes de pedir o parecer')
+        resumo = resumo_para_analista(r)
+        leitura = leitura_automatica(resumo)
+        foco = ('Foco: relatório de demonstrativos (DRE e Balanço) que o escritório vai entregar ao cliente.' if ferramenta == 'demonstrativos'
+                else 'Foco: diagnóstico geral da empresa no período, com o que mudou no último mês.')
+        usuario = (foco + '\n\nDados da empresa (JSON, valores em R$, índices como fração):\n' + json.dumps(resumo, ensure_ascii=False, default=str)
+                   + '\n\nPontos já identificados pelas regras automáticas (confirme, aprofunde ou descarte com justificativa):\n'
+                   + json.dumps(leitura, ensure_ascii=False))
+        with _db() as db:
+            make_tables(db); _schema(db); company_record(db, cid)
+            try:
+                texto = IA.perguntar(db, cid, 'analista_' + ferramenta, SISTEMA_ANALISTA, usuario, max_tokens=5000)
+                dados = IA.json_da_resposta(texto)
+            except IA.IAIndisponivel as e:
+                raise HTTPException(409 if 'desligada' in str(e) or 'autorizada' in str(e) or 'Falta a chave' in str(e) else 502, str(e))
+            if not isinstance(dados, dict) or not dados.get('resumo'):
+                raise HTTPException(502, 'A IA não devolveu um parecer válido. Tente de novo.')
+            limpo = {'resumo': str(dados.get('resumo'))[:2000], 'situacao': str(dados.get('situacao') or '')[:10],
+                     'pontos': [{k: str(p.get(k) or '')[:1200] for k in ('titulo', 'tipo', 'gravidade', 'texto')} for p in (dados.get('pontos') or [])[:15] if isinstance(p, dict)],
+                     'perguntas_ao_cliente': [str(x)[:400] for x in (dados.get('perguntas_ao_cliente') or [])[:10]],
+                     'proximos_passos': [str(x)[:400] for x in (dados.get('proximos_passos') or [])[:10]]}
+            ref = f'{resumo["balancete_periodo"]} · {resumo["comparativo_periodo"]}'
+            db.execute('INSERT INTO ia_pareceres VALUES (?,?,?,?,?,?,?)', (secrets.token_urlsafe(10), cid, ferramenta, ref,
+                       json.dumps(limpo, ensure_ascii=False), IA.config()['modelo'], IA._agora()))
+        return {'parecer': {'conteudo': limpo, 'modelo': IA.config()['modelo'], 'quando': IA._agora(), 'referencia': ref, 'desatualizado': False},
+                'leitura': leitura}
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_corpo)

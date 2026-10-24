@@ -1,6 +1,7 @@
 """DMF v1.0.3: secure, non-mutating operational coverage and finance preview.
 No AI calls, no client secrets and no accounting postings.
 """
+from starlette.concurrency import run_in_threadpool as _rtp
 import json
 from fastapi import APIRouter, HTTPException, Request
 from hub_api import _db, _local
@@ -60,7 +61,7 @@ async def inspect_finance(company_id: str, req: Request):
         if not f: raise HTTPException(422,'Selecione um relatório financeiro PDF, CSV ou XLSX')
         raw=await f.read(MAX_BYTES+1)
         if len(raw)>MAX_BYTES:raise HTTPException(413,'Arquivo excede 15 MB')
-        try: result=process(raw,f.filename,'finance')
+        try: result=await _rtp(process,raw,f.filename,'finance')
         except ValueError as exc:
             extra=[]
             try:
