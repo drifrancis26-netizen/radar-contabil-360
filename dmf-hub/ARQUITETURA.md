@@ -125,3 +125,16 @@ sintética (`integrated_tests/ecd_sintetica.py`, defeitos injetáveis).
 `pessoas_v20` (id, nome, equipe, papel, email) é o cadastro do escritório, semeado de quem já está em `carteira_v20`.
 Renomear uma pessoa ou mudar de equipe atualiza as empresas dela; `/controle/pessoa/excluir` move a carteira para outra
 pessoa (ou deixa sem responsável); `/controle/atribuir` faz a atribuição em lote e leva a equipe da pessoa escolhida.
+
+## Folha, robustez e Vero (v1.9.10)
+- `folha_v199.py` (`/api/v20/company/{id}/folha`): relatório de líquidos (tabela `folha_v20`, original em
+  `STORE/folha/<empresa>/<sha>.bin`), contas por tipo (`folha_contas_v20`). `aplicar_folha()` roda no fim de
+  `hub_motor_v109._compute`, depois da IA, e só muda linhas `PENDENTE` não aprovadas para a camada `FOLHA`.
+- `fiscal_regras_v199.py` (`/api/v20/company/{id}/fiscal/regras|ler`): regras de acumulador × conta por empresa, com
+  versão, rascunho e aprovação; `hub_v08.fiscal_compare` exige regras aprovadas fora da 743.
+- Rotas pesadas (`decision`, agentes, leitura de arquivos) mandam o trabalho para `run_in_threadpool`; o teste
+  `test_robustez_v1910` garante isso. `hub_api._db()` usa `timeout=30`.
+- `pergunte_v197.py`: `interpretar(p, meses, contas, anterior)` → consultas (`lancamentos`, `maiores`, `pendencias`,
+  `saldos`, `resumo`, `comparar`, `contas`, `notas`, `indicadores`, `buscar`, `ajuda`). `TEMAS` mapeia gatilhos da
+  pergunta → padrões no histórico. Cache de lançamentos por (empresa, mês) invalidado pelo mtime/tamanho do SQLite.
+- `ferramentas/bateria_conciliacao.py`: bateria contra servidor local numa cópia dos dados.

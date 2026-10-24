@@ -453,3 +453,54 @@ nada sai do computador sem provedor configurado + empresa autorizada. Nenhum age
 - O confronto Fiscal × Contábil continua homologado só para a empresa 743 (Grãos da Terra): as regras de acumulador ×
   conta são dela. Para rodar na SC AGRO é preciso montar e aprovar as regras dessa empresa.
 - Nenhuma ECD real foi testada; a auditoria não substitui o programa oficial (PGE).
+
+## v1.9.10 — conclusão do pacote, bateria de testes da Conciliação e Vero mais esperto
+
+### Itens do pacote que faltavam
+- **Relatório de líquidos da folha na Conciliação** (configuração → passo 6 "Documentos adicionais", opcional):
+  importe o relatório de líquidos da Domínio Folha (salário, férias, rescisão, 13º, adiantamento) em PDF, CSV ou XLSX e
+  informe a conta da folha de cada tipo. A saída do banco igual ao líquido de um funcionário (com o nome no histórico ou
+  valor único na folha) ou ao total da folha paga em lote recebe a sugestão **Folha**, com o nome no histórico. Vale a
+  folha da competência do pagamento e a do mês anterior. Só sugere: nada é aprovado sozinho. A leitura é recusada se a
+  soma dos líquidos não bater com o total impresso. Pode excluir o relatório quando quiser.
+- **Fiscal × Contábil para qualquer empresa**: regras de acumulador × conta por empresa, montadas na própria tela
+  ("Listar acumuladores e contas dos PDFs" → editar → aprovar). Sem regras aprovadas, a empresa não compara (a 743
+  continua com as regras homologadas).
+- **Arquivos carregados pelo Controle**: na gaveta da empresa, "Arquivos do mês" — extratos e financeiros reconhecidos
+  entram direto na base da empresa (prontos para a Conciliação) e marcam o documento; o resto fica guardado no mês.
+
+### Bateria de testes da Conciliação (`ferramentas/bateria_conciliacao.py`, 35 verificações)
+Rodada na cópia da base da SC AGRO (16 contas, até 1.924 movimentos por conta). Achados e correções:
+- **Travamento**: a aprovação, os agentes de IA (chamada de rede de até 180 s) e a leitura de extrato, financeiro,
+  plano e notas rodavam no laço principal do servidor — enquanto um calculava, todas as telas paravam. Agora rodam em
+  segundo plano: o servidor responde em 0,07 s durante aprovações simultâneas (antes 2,4 s).
+- **Lentidão**: o cálculo do motor caiu de 0,8 s para 0,48 s na maior conta (normalização de texto com cache).
+- **Erros 500**: corpo JSON malformado agora é 400 e item de decisão em formato errado é 422.
+- **Concorrência**: o banco espera até 30 s por outro gravador em vez de falhar com "database is locked"; 19
+  aprovações em paralelo e aprovar/reabrir a mesma linha ao mesmo tempo terminam coerentes com a trilha de auditoria.
+- **Menu**: em telas de até ~1.500 px (notebook de 1.366 px) as últimas abas sumiam; agora vão para "Mais".
+- **Folha**: limite de expansão de XLSX (zip-bomba), como nos extratos.
+- Conferido sem achados: sessão/CSRF/origem/Host, IDs maliciosos, upload declarado de 900 MB e chunked de 120 MB,
+  arquivo vazio/corrompido/executável renomeado, texto com script no histórico (exibido como texto), troca rápida de
+  conta (a tela descarta resposta atrasada), soma das linhas = valor, sinal de entrada/saída, linha única por movimento.
+
+### Vero (Pergunte ao Saldovera), sem IA
+- Entende **assuntos por sinônimo**: tarifas bancárias, impostos e guias (DARF, DAS, FGTS, INSS, ICMS…), folha, juros e
+  encargos, empréstimos e financiamentos, energia, água, telefone, combustível, frete, aluguel, aplicações, cartão.
+- **Conta bancária** pelo nome ("no itaú", "bradesco mtz"), **faixa de valor** ("acima de 100 mil", "entre 1.000 e
+  5.000"), "este mês", "mês passado", meses abreviados.
+- Perguntas novas: **o que falta conciliar**, **saldo** das contas, **resumo do mês**, **comparação entre meses** e
+  **como usar o Saldovera** (exportar, ligar a IA, importar, aprovar, folha, Controle, regras).
+- **Continuação**: "e em julho?", "e de entrada?", "só no itaú", "e juros?" reaproveitam a pergunta anterior.
+- Respostas com o mês anterior, a divisão por conta e os maiores lançamentos; pagamentos e recebimentos não somam
+  transferências entre contas da própria empresa (informadas à parte); mês sem dados é dito claramente.
+- Instantâneo a partir da 2ª pergunta (cache invalidado por qualquer gravação no banco).
+
+### Agentes
+- Quadro **"Como usar, em 3 passos"** no topo, mostrando o que já está feito: escolher a IA → autorizar a empresa →
+  usar os botões nas telas (com onde fica cada agente).
+
+### Limitações
+- O leitor do relatório de líquidos foi validado com PDF/CSV/XLSX no formato padrão (nome, CPF, líquido, total); ainda
+  não com um relatório real da Domínio Folha da SC AGRO.
+- O Resumo por Acumulador real da SC AGRO ainda não foi lido pelo Fiscal × Contábil.
