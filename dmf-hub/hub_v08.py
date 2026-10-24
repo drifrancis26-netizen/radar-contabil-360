@@ -351,9 +351,17 @@ async def fiscal_compare(company_id:str,req:Request):
             with _db() as db:cnpj=company_record(db,id)[0]
             if re.sub(r'\D','',fp.cnpj)[:8]!=cnpj[:8] or re.sub(r'\D','',cp.cnpj)!=cnpj:
                 raise HTTPException(409,'CNPJ diferente da empresa selecionada')
+            # v1.9.9: empresa 743 usa as regras homologadas; as demais, as regras aprovadas na tela
+            from dominio_compare import GRAOS_CNPJ, perfil_da_empresa
+            perfil=None
+            if re.sub(r'\D','',GRAOS_CNPJ)!=cnpj:
+                from fiscal_regras_v199 import regras_vigentes
+                with _db() as db:vig=regras_vigentes(db,id)
+                if not vig:raise HTTPException(409,'Esta empresa ainda não tem regras aprovadas de acumulador × conta. Monte e aprove as regras na própria tela.')
+                perfil=perfil_da_empresa(vig['regras'])
             result,package=reconcile_total_period(fp,cp,confirmed_rules=True,confirmed_scope=True,
                                                    scope_start=str(form.get('start') or fp.start),
-                                                   scope_end=str(form.get('end') or fp.end))
+                                                   scope_end=str(form.get('end') or fp.end),perfil=perfil)
             result['warnings']=list(result.get('warnings') or [])+avisos_soma
         except (ValueError,ValidationError) as exc:raise HTTPException(422,str(exc)) from exc
         # persistent report evidence by company (no automatic posting)

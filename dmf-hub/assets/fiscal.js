@@ -23,19 +23,69 @@
     state();
   }
 
+  /* v1.9.9 — regras por empresa: montar, salvar rascunho e aprovar */
+  S.ed = null; S.lidos = null;
+  function editor() {
+    const c = S.ctx;
+    if (!S.ed) S.ed = (c.rascunho && c.rascunho.regras) ? c.rascunho.regras.map(r => ({ ...r, acumuladores: r.acumuladores.join(';'), contas: r.contas.join(';') }))
+      : c.regras.length ? c.regras.map(r => ({ grupo: r.grupo, acumuladores: r.acumuladores.join(';'), secao: r.secao || 'SAÍDAS', contas: r.contas.map(x => x.codigo).join(';'), natureza: (r.contas[0] || {}).natureza || 'C', operacional: r.operacional }))
+      : [{ grupo: 'VENDAS', acumuladores: '', secao: 'SAÍDAS', contas: '', natureza: 'C', operacional: true }];
+    const L = S.lidos;
+    $('rulesSub').innerHTML = 'Monte os grupos: quais <b>acumuladores</b> da Escrita Fiscal correspondem a quais <b>contas</b> do Comparativo. Só depois de aprovar a comparação roda.';
+    $('rules').innerHTML = `<div class="fx-ed">${S.ed.map((r, i) => `<div class="fx-ed-r" data-i="${i}">
+        <input data-f="grupo" value="${esc(r.grupo)}" placeholder="Grupo (ex.: VENDAS)" maxlength="60">
+        <label>Acumuladores<input data-f="acumuladores" value="${esc(r.acumuladores)}" placeholder="5101;5102;6101"></label>
+        <label>Seção<select data-f="secao"><option${r.secao !== 'ENTRADAS' ? ' selected' : ''}>SAÍDAS</option><option${r.secao === 'ENTRADAS' ? ' selected' : ''}>ENTRADAS</option></select></label>
+        <label>Contas (código reduzido)<input data-f="contas" value="${esc(r.contas)}" placeholder="408;411"></label>
+        <label>Natureza<select data-f="natureza"><option value="C"${r.natureza !== 'D' ? ' selected' : ''}>credora (receita)</option><option value="D"${r.natureza === 'D' ? ' selected' : ''}>devedora (custo/devolução)</option></select></label>
+        <label class="fx-chk"><input type="checkbox" data-f="operacional"${r.operacional !== false ? ' checked' : ''}> entra no total operacional</label>
+        <button type="button" class="btn link small" data-rm="${i}">tirar grupo</button></div>`).join('')}
+      <div class="fx-ed-a"><button type="button" class="btn ghost small" id="edAdd">Adicionar grupo</button>
+        <button type="button" class="btn ghost small" id="edLer" ${S.fiscais.length || S.files.c ? '' : 'disabled title="Escolha os PDFs ao lado primeiro"'}>Listar acumuladores e contas dos PDFs</button></div>
+      ${L ? `<details class="fx-lidos" open><summary>Encontrado nos PDFs: ${L.acumuladores.length} acumulador(es), ${L.contas.length} conta(s) com movimento</summary>
+        <div class="fx-lidos-g"><div><b>Acumuladores</b><ul>${L.acumuladores.map(a => `<li><code>${esc(a.codigo)}</code> ${esc(a.secao.toLowerCase())} <span>${money(a.valor)}</span></li>`).join('')}</ul></div>
+        <div><b>Contas do Comparativo</b><ul>${L.contas.slice(0, 60).map(a => `<li><code>${esc(a.codigo)}</code> ${esc(a.nome)} <span>${money(a.movimento)}${a.natureza ? ' ' + esc(a.natureza) : ''}</span></li>`).join('')}</ul></div></div></details>` : ''}
+      ${c.aprovacao ? `<p class="muted small">Em vigor: versão ${c.aprovacao.versao}, aprovada por ${esc(c.aprovacao.por)} em ${esc(String(c.aprovacao.em).slice(0, 10).split('-').reverse().join('/'))}.</p>` : ''}
+      <label class="confirm small"><input type="checkbox" id="edOk"> Conferi acumuladores, contas e natureza de cada grupo.</label>
+      <div class="fx-ed-a"><button type="button" class="btn ghost small" id="edSalvar">Salvar rascunho</button><button type="button" class="btn primary small" id="edAprovar" disabled>Aprovar regras</button>
+        ${c.homologado ? '<button type="button" class="btn link small" id="edFechar">Cancelar</button>' : ''}</div></div>`;
+    const ler = () => { $('rules').querySelectorAll('.fx-ed-r').forEach(row => { const r = S.ed[+row.dataset.i]; row.querySelectorAll('[data-f]').forEach(f => { r[f.dataset.f] = f.type === 'checkbox' ? f.checked : f.value; }); }); };
+    $('rules').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); S.ed.splice(+b.dataset.rm, 1); editor(); });
+    $('edAdd').onclick = () => { ler(); S.ed.push({ grupo: '', acumuladores: '', secao: 'SAÍDAS', contas: '', natureza: 'C', operacional: true }); editor(); };
+    $('edOk').onchange = () => { $('edAprovar').disabled = !$('edOk').checked; };
+    if ($('edFechar')) $('edFechar').onclick = () => { S.editando = false; S.ed = null; renderRules(); };
+    $('edLer').onclick = async () => {
+      ler(); const b = $('edLer'); b.disabled = true; b.textContent = 'Lendo os PDFs…';
+      const fd = new FormData(); S.fiscais.forEach(f => fd.append('fiscal', f)); if (S.files.c) fd.append('contabil', S.files.c);
+      try { const r = await fetch('/api/v20/company/' + enc(S.cid) + '/fiscal/ler', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf }, body: fd });
+        const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Não foi possível ler os PDFs');
+        S.lidos = d; editor(); } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Listar acumuladores e contas dos PDFs'; }
+    };
+    const salvar = async aprovar => {
+      ler();
+      try { const r = await fetch('/api/v20/company/' + enc(S.cid) + '/fiscal/regras', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf, 'content-type': 'application/json' },
+          body: JSON.stringify({ regras: S.ed, aprovar, por: (() => { try { return localStorage.getItem('sv.por') || ''; } catch (_) { return ''; } })() }) });
+        const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Não foi possível salvar');
+        toast(aprovar ? `Regras aprovadas (versão ${d.versao}).` : 'Rascunho salvo.');
+        S.ctx = await fetch('/api/v16/company/' + enc(S.cid) + '/fiscal', { credentials: 'same-origin', cache: 'no-store' }).then(x => x.json());
+        if (aprovar) { S.editando = false; S.ed = null; } renderRules(); state();
+      } catch (e) { toast(e.message, true); }
+    };
+    $('edSalvar').onclick = () => salvar(false);
+    $('edAprovar').onclick = () => salvar(true);
+  }
   function renderRules() {
     const c = S.ctx;
-    if (!c.homologado) {
-      $('rulesSub').textContent = 'Esta empresa ainda não tem regras de acumulador × conta.';
-      $('rules').innerHTML = `<p class="fx-warn">As regras atuais foram conferidas para outra empresa e não servem para esta. A configuração de regras por empresa é a próxima etapa desta ferramenta; até lá, a comparação fica bloqueada para não mostrar diferença errada.</p>`;
-      return;
-    }
-    $('rulesSub').textContent = 'Acumuladores da Escrita Fiscal confrontados com cada conta contábil. Confira antes de comparar.';
+    if (!c.homologado || S.editando) { editor(); return; }
+    $('rulesSub').innerHTML = (c.regras_da_empresa ? `Regras aprovadas desta empresa (versão ${c.aprovacao.versao}). ` : 'Regras homologadas desta empresa. ')
+      + 'Acumuladores da Escrita Fiscal confrontados com cada conta contábil. Confira antes de comparar.'
+      + (c.pre_homologada ? '' : ' <button type="button" class="btn link small" id="edAbrir">Editar regras</button>');
     $('rules').innerHTML = c.regras.map(r => `<div class="rule${r.operacional ? '' : ' fora'}"><div class="rule-h"><b>${esc(r.grupo.replace(' — SEGREGADO', ''))}</b>${r.operacional ? '' : '<span class="tag">fora do operacional</span>'}</div>
-      <div class="rule-b"><span class="lbl">Acumuladores</span><span class="codes">${r.acumuladores.map(a => `<code>${esc(a)}</code>`).join('')}</span></div>
+      <div class="rule-b"><span class="lbl">Acumuladores</span><span class="codes">${r.acumuladores.map(a => `<code>${esc(a)}</code>`).join('')}${r.secao ? ` <small>${esc(r.secao.toLowerCase())}</small>` : ''}</span></div>
       <div class="rule-b"><span class="lbl">Conta</span><span>${r.contas.map(x => `<code>${esc(x.codigo)}</code> ${esc(x.nome || '')}${x.natureza ? ` <small>(${x.natureza === 'C' ? 'credora' : 'devedora'})</small>` : ''}`).join('<br>')}</span></div></div>`).join('')
       + '<label class="confirm small"><input type="checkbox" id="okRules"> Conferi as regras acima.</label>';
     $('okRules').onchange = state;
+    if ($('edAbrir')) $('edAbrir').onclick = () => { S.editando = true; S.ed = null; renderRules(); };
   }
 
   function state() {
@@ -58,7 +108,7 @@
       : S.fiscais.length === 1 ? S.fiscais[0].name : `${S.fiscais.length} arquivos — os acumuladores serão somados`;
     st.className = S.fiscais.length ? 'ok' : '';
     $('dropF').classList.toggle('has', !!S.fiscais.length);
-    listaFiscal(); state();
+    listaFiscal(); state(); if (S.ctx && (!S.ctx.homologado || S.editando)) editor();
   }
   function pick(lado, file, lista) {
     const st = lado === 'f' ? $('stF') : $('stC');
@@ -71,7 +121,7 @@
     }
     S.files.c = arquivos[0]; st.textContent = arquivos[0].name; st.className = 'ok';
     $('dropC').classList.add('has');
-    state();
+    state(); if (S.ctx && (!S.ctx.homologado || S.editando)) editor();
   }
   [['f', 'fFiscal', 'dropF'], ['c', 'fContabil', 'dropC']].forEach(([lado, inp, drop]) => {
     $(inp).onchange = e => pick(lado, null, e.target.files);

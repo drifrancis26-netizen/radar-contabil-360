@@ -606,8 +606,10 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     # v1.9.6: grupos ainda sem contrapartida recebem a conta sugerida pela IA (se o operador pediu)
     from agentes_v196 import aplicar_sugestoes_ia
     aplicar_sugestoes_ia(db, cid, sugs, bank[0])
+    from folha_v199 import aplicar_folha
+    aplicar_folha(db, cid, sugs, bank[0])
     for s in sugs:
-        if s.get('layer') == 'IA':
+        if s.get('layer') in ('IA', 'FOLHA'):
             for ln in s['lines']:
                 ln['debit_name'] = plan.get(ln['debit'], {}).get('description', '')
                 ln['credit_name'] = plan.get(ln['credit'], {}).get('description', '')

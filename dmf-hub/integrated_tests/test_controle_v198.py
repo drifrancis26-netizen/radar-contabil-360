@@ -209,3 +209,37 @@ def test_arquivo_que_abrange_varios_meses_marca_todos(client):
     for comp, esperado in (('2026-05', 'recebido'), ('2026-06', 'recebido'), ('2026-07', 'recebido'), ('2026-08', 'pendente')):
         m = t.get(f'/api/v20/controle/empresa/{cid}', params={'comp': comp}).json()['meses'][comp]
         assert m['itens'][0]['status'] == esperado, (comp, m['itens'][0])
+
+
+def test_arquivo_carregado_pelo_controle_marca_e_guarda(client):
+    t, h = client
+    import hub_api
+    _importar(t, h, _planilha())
+    cid = 'ct_11444777000161'
+    t.post('/api/v20/controle/itens', headers=h, json={'carteira_id': cid, 'itens': [{'tipo': 'aplicacao', 'descricao': 'CDB Banco X'}, {'tipo': 'extrato', 'descricao': 'Banco Y'}]})
+    itens = {i['descricao']: i['id'] for i in t.get(f'/api/v20/controle/empresa/{cid}', params={'comp': '2026-08'}).json()['meses']['2026-08']['itens']}
+    d = {'carteira_id': cid, 'competencia': '2026-08', 'por': 'ana'}
+    r = t.post('/api/v20/controle/anexo', headers=h, files={'file': ('aplicacao agosto.pdf', b'%PDF-1.4 conteudo')}, data={**d, 'item_id': itens['CDB Banco X']})
+    assert r.status_code == 200, r.text
+    aid = r.json()['id']
+    e = t.get(f'/api/v20/controle/empresa/{cid}', params={'comp': '2026-08'}).json()
+    m = {i['descricao']: i for i in e['meses']['2026-08']['itens']}
+    assert m['CDB Banco X']['status'] == 'recebido' and 'aplicacao agosto.pdf' in m['CDB Banco X']['obs']
+    assert e['anexos'][0]['nome'] == 'aplicacao agosto.pdf' and e['meses']['2026-08']['situacao'] == 'parcial'
+    assert t.get(f'/api/v20/controle/anexo/{aid}').content == b'%PDF-1.4 conteudo'
+    # mesmo arquivo de novo: não duplica
+    assert t.post('/api/v20/controle/anexo', headers=h, files={'file': ('outra.pdf', b'%PDF-1.4 conteudo')}, data=d).json()['duplicado']
+    # arquivo sem documento definido, depois apontado
+    a2 = t.post('/api/v20/controle/anexo', headers=h, files={'file': ('extrato.ofx', b'OFXHEADER:100')}, data=d).json()['id']
+    assert t.post(f'/api/v20/controle/anexo/{a2}/item', headers=h, json={'item_id': itens['Banco Y']}).status_code == 200
+    assert t.get(f'/api/v20/controle/empresa/{cid}', params={'comp': '2026-08'}).json()['meses']['2026-08']['situacao'] == 'completa'
+    # recusas
+    assert t.post('/api/v20/controle/anexo', headers=h, files={'file': ('virus.exe', b'MZ')}, data=d).status_code == 422
+    assert t.post('/api/v20/controle/anexo', headers=h, files={'file': ('a.pdf', b'x')}, data={**d, 'carteira_id': '../../etc'}).status_code == 404
+    assert t.post('/api/v20/controle/anexo', files={'file': ('a.pdf', b'x')}, data=d).status_code == 403
+    assert t.post(f'/api/v20/controle/anexo/{a2}/item', headers=h, json={'item_id': 'de-outra-empresa'}).status_code == 422
+    # excluir tira o arquivo da pasta
+    assert t.post(f'/api/v20/controle/anexo/{aid}/excluir', headers=h, json={}).status_code == 200
+    assert t.get(f'/api/v20/controle/anexo/{aid}').status_code == 404
+    import hashlib
+    assert not (hub_api.STORE / 'controle_docs' / cid / '2026-08' / hashlib.sha256(b'%PDF-1.4 conteudo').hexdigest()).exists()

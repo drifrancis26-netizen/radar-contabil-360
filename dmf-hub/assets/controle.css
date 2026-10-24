@@ -224,3 +224,16 @@ body.ct-dw-open .ct-main{padding-right:540px}
 .ct-reg li{cursor:pointer;border-radius:6px}
 .ct-reg li:hover,.ct-reg li:focus-visible{background:var(--surface-2)}
 .dw-reg{margin:0;padding:10px 12px;border-radius:var(--r-md);background:var(--warn-soft);border:1px solid var(--warn-line);font-size:12.5px;color:var(--ink-2)}
+/* v1.9.9 — arquivos do mês */
+.dw-docs h3{margin:0 0 8px;font:600 var(--fs-md)/1.2 var(--font)}
+.dw-drop{display:flex;flex-direction:column;gap:3px;padding:14px;border:1.5px dashed var(--brand-line);border-radius:var(--r-md);background:var(--brand-soft);cursor:pointer;text-align:left}
+.dw-drop b{font-size:var(--fs-sm);color:var(--brand-ink)}
+.dw-drop span{font-size:12px;color:var(--ink-2)}
+.dw-drop.over{border-color:var(--brand);background:color-mix(in srgb,var(--brand-soft) 70%,var(--brand) 8%)}
+.dw-files{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.dw-files li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);font-size:12.5px;flex-wrap:wrap}
+.dw-f-n{flex:1;min-width:0}
+.dw-f-n b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dw-f-n small{color:var(--muted)}
+.dw-files li.st-ok{border-left:3px solid var(--pos)} .dw-files li.st-aviso{border-left:3px solid var(--s-parc)} .dw-files li.st-erro{border-left:3px solid var(--neg)} .dw-files li.st-lendo{opacity:.7}
+.dw-files select{height:28px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font-size:12px;max-width:220px}

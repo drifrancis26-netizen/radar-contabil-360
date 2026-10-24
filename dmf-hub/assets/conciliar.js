@@ -38,7 +38,7 @@
     const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
     const body = await r.json().catch(() => ({ detail: 'Resposta inválida do servidor' }));
     if (r.status === 403 && /sess/i.test(String(body.detail))) await bootstrap();
-    if (!r.ok) { const e = new Error(typeof body.detail === 'string' ? body.detail : 'Não foi possível concluir a operação'); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error(typeof body.detail === 'string' ? body.detail : (body.detail && body.detail.mensagem) || 'Não foi possível concluir a operação'); e.status = r.status; throw e; }
     return body;
   }
   let toastTimer;
@@ -328,11 +328,55 @@
             ${acct('pTransit', p.transit_account, 'Conta transitória (só com 2 ou mais bancos)')}</div>
           <div class="row-actions"><button class="btn primary">Salvar contrapartidas</button></div>
         </form>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
+      step('folha', 6, 'Documentos adicionais (opcional)', false, `
+        <p class="small muted">Relatório de líquidos da Domínio Folha (salário, férias, rescisão, 13º, adiantamento) em PDF, CSV ou XLSX. Com ele, a saída do banco que bate com o líquido de um funcionário, ou com o total da folha paga em lote, recebe a sugestão “Folha”. Nada é aprovado sozinho, e o relatório pode ser excluído quando quiser.</p>
+        <div id="folhaHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
     ].join('');
+    if (st.bancos) loadFolha();
     const host = document.querySelector('[data-fiscal-host]');
     if (host) { host.appendChild(fiscalEl); renderFiscal(); }
     syncAnalytic();
     wireSetup();
+  }
+  /* v1.9.9: relatório de líquidos da folha (opcional) */
+  async function loadFolha() {
+    const host = $('folhaHost'); if (!host || !S.cid) return;
+    let j; try { j = await api('/api/v20/company/' + enc(S.cid) + '/folha'); } catch (e) { host.innerHTML = `<p class="err small">${esc(e.message)}</p>`; return; }
+    const tipos = j.tipos || {}, contas = j.contas || {};
+    const hoje = new Date(); hoje.setMonth(hoje.getMonth() - 1);
+    const compPadrao = hoje.toISOString().slice(0, 7);
+    host.innerHTML = `
+      ${j.relatorios.length ? `<table class="mini"><thead><tr><th>Competência</th><th>Tipo</th><th>Arquivo</th><th class="num">Funcionários</th><th class="num">Total líquido</th><th></th></tr></thead><tbody>${j.relatorios.map(r => `<tr>
+        <td>${esc(r.competencia.slice(5) + '/' + r.competencia.slice(0, 4))}</td><td>${esc(r.tipo_nome)}</td><td title="${esc(r.arquivo)}">${esc(r.arquivo)}${r.prova === 'total' ? '' : ' <span class="muted small" title="O relatório não trazia total impresso">· sem total</span>'}</td>
+        <td class="num">${r.funcionarios}</td><td class="num">${esc(money(r.total))}</td>
+        <td class="act"><button type="button" class="btn link" data-folha-del="${esc(r.id)}">Excluir</button></td></tr>`).join('')}</tbody></table>` : ''}
+      <form class="grid5" id="fFolha">
+        <label class="field"><span class="lbl">Tipo</span><select id="flTipo">${Object.entries(tipos).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')}</select></label>
+        <label class="field"><span class="lbl">Competência</span><input id="flComp" type="month" required value="${esc(compPadrao)}"></label>
+        <div class="row-actions"><label class="btn ghost">Importar relatório de líquidos<input type="file" id="flFile" accept=".pdf,.csv,.xlsx,.txt" hidden></label><span id="flStatus" class="small muted"></span></div>
+      </form>
+      <details class="folha-contas"${Object.keys(contas).length ? '' : ' open'}><summary>Conta da folha por tipo (contrapartida da saída do banco)</summary>
+        <form class="grid3" id="fFolhaContas">${Object.entries(tipos).map(([k, v]) => acct('flc_' + k, contas[k] || '', v + ' a pagar')).join('')}
+          <div class="row-actions"><button class="btn ghost">Salvar contas da folha</button></div></form></details>`;
+    host.querySelectorAll('[data-folha-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Excluir este relatório da folha? As sugestões “Folha” que dependem dele deixam de aparecer.')) return;
+      try { await api('/api/v20/company/' + enc(S.cid) + '/folha/' + enc(b.dataset.folhaDel) + '/excluir', { method: 'POST' }); toast('Relatório da folha excluído.'); loadFolha(); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+    });
+    $('flFile').onchange = async ev => {
+      const file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
+      const st = $('flStatus'); st.textContent = 'Lendo ' + file.name + '…';
+      const f = new FormData(); f.append('file', file); f.append('tipo', $('flTipo').value); f.append('competencia', $('flComp').value);
+      try {
+        const r = await api('/api/v20/company/' + enc(S.cid) + '/folha', { method: 'POST', body: f });
+        toast(`Folha importada: ${r.funcionarios} funcionário(s), total ${money(r.total)}.` + (r.aviso ? ' ' + r.aviso : ''), !!r.aviso);
+        loadFolha(); if (S.motor) autoRun();
+      } catch (e) { st.textContent = ''; toast(e.message, true); }
+    };
+    $('fFolhaContas').onsubmit = async ev => {
+      ev.preventDefault(); const contas = {};
+      Object.keys(tipos).forEach(k => { contas[k] = ($('flc_' + k).value || '').trim(); });
+      try { await api('/api/v20/company/' + enc(S.cid) + '/folha/contas', { method: 'POST', json: { contas } }); toast('Contas da folha salvas.'); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+    };
   }
   function exportForm() {
     if (!S.cfg) return '';
@@ -867,7 +911,7 @@
   function renderPanel() { $('panel').innerHTML = S.tab === 'lanc' ? panelLanc() : panelPending(derived()); wirePanel(); }
 
   /* ---------- Lançamentos ---------- */
-  const LAYER = { IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const LAYER = { FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
   const isDone = x => x.decision.status === 'APROVADO';
   const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
   // ainda sem contrapartida: nem sugerida pelo motor, nem digitada, nem aprovada

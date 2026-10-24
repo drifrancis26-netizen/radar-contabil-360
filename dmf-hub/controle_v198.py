@@ -71,6 +71,10 @@ def _schema(db):
         competencia TEXT PRIMARY KEY, completa INTEGER, parcial INTEGER, nao_recebida INTEGER, sem_registro INTEGER,
         fonte TEXT NOT NULL, importado_em TEXT NOT NULL)''')
     db.execute('''CREATE TABLE IF NOT EXISTS docs_config_v20 (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS docs_anexos_v20 (
+        id TEXT PRIMARY KEY, carteira_id TEXT NOT NULL, competencia TEXT NOT NULL, item_id TEXT NOT NULL DEFAULT '',
+        nome TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, destino TEXT NOT NULL DEFAULT 'anexo',
+        detalhe TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '', em TEXT NOT NULL)''')
     db.execute('''CREATE TABLE IF NOT EXISTS pessoas_v20 (
         id TEXT PRIMARY KEY, nome TEXT NOT NULL, equipe TEXT NOT NULL DEFAULT '', papel TEXT NOT NULL DEFAULT 'analista',
         email TEXT NOT NULL DEFAULT '', ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL)''')
@@ -415,6 +419,8 @@ def empresa(req: Request, cid: str, comp: str):
         e = next((x for x in carregar(db, [_mais(comp, -1), comp]) if x['id'] == cid), None)
         if not e:
             raise HTTPException(404, 'Empresa não encontrada na carteira')
+        e['anexos'] = [dict(zip(('id', 'item_id', 'nome', 'bytes', 'destino', 'detalhe', 'por', 'em'), r))
+                       for r in _q(db, 'SELECT id,item_id,nome,bytes,destino,detalhe,por,em FROM docs_anexos_v20 WHERE carteira_id=? AND competencia=? ORDER BY em DESC', (cid, comp))]
         e['cobrancas_lista'] = [dict(zip(('em', 'canal', 'obs', 'por'), r)) for r in _q(db, 'SELECT em,canal,obs,por FROM docs_cobrancas_v20 WHERE carteira_id=? AND competencia=? ORDER BY em DESC', (cid, comp))]
         e['trilha'] = [dict(zip(('em', 'por', 'competencia', 'acao', 'antes', 'depois'), r)) for r in _q(db, 'SELECT em,por,competencia,acao,antes,depois FROM docs_trilha_v20 WHERE carteira_id=? ORDER BY em DESC LIMIT 40', (cid,))]
         e['contas_saldovera'] = [dict(zip(('id', 'name', 'compe', 'branch', 'account_number', 'account_type'), r))
@@ -1033,3 +1039,118 @@ async def atribuir(req: Request):
         n = db.execute(f'UPDATE carteira_v20 SET {",".join(campos)},atualizado_em=? WHERE id IN ({marca})', (*vals, _now(), *ids)).rowcount
         _trilha(db, por, '*', '', 'atribuir', '', {'empresas': n, 'responsavel': resp, 'equipe': eq})
     return {'ok': True, 'empresas': n}
+
+
+# ------------------------------------------------------------------ documentos carregados pela tela do Controle
+
+ANEXO_MAX = 60 * 1024 * 1024
+EXT_OK = re.compile(r'\.(pdf|ofx|csv|xlsx|xls|txt|zip|png|jpe?g)$', re.I)
+
+
+@router.post('/controle/anexo')
+async def anexar(req: Request, file: UploadFile = File(...), carteira_id: str = Form(...), competencia: str = Form(...),
+                 item_id: str = Form(''), destino: str = Form('anexo'), detalhe: str = Form(''), por: str = Form(''),
+                 marcar: str = Form('1')):
+    """Guarda o arquivo que o cliente mandou, no mês e (se informado) no documento esperado, e marca como recebido.
+    destino='importado' registra só a referência de um arquivo que a tela já importou na base da empresa."""
+    import hashlib
+    import hub_api
+    _local(req)
+    _comp_ok(competencia)
+    nome = re.sub(r'[\\\\/:*?"<>|\x00-\x1f]', '_', str(file.filename or 'arquivo'))[:160]
+    if not EXT_OK.search(nome):
+        raise HTTPException(422, 'Tipo de arquivo não aceito (PDF, OFX, CSV, planilha, TXT, ZIP ou imagem)')
+    raw = await file.read(ANEXO_MAX + 1)
+    if len(raw) > ANEXO_MAX:
+        raise HTTPException(413, 'Arquivo acima de 60 MB')
+    if not raw:
+        raise HTTPException(422, 'Arquivo vazio')
+    por = (por or 'equipe').strip()[:80]
+    with _db() as db:
+        _schema(db)
+        if not db.execute('SELECT 1 FROM carteira_v20 WHERE id=?', (carteira_id,)).fetchone():
+            raise HTTPException(404, 'Empresa não encontrada na carteira')
+        if item_id and not db.execute('SELECT 1 FROM docs_itens_v20 WHERE id=? AND carteira_id=?', (item_id, carteira_id)).fetchone():
+            raise HTTPException(422, 'Documento esperado não pertence a esta empresa')
+        sha = hashlib.sha256(raw).hexdigest()
+        dup = db.execute('SELECT id FROM docs_anexos_v20 WHERE carteira_id=? AND competencia=? AND sha256=?', (carteira_id, competencia, sha)).fetchone()
+        if dup:
+            return {'ok': True, 'id': dup[0], 'duplicado': True}
+        if destino != 'importado':
+            if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', carteira_id):
+                raise HTTPException(422, 'Empresa inválida')
+            pasta = hub_api.STORE / 'controle_docs' / carteira_id / competencia
+            pasta.mkdir(parents=True, exist_ok=True)
+            (pasta / f'{sha}').write_bytes(raw)
+        aid = uuid.uuid4().hex[:16]
+        db.execute('INSERT INTO docs_anexos_v20 VALUES (?,?,?,?,?,?,?,?,?,?,?)', (aid, carteira_id, competencia, item_id, nome, sha, len(raw),
+                                                                                 'importado' if destino == 'importado' else 'anexo', detalhe[:300], por, _now()))
+        if item_id and marcar in ('1', 'true'):
+            ant = db.execute('SELECT status FROM docs_status_v20 WHERE carteira_id=? AND competencia=? AND item_id=?', (carteira_id, competencia, item_id)).fetchone()
+            if not ant or ant[0] in ('pendente', 'parcial'):
+                db.execute('INSERT OR REPLACE INTO docs_status_v20 VALUES (?,?,?,?,?,?,?,?)', (carteira_id, competencia, item_id, 'recebido', f'arquivo: {nome}'[:500], por, _now(), _now()[:10]))
+        _trilha(db, por, carteira_id, competencia, 'anexo', '', {'arquivo': nome, 'item': item_id, 'destino': destino})
+    return {'ok': True, 'id': aid}
+
+
+@router.post('/controle/anexo/{aid}/item')
+async def anexo_item(req: Request, aid: str):
+    """Diz a qual documento esperado o arquivo corresponde (e marca o documento como recebido)."""
+    _local(req)
+    obj = await req.json()
+    por = _por(obj)
+    item_id = str(obj.get('item_id') or '')
+    with _db() as db:
+        _schema(db)
+        a = db.execute('SELECT carteira_id,competencia,nome FROM docs_anexos_v20 WHERE id=?', (aid,)).fetchone()
+        if not a:
+            raise HTTPException(404, 'Arquivo não encontrado')
+        if item_id and not db.execute('SELECT 1 FROM docs_itens_v20 WHERE id=? AND carteira_id=?', (item_id, a[0])).fetchone():
+            raise HTTPException(422, 'Documento esperado não pertence a esta empresa')
+        db.execute('UPDATE docs_anexos_v20 SET item_id=? WHERE id=?', (item_id, aid))
+        if item_id:
+            ant = db.execute('SELECT status FROM docs_status_v20 WHERE carteira_id=? AND competencia=? AND item_id=?', (a[0], a[1], item_id)).fetchone()
+            if not ant or ant[0] in ('pendente', 'parcial'):
+                db.execute('INSERT OR REPLACE INTO docs_status_v20 VALUES (?,?,?,?,?,?,?,?)', (a[0], a[1], item_id, 'recebido', f'arquivo: {a[2]}'[:500], por, _now(), _now()[:10]))
+        _trilha(db, por, a[0], a[1], 'anexo:item', '', {'arquivo': a[2], 'item': item_id})
+    return {'ok': True}
+
+
+@router.get('/controle/anexo/{aid}')
+def baixar_anexo(req: Request, aid: str):
+    import hub_api
+    from fastapi.responses import Response
+    from urllib.parse import quote
+    _local(req, False)
+    with _db() as db:
+        _schema(db)
+        a = db.execute('SELECT carteira_id,competencia,nome,sha256,destino FROM docs_anexos_v20 WHERE id=?', (aid,)).fetchone()
+    if not a:
+        raise HTTPException(404, 'Arquivo não encontrado')
+    if a[4] == 'importado':
+        raise HTTPException(409, 'Este arquivo foi importado na empresa: abra-o pela Conciliação')
+    f = hub_api.STORE / 'controle_docs' / a[0] / a[1] / a[3]
+    if not f.is_file():
+        raise HTTPException(404, 'Arquivo não está mais na pasta de dados')
+    return Response(f.read_bytes(), media_type='application/octet-stream',
+                    headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(a[2])}", 'X-Content-Type-Options': 'nosniff'})
+
+
+@router.post('/controle/anexo/{aid}/excluir')
+async def excluir_anexo(req: Request, aid: str):
+    """Tira o arquivo do mês. A marcação do documento esperado não é desfeita sozinha (pode ter sido conferido)."""
+    import hub_api
+    _local(req)
+    obj = await req.json()
+    por = _por(obj)
+    with _db() as db:
+        _schema(db)
+        a = db.execute('SELECT carteira_id,competencia,nome,sha256,destino FROM docs_anexos_v20 WHERE id=?', (aid,)).fetchone()
+        if not a:
+            raise HTTPException(404, 'Arquivo não encontrado')
+        db.execute('DELETE FROM docs_anexos_v20 WHERE id=?', (aid,))
+        resto = db.execute('SELECT 1 FROM docs_anexos_v20 WHERE carteira_id=? AND competencia=? AND sha256=?', (a[0], a[1], a[3])).fetchone()
+        _trilha(db, por, a[0], a[1], 'anexo:excluir', {'arquivo': a[2]}, '')
+    if a[4] != 'importado' and not resto:
+        (hub_api.STORE / 'controle_docs' / a[0] / a[1] / a[3]).unlink(missing_ok=True)
+    return {'ok': True}

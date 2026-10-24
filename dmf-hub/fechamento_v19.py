@@ -462,8 +462,20 @@ def fiscal_contexto(company_id: str, req: Request):
             regras.append({'grupo': r['grupo'], 'acumuladores': [x.strip() for x in r['codigos_fiscais'].split(';')],
                            'contas': [{'codigo': c, 'nome': nomes.get(c, ''), 'natureza': ACCOUNT_NATURE.get(c, '')} for c in contas],
                            'operacional': r['operacional']})
+    from fiscal_regras_v199 import regras_vigentes, rascunho
+    with _db() as db:
+        vig = None if homologado else regras_vigentes(db, cid)
+        ras = None if homologado else rascunho(db, cid)
+    if vig:
+        homologado = True
+        for r in vig['regras']:
+            regras.append({'grupo': r['grupo'], 'acumuladores': r['acumuladores'], 'secao': r['secao'],
+                           'contas': [{'codigo': c, 'nome': nomes.get(c, ''), 'natureza': r['natureza']} for c in r['contas']],
+                           'operacional': r['operacional']})
     ultima = None
     if ult:
         rec = json.loads(ult[0][0]); rec['em'] = ult[0][1]
         ultima = rec
-    return {'empresa': {'nome': nome, 'cnpj': cnpj}, 'homologado': homologado, 'regras': regras, 'ultima': ultima}
+    return {'empresa': {'nome': nome, 'cnpj': cnpj}, 'homologado': homologado, 'regras': regras, 'ultima': ultima,
+            'regras_da_empresa': bool(vig), 'aprovacao': ({'versao': vig['versao'], 'por': vig['por'], 'em': vig['em']} if vig else None),
+            'rascunho': ras, 'pre_homologada': re.sub(r'\D', '', GRAOS_CNPJ) == re.sub(r'\D', '', str(cnpj))}

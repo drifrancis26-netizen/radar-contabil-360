@@ -494,6 +494,10 @@ from ecd_v198 import router as ecd_v198_router
 app.include_router(ecd_v198_router)
 from escritorio_v199 import router as escritorio_v199_router
 app.include_router(escritorio_v199_router)
+from fiscal_regras_v199 import router as fiscal_regras_v199_router
+app.include_router(fiscal_regras_v199_router)
+from folha_v199 import router as folha_v199_router
+app.include_router(folha_v199_router)
 
 
 @app.get("/controle")

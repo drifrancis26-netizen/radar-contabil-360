@@ -344,6 +344,14 @@
         <div class="dw-prazo"><span class="muted small">prazo</span><b class="num">${esc(prazo)}</b>${m.atraso_dias ? `<span class="neg small">${m.atraso_dias} dias de atraso</span>` : ''}</div></div>
       ${m.faltou_vs_anterior && m.faltou_vs_anterior.length ? `<p class="dw-reg"><b>Veio no mês passado e não veio agora:</b> ${esc(m.faltou_vs_anterior.join(' · '))}. Confirme com o cliente se deixou de existir ou se faltou enviar.</p>` : ''}
       ${corpo}
+      <section class="dw-docs"><h3>Arquivos do mês</h3>
+        <label class="dw-drop" id="dwDrop"><input type="file" id="dwFiles" multiple hidden>
+          <b>Solte aqui o que o cliente mandou</b><span>${e.company_id ? 'Extratos e financeiros que o Saldovera reconhece já entram na base da empresa (prontos para a Conciliação) e marcam o documento como recebido. O resto fica guardado aqui.' : 'Os arquivos ficam guardados neste mês. Cadastre a empresa no Saldovera para que extratos e financeiros entrem direto na Conciliação.'}</span></label>
+        <ul class="dw-files" id="dwFila"></ul>
+        ${(e.anexos || []).length ? `<ul class="dw-files">${e.anexos.map(a => `<li data-anx="${esc(a.id)}"><span class="dw-f-n"><b>${esc(a.nome)}</b><small>${a.destino === 'importado' ? '<span class="tag-auto">na base da empresa</span> ' : ''}${esc(a.detalhe || '')}${a.detalhe ? ' · ' : ''}${esc(a.por)} · ${esc(dataBr(a.em))}</small></span>
+          ${m.itens.length ? `<select data-anxitem="${esc(a.id)}" aria-label="Qual documento é este"><option value="">É qual documento?</option>${m.itens.map(i => `<option value="${esc(i.id)}"${i.id === a.item_id ? ' selected' : ''}>${esc(i.descricao)}</option>`).join('')}</select>` : ''}
+          ${a.destino === 'importado' ? '' : `<a class="btn link small" href="/api/v20/controle/anexo/${enc(a.id)}">baixar</a>`}<button type="button" class="btn link small" data-anxdel="${esc(a.id)}">tirar</button></li>`).join('')}</ul>` : ''}
+      </section>
       <label class="fld dw-nota">Nota do mês<input id="dwNota" value="${esc(msgNota)}" maxlength="500" placeholder="Ex.: cliente avisou que manda na segunda"></label>
       <section class="dw-cob"><h3>Cobrança</h3>
         <div class="dw-acoes"><button type="button" class="btn ghost small" data-a="msg">Copiar mensagem com o que falta</button><button type="button" class="btn ghost small" data-a="cobrar">Registrar cobrança</button></div>
@@ -352,6 +360,61 @@
         <div class="dw-acoes">${e.company_id ? `<a class="btn ghost small" href="/empresa?c=${enc(e.company_id)}">Abrir no Saldovera</a>` : ''}<button type="button" class="btn ghost small" data-a="cadastro">Editar cadastro</button></div></section>
       <details class="dw-trilha"><summary>Histórico de alterações</summary><ul>${e.trilha.map(t => `<li><span class="num">${esc(dataBr(t.em))}</span> ${esc(t.por)} · ${esc(t.acao.replace(/^item:.*/, 'documento').replace('mes', 'mês'))}${t.competencia ? ' ' + esc(rotMes(t.competencia)) : ''}</li>`).join('') || '<li class="muted">Sem alterações.</li>'}</ul></details>
       <p class="dw-por-rod muted small">Registrando como <b>${esc(S.por || 'equipe')}</b> · <button type="button" class="btn link small" data-a="nome">alterar</button></p>`;
+    ligarArquivos();
+  }
+  /* arquivos que o cliente mandou: importa o que o Saldovera reconhece e guarda o resto */
+  function ligarArquivos() {
+    const drop = $('dwDrop'), inp = $('dwFiles');
+    if (!drop) return;
+    inp.onchange = () => { carregarArquivos([...inp.files]); inp.value = ''; };
+    drop.addEventListener('dragover', ev => { ev.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', ev => { ev.preventDefault(); drop.classList.remove('over'); carregarArquivos([...ev.dataTransfer.files]); });
+    $('dw').querySelectorAll('[data-anxitem]').forEach(sel => sel.onchange = async () => {
+      try { await post(`/api/v20/controle/anexo/${enc(sel.dataset.anxitem)}/item`, { item_id: sel.value }); toast('Documento marcado como recebido.'); await recarregarParcial(); } catch (x) { toast(x.message, true); } });
+    $('dw').querySelectorAll('[data-anxdel]').forEach(b => b.onclick = async () => {
+      try { await post(`/api/v20/controle/anexo/${enc(b.dataset.anxdel)}/excluir`, {}); toast('Arquivo retirado do mês.'); await recarregarParcial(); } catch (x) { toast(x.message, true); } });
+  }
+  async function carregarArquivos(files) {
+    if (!files.length) return;
+    const e = S.emp, m = e.meses[S.comp], fila = $('dwFila'), cid = e.company_id;
+    const linha = (f, st, txt) => { let li = fila.querySelector(`[data-nome="${CSS.escape(f.name)}"]`); if (!li) { li = document.createElement('li'); li.dataset.nome = f.name; fila.appendChild(li); }
+      li.className = 'st-' + st; li.innerHTML = `<span class="dw-f-n"><b>${esc(f.name)}</b><small>${esc(txt)}</small></span>`; };
+    const formAnexo = (f, extra) => { const fd = new FormData(); fd.append('file', f); fd.append('carteira_id', e.id); fd.append('competencia', S.comp); fd.append('por', S.por || ''); Object.entries(extra).forEach(([k, v]) => fd.append(k, v)); return fd; };
+    const V3 = '/api/v3/company/' + enc(cid);
+    let ok = 0, guardados = 0, erros = 0;
+    for (const f of files) {
+      linha(f, 'lendo', 'lendo…');
+      try {
+        let feito = false;
+        if (cid) {
+          const fi = new FormData(); fi.append('file', f);
+          const idn = await api('/api/v18/company/' + enc(cid) + '/lote/identificar', { method: 'POST', body: fi });
+          if ((idn.tipo === 'bank' || idn.tipo === 'finance') && idn.bank_id && !idn.erro) {
+            if (idn.tipo === 'finance') {
+              const ff = new FormData(); ff.append('file', f); ff.append('confirm_company', 'true'); ff.append('bank_id', idn.bank_id); ff.append('confirm_bank_link', 'true');
+              await api('/api/v4/company/' + enc(cid) + '/sources/finance', { method: 'POST', body: ff });
+            } else {
+              const pf = new FormData(); pf.append('file', f); pf.append('kind', 'bank'); pf.append('bank_id', idn.bank_id); pf.append('action', 'preview');
+              const pv = await api(V3 + '/upload', { method: 'POST', body: pf });
+              if (pv.requires_bank_link) { const lf = new FormData(); lf.append('file', f); lf.append('confirmed_link', 'true'); lf.append('confirmed_hash', pv.sha256); await api(V3 + '/banks/' + enc(idn.bank_id) + '/link-statement', { method: 'POST', body: lf }); }
+              const sf = new FormData(); sf.append('file', f); sf.append('kind', 'bank'); sf.append('bank_id', idn.bank_id); sf.append('confirmed_hash', pv.sha256);
+              await api(V3 + '/upload', { method: 'POST', body: sf });
+            }
+            const item = m.itens.find(i => i.bank_account_id === idn.bank_id && (idn.tipo === 'finance' ? i.tipo === 'financeiro' : i.tipo !== 'financeiro'));
+            const per = idn.inicio && idn.fim ? `${dataBr(idn.inicio)} a ${dataBr(idn.fim)}` : '';
+            await api('/api/v20/controle/anexo', { method: 'POST', body: formAnexo(f, { destino: 'importado', item_id: item ? item.id : '', detalhe: `${idn.tipo === 'finance' ? 'financeiro' : 'extrato'} ${idn.linhas || 0} lançamento(s) ${per}`.trim() }) });
+            linha(f, 'ok', `${idn.tipo === 'finance' ? 'Financeiro' : 'Extrato'} importado na empresa${per ? ' · ' + per : ''}${item ? ' · ' + item.descricao : ''}`); ok++; feito = true;
+          } else if (idn.tipo === 'bank' || idn.tipo === 'finance') {
+            await api('/api/v20/controle/anexo', { method: 'POST', body: formAnexo(f, { detalhe: idn.erro ? 'não importado: ' + idn.erro : 'conta não cadastrada no Saldovera' }) });
+            linha(f, 'aviso', idn.erro ? `Guardado aqui, não importado: ${idn.erro}` : 'Guardado aqui: a conta deste arquivo não está cadastrada na empresa'); guardados++; feito = true;
+          }
+        }
+        if (!feito) { await api('/api/v20/controle/anexo', { method: 'POST', body: formAnexo(f, {}) }); linha(f, 'ok', 'Guardado neste mês — diga abaixo qual documento é'); guardados++; }
+      } catch (x) { linha(f, 'erro', x.message); erros++; }
+    }
+    toast(`${ok} importado(s) na empresa · ${guardados} guardado(s)${erros ? ` · ${erros} com erro` : ''}.`, !!erros);
+    await recarregarParcial();
   }
   function editorItens(e) {
     const it = S.rascunho || e.itens.filter(i => i.ativo).map(i => ({ ...i }));

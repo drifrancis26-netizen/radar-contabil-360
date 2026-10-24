@@ -25,17 +25,38 @@ FISCAL_SECTION={'5000':'SAÍDAS','5001':'SAÍDAS','5002':'SAÍDAS','6000':'SAÍD
 ACCOUNT_NATURE={'408':'C','411':'C','417':'D','2334':'C'}
 
 
+def perfil_da_empresa(regras):
+    """v1.9.9 — regras aprovadas de outra empresa ([{grupo, acumuladores, secao, contas, natureza, operacional}])
+    no mesmo formato do perfil 743: lista de regras, seção de cada acumulador e natureza de cada conta."""
+    rules,section,nature=[],{},{}
+    for r in regras or []:
+        acs=[str(x).strip() for x in r.get('acumuladores') or [] if str(x).strip()]
+        cts=[str(x).strip() for x in r.get('contas') or [] if str(x).strip()]
+        sec='ENTRADAS' if str(r.get('secao','')).upper().startswith('ENT') else 'SAÍDAS'
+        nat='D' if str(r.get('natureza','C')).upper().startswith('D') else 'C'
+        rules.append({'grupo':str(r.get('grupo') or '').strip().upper(),'codigos_fiscais':';'.join(acs),'contas_contabeis':';'.join(cts),
+                      'sinal_fiscal':1,'sinal_contabil':1,'operacional':bool(r.get('operacional',True))})
+        for a in acs:section[a]=sec
+        for c in cts:nature[c]=nat
+    validate_rules(rules)
+    return {'rules':rules,'section':section,'nature':nature}
+
+
 def reconcile_total_period(fiscal:ParsedPDF,contabil:ParsedPDF,*, confirmed_rules:bool,
-                           confirmed_scope:bool, scope_start:str,scope_end:str)->tuple[dict,bytes]:
+                           confirmed_scope:bool, scope_start:str,scope_end:str,perfil=None)->tuple[dict,bytes]:
+    """perfil=None: regras homologadas da empresa 743. perfil=perfil_da_empresa(...): regras aprovadas de outra empresa."""
+    PRESET=perfil['rules'] if perfil else GRAOS_PRESET
+    SECTION=perfil['section'] if perfil else FISCAL_SECTION
+    NATURE=perfil['nature'] if perfil else ACCOUNT_NATURE
     if not confirmed_rules:
-        raise ValidationError('Confirme explicitamente os códigos e a natureza D/C do perfil 743')
+        raise ValidationError('Confirme explicitamente os códigos e a natureza D/C das regras')
     if not confirmed_scope:
         raise ValidationError('Confirme que o fiscal corresponde ao alcance consolidado do contábil. Sem confirmação, não é seguro comparar.')
     if fiscal.kind!='fiscal' or contabil.kind!='contabil':
         raise ValidationError('Origem fiscal e contábil trocadas')
     if fiscal.cnpj!=contabil.cnpj:
         raise ValidationError('CNPJs divergentes entre os relatórios')
-    if fiscal.cnpj!=GRAOS_CNPJ:
+    if perfil is None and fiscal.cnpj!=GRAOS_CNPJ:
         raise ValidationError('Este perfil de contas está homologado somente para a empresa 743. Para outras empresas, configure novas regras antes de executar.')
     if (scope_start,scope_end)!=(fiscal.start,fiscal.end):
         raise ValidationError('Escopo escolhido difere do período total do Resumo por Acumulador')
@@ -45,18 +66,18 @@ def reconcile_total_period(fiscal:ParsedPDF,contabil:ParsedPDF,*, confirmed_rule
         raise ValidationError('Comparativo contábil não contém todos os meses da origem fiscal')
     if len(periods)<2:
         raise ValidationError('Este leitor é para total do período, não comparação mensal')
-    validate_rules(GRAOS_PRESET)
+    validate_rules(PRESET)
     rows=[]
     details=[]
-    for rule in GRAOS_PRESET:
+    for rule in PRESET:
         fiscal_codes=[x.strip() for x in rule['codigos_fiscais'].split(';')]
         accounting_codes=[x.strip() for x in rule['contas_contabeis'].split(';')]
-        fiscal_items=[e for e in fiscal.entries if e['codigo'] in fiscal_codes and e['secao']==FISCAL_SECTION[e['codigo']]]
+        fiscal_items=[e for e in fiscal.entries if e['codigo'] in fiscal_codes and e['secao']==SECTION[e['codigo']]]
         accounting_items=[e for e in contabil.entries if e['codigo'] in accounting_codes and e['competencia'] in periods]
         f=sum((e['valor'] for e in fiscal_items),Decimal(0))*Decimal(rule['sinal_fiscal'])
         c=Decimal('0')
         for e in accounting_items:
-            required=ACCOUNT_NATURE[e['codigo']]
+            required=NATURE[e['codigo']]
             if e['valor'] and not e['natureza']:
                 raise ValidationError(f"Conta {e['codigo']}, {e['competencia']}: sem identificação D/C")
             natural=e['valor'] if not e['natureza'] or e['natureza']==required else -e['valor']
@@ -73,12 +94,12 @@ def reconcile_total_period(fiscal:ParsedPDF,contabil:ParsedPDF,*, confirmed_rule
         for e in accounting_items:
             details.append({'fonte':'contabil','grupo':rule['grupo'],'codigo':e['codigo'],'competencia':e['competencia'],
                             'valor':format(e['valor'],'f'),'natureza':e['natureza'],'pagina':e['pagina'],'linha_y':e['linha_pdf_y']})
-    used_fiscal_codes=set(FISCAL_SECTION)
+    used_fiscal_codes=set(SECTION)
     excluded_fiscal=[{'fonte':'fiscal','codigo':e['codigo'],'secao':e['secao'],
                        'valor':format(e['valor'],'f'),'pagina':e['pagina'],
-                       'motivo':'Acumulador não incluído nas 4 regras do perfil 743'}
+                       'motivo':'Acumulador não incluído nas regras da empresa'}
                      for e in fiscal.entries if e['codigo'] not in used_fiscal_codes]
-    mapped_accounts={c for r in GRAOS_PRESET for c in r['contas_contabeis'].split(';')}
+    mapped_accounts={c for r in PRESET for c in r['contas_contabeis'].split(';')}
     total_account_codes=len({e['codigo'] for e in contabil.entries})
     created=datetime.now(timezone.utc).isoformat()
     manifest={'tipo':'CONFERENCIA_TOTAL_PERIODO_PDF_DOMINIO','versao':'0.5.0',
@@ -91,7 +112,7 @@ def reconcile_total_period(fiscal:ParsedPDF,contabil:ParsedPDF,*, confirmed_rule
               'fontes':[{'tipo':'fiscal','arquivo':fiscal.file,'sha256':fiscal.hash,'paginas':fiscal.pages,
                          'total_entradas':format(fiscal.totals['ENTRADAS'],'f'),'total_saidas':format(fiscal.totals['SAÍDAS'],'f')},
                         {'tipo':'contabil','arquivo':contabil.file,'sha256':contabil.hash,'paginas':contabil.pages}],
-              'regras_aplicadas':[{**r,'natureza_por_conta':{k:ACCOUNT_NATURE[k] for k in r['contas_contabeis'].split(';')}} for r in GRAOS_PRESET],
+              'regras_aplicadas':[{**r,'natureza_por_conta':{k:NATURE[k] for k in r['contas_contabeis'].split(';')}} for r in PRESET],
               'gerado_em_utc':created,'resultado':rows,
               'acumuladores_fiscais_fora_regras':len(excluded_fiscal),
               'contas_contabeis_utilizadas':sorted(mapped_accounts),
@@ -105,7 +126,7 @@ def reconcile_total_period(fiscal:ParsedPDF,contabil:ParsedPDF,*, confirmed_rule
               {'tipo':'FISCAL_SEM_MENSAL','origem':'fiscal','linha':0,'severidade':'INFORMATIVO',
                'detalhe':'Fiscal contém apenas TOTAL DO PERÍODO. Nenhuma diferença mensal foi calculada.'},
               {'tipo':'FORA_ESCOPO','origem':'fiscal','linha':0,'severidade':'ATENÇÃO',
-               'detalhe':f'{len(excluded_fiscal)} acumuladores fiscais fora das 4 regras mapeadas; confira 05_fora_regras_fiscal.csv.'}]
+               'detalhe':f'{len(excluded_fiscal)} acumuladores fiscais fora das {len(PRESET)} regras mapeadas; confira 05_fora_regras_fiscal.csv.'}]
     pack=io.BytesIO()
     with zipfile.ZipFile(pack,'w',compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr('01_comparacao_total_periodo.csv',csv_bytes(summary,['periodo','grupo','fiscal','contabil','diferenca','status']))
@@ -118,5 +139,5 @@ def reconcile_total_period(fiscal:ParsedPDF,contabil:ParsedPDF,*, confirmed_rule
     resp={'rows':rows,'warnings':warnings,'ignored_count':len(excluded_fiscal),'manifest':manifest,'documentCount':0,
           'records':len(fiscal.entries)+len(contabil.entries),'sourceNames':{'fiscal':fiscal.file,'contabil':contabil.file},
           'when':created,'mode':'dominio_pdf_total','period_label':fiscal.start+' a '+fiscal.end,
-          'note':'Conferência parcial do total do período: somente 4 regras. PDF fiscal não tem detalhamento mensal; contábil está consolidado.'}
+          'note':f'Conferência parcial do total do período: somente {len(PRESET)} regras. PDF fiscal não tem detalhamento mensal; contábil está consolidado.'}
     return resp,pack.getvalue()
