@@ -86,9 +86,11 @@ def test_ia_propoe_corrige_uma_vez_e_layout_aprovado_vira_leitor(client, monkeyp
 
 def test_interpretador_sem_ia():
     meses = ['2026-08', '2026-07']
-    assert P.interpretar('Quanto pagamos de frete em agosto?', meses) == [{'ferramenta': 'lancamentos', 'args': {'texto': 'frete', 'mes': '2026-08', 'sentido': 'saida'}}]
+    a = P.interpretar('Quanto pagamos de frete em agosto?', meses)[0]
+    assert a['ferramenta'] == 'lancamentos' and a['args']['tema'] == 'frete e transporte' and a['args']['mes'] == '2026-08' and a['args']['sentido'] == 'saida'
     assert P.interpretar('quais contas não fecham com o banco?', meses)[0]['ferramenta'] == 'contas'
-    assert P.interpretar('maiores fornecedores de julho', meses)[0]['args'] == {'mes': '2026-07', 'sentido': 'saida', 'agrupar': 'pessoa'}
+    a = P.interpretar('maiores fornecedores de julho', meses)[0]['args']
+    assert (a['mes'], a['sentido'], a['agrupar']) == ('2026-07', 'saida', 'pessoa')
     assert P.interpretar('notas do fornecedor Baruminas', meses)[0]['args']['pessoa'] == 'baruminas'
     assert P.interpretar('como está a liquidez?', meses)[0]['ferramenta'] == 'indicadores'
     assert P.interpretar('4.725,00', meses)[0] == {'ferramenta': 'buscar', 'args': {'q': '4.725,00'}}

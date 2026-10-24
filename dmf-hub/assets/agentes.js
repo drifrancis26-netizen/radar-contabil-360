@@ -1,4 +1,4 @@
-/* Saldovera v1.9.6 — tela Agentes: conexão com a IA, autorização por empresa, catálogo e registro de uso. */
+/* Saldovera v1.9.10 — tela Agentes (passo a passo no topo): conexão com a IA, autorização por empresa, catálogo e registro de uso. */
 (function () {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -36,7 +36,7 @@
     if ($('fModelo')) body.modelo = $('fModelo').value.trim();
     if ($('fUrl')) body.url_local = $('fUrl').value.trim();
     if ($('fChave') && $('fChave').value.trim()) body.chave = $('fChave').value.trim();
-    try { S.cfg = await api('/api/v19/ia/config', { method: 'POST', body: JSON.stringify(body) }); S.prov = S.cfg.provedor; renderConexao(); msg('msgConexao', S.cfg.pronta || S.prov === 'desligado' ? 'Salvo.' : 'Salvo. Falta a chave.'); carregarEmpresa(); }
+    try { S.cfg = await api('/api/v19/ia/config', { method: 'POST', body: JSON.stringify(body) }); S.prov = S.cfg.provedor; renderConexao(); carregarEmpresa().catch(() => renderPassos(null)); msg('msgConexao', S.cfg.pronta || S.prov === 'desligado' ? 'Salvo.' : 'Salvo. Falta a chave.'); carregarEmpresa(); }
     catch (e) { msg('msgConexao', e.message, true); }
   }
   async function testar() {
@@ -52,6 +52,7 @@
     $('tEmpresa').textContent = 'Nesta empresa' + (window.DMF && window.DMF.companyName ? ': ' + window.DMF.companyName : '');
     $('swAtivo').checked = e.ativo; $('swMascarar').checked = e.mascarar;
     msg('msgEmpresa', e.disponivel ? 'IA disponível para esta empresa.' : e.motivo, !e.disponivel && e.ativo);
+    renderPassos(e);
   }
   async function salvarEmpresa() {
     try { await api('/api/v19/company/' + enc(cid()) + '/ia', { method: 'POST', body: JSON.stringify({ ativo: $('swAtivo').checked, mascarar: $('swMascarar').checked }) }); await carregarEmpresa(); }
@@ -59,7 +60,7 @@
   }
   const PAP = { 'Classificador': 'classificador', 'Revisor': 'revisor', 'Investigador de diferenças': 'investigador', 'Mensagem ao cliente': 'mensagem', 'Analista financeiro e tributário': 'analista', 'Leitor de layouts': 'leitor', 'Vero — Pergunte ao Saldovera': 'pergunte' };
   const CAT = [
-    ['Vero — Pergunte ao Saldovera', 'Botão "Pergunte ao Vero" no canto de todas as telas da empresa', 'mix', 'Responde perguntas sobre os dados: quanto foi pago de algo, maiores fornecedores, contas que não fecham, notas de um cliente, indicadores. Sem IA atende as perguntas comuns por regras; com IA entende perguntas livres. Só lê.'],
+    ['Vero — Pergunte ao Saldovera', 'Botão "Pergunte ao Vero" no canto de todas as telas da empresa', 'mix', 'Responde perguntas sobre os dados: quanto foi pago de tarifas, impostos, folha ou de um fornecedor, o que falta conciliar, saldos, resumo e comparação entre meses, maiores fornecedores e clientes, notas, indicadores, e explica como usar o Saldovera. Entende continuações ("e em julho?", "só no itaú"). Sem IA responde por regras; com IA entende perguntas livres. Só lê.'],
     ['Leitor de layouts', 'Conciliação → ao importar um arquivo que o Saldovera não conhece → "Ensinar o Saldovera a ler este arquivo"', true, 'A IA escreve a receita de leitura de um extrato ou financeiro novo; o Saldovera lê o arquivo inteiro e só aceita se o saldo fechar. Aprovado, o layout vale nos próximos meses sem IA.'],
     ['Classificador', 'Conciliação → Lançamentos → "Sugerir contas (IA)"', true, 'Sugere a conta dos grupos sem contrapartida, seguindo o plano e as decisões que o escritório já tomou nesta empresa. Aparece como "Sugestão da IA" e só vale depois da sua aprovação.'],
     ['Revisor', 'Conciliação → Lançamentos → "Revisar"', false, 'Antes de exportar: entrada contra despesa, saída contra receita, pagamento na conta de clientes, valor fora do padrão da conta, possível duplicidade.'],
@@ -80,10 +81,25 @@
     $('layouts').innerHTML = r.layouts.length ? `<div class="ag-scroll"><table class="ag-tab"><thead><tr><th>Layout</th><th>Tipo</th><th>Origem</th><th></th></tr></thead><tbody>${r.layouts.map(l => `<tr><td>${esc(l.nome)}<small class="muted"> ${esc(l.id)}</small></td><td>${l.tipo === 'finance' ? 'Financeiro' : 'Extrato'}</td><td>${l.origem === 'embutida' ? 'Vem com o Saldovera' : 'Ensinado em ' + esc(String(l.salvo_em || '').slice(0, 10))}</td><td>${l.origem === 'embutida' ? '' : `<button type="button" class="btn link small" data-del="${esc(l.id)}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum layout ainda.</p>';
     $('layouts').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { try { await api('/api/v19/agentes/layout/' + enc(b.dataset.del), { method: 'DELETE' }); carregarLayouts(); } catch (e) { alert(e.message); } });
   }
+  // v1.9.10: passo a passo com o estado real (o que já está feito e o que falta)
+  function renderPassos(emp) {
+    const c = S.cfg || {}, ligada = c.provedor && c.provedor !== 'desligado', pronta = !!c.pronta;
+    const autor = emp ? emp.ativo : false, disp = emp ? emp.disponivel : false;
+    const st = (ok, txt) => `<span class="ag-st ${ok ? 'ok' : ''}">${ok ? '✓ ' : ''}${esc(txt)}</span>`;
+    const conc = '/conciliar' + (cid() ? '?c=' + enc(cid()) : ''), radar = '/radar' + (cid() ? '?c=' + enc(cid()) : '');
+    $('passos').innerHTML = `
+      <li><b>Escolha a IA e salve</b> ${st(pronta, pronta ? (c.provedor === 'anthropic' ? 'Claude conectado' : 'Modelo local configurado') : ligada ? 'falta a chave ou o endereço' : 'desligada')}
+        <p>No quadro "Conexão com a IA": <b>Claude (Anthropic)</b> com a chave da API (a chave fica só neste computador) ou um <b>modelo local</b> (Ollama/LM Studio). Clique em Salvar e depois em <b>Testar conexão</b>.</p></li>
+      <li><b>Autorize esta empresa</b> ${st(disp, cid() ? (disp ? 'autorizada' : autor ? 'autorizada, mas a IA não está pronta' : 'não autorizada') : 'abra uma empresa')}
+        <p>Cada empresa precisa de autorização própria, porque os dados dela vão para o provedor. Deixe <b>Esconder CNPJ, CPF e números de conta</b> marcado.</p></li>
+      <li><b>Use os botões nas telas</b>
+        <p><a href="${conc}">Conciliação</a>: <b>Sugerir contas (IA)</b> para o que ficou sem contrapartida, <b>Revisar</b> antes de exportar, <b>Mensagem ao cliente</b> para os pendentes e <b>Ensinar o Saldovera a ler este arquivo</b> quando um extrato novo não for reconhecido.
+        <a href="${radar}">Radar 360</a> e Demonstrativos: quadro <b>Analista</b>. Em qualquer tela: <b>Pergunte ao Vero</b>. Tudo que a IA sugere aparece marcado e só vale depois que você aprova.</p></li>`;
+  }
   async function boot() {
     S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
     S.cfg = await api('/api/v19/ia/config'); S.prov = S.cfg.provedor;
-    renderConexao(); renderCatalogo();
+    renderConexao(); renderCatalogo(); renderPassos(null);
     $('btnSalvar').onclick = salvar; $('btnTestar').onclick = testar;
     $('swAtivo').onchange = salvarEmpresa; $('swMascarar').onchange = salvarEmpresa;
     await Promise.all([carregarEmpresa().catch(() => {}), carregarUso().catch(() => {}), carregarLayouts().catch(() => {})]);

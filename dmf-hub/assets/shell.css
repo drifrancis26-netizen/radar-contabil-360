@@ -162,3 +162,14 @@ html.sv-in main{animation:sv-revela var(--dur-2) var(--ease-in) both}
   ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
 }
 @media print{html.sv-wait main{visibility:visible}}
+
+/* v1.9.10 — menu "Mais" para as abas que não cabem */
+.ab-tabs a[hidden]{display:none}
+.ab-more{position:relative;flex:none}
+.ab-more[hidden]{display:none}
+.ab-more-b{display:flex;align-items:center;gap:4px;height:56px;padding:0 12px;background:none;border:0;color:var(--night-ink);font-family:inherit;font-size:var(--fs-sm);font-weight:500;line-height:1;cursor:pointer}
+.ab-more-b:hover,.ab-more-b[aria-expanded="true"]{color:#fff}
+.ab-more-m{position:absolute;right:0;top:calc(100% - 4px);min-width:200px;padding:6px;background:var(--night-2,#13303b);border:1px solid var(--night-3);border-radius:var(--r-md,10px);box-shadow:var(--shadow-pop,0 12px 32px rgba(0,0,0,.3));z-index:60;display:grid}
+.ab-more-m[hidden]{display:none}
+.ab-more-m a{padding:9px 12px;border-radius:8px;color:var(--night-ink);text-decoration:none;font-size:var(--fs-sm);white-space:nowrap}
+.ab-more-m a:hover{background:var(--night-3);color:#fff}

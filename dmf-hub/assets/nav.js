@@ -44,6 +44,31 @@
   el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0F4C5C"/><path d="M31 11.5H19a5.6 5.6 0 0 0 0 11.2h6a5.6 5.6 0 0 1 0 11.2H11.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29.5 30.5l4 4 7.5-8.5" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
     (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
       <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
+  /* v1.9.10: abas que não cabem (notebook de 1366 px) vão para "Mais", em vez de sumir à direita */
+  (function abasQueCabem() {
+    const nav = el.querySelector('.ab-tabs'); if (!nav) return;
+    const links = [...nav.querySelectorAll(':scope > a')];
+    const mais = document.createElement('div'); mais.className = 'ab-more'; mais.hidden = true;
+    mais.innerHTML = '<button type="button" class="ab-more-b" aria-haspopup="true" aria-expanded="false">Mais<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="ab-more-m" role="menu" hidden></div>';
+    nav.after(mais);
+    const btn = mais.querySelector('button'), menu = mais.querySelector('.ab-more-m');
+    const fechar = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+    function encaixar() {
+      links.forEach(a => { a.hidden = false; }); menu.innerHTML = ''; mais.hidden = true; btn.classList.remove('on');
+      if (nav.scrollWidth <= nav.clientWidth + 1) return;
+      mais.hidden = false;
+      for (const a of [...links].reverse()) {
+        if (nav.scrollWidth <= nav.clientWidth + 1) break;
+        if (a.hasAttribute('aria-current')) continue;
+        const c = a.cloneNode(true); c.querySelector('.ab-ind')?.remove(); c.setAttribute('role', 'menuitem'); menu.prepend(c); a.hidden = true;
+      }
+    }
+    btn.onclick = e => { e.stopPropagation(); const abrir = menu.hidden; menu.hidden = !abrir; btn.setAttribute('aria-expanded', String(abrir)); };
+    document.addEventListener('click', e => { if (!mais.contains(e.target)) fechar(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(encaixar, 80); });
+    encaixar(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(encaixar);
+  })();
   const tb = document.getElementById('abTheme');
   const paintTheme = () => { const dark = window.SVTheme && SVTheme.get() === 'dark'; tb.innerHTML = dark ? SUN : MOON; tb.title = dark ? 'Modo claro' : 'Modo escuro'; tb.setAttribute('aria-label', tb.title); };
   // v1.9.4: a troca claro/escuro é um esmaecimento curto (View Transitions), não um corte seco
