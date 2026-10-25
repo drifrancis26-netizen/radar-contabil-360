@@ -78,7 +78,7 @@
     $('closeList').innerHTML = d.itens.map(i => {
       const m = i.marcacao, st = i.status;
       const quem = m ? `${NOME[m.status] || ''}${m.responsavel ? ' por ' + esc(m.responsavel) : ''} em ${esc(br(String(m.em).slice(0, 10)))}${m.nota ? ' · ' + esc(m.nota) : ''}` : '';
-      const det = [i.detalhe ? esc(i.detalhe) : '', quem].filter(Boolean).join('<br>');
+      const det = [i.detalhe ? esc(i.detalhe).replace(/\n/g, '<br>') : '', quem].filter(Boolean).join('<br>');
       const acao = m ? `<button type="button" class="lnk" data-undo="${i.key}">Desfazer marcação</button>`
         : (st === 'ok' ? '' : `<button type="button" class="lnk" data-mark="${i.key}">${i.tipo === 'manual' ? 'Marcar feito' : 'Marcar'}</button>`);
       return `<li class="st-${st}"><span class="ck" title="${esc(NOME[st] || st)}">${ICO[st] || ''}</span>

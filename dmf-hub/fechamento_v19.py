@@ -239,7 +239,8 @@ def _auto(db, cid, comp):
         c = next(c for c in confs if c['status'] == 'divergente')
         st['saldo_banco'] = ('divergente', f'{c["banco"]}: {c["detalhe"]}')
     elif all(c['status'] == 'ok' for c in confs):
-        st['saldo_banco'] = ('ok', ' · '.join(f'{c["banco"]}: {c["detalhe"]}' for c in confs))
+        # v1.9.12: uma conta por linha (a tela mostra cada linha separada; antes era um parágrafo corrido)
+        st['saldo_banco'] = ('ok', '\n'.join(f'{c["banco"]}: {c["detalhe"]}' for c in confs))
     else:
         c = next(c for c in confs if c['status'] != 'ok')
         st['saldo_banco'] = ('pendente', f'{c["banco"]}: {c["detalhe"]}')

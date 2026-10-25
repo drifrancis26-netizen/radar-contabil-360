@@ -100,3 +100,10 @@ def test_selos_usam_o_menor_tamanho_da_escala():
 def test_sem_transition_all_nas_telas_atuais():
     ruins = [n for n in TELAS_ATUAIS if re.search(r'transition:\s*all\b', _css(f'{n}.css'))]
     assert not ruins, ruins
+
+
+def test_painel_mostra_uma_conta_por_linha_no_saldo_do_banco():
+    py = (ASSETS.parent / 'fechamento_v19.py').read_text(encoding='utf-8')
+    assert """st['saldo_banco'] = ('ok', '\\n'.join(""" in py
+    js = (ASSETS / 'inicio.js').read_text(encoding='utf-8')
+    assert "esc(i.detalhe).replace(/\\n/g, '<br>')" in js
