@@ -245,7 +245,9 @@ def identidade(textos):
     tit = _TITULAR.search(txt)
     meta = {'account': contas[0] if contas else '', 'branch': ag.group(1) if ag else '', 'cnpj': cnpjs[0] if cnpjs else '',
             'compe': compe.group(1) if compe else '', 'company_detected': tit.group(1).strip() if tit else ''}
-    meta['bank'] = BANCOS.get(meta['compe'], 'IMPORTADOR UNIVERSAL') if meta['compe'] else 'IMPORTADOR UNIVERSAL'
+    # banco não identificado fica vazio: um nome genérico seria comparado com o nome da conta cadastrada e recusaria
+    # um extrato correto (a conta, a agência e o CNPJ continuam conferidos)
+    meta['bank'] = BANCOS.get(meta['compe'], '') if meta['compe'] else ''
     return meta
 
 
@@ -909,7 +911,8 @@ def ler_pdf_bytes(raw, tipo):
 def abrir_erro(e, formato):
     """Arquivo que não abre: senha ou corrompido (mensagens próprias; ensinar layout não resolve)."""
     nome = type(e).__name__
-    if re.search(r'Password|Encrypt', nome + str(e), re.I):
+    pistas = ' '.join(repr(x) for x in (e, e.__cause__, e.__context__, *getattr(e, 'args', ())) if x is not None)
+    if re.search(r'Password|Encrypt', nome + ' ' + pistas, re.I):
         return ArquivoIlegivel(f'O {formato} está protegido por senha. Gere o arquivo de novo sem senha (ou abra e salve uma cópia sem '
                                'proteção) e importe outra vez.', 'senha')
     return ArquivoIlegivel(f'Não foi possível abrir o {formato}: o arquivo parece corrompido ou incompleto ({nome}). Baixe ou exporte de novo.',
