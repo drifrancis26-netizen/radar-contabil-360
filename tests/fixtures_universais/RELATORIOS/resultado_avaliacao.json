@@ -1,0 +1,772 @@
+{
+  "resumo": {
+    "total_casos": 84,
+    "executados": 84,
+    "aprovados": 84,
+    "falhas": 0,
+    "falhas_criticas": 0,
+    "nao_testados": 0,
+    "cobertura_pct": 100.0,
+    "tempo_mediano_ms": 6.25,
+    "tempo_p95_ms": 379.4,
+    "alerta": "Aprovação de testes sintéticos não comprova compatibilidade universal com documentos bancários reais."
+  },
+  "testes": [
+    {
+      "id": "T001",
+      "arquivo": "EXTRATOS/PDF/B01_santander_linhas_com_saldo.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 481.8
+    },
+    {
+      "id": "T002",
+      "arquivo": "EXTRATOS/PDF/B02_itau_razao_social_colunas.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 218.8
+    },
+    {
+      "id": "T003",
+      "arquivo": "EXTRATOS/PDF/B03_bradesco_debito_credito.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 262.7
+    },
+    {
+      "id": "T004",
+      "arquivo": "EXTRATOS/PDF/B04_banco_brasil_valor_DC.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 311.8
+    },
+    {
+      "id": "T005",
+      "arquivo": "EXTRATOS/PDF/B05_caixa_valor_parenteses.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 306.8
+    },
+    {
+      "id": "T006",
+      "arquivo": "EXTRATOS/PDF/B06_inter_paginado_historico.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 379.4
+    },
+    {
+      "id": "T007",
+      "arquivo": "EXTRATOS/PDF/B07_sicredi_milhar_espacos.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 224.8
+    },
+    {
+      "id": "T008",
+      "arquivo": "EXTRATOS/PDF/B08_sicoob_sem_sinal_explicito.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 235.8
+    },
+    {
+      "id": "T009",
+      "arquivo": "EXTRATOS/PDF/B09_nubank_ordem_decrescente.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 200.5
+    },
+    {
+      "id": "T010",
+      "arquivo": "EXTRATOS/PDF/B10_c6_paisagem_largura.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 299.8
+    },
+    {
+      "id": "T011",
+      "arquivo": "EXTRATOS/PDF/B11_btg_conta_corrente_saldo.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 174.0
+    },
+    {
+      "id": "T012",
+      "arquivo": "EXTRATOS/PDF/B12_safra_linhas_continuacao.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 298.0
+    },
+    {
+      "id": "T013",
+      "arquivo": "EXTRATOS/PDF/B13_pdf_dez_jan_virada_ano.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 83.4
+    },
+    {
+      "id": "T014",
+      "arquivo": "EXTRATOS/PDF/B14_pdf_duas_contas_mesmo_arquivo.pdf",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 195.2
+    },
+    {
+      "id": "T015",
+      "arquivo": "EXTRATOS/PDF/B15_pdf_cnpj_titular_incompativel.pdf",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 254.3
+    },
+    {
+      "id": "T016",
+      "arquivo": "EXTRATOS/PDF/B16_pdf_saldo_final_errado.pdf",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 199.9
+    },
+    {
+      "id": "T017",
+      "arquivo": "EXTRATOS/PDF/B17_pdf_imagem_sem_texto.pdf",
+      "esperado": "review",
+      "observado": "review",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.9
+    },
+    {
+      "id": "T018",
+      "arquivo": "FINANCEIROS/PDF/F01_relatorio_financeiro_entradas_saidas.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 188.2
+    },
+    {
+      "id": "T019",
+      "arquivo": "FINANCEIROS/PDF/F02_financeiro_valores_DC.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 158.1
+    },
+    {
+      "id": "T020",
+      "arquivo": "FINANCEIROS/PDF/F03_financeiro_valor_liquido.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 155.0
+    },
+    {
+      "id": "T021",
+      "arquivo": "FINANCEIROS/PDF/F04_financeiro_linhas_multiplas_paginas.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 578.7
+    },
+    {
+      "id": "T022",
+      "arquivo": "FINANCEIROS/PDF/F05_financeiro_competencia_e_titulos.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 198.0
+    },
+    {
+      "id": "T023",
+      "arquivo": "FINANCEIROS/PDF/F06_financeiro_total_incoerente.pdf",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 181.9
+    },
+    {
+      "id": "T024",
+      "arquivo": "FINANCEIROS/PDF/F07_financeiro_dezembro_janeiro.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 112.6
+    },
+    {
+      "id": "T025",
+      "arquivo": "FINANCEIROS/PDF/F08_financeiro_ordem_decrescente.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 211.0
+    },
+    {
+      "id": "T026",
+      "arquivo": "EXTRATOS/OFX/O01_santander_ofx_sgml_102.ofx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 6.0
+    },
+    {
+      "id": "T027",
+      "arquivo": "EXTRATOS/OFX/O02_itau_ofx_com_fuso.ofx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.3
+    },
+    {
+      "id": "T028",
+      "arquivo": "EXTRATOS/OFX/O03_bradesco_ofx_xml_203.ofx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.3
+    },
+    {
+      "id": "T029",
+      "arquivo": "EXTRATOS/OFX/O04_inter_ofx_xml_203.ofx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.1
+    },
+    {
+      "id": "T030",
+      "arquivo": "EXTRATOS/OFX/O05_sicoob_ofx_sgml_102.ofx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.0
+    },
+    {
+      "id": "T031",
+      "arquivo": "EXTRATOS/OFX/O06_ofx_fitid_duplicado_conflitante.ofx",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 0.4
+    },
+    {
+      "id": "T032",
+      "arquivo": "EXTRATOS/OFX/O07_ofx_truncado.ofx",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 0.1
+    },
+    {
+      "id": "T033",
+      "arquivo": "EXTRATOS/OFX/O08_ofx_virada_exercicio.ofx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 0.4
+    },
+    {
+      "id": "T034",
+      "arquivo": "EXTRATOS/CSV/C01_ponto_virgula_brl.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.6
+    },
+    {
+      "id": "T035",
+      "arquivo": "EXTRATOS/CSV/C02_virgula_dados_entre_aspas.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.4
+    },
+    {
+      "id": "T036",
+      "arquivo": "EXTRATOS/CSV/C03_tab_utf8_bom.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.6
+    },
+    {
+      "id": "T037",
+      "arquivo": "EXTRATOS/CSV/C04_cp1252_acentos.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.2
+    },
+    {
+      "id": "T038",
+      "arquivo": "EXTRATOS/CSV/C05_formato_US_decimal_ponto.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.2
+    },
+    {
+      "id": "T039",
+      "arquivo": "EXTRATOS/CSV/C06_valor_dc_em_coluna.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.1
+    },
+    {
+      "id": "T040",
+      "arquivo": "EXTRATOS/CSV/C07_valor_negativo_sufixo.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.3
+    },
+    {
+      "id": "T041",
+      "arquivo": "EXTRATOS/CSV/C08_negativos_parenteses.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.1
+    },
+    {
+      "id": "T042",
+      "arquivo": "EXTRATOS/CSV/C09_sem_cabecalho.csv",
+      "esperado": "review",
+      "observado": "review",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.3
+    },
+    {
+      "id": "T043",
+      "arquivo": "EXTRATOS/CSV/C10_linhas_introducao_e_rodape.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.3
+    },
+    {
+      "id": "T044",
+      "arquivo": "EXTRATOS/CSV/C11_retroativo_dez_jan.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 0.8
+    },
+    {
+      "id": "T045",
+      "arquivo": "EXTRATOS/CSV/C12_valor_decimal_ambiguidade.csv",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.3
+    },
+    {
+      "id": "T046",
+      "arquivo": "EXTRATOS/CSV/C13_extrato_10000_linhas_stress.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 667.0
+    },
+    {
+      "id": "T047",
+      "arquivo": "FINANCEIROS/CSV/FC01_faturamento_entradas_saidas.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.4
+    },
+    {
+      "id": "T048",
+      "arquivo": "FINANCEIROS/CSV/FC02_liquidos_e_categorias.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.5
+    },
+    {
+      "id": "T049",
+      "arquivo": "FINANCEIROS/CSV/FC03_recebimentos_titulos.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.6
+    },
+    {
+      "id": "T050",
+      "arquivo": "FINANCEIROS/CSV/FC04_planilha_legacy_cp1252.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.9
+    },
+    {
+      "id": "T051",
+      "arquivo": "FINANCEIROS/CSV/FC05_multicompetencias.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.0
+    },
+    {
+      "id": "T052",
+      "arquivo": "FINANCEIROS/CSV/FC06_reverso_e_duplicidade.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.8
+    },
+    {
+      "id": "T053",
+      "arquivo": "FINANCEIROS/CSV/FC07_valor_duas_casas_invalido.csv",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.2
+    },
+    {
+      "id": "T054",
+      "arquivo": "FINANCEIROS/CSV/FC08_historico_com_separador.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.0
+    },
+    {
+      "id": "T055",
+      "arquivo": "FINANCEIROS/CSV/FC09_valores_negativos_e_totais.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.9
+    },
+    {
+      "id": "T056",
+      "arquivo": "EXTRATOS/TXT/T01_banco_largura_fixa.txt",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.6
+    },
+    {
+      "id": "T057",
+      "arquivo": "EXTRATOS/TXT/T02_banco_pipe.txt",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.2
+    },
+    {
+      "id": "T058",
+      "arquivo": "EXTRATOS/TXT/T03_banco_D_C_espacos.txt",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 4.0
+    },
+    {
+      "id": "T059",
+      "arquivo": "EXTRATOS/TXT/T04_banco_fora_ordem.txt",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 4.2
+    },
+    {
+      "id": "T060",
+      "arquivo": "FINANCEIROS/TXT/FT01_relatorio_financeiro_pipe.txt",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.7
+    },
+    {
+      "id": "T061",
+      "arquivo": "FINANCEIROS/TXT/FT02_financeiro_colunas_alinhadas.txt",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.4
+    },
+    {
+      "id": "T062",
+      "arquivo": "EXTRATOS/XLSX/X01_extrato_conta_corrente.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 169.5
+    },
+    {
+      "id": "T063",
+      "arquivo": "EXTRATOS/XLSX/X02_extrato_duas_colunas.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 19.6
+    },
+    {
+      "id": "T064",
+      "arquivo": "EXTRATOS/XLSX/X03_valor_dc.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 9.8
+    },
+    {
+      "id": "T065",
+      "arquivo": "EXTRATOS/XLSX/X04_data_excel_e_cabecalho_deslocado.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 11.1
+    },
+    {
+      "id": "T066",
+      "arquivo": "EXTRATOS/XLSX/X05_resumo_aba_nao_importar.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 13.0
+    },
+    {
+      "id": "T067",
+      "arquivo": "EXTRATOS/XLSX/X06_1200_linhas_lote.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 206.3
+    },
+    {
+      "id": "T068",
+      "arquivo": "FINANCEIROS/XLSX/FX01_financeiro_simples.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 6.3
+    },
+    {
+      "id": "T069",
+      "arquivo": "FINANCEIROS/XLSX/FX02_financeiro_entradas_saidas.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 7.7
+    },
+    {
+      "id": "T070",
+      "arquivo": "FINANCEIROS/XLSX/FX03_financeiro_com_aba_resumo.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 8.6
+    },
+    {
+      "id": "T071",
+      "arquivo": "FINANCEIROS/XLSX/FX04_financeiro_acumulado_exercicios.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 10.4
+    },
+    {
+      "id": "T072",
+      "arquivo": "FINANCEIROS/XLSX/FX05_financeiro_datas_reais.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 6.2
+    },
+    {
+      "id": "T073",
+      "arquivo": "FINANCEIROS/XLSX/FX06_financeiro_coluna_DC.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 7.3
+    },
+    {
+      "id": "T074",
+      "arquivo": "FINANCEIROS/XLSX/FX07_financeiro_ano_inteiro_lote.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 44.6
+    },
+    {
+      "id": "T075",
+      "arquivo": "EXTRATOS/PDF/B18_pdf_150_movimentos_paginado.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1305.2
+    },
+    {
+      "id": "T076",
+      "arquivo": "EXTRATOS/CSV/C14_historico_csv_injecao_formula.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 2.5
+    },
+    {
+      "id": "T077",
+      "arquivo": "EXTRATOS/CSV/C15_data_calendario_invalida.csv",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.5
+    },
+    {
+      "id": "T078",
+      "arquivo": "EXTRATOS/CSV/C16_conta_trocada_no_meio.csv",
+      "esperado": "reject",
+      "observado": "reject",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 1.8
+    },
+    {
+      "id": "T079",
+      "arquivo": "FINANCEIROS/PDF/F09_contas_a_pagar_nao_liquidadas.pdf",
+      "esperado": "review",
+      "observado": "review",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 129.8
+    },
+    {
+      "id": "T080",
+      "arquivo": "FINANCEIROS/PDF/F10_relacao_liquidos_folha_individual.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 97.9
+    },
+    {
+      "id": "T081",
+      "arquivo": "FINANCEIROS/PDF/F11_relatorio_bruto_retencoes_liquido.pdf",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 74.8
+    },
+    {
+      "id": "T082",
+      "arquivo": "FINANCEIROS/CSV/FC10_cancelados_nao_sao_movimentos.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 3.1
+    },
+    {
+      "id": "T083",
+      "arquivo": "FINANCEIROS/XLSX/FX08_financeiro_banco_por_linha.xlsx",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 7.3
+    },
+    {
+      "id": "T084",
+      "arquivo": "FINANCEIROS/CSV/FC11_competencias_anteriores_atrasadas.csv",
+      "esperado": "accept",
+      "observado": "accept",
+      "resultado": "APROVADO",
+      "erros": [],
+      "tempo_ms": 0.7
+    }
+  ]
+}
