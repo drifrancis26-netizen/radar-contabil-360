@@ -13,7 +13,7 @@ from xml.etree import ElementTree as ET
 from typing import Any
 import pdfplumber
 # v2.0.1: o importador universal decide entre "revisão" (pode ser válido, precisa de pessoa) e "bloqueio" (inconsistente)
-from importador_universal import RevisaoNecessaria, Bloqueado
+from importador_universal import RevisaoNecessaria, Bloqueado, ArquivoIlegivel, abrir_erro
 
 MAX_BYTES=15*1024*1024
 NS={'m':'http://schemas.openxmlformats.org/spreadsheetml/2006/main','r':'http://schemas.openxmlformats.org/officeDocument/2006/relationships'}
@@ -66,7 +66,10 @@ def xlsx_rows(data:bytes):
                     cells[idx]=val
                 if cells: rows.append([cells.get(i,'') for i in range(min(max(cells)+1,35))])
             return rows
-    except BadZipFile as e:raise ValueError('Arquivo XLSX inválido') from e
+    except BadZipFile as e:
+        if data[:8]==b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
+            raise ArquivoIlegivel('Planilha protegida por senha ou no formato antigo .xls: abra no Excel e salve uma cópia .xlsx sem senha.','senha') from e
+        raise ArquivoIlegivel('Arquivo XLSX corrompido ou incompleto: exporte a planilha de novo.','corrompido') from e
 
 def csv_rows(data:bytes):
     try:txt=data.decode('utf-8-sig')
@@ -123,7 +126,7 @@ def _pdf_text(raw):
     try:
         with pdfplumber.open(io.BytesIO(raw)) as pdf:
             pages=[p.extract_text(layout=False) or '' for p in pdf.pages]
-    except Exception as e:raise ValueError('Não foi possível abrir PDF nativo: '+type(e).__name__)
+    except Exception as e:raise abrir_erro(e,'PDF') from e
     txt='\n'.join(pages)
     if len(txt.strip())<70:raise RevisaoNecessaria('PDF sem texto extraível (imagem digitalizada): requer OCR supervisionado, não habilitado. Nada foi importado.')
     return pages
@@ -358,7 +361,7 @@ def identify_document(raw,filename):
     try:
         with pdfplumber.open(io.BytesIO(raw)) as pdf:
             text=' '.join((p.extract_text(layout=False) or '') for p in pdf.pages[:2]).upper()
-    except Exception as e:raise ValueError('Não foi possível abrir PDF nativo: '+type(e).__name__)
+    except Exception as e:raise abrir_erro(e,'PDF') from e
     from bank_adapters import is_itau_lancamentos
     if is_itau_lancamentos(text):return {'kind':'bank','name':'Extrato Itaú PDF','confidence':'CABEÇALHO'}
     from bank_adapters import is_bradesco_extrato
@@ -401,7 +404,7 @@ def parse_bank_ofx(raw:bytes):
     up=txt.upper()
     # v2.0.1: arquivo cortado no meio (download interrompido) não pode virar extrato "completo"
     if '</OFX>' not in up or ('<BANKTRANLIST>' in up and '</BANKTRANLIST>' not in up):
-        raise Bloqueado('OFX truncado ou incompleto (falta o fechamento do arquivo): baixe o extrato de novo. Nada foi importado.')
+        raise Bloqueado('OFX truncado ou incompleto (falta o fechamento do arquivo): baixe o extrato de novo. Nada foi importado.','arquivo')
     if '<STMTTRN>' not in txt.upper():
         raise ValueError('Este OFX não tem nenhuma movimentação no período (o banco gerou o arquivo vazio). Se a conta não teve movimento, não é preciso importar.')
     # v1.9.5: Bradesco grava TRNAMT/BALAMT com vírgula decimal ("22000,00", "-21418,54")
@@ -419,7 +422,7 @@ def parse_bank_ofx(raw:bytes):
         if not re.fullmatch(r'\d{8}(?:\d{6})?.*',dt):raise Bloqueado('Data OFX inválida')
         if not re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amount):raise ValueError('TRNAMT não monetário/exato')
         if not fitid:raise ValueError('Movimento sem FITID: não é possível garantir unicidade')
-        if fitid in seen:raise Bloqueado('FITID duplicado dentro do OFX: duas transações com o mesmo identificador. Baixe o extrato de novo ou confira com o banco.')
+        if fitid in seen:raise Bloqueado('FITID duplicado dentro do OFX: duas transações com o mesmo identificador. Baixe o extrato de novo ou confira com o banco.','arquivo')
         seen.add(fitid)
         try:d=datetime.strptime(dt[:8],'%Y%m%d').strftime('%Y-%m-%d')
         except ValueError as e:raise ValueError('Data OFX inválida') from e

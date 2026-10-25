@@ -39,7 +39,19 @@ class RevisaoNecessaria(ValueError):
 
 
 class Bloqueado(ValueError):
-    """O arquivo é inconsistente ou arriscado: não pode ser importado como está."""
+    """O arquivo é inconsistente ou arriscado: não pode ser importado como está.
+    codigo: 'prova' (saldo/totais não fecham — pode ser leitura errada de um layout novo), 'identidade' (conta/CNPJ),
+    'dados' (data inexistente, separadores, valor malformado), 'arquivo' (OFX truncado, FITID repetido)."""
+    def __init__(self, msg, codigo='dados'):
+        super().__init__(msg)
+        self.codigo = codigo
+
+
+class ArquivoIlegivel(ValueError):
+    """O arquivo não abre: corrompido ('corrompido') ou protegido por senha ('senha'). Ensinar o layout não resolve."""
+    def __init__(self, msg, codigo='corrompido'):
+        super().__init__(msg)
+        self.codigo = codigo
 
 
 def _sem_acento(s):
@@ -224,10 +236,10 @@ def identidade(textos):
         if len(d) >= 4 and d not in [re.sub(r'\D', '', c).lstrip('0') for c in contas]:
             contas.append(m.group(1))
     if len(contas) > 1:
-        raise Bloqueado(f'O arquivo traz mais de uma conta ({", ".join(contas)}): separe por conta antes de importar.')
+        raise Bloqueado(f'O arquivo traz mais de uma conta ({", ".join(contas)}): separe por conta antes de importar.', 'identidade')
     cnpjs = sorted({re.sub(r'\D', '', m.group(1)) for m in _CNPJ.finditer(txt)})
     if len(cnpjs) > 1:
-        raise Bloqueado('O arquivo traz mais de um CNPJ de titular: não é possível importar como um documento só.')
+        raise Bloqueado('O arquivo traz mais de um CNPJ de titular: não é possível importar como um documento só.', 'identidade')
     ag = _AG.search(txt)
     compe = _COMPE.search(txt)
     tit = _TITULAR.search(txt)
@@ -266,14 +278,14 @@ def fechar(itens, ctrl, tipo, avisos, sinal_pelo_saldo=False):
             if v is None:
                 if not sinal_pelo_saldo or abs(delta) != it.get('mag'):
                     raise Bloqueado(f'Linha {it["linha"]}: o saldo impresso não fecha com o valor {_br(it.get("mag") or Z)} '
-                                    f'em nenhum sentido. Leitura ou documento inconsistente.')
+                                    f'em nenhum sentido. Leitura ou documento inconsistente.', 'prova')
                 it['valor'] = delta
             elif delta != v:
                 raise Bloqueado(f'Linha {it["linha"]}: saldo impresso {_br(it["saldo"])} não fecha com o saldo anterior '
-                                f'{_br(prev)} e o movimento {_br(v)}. Leitura ou documento inconsistente.')
+                                f'{_br(prev)} e o movimento {_br(v)}. Leitura ou documento inconsistente.', 'prova')
             prev = it['saldo']
         if ctrl.get('saldo_final') is not None and ctrl['saldo_final'] != prev:
-            raise Bloqueado(f'Saldo final impresso ({_br(ctrl["saldo_final"])}) diferente do saldo da última linha ({_br(prev)}).')
+            raise Bloqueado(f'Saldo final impresso ({_br(ctrl["saldo_final"])}) diferente do saldo da última linha ({_br(prev)}).', 'prova')
     elif any(i['valor'] is None for i in itens):
         raise RevisaoNecessaria('Há movimentos sem sentido (entrada ou saída) definido e o arquivo não traz saldo para provar.')
     soma = sum((i['valor'] for i in itens), Z)
@@ -281,14 +293,14 @@ def fechar(itens, ctrl, tipo, avisos, sinal_pelo_saldo=False):
     deb = -sum((i['valor'] for i in itens if i['valor'] < 0), Z)
     if si is not None and ctrl.get('saldo_final') is not None and si + soma != ctrl['saldo_final']:
         raise Bloqueado(f'Saldo inicial {_br(si)} + movimentos {_br(soma)} = {_br(si + soma)}, mas o saldo final impresso é '
-                        f'{_br(ctrl["saldo_final"])}. Nada foi ajustado: confira o documento.')
+                        f'{_br(ctrl["saldo_final"])}. Nada foi ajustado: confira o documento.', 'prova')
     for k, calc, rot in (('total_creditos', cred, 'entradas'), ('total_debitos', deb, 'saídas')):
         if ctrl.get(k) is not None and abs(ctrl[k]) != calc:
-            raise Bloqueado(f'Total de {rot} impresso ({_br(abs(ctrl[k]))}) diferente da soma das linhas ({_br(calc)}).')
+            raise Bloqueado(f'Total de {rot} impresso ({_br(abs(ctrl[k]))}) diferente da soma das linhas ({_br(calc)}).', 'prova')
     if ctrl.get('total_liquido') is not None and ctrl['total_liquido'] != soma:
-        raise Bloqueado(f'Total líquido impresso ({_br(ctrl["total_liquido"])}) diferente da soma das linhas ({_br(soma)}).')
+        raise Bloqueado(f'Total líquido impresso ({_br(ctrl["total_liquido"])}) diferente da soma das linhas ({_br(soma)}).', 'prova')
     if ctrl.get('quantidade') is not None and ctrl['quantidade'] != len(itens):
-        raise Bloqueado(f'O documento diz {ctrl["quantidade"]} movimentos, mas {len(itens)} foram lidos.')
+        raise Bloqueado(f'O documento diz {ctrl["quantidade"]} movimentos, mas {len(itens)} foram lidos.', 'prova')
     provas = [p for p, ok in (('saldo por linha', tem_saldo), ('saldo inicial e final', si is not None and ctrl.get('saldo_final') is not None),
                               ('totais impressos', any(k in ctrl for k in ('total_creditos', 'total_debitos', 'total_liquido', 'quantidade')))) if ok]
     if provas:
@@ -654,7 +666,7 @@ def ler_tabela(linhas, tipo, formato, xlsx=False):
     if tipo == 'bank' and jconta is not None:
         cs = {re.sub(r'\D', '', x.get('conta', '')).lstrip('0') for x in itens if x.get('conta')}
         if len(cs) > 1:
-            raise Bloqueado('O extrato mistura contas diferentes nas linhas.')
+            raise Bloqueado('O extrato mistura contas diferentes nas linhas.', 'identidade')
         if cs and not meta.get('account'):
             meta['account'] = next(x['conta'] for x in itens if x.get('conta'))
     if tipo == 'finance' and re.search(r'PREVIST|SEM BAIXA|EM ABERTO|NAO LIQUIDAD', _n(' '.join(soltos))):
@@ -890,5 +902,15 @@ def ler_pdf_bytes(raw, tipo):
             return ler_pdf(pdf.pages, tipo)
     except (RevisaoNecessaria, Bloqueado):
         raise
-    except Exception as e:      # PDF corrompido
-        raise Bloqueado('Não foi possível abrir o PDF: ' + type(e).__name__) from e
+    except Exception as e:
+        raise abrir_erro(e, 'PDF') from e
+
+
+def abrir_erro(e, formato):
+    """Arquivo que não abre: senha ou corrompido (mensagens próprias; ensinar layout não resolve)."""
+    nome = type(e).__name__
+    if re.search(r'Password|Encrypt', nome + str(e), re.I):
+        return ArquivoIlegivel(f'O {formato} está protegido por senha. Gere o arquivo de novo sem senha (ou abra e salve uma cópia sem '
+                               'proteção) e importe outra vez.', 'senha')
+    return ArquivoIlegivel(f'Não foi possível abrir o {formato}: o arquivo parece corrompido ou incompleto ({nome}). Baixe ou exporte de novo.',
+                           'corrompido')
