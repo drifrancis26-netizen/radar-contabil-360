@@ -521,7 +521,8 @@ def process(raw,filename,kind):
         hit=_CACHE.get(key)
         if hit and now-hit[0]<_CACHE_TTL:
             _CACHE.move_to_end(key);return _copy.deepcopy(hit[1])
-    result=_process_sem_cache(raw,filename,kind)
+    import ensinar_v202 as _E
+    result=_E.com_modelos(raw,filename,kind,lambda:_process_sem_cache(raw,filename,kind))
     with _CACHE_LOCK:
         _CACHE[key]=(now,_copy.deepcopy(result))
         while len(_CACHE)>_CACHE_MAX:_CACHE.popitem(last=False)

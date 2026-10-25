@@ -34,7 +34,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   async function api(url, opt = {}) {
     const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...opt, headers: { ...(opt.body && !(opt.body instanceof FormData) ? { 'content-type': 'application/json' } : {}), 'x-dmf-csrf': S.csrf, ...(opt.headers || {}) } });
     const b = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Falha na operação');
+    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : (b.detail && b.detail.mensagem) || 'Falha na operação');
     return b;
   }
   const post = (url, obj) => api(url, { method: 'POST', body: JSON.stringify({ por: S.por, ...obj }) });

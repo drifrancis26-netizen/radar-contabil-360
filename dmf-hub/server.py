@@ -510,6 +510,8 @@ from apuracao_v200 import router as apuracao_v200_router
 app.include_router(apuracao_v200_router)
 from calendario_v200 import router as calendario_v200_router
 app.include_router(calendario_v200_router)
+from ensinar_v202 import router as ensinar_v202_router     # v2.0.2: ensinar a ler um arquivo que falhou
+app.include_router(ensinar_v202_router)
 
 @app.get("/calendario")
 async def calendario_page():

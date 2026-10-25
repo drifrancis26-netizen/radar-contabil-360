@@ -40,7 +40,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
     const body = await r.json().catch(() => ({ detail: 'Resposta inválida do servidor' }));
     if (r.status === 403 && /sess/i.test(String(body.detail))) await bootstrap();
-    if (!r.ok) { const e = new Error(typeof body.detail === 'string' ? body.detail : (body.detail && body.detail.mensagem) || 'Não foi possível concluir a operação'); e.status = r.status; throw e; }
+    if (!r.ok) { const d = body.detail; const e = new Error(typeof d === 'string' ? d : (d && d.mensagem) || 'Não foi possível concluir a operação'); e.status = r.status;
+      if (d && typeof d === 'object') { e.codigo = d.codigo; e.pode_ensinar = !!d.pode_ensinar; e.titulo = d.titulo; } throw e; }
     return body;
   }
   let toastTimer;

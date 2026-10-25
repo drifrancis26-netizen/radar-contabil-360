@@ -69,7 +69,7 @@ def biblioteca():
         for f in sorted(_pasta().glob('*.json')):
             try:
                 r = json.loads(f.read_text(encoding='utf-8'))
-                if r.get('id') and (r.get('linha') or r.get('colunas') or r.get('csv_colunas')):
+                if r.get('id') and (r.get('linha') or r.get('colunas') or r.get('csv_colunas') or (r.get('modo') == 'mapa' and r.get('mapa'))):
                     salvas.append({**r, 'origem': r.get('origem', 'aprovada')})
             except Exception:
                 continue
@@ -83,6 +83,8 @@ def achar(texto_inicio):
     """Receita cuja assinatura aparece no começo do arquivo (texto das 2 primeiras páginas)."""
     t = texto_inicio.upper()
     for r in biblioteca():
+        if r.get('modo') == 'mapa':        # v2.0.2: modelos ensinados são achados pelo cabeçalho inteiro (ensinar_v202)
+            continue
         ass = [a.upper() for a in r.get('assinatura') or [] if a]
         if ass and all(a in t for a in ass):
             return r
@@ -305,6 +307,9 @@ def _itens_csv(receita, raw):
 def aplicar(receita, raw, nome='arquivo'):
     """Lê o arquivo com a receita. Devolve o mesmo formato dos leitores nativos ({'kind','rows','metadata'}).
     Modos: 'linha' (regex por linha do texto, padrão), 'colunas' (PDF por posição das colunas do cabeçalho), 'csv'."""
+    if receita.get('modo') == 'mapa':
+        from ensinar_v202 import aplicar_modelo
+        return aplicar_modelo(receita, raw, nome)
     modo_leitura = receita.get('modo') or ('csv' if receita.get('csv_colunas') else 'colunas' if receita.get('colunas') else 'linha')
     if modo_leitura == 'csv':
         texto = _texto_csv(raw); paginas = [texto]

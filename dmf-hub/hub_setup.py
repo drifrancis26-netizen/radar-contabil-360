@@ -322,7 +322,11 @@ async def scoped_upload(company_id:str,req:Request):
         form,up,data=await multipart(req)
         kind=str(form.get('kind') or '')
         if kind not in ALLOWED_TYPES:raise HTTPException(422,'Tipo suportado neste fluxo: extrato ou balancete')
-        parsed=await _rtp(process,data,up.filename,kind)
+        try:parsed=await _rtp(process,data,up.filename,kind)
+        except Exception as ex:
+            # v2.0.2: erro estruturado (código + se "Ensinar a ler este arquivo" pode ajudar); nada foi gravado
+            from ensinar_v202 import http_erro
+            raise http_erro(ex) from ex
         meta=parsed['metadata']
         bank_id=str(form.get('bank_id') or '')
         with _db() as db:
