@@ -75,3 +75,8 @@ main.start{max-width:1080px}
 .esc-logo{display:flex;align-items:center;min-height:72px;padding:10px 14px;border:1px dashed var(--line-strong);border-radius:var(--r-md);background:#fff}
 .esc-chk{display:flex;gap:8px;align-items:center;font-size:var(--fs-sm)}
 .s-foot-links .btn.link{background:none;border:0;color:var(--brand);padding:0;height:auto;font-size:inherit;cursor:pointer}
+
+/* v2.0: a marca já está na barra; a lista de empresas é o que se veio fazer aqui */
+.start>.ctl-card:first-child{margin-top:12px}
+.s-head{align-items:center;margin-bottom:20px}
+
