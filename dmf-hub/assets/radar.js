@@ -110,6 +110,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('state').hidden = true;
     for (const id of ['hero', 'kpis', 'board']) $(id).hidden = false;
     renderHero(); renderKpis(); renderTrend(); renderMix(); renderBridge(); renderMovers(); renderDre(); renderStructure(); renderIndicators(); renderAlerts();
+    arrumarQuadros();
     if (S.drawer) openDrawer(S.drawer, true);
   }
   function setIdx(i) { const n = periods().length; if (!n) return; S.idx = Math.max(0, Math.min(n - 1, i)); render(); }
@@ -143,13 +144,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (ps.length > 2) sub.push(`Melhor mês: <b>${mName(ps[best])}</b> (${short(all[best])}); mais fraco: <b>${mName(ps[worst])}</b> (${short(all[worst])}).`);
     } else if (B()) {
       const rl = ytd('receita_liquida');
-      h = rl !== null ? `De ${brDate(B().start)} a ${brDate(B().end)}, a receita líquida foi de <span class="mark num">${esc(short(rl))}</span>.` : `Balancete de ${brDate(B().start)} a ${brDate(B().end)}.`;
+      // v2.0: o período já está no topo da tela; a frase fica no número
+      h = rl !== null ? `Receita líquida de <span class="mark num">${esc(short(rl))}</span> no período.` : `Balancete de ${brDate(B().start)} a ${brDate(B().end)}.`;
     }
     const res = hasMonthlyCosts() ? dreVal('resultado') : null;
     if (res !== null) sub.push(`Resultado ${S.view === 'mes' ? 'do mês' : 'acumulado'}: <b>${short(res)}</b>.`);
     else if (ytd('resultado') !== null) {
       const r = ytd('resultado'), rl = ytd('receita_liquida');
-      sub.push(`No acumulado do Balancete (${esc(B().start)} a ${esc(B().end)}), o resultado foi de <b>${short(r)}</b>${rl ? `, margem de ${pct(r / rl)}` : ''}.`);
+      sub.push(`Resultado de <b>${short(r)}</b>${rl ? `, margem de ${pct(r / rl)}` : ''}, no acumulado do Balancete.`);
     }
     const ck = S.data.check;
     if (ck && ck.status === 'OK') sub.push('Comparativo e Balancete conferem.');
@@ -240,6 +242,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
 
   /* ---------------- mês a mês ---------------- */
   const METRICS = [['receita_bruta', 'Receita bruta'], ['receita_liquida', 'Receita líquida'], ['deducoes', 'Deduções'], ['custos', 'Custos'], ['despesas', 'Despesas'], ['resultado', 'Resultado']];
+  // v2.0: sem Comparativo, os dois quadros que dependem dele dão lugar a um aviso só, e a receita por
+  // conta vai para o lado da ponte (antes: três quadros vazios espalhados pela página)
+  function arrumarQuadros() {
+    const sem = !periods().length, mix = $('pMix');
+    $('pTrend').hidden = sem; $('pMovers').hidden = sem; $('pSemCmp').hidden = !sem;
+    if (sem) { $('pBridge').after(mix); mix.classList.replace('span-4', 'span-5'); }
+    else { $('pTrend').after(mix); mix.classList.replace('span-5', 'span-4'); }
+  }
   function renderTrend() {
     const ps = periods(), el = $('cTrend'), seg = $('trendMetric');
     if (!ps.length) { seg.innerHTML = ''; $('trendSub').textContent = ''; el.innerHTML = `<div class="empty-note">A evolução mês a mês vem do <b>Comparativo de Movimento</b>. Importe-o para ver as barras por mês.</div>`; return; }
@@ -528,6 +538,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   });
 
   /* ---------------- importação ---------------- */
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#btnSemCmp')) openImport(); });
   function openImport() { const d = $('importDlg'); d.querySelectorAll('[data-status]').forEach(e => { e.textContent = ''; e.className = ''; }); d.showModal(); loadReports(); }
   async function loadReports() {
     try {

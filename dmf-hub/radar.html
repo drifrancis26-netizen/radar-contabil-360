@@ -44,6 +44,14 @@
     <section class="analista" id="analista" data-ferramenta="radar" hidden aria-label="Analista"></section>
 
     <div class="board" id="board" hidden>
+      <section class="aviso-cmp span-12" id="pSemCmp" hidden>
+        <p><b>Mês a mês e o que mais mudou</b> aparecem quando o Comparativo de Movimento do período estiver importado.</p>
+        <button type="button" class="btn ghost small" id="btnSemCmp">Importar Comparativo</button>
+      </section>
+      <section class="panel span-12" id="pAlerts">
+        <header class="p-head"><div><h2>Pontos para revisar antes de apresentar</h2><p class="p-sub" id="alertsSub"></p></div></header>
+        <div id="cAlerts"></div>
+      </section>
       <section class="panel span-8" id="pTrend">
         <header class="p-head"><div><h2>Mês a mês</h2><p class="p-sub" id="trendSub"></p></div><div class="seg" id="trendMetric" role="radiogroup" aria-label="Métrica"></div></header>
         <div class="chart" id="cTrend"></div>
@@ -77,10 +85,6 @@
         <div id="cIndicators" class="ind-list"></div>
       </section>
 
-      <section class="panel span-12" id="pAlerts">
-        <header class="p-head"><div><h2>Pontos para revisar antes de apresentar</h2><p class="p-sub" id="alertsSub"></p></div></header>
-        <div id="cAlerts"></div>
-      </section>
     </div>
   </main>
 </div>

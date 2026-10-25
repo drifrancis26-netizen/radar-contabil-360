@@ -291,3 +291,12 @@ body.present .hint-present{display:block}
 .al.urg:hover{border-color:var(--neg);background:var(--neg-soft)}
 .al-kind.urg{color:var(--on-neg);background:var(--neg);font-weight:600}
 .urg-txt{color:var(--neg)}
+
+/* v2.0: aviso único quando falta o Comparativo (no lugar de dois quadros vazios) */
+.board>[hidden]{display:none}
+.aviso-cmp{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;border:1px dashed var(--line-strong);border-radius:var(--r-lg);background:var(--surface-2);font-size:var(--fs-sm);color:var(--ink-2)}
+.aviso-cmp p{margin:0}
+@media print{.aviso-cmp{display:none!important}}
+body.present .aviso-cmp{display:none}
+@media (max-width:760px){.aviso-cmp{flex-direction:column;align-items:flex-start}}
+
