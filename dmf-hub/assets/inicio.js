@@ -39,7 +39,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       p && p.situacao && p.situacao.toUpperCase() !== 'ATIVA' && `<span class="warn">Situação: ${esc(cap(p.situacao))}</span>`].filter(Boolean).join('<span class="sep">·</span>');
     const nota = semPlano ? ' <span class="next">Para começar, importe o <b>plano de contas da Domínio</b>: ele é a base de todas as ferramentas.</span>' : '';
     if (!p) {
-      $('lead').innerHTML = `<span class="pf-none">A atividade da empresa aparece aqui depois da consulta ao cadastro público do CNPJ.</span>${nota}`;
+      $('lead').innerHTML = nota.trim();   // v2.0: sem frase sobre o que ainda não existe; o link abaixo consulta
       $('pfMeta').innerHTML = `<button type="button" class="link" id="pfAct">Consultar atividade (CNAE)</button><span id="pfMsg" class="pf-msg"></span>`;
     } else {
       const sec = p.secundarias || [];
@@ -133,16 +133,21 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const last = k => (src[k] || []).slice().sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')))[0];
     const bank = last('bank');
     const bal = radar && radar.balancete, cmp = radar && radar.comparativo;
-    let pf = await pPerfil;
+    let pf = await pPerfil, consultaAuto = false;
     const pinta = () => perfil(pf, co, !plan, async () => {
       $('pfAct').disabled = true; $('pfAct').textContent = 'Consultando…';
       const r = await fetch(P, { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': CSRF } });
       const d = await r.json().catch(() => ({}));
-      if (r.ok) { pf = d; pinta(); } else { $('pfAct').disabled = false; $('pfAct').textContent = 'Tentar de novo'; $('pfMsg').textContent = d.detail || 'Consulta indisponível.'; }
+      // v2.0: a tentativa automática da primeira visita falha em silêncio (escritório sem internet não
+      // precisa de aviso permanente); quando a pessoa clica, a resposta aparece.
+      if (r.ok) { pf = d; pinta(); }
+      else if (consultaAuto) { $('pfAct').disabled = false; $('pfAct').textContent = 'Consultar atividade (CNAE)'; }
+      else { $('pfAct').disabled = false; $('pfAct').textContent = 'Tentar de novo'; $('pfMsg').textContent = d.detail || 'Consulta indisponível.'; }
+      consultaAuto = false;
     });
     pinta();
     // primeira visita: busca a atividade na consulta pública uma única vez (fica guardada)
-    if (pf && !pf.perfil && !sessionStorageFlag(cid)) { sessionStorageFlag(cid, true); $('pfAct') && $('pfAct').click(); }
+    if (pf && !pf.perfil && !sessionStorageFlag(cid)) { sessionStorageFlag(cid, true); if ($('pfAct')) { consultaAuto = true; $('pfAct').click(); } }
 
     const state = (k, html) => { const e = document.querySelector(`[data-state="${k}"]`); if (e) e.innerHTML = html; };
     state('conc', bank ? `<span class="dot ok"></span><b>${esc(mes(bank.end))}</b> · ${esc(bank.bank_name || '')}` : `<span class="dot wait"></span>Importar o extrato do mês`);
