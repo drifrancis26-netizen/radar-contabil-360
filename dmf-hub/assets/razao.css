@@ -155,7 +155,7 @@ table.sug td.r{white-space:nowrap;font-variant-numeric:tabular-nums}
 }
 /* v1.8: anotações, situação e revisão */
 .row .vl{display:flex;align-items:center;justify-content:flex-end;gap:6px}
-.row .ann{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;border:1px solid transparent;background:none;color:var(--faint);cursor:pointer;opacity:0;flex:none}
+.row .ann{display:grid;place-items:center;width:24px;height:24px;border-radius:6px;border:1px solid transparent;background:none;color:var(--muted);cursor:pointer;opacity:0;flex:none}
 .row:hover .ann,.row .ann:focus-visible,.row .ann.on{opacity:1}
 .row .ann:hover{border-color:var(--line-strong);color:var(--ink);background:var(--surface)}
 .row .ann.on{color:var(--violet)}

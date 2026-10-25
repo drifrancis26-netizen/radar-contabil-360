@@ -20,7 +20,7 @@
   --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:21px; --fs-2xl:30px; --fs-3xl:44px;
   /* v1.9.8 — marca "Petróleo & Âmbar": papel quente de livro contábil, tinta petróleo, visto âmbar */
   --bg:#F7F5F0; --surface:#FFFFFF; --surface-2:#FBFAF7; --surface-3:#EFECE5;
-  --ink:#12242B; --ink-2:#34474F; --muted:#5E6E74; --faint:#98A4A8;
+  --ink:#12242B; --ink-2:#34474F; --muted:#5D6C72; --faint:#98A4A8;
   --line:#E5E1D8; --line-strong:#D2CCBF;
   /* marca: petróleo — ação, seleção, foco e série principal dos gráficos */
   --brand:#0F4C5C; --brand-hover:#0A3440; --brand-soft:#E4EFF1; --brand-line:#B8D3D9; --brand-ink:#0A3440;
@@ -31,11 +31,11 @@
   /* barra superior */
   --night:#0A3440; --night-2:#0F4C5C; --night-3:#1A5C6C; --night-ink:#D5E4E7; --night-muted:#8FB0B8;
   /* dados: divergente petróleo (aumenta) × terracota (diminui) */
-  --up:#1F7A8C; --down:#C2412D; --up-soft:#E1F0F3; --down-soft:#FBE9E5;
+  --up:#1D7384; --down:#BC3F2C; --up-soft:#E1F0F3; --down-soft:#FBE9E5;
   /* estados (reservados, sempre com texto/ícone) */
-  --pos:#1F8A5B; --pos-soft:#E5F4EC;
-  --neg:#C2412D; --neg-soft:#FBEAE6;
-  --warn:#A86B12; --warn-soft:#FDF3E1; --warn-line:#EFD3A2;
+  --pos:#1C7B51; --pos-soft:#E5F4EC;
+  --neg:#BD3F2C; --neg-soft:#FBEAE6;
+  --warn:#9A6211; --warn-soft:#FDF3E1; --warn-line:#EFD3A2;
   --info:#2F6FB0; --info-soft:#E9F1FA;
   --violet:#5D4BB8; --violet-soft:#F0EDFA;
   /* forma */
@@ -46,6 +46,7 @@
   --ease:cubic-bezier(.2,.7,.2,1);
   /* bloco sólido (botão principal, aviso flutuante): tinta com texto claro */
   --solid:#12242B; --solid-hover:#0A3440; --on-solid:#FFFFFF;
+  --on-brand:#FFFFFF; --on-neg:#FFFFFF; --on-pos:#FFFFFF;   /* texto e ícones sobre preenchimento --brand / --neg */
   --glass:rgba(247,245,240,.9);
   --paper:#FFFFFF;   /* folha de documento (DRE): continua branca no modo escuro, como papel */
 }
@@ -70,6 +71,7 @@
   --shadow-2:0 1px 2px rgba(0,0,0,.3),0 8px 24px -8px rgba(0,0,0,.5);
   --shadow-pop:0 2px 6px rgba(0,0,0,.4),0 24px 56px -12px rgba(0,0,0,.65);
   --solid:#E8EEEF; --solid-hover:#FFFFFF; --on-solid:#0B1A1F;
+  --on-brand:#0B1A1F; --on-neg:#0B1A1F; --on-pos:#0B1A1F;
   --glass:rgba(11,26,31,.88);
 }
 /* no escuro o marca-texto fica translúcido: o texto claro continua legível por cima */

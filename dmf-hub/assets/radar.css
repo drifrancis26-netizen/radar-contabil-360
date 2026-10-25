@@ -111,11 +111,11 @@ table.dre tr.total td{border-top:2px solid var(--ink)}
 table.dre tr.row{cursor:pointer}
 table.dre tr.row:hover td,table.dre tr.row:hover td:first-child{background:var(--brand-soft)}
 table.dre td.tot{font-weight:600;color:var(--ink);border-left:1px solid var(--line)}
-table.dre td .cls{color:var(--faint);font-size:11.5px;margin-right:8px;font-variant-numeric:tabular-nums}
+table.dre td .cls{color:var(--muted);font-size:11.5px;margin-right:8px;font-variant-numeric:tabular-nums}
 table.dre td.cell{position:relative}
 table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .lvl-2 td:first-child{padding-left:40px!important}.lvl-3 td:first-child{padding-left:56px!important}.lvl-4 td:first-child{padding-left:72px!important}.lvl-5 td:first-child{padding-left:88px!important}
-.tw{border:0;background:none;width:18px;padding:0;margin-left:-20px;margin-right:2px;color:var(--faint);cursor:pointer;font-size:11px}
+.tw{border:0;background:none;width:18px;padding:0;margin-left:-20px;margin-right:2px;color:var(--muted);cursor:pointer;font-size:11px}
 
 /* patrimônio */
 .struct{display:flex;flex-direction:column;gap:22px}
@@ -149,7 +149,7 @@ table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .ind-scale u{position:absolute;top:-5px;bottom:-5px;width:0;border-left:1px dashed var(--muted)}
 .ind-read{font-size:var(--fs-xs);color:var(--muted);line-height:1.5}
 .ind-read b{color:var(--ink-2);font-weight:600}
-.ind-src{font-size:11.5px;color:var(--faint)}
+.ind-src{font-size:11.5px;color:var(--muted)}
 
 /* pontos para revisar */
 .alerts{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
@@ -281,7 +281,7 @@ body.present .hint-present{display:block}
 
 /* v1.9.9 — índices em três tons da marca (sem verde-limão) e contas viradas em vermelho */
 .ind.q.t-r{--ic:var(--neg);--ic-soft:var(--neg-soft)}
-.ind.q.t-a{--ic:#C77D14;--ic-soft:#FDEFD6}
+.ind.q.t-a{--ic:var(--warn);--ic-soft:var(--warn-soft)}
 .ind.q.t-b{--ic:var(--pos);--ic-soft:var(--pos-soft)}
 :root[data-theme="dark"] .ind.q.t-a{--ic:#F2A541;--ic-soft:#3A2A12}
 .ind.q .ind-scale b{background:var(--ic)!important}
@@ -289,5 +289,5 @@ body.present .hint-present{display:block}
 .ind.q .ind-sit{color:var(--ic)!important;background:var(--ic-soft)!important}
 .al.urg{border-color:color-mix(in srgb,var(--neg) 45%,transparent);background:linear-gradient(var(--neg-soft),var(--surface) 80%);box-shadow:inset 3px 0 0 var(--neg)}
 .al.urg:hover{border-color:var(--neg);background:var(--neg-soft)}
-.al-kind.urg{color:#fff;background:var(--neg);font-weight:600}
+.al-kind.urg{color:var(--on-neg);background:var(--neg);font-weight:600}
 .urg-txt{color:var(--neg)}
