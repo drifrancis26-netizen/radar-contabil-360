@@ -9,6 +9,7 @@ Rotas em /api/v11. Regras do projeto preservadas:
   a versão anterior simplesmente as ignora).
 """
 from __future__ import annotations
+from texto_pt import plur
 import csv
 import hashlib
 import io
@@ -354,7 +355,7 @@ def delete_bank(company_id: str, bank_id: str, req: Request):
         usos = sum(1 for (m,) in db.execute('SELECT metadata_json FROM uploads WHERE company_id=?', (cid,)) if json.loads(m).get('bank_id') == bank_id)
         usos += sum(1 for (m,) in db.execute('SELECT metadata_json FROM v08_sources WHERE company_id=?', (cid,)) if json.loads(m).get('bank_id') == bank_id)
         if usos:
-            raise HTTPException(409, f'Esta conta já tem {usos} arquivo(s) importado(s); corrija os dados em vez de excluir')
+            raise HTTPException(409, f'Esta conta já tem {plur(usos, "arquivo importado", "arquivos importados")}; corrija os dados em vez de excluir')
         n = db.execute('DELETE FROM bank_accounts WHERE company_id=? AND id=?', (cid, bank_id)).rowcount
     if not n:
         raise HTTPException(404, 'Conta bancária não encontrada nesta empresa')
@@ -579,7 +580,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
             continue
         for s in sugs:
             if s['bank_row'] in x['bank_rows'] and s['layer'] == 'PENDENTE':
-                s['reason'] = (f'Faz parte do lote de {_br(x["date"])}: {len(x["bank_rows"])} movimento(s) do banco = {len(x["finance_rows"])} lançamento(s) '
+                s['reason'] = (f'Faz parte do lote de {_br(x["date"])}: {plur(len(x["bank_rows"]), "movimento", "movimentos")} do banco = {plur(len(x["finance_rows"]), "lançamento", "lançamentos")} '
                                'do financeiro, mesmo total. Para lançar fornecedor por fornecedor, use o modo só financeiro.')
                 s['lote'] = {'data': x['date'], 'financeiro': len(x['finance_rows'])}
     dec = {row[0]: {'status': row[1], 'lines': json.loads(row[2]), 'rationale': row[3], 'reviewed_at': row[4]}
@@ -833,7 +834,7 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
     alertas = [s for s in aprovados if s.get('alerta')]
     if alertas:
         a = alertas[0]
-        raise HTTPException(409, f'{len(alertas)} lançamento(s) aprovado(s) precisam de revisão antes de exportar. '
+        raise HTTPException(409, f'{plur(len(alertas), "lançamento aprovado precisa", "lançamentos aprovados precisam")} de revisão antes de exportar. '
                                  f'Ex.: {_br(a["date"])} {a["amount"]}: {a["alerta"]}')
     aprovados.sort(key=lambda s: (s['date'], s['bank_row']))
     base = f'lancamentos_{out["company"]["cnpj"]}_{aprovados[0]["date"]}_{aprovados[-1]["date"]}'

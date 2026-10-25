@@ -1,3 +1,4 @@
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera — tela de entrada: escolher a empresa ou cadastrar uma nova. */
 (function () {
   'use strict';
@@ -32,7 +33,7 @@
   function render() {
     const q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
     const list = all.filter(c => !q || c.name.toLowerCase().includes(q) || (qd && c.cnpj.includes(qd)));
-    $('count').textContent = all.length ? `${all.length} empresa(s)` : '';
+    $('count').textContent = all.length ? `${plur(all.length, 'empresa', 'empresas')}` : '';
     $('list').innerHTML = list.length ? list.map(c => {
       const ini = c.name.replace(/[^A-Za-zÀ-ú ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
       return `<li class="co-row" data-id="${esc(c.id)}" tabindex="0" role="button" aria-label="Entrar em ${esc(c.name)}">
@@ -52,7 +53,7 @@
     const p = await fetch('/api/v20/controle/painel?comp=' + comp, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
     if (!p || !p.atual.empresas) return;
     const A = p.atual, m = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][d.getMonth()];
-    $('ctlResumo').textContent = `${m}/${d.getFullYear()}: ${A.concluidas} de ${A.base} empresas com a documentação completa · ${A.parcial} parcial(is) · ${A.atrasadas} em atraso`;
+    $('ctlResumo').textContent = `${m}/${d.getFullYear()}: ${A.concluidas} de ${A.base} empresas com a documentação completa · ${plur(A.parcial, 'parcial', 'parciais')} · ${A.atrasadas} em atraso`;
     const seg = (k, c) => A[k] ? `<i class="${c}" style="flex:${A[k]}"></i>` : '';
     $('ctlBar').innerHTML = seg('conferida', 'b-conf') + seg('completa', 'b-rec') + seg('parcial', 'b-parc') + seg('nao_recebida', 'b-nao') + seg('sem_registro', 'b-sem');
     $('ctlCard').href = '/controle?comp=' + comp;

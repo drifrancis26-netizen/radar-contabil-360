@@ -16,6 +16,7 @@ Regras de segurança:
 - LOTE_DO_DIA (v1.9.3): sobra do dia inteira, no mesmo sentido, com a mesma soma nos dois lados.
 """
 from __future__ import annotations
+from texto_pt import plur
 from collections import defaultdict
 from decimal import Decimal
 from itertools import combinations
@@ -171,7 +172,7 @@ def _lote(dia, resto_b, resto_f, tolerancia, sugestoes, misto=False):
         return False
     s = _sugestao(dia, resto_b, resto_f)
     s['tipo'] = 'LOTE_DO_DIA'
-    s['note'] = (f'Tudo o que sobrou no dia fecha no total: {len(resto_b)} movimento(s) do banco = {len(resto_f)} lançamento(s) do financeiro'
+    s['note'] = (f'Tudo o que sobrou no dia fecha no total: {plur(len(resto_b), "movimento", "movimentos")} do banco = {plur(len(resto_f), "lançamento", "lançamentos")} do financeiro'
                  + (', somando entradas e saídas' if misto else '')
                  + (', com diferença de centavos.' if tb != tf else '.')
                  + ' Típico de pagamento em lote (SISPAG, folha, cobrança). Conferir o relatório do lote no banco.')

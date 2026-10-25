@@ -18,6 +18,7 @@ direto (a linha i do extrato virtual é a linha i do financeiro).
 """
 from __future__ import annotations
 
+from texto_pt import plur
 import hashlib
 import json
 import secrets
@@ -315,9 +316,9 @@ def _o_que_falta(db, cid, meta, fin_rows, saldo_ini=None, dif=None, periodo_impr
             if dif_ini:
                 partes.append({'motivo': 'Saldo inicial do financeiro diferente do saldo anterior do extrato', 'valor': _s(dif_ini)})
             if total:
-                partes.append({'motivo': f'{len(itens)} lançamento(s) só no banco (faltam no financeiro)', 'valor': _s(total)})
+                partes.append({'motivo': f'{plur(len(itens), "lançamento só no banco (falta no financeiro)", "lançamentos só no banco (faltam no financeiro)")}', 'valor': _s(total)})
             if total_fin:
-                partes.append({'motivo': f'{len(so_fin)} lançamento(s) só no financeiro (não aparecem no banco)', 'valor': _s(-total_fin)})
+                partes.append({'motivo': f'{plur(len(so_fin), "lançamento só no financeiro (não aparece no banco)", "lançamentos só no financeiro (não aparecem no banco)")}', 'valor': _s(-total_fin)})
             if centavos:
                 partes.append({'motivo': 'Centavos entre lançamentos que existem nos dois', 'valor': _s(centavos)})
             resto = dif - sum((_num(x['valor']) for x in partes), Z)

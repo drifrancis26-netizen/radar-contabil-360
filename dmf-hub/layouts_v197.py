@@ -22,6 +22,7 @@ Receita (campos):
 """
 from __future__ import annotations
 
+from texto_pt import plur
 import hashlib
 import io
 import json
@@ -447,11 +448,11 @@ def aplicar(receita, raw, nome='arquivo'):
     prova, avisos = 'sem_prova', []
     if any(m['g'].get('saldo') for m in movs):
         if falhas:
-            raise ValueError(f'O saldo não fecha linha a linha em {len(falhas)} ponto(s) ({falhas[0]}); leitura bloqueada')
+            raise ValueError(f'O saldo não fecha linha a linha em {plur(len(falhas), "ponto", "pontos")} ({falhas[0]}); leitura bloqueada')
         prova = 'saldo_por_linha'
         avisos.append('Saldo conferido linha a linha: saldo anterior + cada movimento = saldo impresso.')
         if arred:
-            avisos.append(f'{len(arred)} lançamento(s) com valor impresso 1 centavo diferente do quanto o saldo andou '
+            avisos.append(f'{plur(len(arred), "lançamento", "lançamentos")} com valor impresso 1 centavo diferente do quanto o saldo andou '
                           f'(soma {_br(sum((d for _, d in arred), Decimal(0)))}); valores mantidos como impressos — revise.')
     if receita.get('saldo_dia'):
         if abertura is None:
@@ -467,7 +468,7 @@ def aplicar(receita, raw, nome='arquivo'):
             pontos += 1
         if pontos:
             prova = 'saldo_por_linha' if prova == 'saldo_por_linha' else 'saldo_do_dia'
-            avisos.append(f'Saldo conferido em {pontos} fechamento(s) de dia impressos no extrato.')
+            avisos.append(f'Saldo conferido em {plur(pontos, "fechamento", "fechamentos")} de dia impressos no extrato.')
     sf = re.search(receita['saldo_final'], texto) if receita.get('saldo_final') else None
     if sf and corrente is not None:
         if _dec(sf.group('valor')) != corrente:
@@ -497,7 +498,7 @@ def aplicar(receita, raw, nome='arquivo'):
             prova = 'totais'
         avisos.append('Totais de entradas e saídas conferem com os impressos.')
     if suspeitas:
-        avisos.append(f'{len(suspeitas)} linha(s) com data e valor foram puladas pela regra "ignorar" — confira se não são lançamentos: '
+        avisos.append(f'{plur(len(suspeitas), "linha", "linhas")} com data e valor foram puladas pela regra "ignorar" — confira se não são lançamentos: '
                       + '; '.join(f'pág. {pg}: "{ln[:60]}"' for pg, ln in suspeitas[:3]))
     if prova == 'sem_prova':
         avisos.append('ATENÇÃO: este layout não tem saldo nem totais para conferir a leitura. Confira os movimentos com o original antes de usar.')

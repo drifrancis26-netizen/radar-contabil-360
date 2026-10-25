@@ -14,6 +14,7 @@ Sem IA (o padrão), o interpretador por regras entende:
 """
 from __future__ import annotations
 
+from texto_pt import plur
 import json
 import os
 import re
@@ -815,7 +816,7 @@ def responder_sem_ia(resultados):
                 txt += f' (entradas {_brl(r["entradas"])}, saídas {_brl(abs(Decimal(r["saidas"])))}).'
             te = r.get('transferencias_excluidas') or {}
             if te.get('quantidade'):
-                txt += f' Não somei {te["quantidade"]} transferência(s) entre contas da própria empresa ({_brl(te["valor"])}).'
+                txt += f' Não somei {plur(te["quantidade"], "transferência", "transferências")} entre contas da própria empresa ({_brl(te["valor"])}).'
             ma = r.get('mes_anterior')
             if ma and ma['quantidade']:
                 txt += f' Em {_mes_txt(ma["mes"])} foram {_brl(abs(Decimal(ma["total"])))} ({_pct(tot if f.get("sentido") else Decimal(r["total"]), Decimal(ma["total"]))}).'
@@ -845,7 +846,7 @@ def responder_sem_ia(resultados):
             txt = (f'Em {_mes_txt(r["mes"])}{onde}: {r["aprovados"]} de {r["total"]} lançamentos aprovados. '
                    f'Faltam {r["sem_contrapartida"]} sem contrapartida ({_brl(r["valor_sem_contrapartida"])}) e {r["sugeridos_a_aprovar"]} com sugestão esperando sua aprovação.')
             if r['fora_do_banco']:
-                txt += f' {r["fora_do_banco"]} lançamento(s) do financeiro não aparecem no extrato.'
+                txt += f' {plur(r["fora_do_banco"], "lançamento", "lançamentos")} do financeiro não aparecem no extrato.'
             pc = [x for x in r['por_conta'] if x['sem_contrapartida']][:4]
             if pc and not onde:
                 txt += '\nMais pendentes: ' + '; '.join(f'{x["conta"]} ({x["sem_contrapartida"]})' for x in pc) + '.'
@@ -903,7 +904,7 @@ def responder_sem_ia(resultados):
                 frases.append('Não achei notas com esse filtro.' + (f' Confira se as notas de {_mes_txt(f["mes"])} foram importadas.' if f.get('mes') else '')); continue
             quem = (f' {"para" if f.get("tipo") == "saidas" else "de"} {f["pessoa"].upper()}') if f.get('pessoa') else ''
             rot = {'saidas': ' de saída (vendas)', 'entradas': ' de entrada (compras)'}.get(f.get('tipo'), '')
-            txt = f'{r["quantidade"]} nota(s){rot}{quem}{" em " + _mes_txt(f["mes"]) if f.get("mes") else ""}, total {_brl(r["total"])}.'
+            txt = f'{plur(r["quantidade"], "nota", "notas")}{rot}{quem}{" em " + _mes_txt(f["mes"]) if f.get("mes") else ""}, total {_brl(r["total"])}.'
             if len(r['por_mes']) > 1 and not f.get('mes'):
                 txt += ' Por mês: ' + '; '.join(f'{_mes_txt(k)} {_brl(v)}' for k, v in list(r['por_mes'].items())[-4:]) + '.'
             frases.append(txt)
@@ -918,7 +919,7 @@ def responder_sem_ia(resultados):
             if r['total']:
                 fontes = ', '.join(f'{k} {v}' for k, v in (r.get('por_fonte') or {}).items())
                 it = r['itens'][:3]
-                frases.append(f'Achei {r["total"]} ocorrência(s) de "{r["q"]}" ({fontes}).' +
+                frases.append(f'Achei {plur(r["total"], "ocorrência", "ocorrências")} de "{r["q"]}" ({fontes}).' +
                               ('\n' + '\n'.join(f'- {x.get("fonte_nome", "")} {_ddmm(x.get("data"))}: {str(x.get("descricao", ""))[:60]}' for x in it) if it else ''))
             else:
                 frases.append(f'Não achei "{r["q"]}" em extratos, financeiros, notas, razão nem balancete.')

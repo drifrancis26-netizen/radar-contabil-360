@@ -4,6 +4,7 @@ Values, legal entity and dates come exclusively from the source. PDF row locator
 system identifiers, NOT fiscal-document or payment confirmation numbers.
 """
 from __future__ import annotations
+from texto_pt import plur
 import io
 import re
 from datetime import datetime
@@ -192,7 +193,7 @@ def parse_gerente_max(raw:bytes):
         warnings.append(f'DIVERGÊNCIA DE IMPRESSÃO: créditos nas linhas {br(total_credit)} versus total impresso {br(printed_c)}; débitos nas linhas {br(total_debit)} versus total impresso {br(printed_d)}. Diferença não ajustada, revisão humana obrigatória.')
     if close_warning:warnings.append(close_warning)
     if arred:
-        warnings.append(f'{len(arred)} lançamento(s) com valor impresso diferente do quanto o saldo do próprio relatório andou '
+        warnings.append(f'{plur(len(arred), "lançamento", "lançamentos")} com valor impresso diferente do quanto o saldo do próprio relatório andou '
                         f'(soma {br(sum((d for _,d in arred),Decimal("0")))}); típico de valor guardado com mais de 2 casas no Gerente MAX. '
                         f'Exemplo: {arred[0][0]}. Valores mantidos como impressos.')
     return {'kind':'finance','rows':allrows,'metadata':{

@@ -1,3 +1,4 @@
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera v1.9.8 — Auditoria da ECD: envia o TXT, mostra erros comprovados, alertas e o que não foi verificado,
    cada um com regra, onde está, evidência, como investigar e onde corrigir. Nada no arquivo é alterado. */
 (function () {
@@ -54,8 +55,8 @@
         <div class="ecd-id"><span class="muted small">${esc(A.arquivo || '')} · auditado ${esc(quando(A.em))}</span>
           <h2>${esc(R.empresa)}</h2>
           <p class="muted">${esc(R.cnpj)} · ${esc(dt(R.inicio))} a ${esc(dt(R.fim))} · ${esc(FORMA[R.forma] || R.forma || '—')} · leiaute ${esc(R.leiaute || '—')} · ${esc(R.finalidade || '')}</p>
-          <p class="ecd-nums">${num(R.linhas)} linhas · ${num(R.contas)} contas (${num(R.analiticas)} analíticas) · ${num(R.periodos)} períodos de saldo · ${num(R.lancamentos)} lançamentos · ${num(R.partidas)} partidas · ${R.demonstracoes} demonstração(ões) · ${R.signatarios} signatário(s)</p></div>
-        <div class="ecd-veredito ${ok ? 'v-ok' : 'v-er'}"><b>${ok ? 'Nenhum erro comprovado' : `${R.erros} tipo(s) de erro comprovado`}</b>
+          <p class="ecd-nums">${num(R.linhas)} linhas · ${num(R.contas)} contas (${num(R.analiticas)} analíticas) · ${num(R.periodos)} períodos de saldo · ${num(R.lancamentos)} lançamentos · ${num(R.partidas)} partidas · ${plur(R.demonstracoes, 'demonstração', 'demonstrações')} · ${plur(R.signatarios, 'signatário', 'signatários')}</p></div>
+        <div class="ecd-veredito ${ok ? 'v-ok' : 'v-er'}"><b>${ok ? 'Nenhum erro comprovado' : `${plur(R.erros, 'tipo', 'tipos')} de erro comprovado`}</b>
           <span>${ok ? 'Pode seguir para o PGE. Revise os alertas e rode a validação oficial — esta conferência não substitui o programa.' : 'O PGE deve recusar ou apontar estes pontos. Corrija na Domínio e gere o arquivo de novo.'}</span>${window.SVMascote ? SVMascote.selo('regras') : ''}</div>
       </section>
       <section class="ecd-cont" role="group" aria-label="Filtrar por classe">
@@ -64,7 +65,7 @@
         <label class="ecd-busca"><span class="sr-only">Filtrar</span><input type="search" id="q" value="${esc(S.q)}" placeholder="Conta, lançamento, regra…"></label>
       </section>
       ${R.cruzamentos && R.cruzamentos.length ? `<section class="ecd-card ecd-cruz"><h3>Cruzamento com o Saldovera</h3><ul>${R.cruzamentos.map(c => c.tipo === 'balancete'
-        ? `<li><b>Balancete ${esc(c.arquivo)}</b> (${esc(dt(c.data))}): ${c.contas_conferidas} conta(s) conferida(s) com o I155 · ${c.diferencas ? `<span class="neg">${c.diferencas} diferente(s)</span>` : '<span class="pos">todas iguais</span>'}</li>`
+        ? `<li><b>Balancete ${esc(c.arquivo)}</b> (${esc(dt(c.data))}): ${plur(c.contas_conferidas, 'conta conferida', 'contas conferidas')} com o I155 · ${c.diferencas ? `<span class="neg">${plur(c.diferencas, 'diferente', 'diferentes')}</span>` : '<span class="pos">todas iguais</span>'}</li>`
         : `<li><b>Extrato ${esc(c.banco)}</b> em ${esc(dt(c.data))}: ${c.status === 'confere' ? '<span class="pos">saldo confere com a ECD</span>' : c.status === 'diferente' ? '<span class="neg">saldo diferente da ECD</span>' : 'conta não encontrada na ECD'}</li>`).join('')}</ul></section>`
         : `<p class="muted small ecd-semcruz">Sem Balancete ou extrato do mesmo período importados no Saldovera: o cruzamento ficou de fora. Importe o Balancete de dezembro para conferir os saldos finais.</p>`}
       <section class="ecd-lista">${Object.keys(porGrupo).length ? A.grupos.filter(([g]) => porGrupo[g]).map(([g, nome]) => `<h3 class="ecd-grp">${esc(nome)} <span class="muted">${porGrupo[g].length}</span></h3>
@@ -105,7 +106,7 @@
     try {
       const r = await api(`/api/v20/company/${enc(cid())}/ecd/auditorias`), h = $('hist');
       h.hidden = !r.auditorias.length;
-      h.innerHTML = r.auditorias.map(a => `<option value="${esc(a.id)}"${S.atual && S.atual.id === a.id ? ' selected' : ''}>${esc(quando(a.em))} · ${esc(a.arquivo)} · ${a.resumo.erros} erro(s)</option>`).join('');
+      h.innerHTML = r.auditorias.map(a => `<option value="${esc(a.id)}"${S.atual && S.atual.id === a.id ? ' selected' : ''}>${esc(quando(a.em))} · ${esc(a.arquivo)} · ${plur(a.resumo.erros, 'erro', 'erros')}</option>`).join('');
       return r.auditorias;
     } catch (_) { return []; }
   }

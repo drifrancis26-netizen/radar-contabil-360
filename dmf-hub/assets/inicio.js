@@ -1,3 +1,4 @@
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera — Painel da empresa: o que a empresa faz (CNAE), as ferramentas e a base de cadastro. */
 (function () {
   'use strict';
@@ -149,7 +150,7 @@
     pFiscal.then(fx => {
       if (!fx) return;
       const u = fx.ultima, rs = (u && u.results) || [], div = rs.filter(x => x.status === 'divergente').length;
-      if (u) state('fiscal', `<span class="dot ${div ? 'wait' : 'ok'}"></span>${div ? `<b>${div} grupo(s) com diferença</b>` : '<b>Tudo conciliado</b>'} · última conferência em ${esc(br(String(u.em || '').slice(0, 10)))}`);
+      if (u) state('fiscal', `<span class="dot ${div ? 'wait' : 'ok'}"></span>${div ? `<b>${plur(div, 'grupo', 'grupos')} com diferença</b>` : '<b>Tudo conciliado</b>'} · última conferência em ${esc(br(String(u.em || '').slice(0, 10)))}`);
       else state('fiscal', fx.homologado ? '<span class="dot wait"></span>Importar Resumo por Acumulador e Comparativo' : '<span class="dot"></span>Regras desta empresa ainda não configuradas');
     });
     ['tConc', 'tRazao', 'tRadar', 'tDemo', 'tFiscal'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
@@ -170,7 +171,7 @@
       regItem,
       item(!!plan, 'Plano de contas', plan ? `${plan.count} contas · importado em ${br(String(plan.created_at).slice(0, 10))}` : 'PDF, CSV ou XLSX exportado da Domínio.', '/conciliar' + q, plan ? 'Atualizar' : 'Importar'),
       item(banks.length > 0, 'Contas bancárias', banks.length ? banks.map(b => esc(`${b.name} ${b.account_number || ''} → ${b.dominio_code}`)).join('<br>') : 'Banco e conta no plano (código reduzido).', '/conciliar' + q, banks.length ? 'Editar' : 'Cadastrar'),
-      item(fiscal.length > 0, 'Notas da Domínio', fiscal.length ? `${fiscal.length} relatório(s) de Entradas/Saídas` : 'Entradas e Saídas: o motor reconhece clientes e fornecedores.', '/conciliar' + q, 'Importar'),
+      item(fiscal.length > 0, 'Notas da Domínio', fiscal.length ? `${plur(fiscal.length, 'relatório', 'relatórios')} de Entradas/Saídas` : 'Entradas e Saídas: o motor reconhece clientes e fornecedores.', '/conciliar' + q, 'Importar'),
       item(!!(p && p.saved), 'Contrapartidas padrão', p && p.saved ? `Clientes ${esc(p.client_account || 'por conta')} · fornecedores ${esc(p.supplier_account || 'por conta')}` : 'Contas de clientes, fornecedores e transitória.', '/conciliar' + q, 'Definir'),
       item(!!code, 'Código na Domínio', code ? `Empresa ${esc(code)} no arquivo de importação` : 'Necessário para gerar o arquivo TXT.', '/conciliar' + q, code ? 'Alterar' : 'Informar'),
     ].join('');

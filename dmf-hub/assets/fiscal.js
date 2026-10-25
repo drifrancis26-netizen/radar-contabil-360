@@ -1,3 +1,4 @@
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera — Fiscal × Contábil: Resumo por Acumulador (fiscal) × Comparativo de Movimento (contábil),
    por total do período, com as regras da empresa. O cálculo e o ZIP de evidências são os mesmos da
    versão anterior (/api/v4/.../fiscal/reconcile); esta tela só mudou o layout. */
@@ -42,7 +43,7 @@
         <button type="button" class="btn link small" data-rm="${i}">tirar grupo</button></div>`).join('')}
       <div class="fx-ed-a"><button type="button" class="btn ghost small" id="edAdd">Adicionar grupo</button>
         <button type="button" class="btn ghost small" id="edLer" ${S.fiscais.length || S.files.c ? '' : 'disabled title="Escolha os PDFs ao lado primeiro"'}>Listar acumuladores e contas dos PDFs</button></div>
-      ${L ? `<details class="fx-lidos" open><summary>Encontrado nos PDFs: ${L.acumuladores.length} acumulador(es), ${L.contas.length} conta(s) com movimento</summary>
+      ${L ? `<details class="fx-lidos" open><summary>Encontrado nos PDFs: ${plur(L.acumuladores.length, 'acumulador', 'acumuladores')}, ${plur(L.contas.length, 'conta', 'contas')} com movimento</summary>
         <div class="fx-lidos-g"><div><b>Acumuladores</b><ul>${L.acumuladores.map(a => `<li><code>${esc(a.codigo)}</code> ${esc(a.secao.toLowerCase())} <span>${money(a.valor)}</span></li>`).join('')}</ul></div>
         <div><b>Contas do Comparativo</b><ul>${L.contas.slice(0, 60).map(a => `<li><code>${esc(a.codigo)}</code> ${esc(a.nome)} <span>${money(a.movimento)}${a.natureza ? ' ' + esc(a.natureza) : ''}</span></li>`).join('')}</ul></div></div></details>` : ''}
       ${c.aprovacao ? `<p class="muted small">Em vigor: versão ${c.aprovacao.versao}, aprovada por ${esc(c.aprovacao.por)} em ${esc(String(c.aprovacao.em).slice(0, 10).split('-').reverse().join('/'))}.</p>` : ''}
@@ -104,7 +105,7 @@
   }
   function marcarF() {
     const st = $('stF');
-    st.textContent = !S.fiscais.length ? 'Solte o(s) PDF(s) aqui ou clique para escolher'
+    st.textContent = !S.fiscais.length ? 'Solte um ou mais PDFs aqui ou clique para escolher'
       : S.fiscais.length === 1 ? S.fiscais[0].name : `${S.fiscais.length} arquivos — os acumuladores serão somados`;
     st.className = S.fiscais.length ? 'ok' : '';
     $('dropF').classList.toggle('has', !!S.fiscais.length);
@@ -150,14 +151,14 @@
     const quando = r.em ? String(r.em).slice(0, 10).split('-').reverse().join('/') : '';
     const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
     const per = String(r.period || '').replace(/^(\d{4})-(\d{2}) a (\d{4})-(\d{2})$/, (m, a1, m1, a2, m2) => a1 === a2 ? `${MES[+m1 - 1]} a ${MES[+m2 - 1]} de ${a2}` : `${MES[+m1 - 1]} de ${a1} a ${MES[+m2 - 1]} de ${a2}`);
-    $('resSub').textContent = `${antiga ? 'Última conferência' : 'Conferência'} de ${per || 'período'}${quando ? ` · feita em ${quando}` : ''} · ${r.ignored_count || 0} acumulador(es) fora das regras.`;
+    $('resSub').textContent = `${antiga ? 'Última conferência' : 'Conferência'} de ${per || 'período'}${quando ? ` · feita em ${quando}` : ''} · ${plur(r.ignored_count || 0, 'acumulador', 'acumuladores')} fora das regras.`;
     const op = rows.filter(x => x.operational !== false);
     const tot = k => op.reduce((n, x) => n + Number(x[k] || 0), 0);
     const div = rows.filter(x => x.status === 'divergente').length;
     $('kpis').hidden = false;
     $('kpis').innerHTML = `<div><span>Fiscal (operacional)</span><b>${money(tot('fiscal'))}</b></div><div><span>Contábil (operacional)</span><b>${money(tot('accounting'))}</b></div>
       <div class="${Math.abs(tot('difference')) >= 0.005 ? 'bad' : 'ok'}"><span>Diferença</span><b>${money(tot('difference'))}</b></div>
-      <div><span>Situação</span><b class="small-b">${div ? `${div} grupo(s) com diferença` : 'Tudo conciliado'}</b></div>`;
+      <div><span>Situação</span><b class="small-b">${div ? `${plur(div, 'grupo', 'grupos')} com diferença` : 'Tudo conciliado'}</b></div>`;
     $('result').innerHTML = rows.length ? `<table class="fx-t"><thead><tr><th>Grupo</th><th class="r">Fiscal</th><th class="r">Contábil</th><th class="r">Diferença</th><th>Situação</th></tr></thead><tbody>${rows.map(x => {
       const st = STATUS[x.status] || ['', x.status];
       return `<tr${x.operational === false ? ' class="fora"' : ''}><td><b>${esc(String(x.category).replace(' — SEGREGADO', ''))}</b><small>Acumuladores ${esc(x.fiscalCode)} · conta ${esc(x.accountCode)}${x.operational === false ? ' · fora do total operacional' : ''}</small></td>

@@ -1,3 +1,4 @@
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera — Radar 360 v2. Painel para o contador apresentar os números ao cliente.
    Um estado só (empresa, mês, visão, métrica, conta) liga tudo: escolher um mês na régua, numa
    barra ou no cabeçalho da DRE move o painel inteiro; clicar numa conta abre a gaveta da conta.
@@ -455,9 +456,9 @@
     list.sort((p, q) => ORDEM.indexOf(p.rule) - ORDEM.indexOf(q.rule));
     const head = ck ? (ck.status === 'OK' ? `<div class="check-ok"><span>✓</span><span><b>Comparativo e Balancete conferem.</b> ${ck.items.map(i => `${esc(i.label)}: ${esc(money(N(i.comparativo)))} nos dois relatórios.`).join(' ')}</span></div>`
       : `<div class="check-ok bad"><span>!</span><span><b>Os relatórios não conferem.</b> ${esc(ck.detail || ck.items.map(i => `${i.label}: Comparativo ${money(N(i.comparativo))}, Balancete ${money(N(i.balancete))}.`).join(' '))}</span></div>`) : '';
-    const warns = [...(C() ? C().warnings : []), ...(b && b.unmapped ? [`${b.unmapped} conta(s) do Balancete não estão no plano de contas do Saldovera: atualize o plano para que entrem nas análises por conta.`] : [])];
+    const warns = [...(C() ? C().warnings : []), ...(b && b.unmapped ? [`${plur(b.unmapped, 'conta', 'contas')} do Balancete não estão no plano de contas do Saldovera: atualize o plano para que entrem nas análises por conta.`] : [])];
     const viradas = list.filter(a => a.rule === 'NATUREZA_INVERTIDA').length;
-    $('alertsSub').innerHTML = list.length ? `${viradas ? `<b class="urg-txt">${viradas} conta(s) virada(s) no Balancete</b> (saldo com natureza invertida) · ` : ''}${list.length} ponto(s) no total: contas viradas primeiro, depois variações fortes do mês e regras de consistência. Nada aqui é erro por si só.` : 'Nenhum ponto de atenção.';
+    $('alertsSub').innerHTML = list.length ? `${viradas ? `<b class="urg-txt">${plur(viradas, 'conta virada', 'contas viradas')} no Balancete</b> (saldo com natureza invertida) · ` : ''}${plur(list.length, 'ponto', 'pontos')} no total: contas viradas primeiro, depois variações fortes do mês e regras de consistência. Nada aqui é erro por si só.` : 'Nenhum ponto de atenção.';
     const shown = S.showAllAlerts ? list : list.slice(0, 9);
     el.innerHTML = head + (warns.length ? `<p class="st-note" style="margin-bottom:14px">${warns.map(esc).join(' ')}</p>` : '') +
       `<div class="alerts">${shown.map(a => `<div class="al${a.rule === 'NATUREZA_INVERTIDA' ? ' urg' : ''}" data-code="${esc(a.code)}"><div class="al-top"><span>${esc(a.title)}</span><span class="al-kind${a.rule === 'NATUREZA_INVERTIDA' ? ' urg' : a.warn ? '' : ' info'}">${a.rule === 'NATUREZA_INVERTIDA' ? 'Urgente · ' : ''}${esc(RULE[a.rule] || a.rule)}</span></div><p>${esc(a.text)}</p></div>`).join('')}</div>` +

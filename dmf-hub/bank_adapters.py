@@ -1,4 +1,5 @@
 """Institution-specific native statement readers. Never discard check digits."""
+from texto_pt import plur
 import hashlib, re, unicodedata
 from datetime import datetime
 from collections import Counter
@@ -291,18 +292,18 @@ def itau_lancamentos(raw):
                      'cnpj_cpf': doc, 'valor': br(valor), 'referencia': f'{fp}:{seen[fp]}', 'natureza': 'C' if valor > 0 else 'D',
                      'banco': 'ITAU', 'conta_bancaria': conta, 'estorno': 'SIM' if 'ESTORNO' in desc.upper() else 'NAO', 'pagina': it['pagina']})
     if recusadas:
-        raise ValueError(f'Itaú: {len(recusadas)} linha(s) com colunas ambíguas; leitura bloqueada. Exemplo: página {recusadas[0][0]}, "{recusadas[0][1]}"')
+        raise ValueError(f'Itaú: {plur(len(recusadas), "linha", "linhas")} com colunas ambíguas; leitura bloqueada. Exemplo: página {recusadas[0][0]}, "{recusadas[0][1]}"')
     if not rows:
         raise ValueError('Itaú: nenhuma movimentação reconhecida')
     if falhas:
-        raise ValueError(f'Itaú: o saldo diário não fecha com os movimentos lidos em {len(falhas)} dia(s) ({falhas[0]}); leitura bloqueada para não perder lançamento')
+        raise ValueError(f'Itaú: o saldo diário não fecha com os movimentos lidos em {plur(len(falhas), "dia", "dias")} ({falhas[0]}); leitura bloqueada para não perder lançamento')
     datas = [r['data'] for r in rows]
     fim = saldos[-1] if saldos else None
     avisos = [f'Saldos diários conferidos: {conferidos} de {len(saldos)} dias fecham com o saldo anterior + movimentos lidos.' if abertura
               else 'O extrato não traz o saldo anterior: os saldos diários não puderam ser conferidos linha a linha.']
     avisos += avisos_saldo
     if soltas:
-        avisos.append(f'{soltas} trecho(s) de texto fora da tabela foram ignorados (cabeçalho, rodapé ou quebra de página).')
+        avisos.append(f'{plur(soltas, "trecho", "trechos")} de texto fora da tabela foram ignorados (cabeçalho, rodapé ou quebra de página).')
     return {'kind': 'bank', 'rows': rows, 'metadata': {
         'bank': 'ITAU', 'compe': '341', 'branch': agencia, 'account': conta, 'company_detected': nome, 'cnpj': cnpj,
         'start': iso(per.group(1)) if per else min(datas), 'end': iso(per.group(2)) if per else max(datas),
@@ -446,7 +447,7 @@ def bradesco_extrato(raw):
                      'referencia': f'{fp}:{seen[fp]}', 'natureza': 'C' if valor > 0 else 'D', 'banco': 'BRADESCO',
                      'conta_bancaria': conta, 'estorno': 'SIM' if 'ESTORNO' in desc.upper() else 'NAO', 'pagina': it['pagina']})
     if falhas:
-        raise ValueError(f'Bradesco: o saldo não fecha linha a linha em {len(falhas)} ponto(s) ({falhas[0]}); leitura bloqueada para não perder lançamento')
+        raise ValueError(f'Bradesco: o saldo não fecha linha a linha em {plur(len(falhas), "ponto", "pontos")} ({falhas[0]}); leitura bloqueada para não perder lançamento')
     if not rows:
         raise ValueError('Bradesco: o extrato não tem movimentação no período')
     mov_total = sum((dec(r['valor']) for r in rows), Decimal(0))
@@ -598,7 +599,7 @@ def santander_empresas(raw):
             raise ValueError(f'Santander Empresas: sinal do Pix inconsistente na página {it["pagina"]} ("{desc[:50]}"); revisar PDF')
         lidos.append({'data': it['data'], 'desc': desc, 'doc': doc, 'valor': valor, 'saldo': dec(s[0]['text']), 'pagina': it['pagina']})
     if recusadas:
-        raise ValueError(f'Santander Empresas: {len(recusadas)} linha(s) com colunas ambíguas; leitura bloqueada. '
+        raise ValueError(f'Santander Empresas: {plur(len(recusadas), "linha", "linhas")} com colunas ambíguas; leitura bloqueada. '
                          f'Exemplo: página {recusadas[0][0]}, "{recusadas[0][1]}"')
 
     def falhas_em(seq):
@@ -614,7 +615,7 @@ def santander_empresas(raw):
         if not f:
             break
     if falhas:
-        raise ValueError(f'Santander Empresas: o saldo não fecha linha a linha em {len(falhas)} ponto(s) ({falhas[0]}); '
+        raise ValueError(f'Santander Empresas: o saldo não fecha linha a linha em {plur(len(falhas), "ponto", "pontos")} ({falhas[0]}); '
                          'leitura bloqueada para não perder lançamento')
     if any(a['data'] > b['data'] for a, b in zip(cron, cron[1:])):
         raise ValueError('Santander Empresas: datas fora de ordem no extrato; leitura bloqueada')

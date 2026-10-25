@@ -1,3 +1,4 @@
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera — Conciliador de Razão: débitos × créditos de uma conta, conciliação automática
    (mesma data e valor, sem dúvida), sugestões, combinações e conciliação manual N×M. */
 (function () {
@@ -81,7 +82,7 @@
     $('sugN').textContent = S.d.sugestoes.length; $('btnSug').disabled = !S.d.sugestoes.length;
     const o = S.d.orfas || [];
     $('orfas').hidden = !o.length;
-    $('orfas').textContent = o.length ? `${o.length} conciliação(ões) feitas antes referem-se a lançamentos que não estão neste Razão (período menor ou lançamento alterado na Domínio). Elas ficam guardadas e voltam se o lançamento reaparecer.` : '';
+    $('orfas').textContent = o.length ? `${plur(o.length, 'conciliação feita antes refere', 'conciliações feitas antes referem')}-se a lançamentos que não estão neste Razão (período menor ou lançamento alterado na Domínio). Elas ficam guardadas e voltam se o lançamento reaparecer.` : '';
   }
 
   function months() {
@@ -237,7 +238,7 @@
     }
     try {
       await api(C() + '/conciliar', { method: 'POST', json: { debitos: deb, creditos: cre, nota, origem: S.origem } });
-      toast(antSel() ? 'Abatido do saldo anterior.' : `Conciliado: ${deb.length} débito(s) × ${cre.length} crédito(s).`);
+      toast(antSel() ? 'Abatido do saldo anterior.' : `Conciliado: ${plur(deb.length, 'débito', 'débitos')} × ${plur(cre.length, 'crédito', 'créditos')}.`);
       clearSel(); await loadConta(false);
     } catch (e) { toast(e.message, true); }
   }
@@ -273,7 +274,7 @@
     sugCount(); $('dlgSug').showModal();
   }
   function sugCount() {
-    const n = S.sugChecked.size; $('sugSel').textContent = `${n} de ${S.d.sugestoes.length} marcada(s)`; $('sugOk').disabled = !n;
+    const n = S.sugChecked.size; $('sugSel').textContent = `${n} de ${plur(S.d.sugestoes.length, 'marcada', 'marcadas')}`; $('sugOk').disabled = !n;
     $('sugAll').checked = n === S.d.sugestoes.length && n > 0;
   }
 
@@ -334,7 +335,7 @@
   }
   function openRev() {
     const r = S.d.resumo; $('menuMore').hidden = true;
-    $('revWhat').textContent = `Conta ${S.d.conta.conta} · ${S.d.conta.nome} · saldo em aberto ${sld(r.diferenca_aberta)} · ${r.itens_abertos} lançamento(s) em aberto`;
+    $('revWhat').textContent = `Conta ${S.d.conta.conta} · ${S.d.conta.nome} · saldo em aberto ${sld(r.diferenca_aberta)} · ${plur(r.itens_abertos, 'lançamento', 'lançamentos')} em aberto`;
     $('revName').value = (S.d.revisao && S.d.revisao.revisor) || pref('revisor') || ''; $('revNote').value = '';
     $('revDel').hidden = !S.d.revisao; $('dlgRev').showModal(); setTimeout(() => $('revName').focus(), 30);
   }
@@ -364,7 +365,7 @@
   $('btnPes').addEventListener('click', async () => {
     let d; try { d = await api(C() + '/pessoas'); } catch (e) { toast(e.message, true); return; }
     const lado = d.lado_natural === 'D' ? 'débito' : 'crédito';
-    $('pesSub').textContent = `${d.pessoas.length} pessoa(s) com saldo em aberto. Idade no lado natural da conta (${lado}), em dias até ${dt(d.fim)}. Clique numa linha para ver só os lançamentos dela.`;
+    $('pesSub').textContent = `${plur(d.pessoas.length, 'pessoa', 'pessoas')} com saldo em aberto. Idade no lado natural da conta (${lado}), em dias até ${dt(d.fim)}. Clique numa linha para ver só os lançamentos dela.`;
     $('pesRows').innerHTML = d.pessoas.map(g => `<tr class="${g.busca ? 'go' : ''}" ${g.busca ? `data-busca="${esc(g.busca)}" tabindex="0"` : ''}>
       <td title="${esc(g.nome)}">${g.anterior ? '<i>' : ''}${esc(g.nome)}${g.anterior ? '</i>' : ''}</td><td class="r">${g.itens}</td>
       <td class="r ${Number(g.saldo) < 0 ? 'neg' : ''}">${brl(g.saldo)}</td><td class="r ${Number(g.faixas.mais90) ? 'old' : ''}">${Number(g.faixas.mais90) ? brl(g.faixas.mais90) : '–'}</td>
@@ -401,7 +402,7 @@
   $('sugAll').addEventListener('change', e => { S.sugChecked = new Set(e.target.checked ? S.d.sugestoes.map((_, i) => i) : []); $('sugRows').querySelectorAll('input').forEach(x => { x.checked = e.target.checked; }); sugCount(); });
   $('sugOk').addEventListener('click', async () => {
     const pares = [...S.sugChecked].map(i => S.d.sugestoes[i]).map(p => ({ debito: p.debito, credito: p.credito }));
-    try { const r = await api(C() + '/sugestoes', { method: 'POST', json: { pares } }); $('dlgSug').close(); toast(`${r.conciliados} par(es) conciliado(s).`); await loadConta(false); }
+    try { const r = await api(C() + '/sugestoes', { method: 'POST', json: { pares } }); $('dlgSug').close(); toast(`${plur(r.conciliados, 'par conciliado', 'pares conciliados')}.`); await loadConta(false); }
     catch (e) { toast(e.message, true); }
   });
   const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); };
@@ -414,10 +415,10 @@
   const menu = $('menuMore');
   $('btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; $('btnMore').setAttribute('aria-expanded', String(!menu.hidden)); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) { menu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });
-  $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); toast(r.conciliados ? `${r.conciliados} par(es) de mesma data e valor conciliado(s).` : 'Nenhum par novo de mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { toast(e.message, true); } });
+  $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); toast(r.conciliados ? `${plur(r.conciliados, 'par', 'pares')} de mesma data e valor ${Number(r.conciliados) === 1 ? 'conciliado' : 'conciliados'}.` : 'Nenhum par novo de mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { toast(e.message, true); } });
   $('mUndoAuto').addEventListener('click', async () => {
     menu.hidden = true; if (!confirm('Desfazer todas as conciliações automáticas desta conta? As manuais e as sugestões aceitas ficam.')) return;
-    try { const r = await api(C() + '/desfazer-automaticas', { method: 'POST' }); toast(`${r.desfeitas} conciliação(ões) automática(s) desfeita(s).`); await loadConta(false); } catch (e) { toast(e.message, true); }
+    try { const r = await api(C() + '/desfazer-automaticas', { method: 'POST' }); toast(`${plur(r.desfeitas, 'conciliação automática desfeita', 'conciliações automáticas desfeitas')}.`); await loadConta(false); } catch (e) { toast(e.message, true); }
   });
   $('mDelete').addEventListener('click', async () => {
     menu.hidden = true; if (!confirm('Excluir o Razão importado desta conta? As conciliações ficam guardadas e voltam se você importar o Razão de novo.')) return;
@@ -431,7 +432,7 @@
       const d = h.detalhe || {}; let txt = '';
       if (h.acao === 'importacao') txt = `${esc(d.arquivo)} · ${d.lancamentos} lançamentos · ${esc((d.periodo || []).join(' a '))}`;
       else if (h.acao === 'conciliacao') txt = `${esc(d.tipo)} · ${d.debitos} D × ${d.creditos} C${Number(d.diferenca) ? ` · diferença ${brl(d.diferenca)} — ${esc(d.nota)}` : ''}`;
-      else if (d.pares !== undefined) txt = `${d.pares} par(es)`;
+      else if (d.pares !== undefined) txt = `${plur(d.pares, 'par', 'pares')}`;
       else if (d.quantidade !== undefined) txt = `${d.quantidade}`;
       return `<li><div><b>${esc(ACAO[h.acao] || h.acao)}</b><br><span>${txt}</span></div><span>${esc(h.em.slice(0, 16).replace('T', ' '))}</span></li>`;
     }).join('') : '<li class="rep-empty">Sem registros.</li>';

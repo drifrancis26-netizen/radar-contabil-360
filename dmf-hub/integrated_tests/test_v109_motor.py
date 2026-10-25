@@ -347,7 +347,7 @@ def test_memoria_sugere_depois_da_regra_e_nunca_aprova():
     out = C.classificar([mov('-77,00', 'Pix Enviado DESCONHECIDO 991'), mov('77,00', 'Pix Recebido DESCONHECIDO')], '9', {}, [], PARAMS, [],
                         CLIENTES, FORNECEDORES, [], [], None, mem)
     assert out[0]['layer'] == 'MEMORIA' and out[0]['contra'] == '880' and out[0]['confidence'] == 'MEDIA'
-    assert '3 vez(es)' in out[0]['reason'] and out[0]['status'] == 'SUGERIDO'
+    assert '3 vezes' in out[0]['reason'] and out[0]['status'] == 'SUGERIDO'
     assert out[1]['layer'] == 'PENDENTE'                                   # outro sentido não herda
     # regra explícita vence a memória
     r = C.classificar([mov('-77,00', 'Pix Enviado DESCONHECIDO')], '9', {}, [], PARAMS, [], CLIENTES, FORNECEDORES,

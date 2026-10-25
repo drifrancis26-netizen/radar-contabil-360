@@ -19,6 +19,7 @@ ou o financeiro daquela conta foi importado cobrindo o mês; "conferido" é semp
 """
 from __future__ import annotations
 
+from texto_pt import plur
 import calendar
 import io
 import json
@@ -852,7 +853,7 @@ async def sugerir_itens(req: Request):
         itens.append({'tipo': 'aplicacao' if aplic else 'extrato', 'descricao': rot, 'bank_account_id': bid})
         if not aplic:
             itens.append({'tipo': 'financeiro', 'descricao': f'Financeiro — {rot}', 'bank_account_id': bid})
-    return {'itens': itens, 'mensagem': f'{len(contas)} conta(s) cadastrada(s) no Saldovera.'}
+    return {'itens': itens, 'mensagem': f'{plur(len(contas), "conta cadastrada", "contas cadastradas")} no Saldovera.'}
 
 
 @router.get('/controle/mensagem/{cid}')

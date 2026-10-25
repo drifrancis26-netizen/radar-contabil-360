@@ -98,7 +98,7 @@ def test_gerente_max_com_endereco_sem_rua_e_conta_banco_agencia():
     # o saldo do relatório andou 300,01 no frete impresso como 300,00: aviso, valor mantido
     assert m['arredondamento_linhas'] == 1 and m['arredondamento_total'] == '-0,01'
     assert r['rows'][1]['valor'] == '-300,00' and r['rows'][1]['diferenca_saldo'] == '-0,01'
-    assert any('1 lançamento(s) com valor impresso diferente' in w for w in m['warnings'])
+    assert any('1 lançamento com valor impresso diferente' in w for w in m['warnings'])
     assert any('saldo anterior 1000,00' in w for w in m['warnings'])
 
 

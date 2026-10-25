@@ -159,7 +159,7 @@ def test_composicao_explica_a_diferenca_inteira(client):
     """100 + 1000 (financeiro) = 1100; banco 1020,04. Faltam a tarifa e o Pix (-79,96)."""
     t, h = client
     c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,04'}).json()['conferencia']
-    assert c['composicao'] == [{'motivo': '2 lançamento(s) só no banco (faltam no financeiro)', 'valor': '-79.96'}]
+    assert c['composicao'] == [{'motivo': '2 lançamentos só no banco (faltam no financeiro)', 'valor': '-79.96'}]
     assert c['nao_explicado'] == '0.00'
 
 
@@ -175,8 +175,8 @@ def test_lancamento_so_no_financeiro_e_saldo_inicial_diferente(client):
     c = _criar(t, h, saldo_inicial='100,00', saldo_final={'valor': '1020,14'}).json()['conferencia']
     assert c['diferenca'] == '420.14' and c['diferenca_saldo_inicial'] == '0.10'
     motivos = {p['motivo']: p['valor'] for p in c['composicao']}
-    assert motivos['1 lançamento(s) só no financeiro (não aparecem no banco)'] == '500.00'
-    assert motivos['2 lançamento(s) só no banco (faltam no financeiro)'] == '-79.96'
+    assert motivos['1 lançamento só no financeiro (não aparece no banco)'] == '500.00'
+    assert motivos['2 lançamentos só no banco (faltam no financeiro)'] == '-79.96'
     assert c['sobram'][0]['descricao'] == 'PAGAMENTO QUE NAO SAIU' and c['nao_explicado'] == '0.00'
 
 

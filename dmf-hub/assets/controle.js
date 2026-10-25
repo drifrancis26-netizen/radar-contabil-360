@@ -1,3 +1,5 @@
+var plw = window.plw || function (n, um, varios) { return Number(n) === 1 ? um : varios; }; window.plw = plw;  // só a palavra (número em negrito à parte)
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera v1.9.8 — Controle de documentos da carteira.
    Três visões da mesma competência: Painel (quem cobrar, o que trava, evolução), Empresas (operação rápida, com
    marcação em lote) e Ano (matriz 12 meses). Clique numa empresa abre a gaveta com cada documento esperado. */
@@ -89,7 +91,7 @@
     return `<section class="ct-hero">
         <div class="ct-hero-n"><span class="num">${A.pct_concluida}%</span><small>da carteira com a documentação de ${MES_LONGO[+S.comp.slice(5, 7) - 1]} completa</small></div>
         <div class="ct-barra" aria-hidden="true">${seg('conferida', 'conf')}${seg('completa', 'rec')}${seg('parcial', 'parc')}${seg('nao_recebida', 'nao')}${seg('sem_registro', 'sem')}</div>
-        <p class="ct-hero-sub">${A.conferida} conferida(s) · ${A.completa} recebida(s) aguardando conferência · prazo padrão ${String(prazo.getDate()).padStart(2, '0')}/${String(prazo.getMonth() + 1).padStart(2, '0')}${A.pct_no_prazo != null ? ` · ${A.pct_no_prazo}% das recebidas chegaram no prazo` : ''}</p>
+        <p class="ct-hero-sub">${plur(A.conferida, 'conferida', 'conferidas')} · ${plur(A.completa, 'recebida', 'recebidas')} aguardando conferência · prazo padrão ${String(prazo.getDate()).padStart(2, '0')}/${String(prazo.getMonth() + 1).padStart(2, '0')}${A.pct_no_prazo != null ? ` · ${A.pct_no_prazo}% das recebidas chegaram no prazo` : ''}</p>
       </section>
       <section class="ct-kpis">
         ${kpi('', A.empresas, 'empresas', A.na ? `${A.na} sem obrigação no mês` : 'na carteira filtrada', '', '')}
@@ -101,7 +103,7 @@
         ${kpi('', A.regrediram, 'mandaram menos', 'veio no mês passado e não veio agora', A.regrediram ? 'parc' : '', 'regrediu')}
       </section>
       <div class="ct-grid">
-        <section class="ct-card ct-cobrar"><header><h2>Precisa de cobrança</h2><span class="muted small">${P.cobrar_total} empresa(s) atrasada(s), das mais atrasadas para as menos</span></header>
+        <section class="ct-card ct-cobrar"><header><h2>Precisa de cobrança</h2><span class="muted small">${plur(P.cobrar_total, 'empresa atrasada', 'empresas atrasadas')}, das mais atrasadas para as menos</span></header>
           ${P.cobrar.length ? `<ol class="ct-cob">${P.cobrar.slice(0, 14).map(c => `<li data-emp="${esc(c.id)}" tabindex="0">
             <span class="cc-n"><b>${esc(c.nome)}</b><small>${esc([c.equipe, c.responsavel].filter(Boolean).join(' · '))}</small></span>
             <span class="cc-f">${c.falta.length ? esc(c.falta.slice(0, 3).join(' · ')) + (c.falta.length > 3 ? ` +${c.falta.length - 3}` : '') : `<span class="muted">${c.situacao === 'sem_registro' ? 'nada registrado' : 'documentação do mês'}</span>`}</span>
@@ -109,12 +111,12 @@
             ${P.cobrar_total > 14 ? `<button type="button" class="btn link small" data-filtro="atrasada">Ver as ${P.cobrar_total} na lista</button>` : ''}`
             : `<p class="ct-ok">${window.SVMascote ? SVMascote.cabeca(28) : ''} Ninguém em atraso nesta competência.</p>`}
         </section>
-        ${P.regrediram_total ? `<section class="ct-card ct-reg"><header><h2>Mandaram menos que no mês passado</h2><span class="muted small">${P.regrediram_total} empresa(s) · confirme com o cliente</span></header>
+        ${P.regrediram_total ? `<section class="ct-card ct-reg"><header><h2>Mandaram menos que no mês passado</h2><span class="muted small">${plur(P.regrediram_total, 'empresa', 'empresas')} · confirme com o cliente</span></header>
           <ul class="ct-trava">${P.regrediram.slice(0, 8).map(r => `<li data-emp="${esc(r.id)}" tabindex="0"><span class="tr-i tr-alerta">!</span><span><b>${esc(r.nome)}</b><small>falta: ${esc(r.falta.slice(0, 3).join(' · '))}${r.falta.length > 3 ? ` +${r.falta.length - 3}` : ''}</small></span><b class="num">${r.falta.length}</b></li>`).join('')}</ul>
           ${P.regrediram_total > 8 ? `<button type="button" class="btn link small" data-filtro="regrediu">Ver todas as ${P.regrediram_total}</button>` : ''}</section>` : ''}
         <section class="ct-card"><header><h2>O que está travando</h2><span class="muted small">documentos que faltam, por tipo</span></header>
-          ${P.travas.length ? `<ul class="ct-trava">${P.travas.map(t => `<li><span class="tr-i">${ICO[t.tipo]}</span><span><b>${esc(t.rotulo)}</b><small>${t.empresas} empresa(s)</small></span><b class="num">${t.itens}</b></li>`).join('')}</ul>` : '<p class="muted small">Nenhum documento detalhado pendente.</p>'}
-          ${P.sem_itens ? `<p class="ct-dica"><b>${P.sem_itens}</b> empresa(s) ainda sem os documentos esperados detalhados: para elas o controle é do mês inteiro e não dá para saber o que falta. Abra a empresa e use <b>Documentos esperados</b>.</p>` : ''}
+          ${P.travas.length ? `<ul class="ct-trava">${P.travas.map(t => `<li><span class="tr-i">${ICO[t.tipo]}</span><span><b>${esc(t.rotulo)}</b><small>${plur(t.empresas, 'empresa', 'empresas')}</small></span><b class="num">${t.itens}</b></li>`).join('')}</ul>` : '<p class="muted small">Nenhum documento detalhado pendente.</p>'}
+          ${P.sem_itens ? `<p class="ct-dica"><b>${P.sem_itens}</b> ${plw(P.sem_itens, 'empresa', 'empresas')} ainda sem os documentos esperados detalhados: para elas o controle é do mês inteiro e não dá para saber o que falta. Abra a empresa e use <b>Documentos esperados</b>.</p>` : ''}
         </section>
       </div>
       <section class="ct-card"><header><h2>Evolução em ${S.comp.slice(0, 4)}</h2><span class="muted small">empresas por situação em cada competência</span></header>${evolucaoSvg(P.evolucao)}</section>
@@ -173,7 +175,7 @@
     if (m.itens.length > 8) {          // muitas contas: resumo em barra em vez de um ícone por documento
       const n = k => m.itens.filter(i => i.status === k).length, ok = n('recebido') + n('conferido') + n('na');
       const seg = (k, c) => n(k) ? `<i class="${c}" style="flex:${n(k)}"></i>` : '';
-      return `<span class="ct-chips-res" title="${m.itens.length} documentos: ${n('conferido')} conferido(s), ${n('recebido')} recebido(s), ${n('parcial')} parcial(is), ${n('pendente')} pendente(s)"><span class="ct-mini">${seg('conferido', 'b-conf')}${seg('recebido', 'b-rec')}${seg('parcial', 'b-parc')}${seg('pendente', 'b-sem')}${seg('na', 'b-na')}</span><small>${ok} de ${m.itens.length}</small></span>`;
+      return `<span class="ct-chips-res" title="${m.itens.length} documentos: ${plur(n('conferido'), 'conferido', 'conferidos')}, ${plur(n('recebido'), 'recebido', 'recebidos')}, ${plur(n('parcial'), 'parcial', 'parciais')}, ${plur(n('pendente'), 'pendente', 'pendentes')}"><span class="ct-mini">${seg('conferido', 'b-conf')}${seg('recebido', 'b-rec')}${seg('parcial', 'b-parc')}${seg('pendente', 'b-sem')}${seg('na', 'b-na')}</span><small>${ok} de ${m.itens.length}</small></span>`;
     }
     return `<span class="ct-chips">${m.itens.map(i => `<span class="ct-chip c-${i.status}" title="${esc(TIPO[i.tipo])}: ${esc(i.descricao)} — ${esc((ST.find(s => s[0] === i.status) || [])[1] || i.status)}${i.origem === 'importacao' ? ' (importado no Saldovera)' : ''}${i.obs ? ' · ' + esc(i.obs) : ''}">${ICO[i.tipo]}</span>`).join('')}</span>`;
   }
@@ -212,12 +214,12 @@
     return `<p class="ct-ano-dica">Cadastro das pessoas do escritório. Renomear ou mudar alguém de equipe leva junto as empresas dela.
         Para atribuir empresas, use a aba <b>Empresas</b>: selecione e clique em <b>Atribuir responsável</b>.</p>
       <div class="eq-top"><button type="button" class="btn primary" data-a="novaPessoa">Nova pessoa</button>
-        <span class="muted small">${E.total_empresas} empresa(s) na carteira${E.sem_responsavel ? ` · <b class="neg">${E.sem_responsavel} sem responsável</b>` : ''}${E.sem_equipe ? ` · ${E.sem_equipe} sem equipe` : ''}</span></div>
-      ${E.sem_responsavel ? `<p class="ct-dica">Há <b>${E.sem_responsavel}</b> empresa(s) sem responsável. <button type="button" class="btn link small" data-ver="">Ver e atribuir</button></p>` : ''}
+        <span class="muted small">${plur(E.total_empresas, 'empresa', 'empresas')} na carteira${E.sem_responsavel ? ` · <b class="neg">${E.sem_responsavel} sem responsável</b>` : ''}${E.sem_equipe ? ` · ${E.sem_equipe} sem equipe` : ''}</span></div>
+      ${E.sem_responsavel ? `<p class="ct-dica">Há <b>${E.sem_responsavel}</b> ${plw(E.sem_responsavel, 'empresa', 'empresas')} sem responsável. <button type="button" class="btn link small" data-ver="">Ver e atribuir</button></p>` : ''}
       ${E.responsaveis_fora_do_cadastro.length ? `<p class="ct-dica">Nas empresas aparecem responsáveis que não estão no cadastro: ${E.responsaveis_fora_do_cadastro.slice(0, 8).map(o => `<b>${esc(o.nome)}</b> (${o.empresas})`).join(', ')}.
         <button type="button" class="btn link small" data-a="importarPessoas">Trazer para o cadastro</button></p>` : ''}
       <div class="eq-grid">${E.equipes.map(g => `<section class="ct-card eq-card">
-          <header><h2>${esc(g.equipe || 'Sem equipe')}</h2><span class="muted small">${g.empresas} empresa(s) · ${g.pessoas.length} pessoa(s)</span>
+          <header><h2>${esc(g.equipe || 'Sem equipe')}</h2><span class="muted small">${plur(g.empresas, 'empresa', 'empresas')} · ${plur(g.pessoas.length, 'pessoa', 'pessoas')}</span>
             ${g.equipe ? `<button type="button" class="btn link small" data-eqnome="${esc(g.equipe)}">Renomear</button>` : ''}</header>
           ${g.pessoas.length ? `<ul class="eq-list">${g.pessoas.map(card).join('')}</ul>` : '<p class="muted small">Nenhuma pessoa cadastrada nesta equipe.</p>'}
           <div class="dw-acoes"><button type="button" class="btn ghost small" data-a="novaPessoa" data-eq="${esc(g.equipe)}">Adicionar pessoa</button>
@@ -249,7 +251,7 @@
     let d = $('dPesDel');
     if (!d) { d = document.createElement('dialog'); d.id = 'dPesDel'; d.className = 'dialog'; document.body.appendChild(d); }
     d.innerHTML = `<form method="dialog" id="fPesDel"><h2>Excluir ${esc(p.nome)} do cadastro?</h2>
-      <p>${p.empresas ? `Esta pessoa é responsável por <b>${p.empresas}</b> empresa(s). Escolha quem assume; o histórico das marcações continua com o nome de quem marcou.` : 'Esta pessoa não é responsável por nenhuma empresa.'}</p>
+      <p>${p.empresas ? `Esta pessoa é responsável por <b>${p.empresas}</b> ${plw(p.empresas, 'empresa', 'empresas')}. Escolha quem assume; o histórico das marcações continua com o nome de quem marcou.` : 'Esta pessoa não é responsável por nenhuma empresa.'}</p>
       ${p.empresas ? `<label class="fld">Passar as empresas para<select id="pdDest"><option value="">— deixar sem responsável —</option>${outras.map(o => `<option value="${esc(o.nome)}">${esc(o.nome)}${o.equipe ? ' · ' + esc(o.equipe) : ''}</option>`).join('')}</select></label>` : ''}
       <p class="err" id="pdErr" hidden></p>
       <div class="dialog-actions"><button type="button" class="btn ghost" id="pdNao">Cancelar</button><button type="submit" class="btn danger">Excluir</button></div></form>`;
@@ -257,7 +259,7 @@
     $('fPesDel').onsubmit = async ev => {
       ev.preventDefault();
       try { const r = await post('/api/v20/controle/pessoa/excluir', { id: p.id, mover_para: $('pdDest') ? $('pdDest').value : '' });
-        d.close(); $('dPes').close(); toast(r.empresas_movidas ? `${r.empresas_movidas} empresa(s) ${r.destino ? 'para ' + r.destino : 'sem responsável'}.` : 'Pessoa excluída.'); await carregar(); }
+        d.close(); $('dPes').close(); toast(r.empresas_movidas ? `${plur(r.empresas_movidas, 'empresa', 'empresas')} ${r.destino ? 'para ' + r.destino : 'sem responsável'}.` : 'Pessoa excluída.'); await carregar(); }
       catch (e) { $('pdErr').textContent = e.message; $('pdErr').hidden = false; }
     };
     d.showModal();
@@ -277,7 +279,7 @@
   }
   function atribuir(ids) {
     const d = $('dAtr'), pessoas = S.eq ? S.eq.equipes.flatMap(g => g.pessoas) : [];
-    $('atrQuem').textContent = `${ids.length} empresa(s) selecionada(s)`;
+    $('atrQuem').textContent = `${plur(ids.length, 'empresa selecionada', 'empresas selecionadas')}`;
     $('atrResp').innerHTML = '<option value="">— sem responsável —</option>' + pessoas.map(p => `<option value="${esc(p.nome)}">${esc(p.nome)}${p.equipe ? ' · ' + esc(p.equipe) : ''}</option>`).join('');
     $('atrEq').innerHTML = '<option value="">— pela pessoa —</option>' + (S.dados.opcoes.equipe || []).map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
     $('atrErr').hidden = true;
@@ -286,7 +288,7 @@
       ev.preventDefault();
       const body = { carteira_ids: ids, responsavel: $('atrResp').value };
       if ($('atrEq').value) body.equipe = $('atrEq').value;
-      try { const r = await post('/api/v20/controle/atribuir', body); d.close(); toast(`${r.empresas} empresa(s) atribuída(s).`); S.sel.clear(); await carregar(); }
+      try { const r = await post('/api/v20/controle/atribuir', body); d.close(); toast(`${plur(r.empresas, 'empresa atribuída', 'empresas atribuídas')}.`); S.sel.clear(); await carregar(); }
       catch (e) { $('atrErr').textContent = e.message; $('atrErr').hidden = false; }
     };
     d.showModal();
@@ -403,7 +405,7 @@
             }
             const item = m.itens.find(i => i.bank_account_id === idn.bank_id && (idn.tipo === 'finance' ? i.tipo === 'financeiro' : i.tipo !== 'financeiro'));
             const per = idn.inicio && idn.fim ? `${dataBr(idn.inicio)} a ${dataBr(idn.fim)}` : '';
-            await api('/api/v20/controle/anexo', { method: 'POST', body: formAnexo(f, { destino: 'importado', item_id: item ? item.id : '', detalhe: `${idn.tipo === 'finance' ? 'financeiro' : 'extrato'} ${idn.linhas || 0} lançamento(s) ${per}`.trim() }) });
+            await api('/api/v20/controle/anexo', { method: 'POST', body: formAnexo(f, { destino: 'importado', item_id: item ? item.id : '', detalhe: `${idn.tipo === 'finance' ? 'financeiro' : 'extrato'} ${plur(idn.linhas || 0, 'lançamento', 'lançamentos')} ${per}`.trim() }) });
             linha(f, 'ok', `${idn.tipo === 'finance' ? 'Financeiro' : 'Extrato'} importado na empresa${per ? ' · ' + per : ''}${item ? ' · ' + item.descricao : ''}`); ok++; feito = true;
           } else if (idn.tipo === 'bank' || idn.tipo === 'finance') {
             await api('/api/v20/controle/anexo', { method: 'POST', body: formAnexo(f, { detalhe: idn.erro ? 'não importado: ' + idn.erro : 'conta não cadastrada no Saldovera' }) });
@@ -413,7 +415,7 @@
         if (!feito) { await api('/api/v20/controle/anexo', { method: 'POST', body: formAnexo(f, {}) }); linha(f, 'ok', 'Guardado neste mês — diga abaixo qual documento é'); guardados++; }
       } catch (x) { linha(f, 'erro', x.message); erros++; }
     }
-    toast(`${ok} importado(s) na empresa · ${guardados} guardado(s)${erros ? ` · ${erros} com erro` : ''}.`, !!erros);
+    toast(`${plur(ok, 'importado', 'importados')} na empresa · ${plur(guardados, 'guardado', 'guardados')}${erros ? ` · ${erros} com erro` : ''}.`, !!erros);
     await recarregarParcial();
   }
   function editorItens(e) {
@@ -467,7 +469,7 @@
     main.querySelectorAll('[data-a]').forEach(b => { if (b.dataset.a !== 'novaPessoa') b.onclick = () => acao(b.dataset.a); });
     bulk();
   }
-  function bulk() { const n = S.sel.size; $('bulk').hidden = !n || S.vista !== 'empresas'; $('bulkN').textContent = `${n} empresa(s) selecionada(s)`; }
+  function bulk() { const n = S.sel.size; $('bulk').hidden = !n || S.vista !== 'empresas'; $('bulkN').textContent = `${plur(n, 'empresa selecionada', 'empresas selecionadas')}`; }
   $('bulk').onclick = async ev => {
     const b = ev.target.closest('[data-bulk]'); if (!b) return;
     const k = b.dataset.bulk, ids = [...S.sel];
@@ -479,7 +481,7 @@
     ids.forEach(id => { const e = S.dados.empresas.find(x => x.id === id); const its = e ? e.meses[S.comp].itens : [];
       if (its.length && k !== 'na') its.forEach(i => marcas.push({ carteira_id: id, competencia: S.comp, item_id: i.id, status: k }));
       else marcas.push({ carteira_id: id, competencia: S.comp, item_id: '', status: k }); });
-    if (await marcar(marcas, `${ids.length} empresa(s) marcada(s)${comItens.length && k !== 'na' ? ` (${comItens.length} com todos os documentos)` : ''}.`)) { S.sel.clear(); bulk(); }
+    if (await marcar(marcas, `${plur(ids.length, 'empresa marcada', 'empresas marcadas')}${comItens.length && k !== 'na' ? ` (${comItens.length} com todos os documentos)` : ''}.`)) { S.sel.clear(); bulk(); }
   };
   $('dw').addEventListener('click', async ev => {
     const st = ev.target.closest('[data-st]');
@@ -589,11 +591,11 @@
       $('iPrev').innerHTML = esperaHtml(aplicar ? 'Importando…' : 'Lendo a planilha…');
       try {
         const r = await api('/api/v20/controle/importar', { method: 'POST', body: fd }), R = r.resumo;
-        $('iPrev').innerHTML = `<div class="ct-imp"><p><b>${R.empresas_na_planilha}</b> empresa(s) na planilha${R.periodo ? ` · competência <b>${esc(rotMes(R.periodo))}</b>` : ''}</p>
-          <ul><li>${R.novas} nova(s) na carteira</li><li>${R.atualizadas} já existente(s): cadastro atualizado (campo vazio na planilha não apaga nada)</li>
-          <li>${R.situacoes} situação(ões) mensal(is); "Recebido" da planilha entra como <b>Conferida</b>${R.preservadas ? ` · ${R.preservadas} preservada(s) porque já foram registradas no Saldovera` : ''}</li>
-          <li>${R.meses_historico} mês(es) de evolução (só totais, para o gráfico)</li>${R.equipes.length ? `<li>Equipes: ${esc(R.equipes.join(', '))}</li>` : ''}</ul>
-          ${R.avisos.length ? `<details><summary>${R.avisos.length} aviso(s)</summary><ul>${R.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></details>` : ''}
+        $('iPrev').innerHTML = `<div class="ct-imp"><p><b>${R.empresas_na_planilha}</b> ${plw(R.empresas_na_planilha, 'empresa', 'empresas')} na planilha${R.periodo ? ` · competência <b>${esc(rotMes(R.periodo))}</b>` : ''}</p>
+          <ul><li>${plur(R.novas, 'nova', 'novas')} na carteira</li><li>${plur(R.atualizadas, 'já existente', 'já existentes')}: cadastro atualizado (campo vazio na planilha não apaga nada)</li>
+          <li>${plur(R.situacoes, 'situação mensal', 'situações mensais')}; "Recebido" da planilha entra como <b>Conferida</b>${R.preservadas ? ` · ${plur(R.preservadas, 'preservada', 'preservadas')} porque já foram registradas no Saldovera` : ''}</li>
+          <li>${plur(R.meses_historico, 'mês', 'mêses')} de evolução (só totais, para o gráfico)</li>${R.equipes.length ? `<li>Equipes: ${esc(R.equipes.join(', '))}</li>` : ''}</ul>
+          ${R.avisos.length ? `<details><summary>${plur(R.avisos.length, 'aviso', 'avisos')}</summary><ul>${R.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul></details>` : ''}
           ${r.aplicado ? '<p class="ok"><b>Importado.</b></p>' : ''}</div>`;
         $('iOk').disabled = r.aplicado; $('iOk').textContent = r.aplicado ? 'Importado' : 'Importar';
         if (r.aplicado) { S.dados = null; await carregar(); }

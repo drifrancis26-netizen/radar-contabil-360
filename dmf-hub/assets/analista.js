@@ -1,3 +1,4 @@
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera v1.9.6 — Analista (Radar 360 e Demonstrativos).
    Uso: <section class="analista" id="analista" data-ferramenta="radar" hidden></section> + este script.
    Mostra a leitura automática (regras, sempre) e o parecer escrito pela IA (quando ligada para a empresa). */
@@ -38,7 +39,7 @@
     if (!dados) return;
     const L = dados.leitura || [], P = dados.parecer;
     const altas = L.filter(p => p.gravidade === 'alta').length;
-    const resumo = L.length ? `${L.length} ponto(s) pela leitura automática${altas ? `, ${altas} de atenção` : ''}` : (dados.mensagem || 'Nada a apontar pelas regras.');
+    const resumo = L.length ? `${plur(L.length, 'ponto', 'pontos')} pela leitura automática${altas ? `, ${altas} de atenção` : ''}` : (dados.mensagem || 'Nada a apontar pelas regras.');
     let ia;
     if (P) {
       const c = P.conteudo, s = SIT[c.situacao] || null;

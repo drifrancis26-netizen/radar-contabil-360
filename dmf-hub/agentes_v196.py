@@ -12,6 +12,7 @@ Radar 360 / Demonstrativos
 """
 from __future__ import annotations
 
+from texto_pt import plur
 import json
 import re
 import secrets
@@ -227,7 +228,7 @@ async def classificar(company_id: str, req: Request):
                                (cid, k, conta, conf, str(g.get('motivo') or '')[:300], IA.config()['modelo'], agora))
                     sugeridos += 1
         return {'grupos': len(ordem), 'sugeridos': sugeridos,
-                'mensagem': f'A IA sugeriu conta para {sugeridos} de {len(ordem)} grupo(s). Elas aparecem como "Sugestão da IA" e só valem depois da sua aprovação.'}
+                'mensagem': f'A IA sugeriu conta para {sugeridos} de {plur(len(ordem), "grupo", "grupos")}. Elas aparecem como "Sugestão da IA" e só valem depois da sua aprovação.'}
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(_corpo)
 
@@ -308,8 +309,8 @@ def revisar(company_id: str, req: Request, bank_upload_id: str = '', finance_sou
     conferido = not out.get('fechamento') or bool(out.get('conferido_com_extrato'))
     ach = revisar_itens(itens, plan, params, out['bank_code'], conferido)
     return {'revisados': len(itens), 'achados': ach[:200], 'total': len(ach),
-            'resumo': (f'{len(ach)} ponto(s) para revisar em {len(itens)} lançamento(s) com conta.' if ach
-                       else f'Nenhum ponto de atenção nos {len(itens)} lançamento(s) com conta.')}
+            'resumo': (f'{plur(len(ach), "ponto", "pontos")} para revisar em {plur(len(itens), "lançamento", "lançamentos")} com conta.' if ach
+                       else f'Nenhum ponto de atenção nos {plur(len(itens), "lançamento", "lançamentos")} com conta.')}
 
 
 # ================================================================== Conciliação: investigador de diferenças
@@ -359,13 +360,13 @@ def hipoteses_diferenca(faltam, sobram):
     resto_s = [s for i, s in enumerate(sobram) if i not in usados_s]
     tar = [f for f in resto_f if re.search(r'TAR|TARIFA|IOF|JUROS|RENTAB|REND|APLIC|RESGATE|CESTA|MANUT', str(f.get('descricao', '')).upper())]
     if tar:
-        hip.append({'tipo': 'banco', 'texto': f'{len(tar)} movimento(s) típicos do banco (tarifa, rendimento, IOF, aplicação) que o financeiro não registra, somando R$ {_br_num(sum((Decimal(str(x["valor"])) for x in tar), Z))}. Com o extrato importado eles já entram no arquivo da Domínio.',
+        hip.append({'tipo': 'banco', 'texto': f'{plur(len(tar), "movimento típico", "movimentos típicos")} do banco (tarifa, rendimento, IOF, aplicação) que o financeiro não registra, somando R$ {_br_num(sum((Decimal(str(x["valor"])) for x in tar), Z))}. Com o extrato importado eles já entram no arquivo da Domínio.',
                     'banco': tar[:10]})
     outros = [f for f in resto_f if f not in tar]
     if outros:
-        hip.append({'tipo': 'falta', 'texto': f'{len(outros)} movimento(s) do banco sem explicação no financeiro (R$ {_br_num(sum((Decimal(str(x["valor"])) for x in outros), Z))}). Pergunte ao cliente.', 'banco': outros[:10]})
+        hip.append({'tipo': 'falta', 'texto': f'{plur(len(outros), "movimento", "movimentos")} do banco sem explicação no financeiro (R$ {_br_num(sum((Decimal(str(x["valor"])) for x in outros), Z))}). Pergunte ao cliente.', 'banco': outros[:10]})
     if resto_s:
-        hip.append({'tipo': 'sobra', 'texto': f'{len(resto_s)} lançamento(s) do financeiro sem movimento no banco (R$ {_br_num(sum((Decimal(str(x["valor"])) for x in resto_s), Z))}): duplicidade, pagamento não feito ou feito por outra conta.', 'financeiro': resto_s[:10]})
+        hip.append({'tipo': 'sobra', 'texto': f'{plur(len(resto_s), "lançamento", "lançamentos")} do financeiro sem movimento no banco (R$ {_br_num(sum((Decimal(str(x["valor"])) for x in resto_s), Z))}): duplicidade, pagamento não feito ou feito por outra conta.', 'financeiro': resto_s[:10]})
     return hip
 
 
@@ -396,7 +397,7 @@ def diferencas(company_id: str, upload_id: str, req: Request):
     hip = hipoteses_diferenca(faltam, sobram)
     return {'status': c.get('status'), 'diferenca': c.get('diferenca'), 'hipoteses': hip,
             'mensagem': ('Nada a investigar: o financeiro e o extrato têm os mesmos movimentos (só centavos, já ajustados no arquivo).' if not hip
-                         else f'{len(hip)} explicação(ões) provável(is) para conferir.')}
+                         else f'{plur(len(hip), "explicação provável", "explicações prováveis")} para conferir.')}
 
 
 # ================================================================== Conciliação: mensagem ao cliente
@@ -407,7 +408,7 @@ def _mensagem_modelo(nome, banco, grupos, canal):
               'Pode nos dizer a natureza de cada um (o que foi, e se tem nota ou contrato)?', '']
     for k, itens in grupos[:12]:
         titulo = k[1:].title() or 'Outros'
-        linhas.append(f'• {titulo} ({"entradas" if k.startswith("+") else "saídas"}, {len(itens)} movimento(s)):')
+        linhas.append(f'• {titulo} ({"entradas" if k.startswith("+") else "saídas"}, {plur(len(itens), "movimento", "movimentos")}):')
         for s in itens[:4]:
             linhas.append(f'   - {_br_data(s["date"])} · R$ {_br_num(abs(Decimal(s["amount"])))} · {s["history"][:70]}')
         if len(itens) > 4:
@@ -548,7 +549,7 @@ def leitura_automatica(r):
     al = r.get('alertas_por_tipo') or {}
     inv = sum(v for k, v in al.items() if k.startswith('NATUREZA_INVERTIDA'))
     if inv:
-        add('contabil', 'media', 'Contas com saldo de natureza invertida', f'{inv} conta(s) com saldo do lado contrário ao natural (ex.: fornecedor devedor, caixa credor). Revise antes de entregar demonstrativos.')
+        add('contabil', 'media', 'Contas com saldo de natureza invertida', f'{plur(inv, "conta", "contas")} com saldo do lado contrário ao natural (ex.: fornecedor devedor, caixa credor). Revise antes de entregar demonstrativos.')
     if r.get('conferencia_comparativo_balancete') == 'DIVERGENTE':
         add('contabil', 'alta', 'Comparativo e Balancete não batem', 'A soma dos meses do Comparativo difere do Balancete: os demonstrativos podem estar incompletos.')
     ordem = {'alta': 0, 'media': 1, 'info': 2}

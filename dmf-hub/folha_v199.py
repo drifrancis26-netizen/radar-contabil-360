@@ -9,6 +9,7 @@ Regras do projeto mantidas: nada é aprovado sozinho (camada FOLHA = sugestão),
 fica guardado, e a leitura só é aceita se a soma das linhas bater com o total impresso (quando o relatório traz total)."""
 from __future__ import annotations
 
+from texto_pt import plur
 import csv
 import hashlib
 import io
@@ -211,7 +212,7 @@ def aplicar_folha(db, cid, sugs, conta_banco):
         comp_br = f'{f["competencia"][5:]}/{f["competencia"][:4]}'
         if achado[0] == 'lote':
             usados.add(('lote', f['id']))
-            motivo = f'Total da folha de {rot.lower()} de {comp_br} ({len(f["linhas"])} funcionário(s)), pago em lote.'
+            motivo = f'Total da folha de {rot.lower()} de {comp_br} ({plur(len(f["linhas"]), "funcionário", "funcionários")}), pago em lote.'
             s['folha'] = {'tipo': f['tipo'], 'competencia': f['competencia'], 'lote': True, 'funcionarios': len(f['linhas'])}
             conf = 'ALTA'
             hist_novo = f'PAGAMENTO {rot.upper()} {comp_br} - {len(f["linhas"])} FUNCIONARIOS'

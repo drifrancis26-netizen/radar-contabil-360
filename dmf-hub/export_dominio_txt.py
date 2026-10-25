@@ -23,6 +23,7 @@ lançamentos), que fixou o que as regras escritas deixavam "conforme modelo":
   limpos"). Aqui o histórico é reduzido a ASCII, então posição = caractere = byte.
 """
 from __future__ import annotations
+from texto_pt import plur
 import re
 import unicodedata
 from datetime import date
@@ -130,7 +131,7 @@ def gerar(codigo_empresa, cnpj, inicio, fim, lancamentos, contas_validas, *,
     if total_deb != total_cred:
         erros.append('total de débitos diferente do total de créditos')
     if erros:
-        raise ValueError(f'{len(erros)} problema(s) — arquivo não gerado: ' + '; '.join(erros[:12]))
+        raise ValueError(f'{plur(len(erros), "problema", "problemas")} — arquivo não gerado: ' + '; '.join(erros[:12]))
     corpo = ('\r\n'.join(linhas) + '\r\n').encode('ascii')
     return (b'\xef\xbb\xbf' if bom else b'') + corpo, {
         'lancamentos': q02, 'linhas': len(linhas), 'total': str(Decimal(total_deb) / 100),

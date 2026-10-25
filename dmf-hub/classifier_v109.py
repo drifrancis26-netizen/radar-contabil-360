@@ -18,6 +18,7 @@ Cada sugestão traz o motivo e a confiança. NADA é aprovado aqui: a aprovaçã
 e a exportação só leva lançamentos aprovados.
 """
 from __future__ import annotations
+from texto_pt import plur
 import functools
 import re
 import unicodedata
@@ -272,7 +273,7 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                     if m:
                         vezes = m.get('vezes', 1)
                         decide(m['conta'], 'MEMORIA', 'MEDIA' if vezes >= 2 else 'BAIXA',
-                               f'Memória: histórico igual aprovado com esta conta {vezes} vez(es), a última em {m.get("ultima") or "outro extrato"}.')
+                               f'Memória: histórico igual aprovado com esta conta {plur(vezes, "vez", "vezes")}, a última em {m.get("ultima") or "outro extrato"}.')
                     else:
                         sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins
                                          else 'Pessoa não consta nas notas da Domínio e nenhuma regra se aplica.')

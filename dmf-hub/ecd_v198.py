@@ -19,6 +19,7 @@ Referências (rótulos REGRA_* do Manual de Orientação do Leiaute 9 da ECD, AD
 """
 from __future__ import annotations
 
+from texto_pt import plur
 import hashlib
 import json
 import re
@@ -326,7 +327,7 @@ def auditar(raw: bytes, empresa=None):
                   evidencia=f'informado {q}; o arquivo tem {real}', corrigir='Gere o arquivo novamente.', chave=('EST-9900', reg))
     for reg, q in E['contagem'].items():
         if reg not in E['r9900'] and E['r9900']:
-            A.add('erro', 'EST-9900', f'Registro {reg} sem totalizador no bloco 9', evidencia=f'{q} linha(s) {reg}', chave=('EST-9900f', reg))
+            A.add('erro', 'EST-9900', f'Registro {reg} sem totalizador no bloco 9', evidencia=f'{plur(q, "linha", "linhas")} {reg}', chave=('EST-9900f', reg))
     for nome, r in (('I030 (termo de abertura)', E['i030']), ('J900 (termo de encerramento)', E['j900'])):
         if r and r['qtd_lin'] and r['qtd_lin'] != str(total):
             A.add('erro', 'EST-TERMO', f'Quantidade de linhas no {nome} não confere', linha=r['linha'], evidencia=f'informado {r["qtd_lin"]}; o arquivo tem {total}',
@@ -518,7 +519,7 @@ def auditar(raw: bytes, empresa=None):
                       evidencia=f'I200 {_br(L["vl"])} · débitos {_br(L["deb"])} · créditos {_br(L["cred"])}', corrigir='Abra o lote na Domínio: falta uma partida ou o valor foi digitado diferente.')
         if L['sem_hist']:
             A.add('erro', 'LAN-HIST', 'Partida sem histórico (HIST e COD_HIST_PAD vazios)', regra='REGRA_HISTORICO_OBRIGATORIO', linha=L['linha'], lancamento=rot,
-                  evidencia=f'{L["sem_hist"]} partida(s)', corrigir='Complete o histórico do lançamento.')
+                  evidencia=f'{plur(L["sem_hist"], "partida", "partidas")}', corrigir='Complete o histórico do lançamento.')
         if L['nd'] >= 2 and L['nc'] >= 2:
             quatro += 1
             A.add('alerta', 'LAN-4F', 'Lançamento de 4ª fórmula (vários débitos e vários créditos)', regra='REGRA_LCTO_4_FORMULA (aviso)', linha=L['linha'], lancamento=rot,
@@ -595,7 +596,7 @@ def auditar(raw: bytes, empresa=None):
             n1 = [l for l in bal if l['nivel'] == 1]
             if len(n1) != 2 or {l['grp'] for l in n1} != {'A', 'P'}:
                 A.add('erro', 'BAL-N1', 'O Balanço precisa de exatamente duas linhas de nível 1 (Ativo e Passivo+PL)', regra='REGRA_EXISTEM_2_NIVEIS_1', linha=bal[0]['linha'],
-                      evidencia=f'{len(n1)} linha(s) de nível 1', periodo=rot)
+                      evidencia=f'{plur(len(n1), "linha", "linhas")} de nível 1', periodo=rot)
             for campo, dc, regra in (('ini', 'dc_ini', 'REGRA_VALIDA_ATIVO_PASSIVO_INI'), ('fin', 'dc_fin', 'REGRA_VALIDA_ATIVO_PASSIVO_FIN')):
                 at = sum((abs(l[campo] or Z) for l in n1 if l['grp'] == 'A'), Z)
                 ps = sum((abs(l[campo] or Z) for l in n1 if l['grp'] == 'P'), Z)
@@ -626,7 +627,7 @@ def auditar(raw: bytes, empresa=None):
                         inf = _sig(l['fin'] or Z, l['dc_fin'])
                         if abs(soma - inf) > TOL:
                             A.add('erro', 'BAL-SALDO', 'Valor da linha do Balanço ≠ saldo final das contas aglutinadas (I155)', regra='REGRA_VALIDA_BALANCO_SALDO_FIN', linha=l['linha'],
-                                  conta=f'{l["cod"]} {l["desc"]}', periodo=rot, evidencia=f'Balanço {_dc(inf)} · contas {_dc(soma)} ({len(cts)} conta(s))',
+                                  conta=f'{l["cod"]} {l["desc"]}', periodo=rot, evidencia=f'Balanço {_dc(inf)} · contas {_dc(soma)} ({plur(len(cts), "conta", "contas")})',
                                   investigar='Saldo recalculado depois de gerar as demonstrações, ou conta nova sem aglutinação.', corrigir='Gere o Balanço de novo depois de recalcular os saldos.')
                     p0 = next((p for p in per if p['ini'] == j['ini']), None)
                     if p0 and l['ini'] is not None:

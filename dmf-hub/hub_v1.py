@@ -1,4 +1,5 @@
 """Additive v1 APIs. Isolated company history; no accounting postings."""
+from texto_pt import plur
 import hashlib,json,secrets,re,io,zipfile
 from datetime import datetime,timezone
 from pathlib import Path
@@ -49,8 +50,8 @@ async def audit(company_id:str,req:Request):
                 rejected=int(data['metadata'].get('rejected_count') or 0)
                 unmapped=sum(a['rule']=='CONTA_FORA_PLANO' for a in data['alerts'])
                 issues=[]
-                if rejected: issues.append(f'{rejected} linha(s) rejeitadas pelo extrator')
-                if unmapped: issues.append(f'{unmapped} conta(s) fora do Plano de Contas ativo')
+                if rejected: issues.append(f'{plur(rejected, "linha rejeitada", "linhas rejeitadas")} pelo extrator')
+                if unmapped: issues.append(f'{plur(unmapped, "conta", "contas")} fora do Plano de Contas ativo')
                 if not issues: issues.append('inconsistência de completude do documento')
                 data['ratios']={'status':'INCOMPLETO',
                     'reason':'Índices suspensos até revisar: '+', '.join(issues)+'. Importar Balancete XLSX íntegro, atualizar Plano de Contas ou revisar classificação; Comparativo de Movimento não substitui fechamento patrimonial.'}

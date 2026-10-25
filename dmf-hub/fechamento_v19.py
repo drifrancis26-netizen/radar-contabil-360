@@ -10,6 +10,7 @@ Regras do projeto preservadas:
 """
 from __future__ import annotations
 
+from texto_pt import plur
 import calendar
 import json
 import re
@@ -198,7 +199,7 @@ def _auto(db, cid, comp):
     n = len(cobertas & set(bancos)) if bancos else len(cobertas)
     so_fin = len({e['bank_id'] for e in ext if e['meta'].get('origem') == 'financeiro'})
     st['extrato'] = ('ok' if total_bancos and n >= total_bancos else 'pendente',
-                     (f'{n} de {total_bancos} conta(s) bancária(s)' + (f' ({so_fin} só pelo financeiro, sem extrato)' if so_fin else ''))
+                     (f'{n} de {plur(total_bancos, "conta bancária", "contas bancárias")}' + (f' ({so_fin} só pelo financeiro, sem extrato)' if so_fin else ''))
                      if total_bancos else 'Nenhuma conta bancária cadastrada.')
 
     fins = []
@@ -210,7 +211,7 @@ def _auto(db, cid, comp):
             s_, e_ = (min(datas), max(datas)) if datas else ('', '')
         if s_ and s_ <= fim and e_ >= ini:
             fins.append(fid)
-    st['financeiro'] = ('ok' if fins else 'pendente', f'{len(fins)} relatório(s) do período' if fins else f'Nenhum financeiro cobre {nome_mes(comp)}.')
+    st['financeiro'] = ('ok' if fins else 'pendente', f'{plur(len(fins), "relatório", "relatórios")} do período' if fins else f'Nenhum financeiro cobre {nome_mes(comp)}.')
 
     tipos = set()
     for tipo, meta in _q(db, 'SELECT tipo,metadata_json FROM motor_fiscal_v109 WHERE company_id=?', (cid,)):
@@ -227,7 +228,7 @@ def _auto(db, cid, comp):
         total += len(json.loads(r[0])) if r else 0
         decid += (_q(db, "SELECT COUNT(*) FROM motor_decisions_v109 WHERE company_id=? AND bank_upload_id=? AND status IN ('APROVADO','REJEITADO')", (cid, e['id'])) or [(0,)])[0][0]
     st['conciliacao'] = ('ok' if total and decid >= total else 'pendente',
-                         f'{decid} de {total} movimento(s) aprovados ou rejeitados' if total else 'Sem extrato do mês.')
+                         f'{decid} de {plur(total, "movimento aprovado ou rejeitado", "movimentos aprovados ou rejeitados")}' if total else 'Sem extrato do mês.')
 
     bm = [b for b in bals if b['end'][:7] == comp]
     st['balancete'] = ('ok' if bm else 'pendente', f'Balancete de {_br(bm[0]["start"])} a {_br(bm[0]["end"])}' if bm else f'Nenhum Balancete termina em {nome_mes(comp)}.')
@@ -260,7 +261,7 @@ def _auto(db, cid, comp):
                 c, itens, ativas, ocup, orfas, resumo = _visao(db, cid, conta)
                 rev = notas_e_revisao(db, cid, conta, resumo, len(ativas))[1]
                 ok += bool(rev and not rev['mudou'])
-            st['razao'] = ('ok' if ok == len(contas) else 'pendente', f'{ok} de {len(contas)} conta(s) revisada(s) e sem mudança depois')
+            st['razao'] = ('ok' if ok == len(contas) else 'pendente', f'{ok} de {plur(len(contas), "conta revisada", "contas revisadas")} e sem mudança depois')
         except Exception as ex:        # Razão ilegível não derruba o checklist
             st['razao'] = ('pendente', f'Não foi possível ler o Razão: {ex}')
     return st, confs

@@ -1,3 +1,4 @@
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera — Demonstrativos: DRE a partir do Balancete escolhido, com comparação, análise vertical
    e horizontal, contas por linha, reclassificação, assinaturas, impressão e Excel. */
 (function () {
@@ -202,7 +203,7 @@
       : `<div class="ck bad"><i>!</i><span><b>Não confere com o Balancete.</b> DRE ${acc(ck.by_accounts)}; grupos de resultado ${acc(ck.by_groups)}. Alguma conta analítica não foi lida: revise o Balancete importado.</span></div>`);
     for (const w of d.warnings.slice(d.complete ? 0 : 1)) items.push(`<div class="ck warn"><i>!</i><span>${esc(w)}</span></div>`);
     const custom = d.accounts.filter(a => a.custom).length;
-    if (custom) items.push(`<div class="ck"><i>✓</i><span>${custom} conta(s) com classificação escolhida por você.</span></div>`);
+    if (custom) items.push(`<div class="ck"><i>✓</i><span>${plur(custom, 'conta', 'contas')} com classificação escolhida por você.</span></div>`);
     $('checkBox').innerHTML = items.join('');
   }
 

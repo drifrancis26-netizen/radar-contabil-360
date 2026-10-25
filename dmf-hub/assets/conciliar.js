@@ -1,3 +1,5 @@
+var plw = window.plw || function (n, um, varios) { return Number(n) === 1 ? um : varios; }; window.plw = plw;  // só a palavra (número em negrito à parte)
+var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n) === 1 ? um : varios); }; window.plur = plur;  // v1.9.12: plural de verdade
 /* Saldovera — Conciliação e lançamentos (v1.0.9). Ferramenta única.
    Configuração (empresa → plano → bancos → notas Domínio → contrapartidas) →
    extrato + financeiro do mês → contrapartida sugerida para cada movimento →
@@ -142,7 +144,7 @@
       const fecha = p && p.diferenca_com_tudo_aprovado != null && Math.abs(toNum(p.diferenca_com_tudo_aprovado)) < 0.005;
       const [cls, lab] = fecha ? ['ok', 'Fecha com o banco'] : c ? CT[c.status] || ['', ''] : ['info', 'Extrato + financeiro'];
       const det = fecha && c && c.status !== 'ok' ? 'centavos ajustados pelo extrato' : c && c.diferenca != null && c.status !== 'ok' ? 'diferença ' + money(c.diferenca) + (c.extrato_real ? '' : ' · importe o extrato para achar') : '';
-      st = `<span class="tag ${cls}">${esc(lab)}</span>${det ? `<small>${esc(det)}</small>` : ''}${r.lancamentos.alertas ? `<small class="err">${r.lancamentos.alertas} aprovação(ões) a revisar</small>` : ''}`;
+      st = `<span class="tag ${cls}">${esc(lab)}</span>${det ? `<small>${esc(det)}</small>` : ''}${r.lancamentos.alertas ? `<small class="err">${plur(r.lancamentos.alertas, 'aprovação', 'aprovações')} a revisar</small>` : ''}`;
       const L = r.lancamentos, tot = L.total || 1;
       el.querySelector('[data-bar]').innerHTML = `<i class="b-apr" style="width:${(L.aprovados / tot * 100).toFixed(2)}%"></i><i class="b-rec" style="width:${(Math.max(L.reconhecidos - L.aprovados, 0) / tot * 100).toFixed(2)}%"></i>`;
       el.querySelector('[data-num]').textContent = `${L.total} lanç. · ${L.reconhecidos} reconhecidos · ${L.aprovados} aprovados`;
@@ -281,8 +283,8 @@
     const resumo = [];
     if (S.cid) {
       resumo.push(d.plan ? `plano com ${S.cfg ? S.cfg.plan_count : ''} contas` : 'sem plano de contas');
-      resumo.push(`${(d.banks || []).length} conta(s) bancária(s)`);
-      resumo.push(`${c.fiscal.length} relatório(s) de notas`);
+      resumo.push(`${plur((d.banks || []).length, 'conta bancária', 'contas bancárias')}`);
+      resumo.push(`${plur(c.fiscal.length, 'relatório', 'relatórios')} de notas`);
       if (p.saved) resumo.push(`clientes ${p.client_mode === 'analitica' ? 'por conta analítica' : (p.client_account || 'sem conta')} · fornecedores ${p.supplier_mode === 'analitica' ? 'por conta analítica' : (p.supplier_account || 'sem conta')} · transitória ${p.transit_account || 'não usada'}`);
     }
     $('setupSummary').textContent = S.newCompany ? 'Cadastre a empresa para começar.' : resumo.join(' · ');
@@ -368,7 +370,7 @@
       const f = new FormData(); f.append('file', file); f.append('tipo', $('flTipo').value); f.append('competencia', $('flComp').value);
       try {
         const r = await api('/api/v20/company/' + enc(S.cid) + '/folha', { method: 'POST', body: f });
-        toast(`Folha importada: ${r.funcionarios} funcionário(s), total ${money(r.total)}.` + (r.aviso ? ' ' + r.aviso : ''), !!r.aviso);
+        toast(`Folha importada: ${plur(r.funcionarios, 'funcionário', 'funcionários')}, total ${money(r.total)}.` + (r.aviso ? ' ' + r.aviso : ''), !!r.aviso);
         loadFolha(); if (S.motor) autoRun();
       } catch (e) { st.textContent = ''; toast(e.message, true); }
     };
@@ -521,7 +523,7 @@
     const warn = (cur.warnings || []).filter(w => !/^Identificador GMX|^Gerente MAX: movimenta|^Sem extrato do banco/.test(w));
     const semExtrato = cur.origem === 'financeiro' ? '<span class="slot-tag">Sem extrato: movimentos do financeiro</span>' : '';
     body.innerHTML = `${semExtrato}<dl class="facts"><div><dt>Período</dt><dd>${esc(periodLabel(cur))}</dd></div><div><dt>Movimentos</dt><dd>${esc(cur.count)}</dd></div><div><dt>Salvo em</dt><dd>${esc(dateFull(String(cur.created_at || '').slice(0, 10)))}</dd></div></dl>
-      ${warn.length ? `<details class="more"><summary>${warn.length} aviso(s) do leitor</summary><ul class="alerts">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}`;
+      ${warn.length ? `<details class="more"><summary>${plur(warn.length, 'aviso', 'avisos')} do leitor</summary><ul class="alerts">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}`;
   }
   function wireSlot(kind) {
     const s = slot(kind), input = part(kind, 'file'), saved = part(kind, 'saved');
@@ -549,7 +551,7 @@
       const r = await api(AG() + '/layout/propor', { method: 'POST', body: f });
       if (!r.ok) { b.innerHTML = fala('leitor', 'alerta', `<p><b>Não consegui um layout que feche.</b></p><p class="small">${esc(r.erro)}</p>`) + (r.receita ? `<details><summary class="small">Receita tentada</summary><pre class="ag-pre">${esc(JSON.stringify(r.receita, null, 1))}</pre></details>` : ''); return; }
       const L = r.leitura, PROVA = { saldo_por_linha: 'saldo conferido linha a linha', saldo_final: 'saldo final confere', totais: 'totais conferem', sem_prova: 'SEM PROVA: confira com o original' };
-      b.innerHTML = fala('leitor', L.prova === 'sem_prova' ? 'alerta' : 'pronto', `<p><b>${esc(r.receita.nome || 'Layout novo')}</b></p><p class="small">${L.movimentos} movimento(s) · ${esc(dateFull(L.inicio))} a ${esc(dateFull(L.fim))}${L.conta ? ' · conta ' + esc(L.conta) : ''}${L.saldo_final ? ' · saldo final ' + money(L.saldo_final.replace(',', '.')) : ''} · <b>${esc(PROVA[L.prova] || L.prova)}</b></p>`)
+      b.innerHTML = fala('leitor', L.prova === 'sem_prova' ? 'alerta' : 'pronto', `<p><b>${esc(r.receita.nome || 'Layout novo')}</b></p><p class="small">${plur(L.movimentos, 'movimento', 'movimentos')} · ${esc(dateFull(L.inicio))} a ${esc(dateFull(L.fim))}${L.conta ? ' · conta ' + esc(L.conta) : ''}${L.saldo_final ? ' · saldo final ' + money(L.saldo_final.replace(',', '.')) : ''} · <b>${esc(PROVA[L.prova] || L.prova)}</b></p>`)
         + `<div class="sf-scroll ag-rev"><table><thead><tr><th>Data</th><th>Histórico</th><th class="v">Valor</th></tr></thead><tbody>${L.amostra.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td>${esc(x.descricao)}</td><td class="v num">${money(String(x.valor).replace('.', '').replace(',', '.'))}</td></tr>`).join('')}</tbody></table></div>
         <details><summary class="small">Receita (técnico)</summary><pre class="ag-pre">${esc(JSON.stringify(r.receita, null, 1))}</pre></details>
         <div class="row-actions"><button type="button" class="btn primary" id="lyOk">Aprovar layout e ler o arquivo</button><span class="small muted">O layout fica guardado neste computador e vale para os próximos meses, sem IA.</span></div>`;
@@ -671,9 +673,9 @@
     try { imp = await api(base + '/impacto'); } catch (e) { toast(e.message, true); return; }
     const nome = imp.virtual ? 'o modo só financeiro' : tipo === 'extrato' ? 'o extrato' : 'o relatório financeiro';
     $('delTitle').textContent = `Excluir ${nome} de ${imp.periodo}?`;
-    const itens = [`<li><b>${esc(imp.movimentos)}</b> movimento(s) saem da Conciliação.</li>`];
-    if (imp.aprovados) itens.push(`<li><b>${esc(imp.aprovados)}</b> lançamento(s) aprovado(s) saem do arquivo da Domínio. Se você já importou esse arquivo na Domínio, os lançamentos continuam lá.</li>`);
-    if (imp.respostas_cliente) itens.push(`<li><b>${esc(imp.respostas_cliente)}</b> resposta(s) do cliente ligadas a este extrato também saem.</li>`);
+    const itens = [`<li><b>${esc(imp.movimentos)}</b> ${plw(imp.movimentos, 'movimento sai', 'movimentos saem')} da Conciliação.</li>`];
+    if (imp.aprovados) itens.push(`<li><b>${esc(imp.aprovados)}</b> ${plw(imp.aprovados, 'lançamento aprovado sai', 'lançamentos aprovados saem')} do arquivo da Domínio. Se você já importou esse arquivo na Domínio, os lançamentos continuam lá.</li>`);
+    if (imp.respostas_cliente) itens.push(`<li><b>${esc(imp.respostas_cliente)}</b> ${plw(imp.respostas_cliente, 'resposta do cliente ligada a este extrato também sai', 'respostas do cliente ligadas a este extrato também saem')}.</li>`);
     if (imp.modo_so_financeiro && imp.modo_so_financeiro.length) itens.push(`<li>O <b>modo só financeiro</b> feito com este relatório também sai.</li>`);
     if (!imp.virtual) itens.push('<li>O arquivo original continua guardado na pasta da empresa: dá para importar de novo depois.</li>');
     $('delInfo').innerHTML = `<p class="del-file">${esc(imp.virtual ? 'Sem extrato · saldos informados por você' : imp.arquivo)}</p><ul class="del-list">${itens.join('')}</ul>
@@ -738,7 +740,7 @@
     const bid = S.sel.bank; if (!bid) return;
     try {
       const r = await api('/api/v17/company/' + enc(S.cid) + '/so-extrato', { method: 'POST', json: { bank_upload_id: bid } });
-      toast(`Modo só extrato: ${r.linhas} movimento(s) do extrato viram os lançamentos do mês. Sem financeiro não há confronto; confira cada contrapartida antes de aprovar.`);
+      toast(`Modo só extrato: ${plur(r.linhas, 'movimento', 'movimentos')} do extrato viram os lançamentos do mês. Sem financeiro não há confronto; confira cada contrapartida antes de aprovar.`);
       await refreshSources({ bank: bid, finance: r.finance_source_id }); autoRun();
     } catch (e) { toast(e.message, true); }
   });
@@ -804,10 +806,10 @@
     $('ledgerSF').hidden = false;
     const falt = (c.faltam || []);
     const tbl = falt.length ? `<div class="sf-scroll"><table><thead><tr><th>Data</th><th>No extrato do banco, sem lançamento no financeiro</th><th class="v">Valor</th></tr></thead><tbody>${falt.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td>${esc(x.descricao)}</td><td class="v num">${money(x.valor)}</td></tr>`).join('')}</tbody></table></div>
-      <span class="small muted">Soma ${money(c.faltam_total)} · ${c.faltam_qtd} movimento(s) só no banco. Eles não entram no arquivo da Domínio enquanto o financeiro não os registrar.</span>` : '';
+      <span class="small muted">Soma ${money(c.faltam_total)} · ${plur(c.faltam_qtd, 'movimento', 'movimentos')} só no banco. Eles não entram no arquivo da Domínio enquanto o financeiro não os registrar.</span>` : '';
     const cent = c.explicado_centavos && Math.abs(toNum(c.explicado_centavos)) > 0 ? `<span class="small muted">${money(c.explicado_centavos)} da diferença vêm de lançamentos do financeiro com centavos diferentes do banco.</span>` : '';
     const arr = c.explicado_arredondamento && Math.abs(toNum(c.explicado_arredondamento)) > 0 && c.status !== 'ok'
-      ? `<span class="small muted">${money(c.explicado_arredondamento)} vêm do próprio financeiro: ${c.arredondamento_linhas} lançamento(s) impressos com 1 centavo diferente do que o saldo dele andou.</span>` : '';
+      ? `<span class="small muted">${money(c.explicado_arredondamento)} vêm do próprio financeiro: ${plur(c.arredondamento_linhas, 'lançamento impresso', 'lançamentos impressos')} com 1 centavo diferente do que o saldo dele andou.</span>` : '';
     const dias = c.dias_diferentes || [];
     const tabDias = c.extrato_real && c.status !== 'ok' ? (dias.length ? `<div class="sf-scroll"><table><thead><tr><th>Dia</th><th class="v">Banco</th><th class="v">Financeiro</th><th class="v">Diferença</th></tr></thead><tbody>${dias.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td class="v num">${money(x.banco)}</td><td class="v num">${money(x.financeiro)}</td><td class="v num ${Math.abs(toNum(x.diferenca)) >= 1 ? 'bad' : ''}">${money(x.diferenca)}</td></tr>`).join('')}</tbody></table></div>
       <span class="small muted">Conferência dia a dia com o extrato importado: ${c.dias_total - dias.length} de ${c.dias_total} dias fecham exatos.</span>` : `<span class="small muted">Todos os ${c.dias_total} dias fecham com o extrato importado.</span>`) : '';
@@ -819,7 +821,7 @@
       + (naoExp ? '' : '<span class="small muted">A diferença inteira está explicada pelas linhas acima.</span>') : '';
     const sobr = c.sobram || [];
     const tblSobra = sobr.length ? `<div class="sf-scroll"><table><thead><tr><th>Data</th><th>No financeiro, sem movimento no banco</th><th class="v">Valor</th></tr></thead><tbody>${sobr.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td>${esc(x.descricao)}</td><td class="v num">${money(x.valor)}</td></tr>`).join('')}</tbody></table></div>
-      <span class="small muted">${c.sobram_qtd} lançamento(s) do financeiro que não saíram nem entraram no banco nesse período (lançado em duplicidade, data errada ou ainda não compensado).</span>` : '';
+      <span class="small muted">${plur(c.sobram_qtd, 'lançamento', 'lançamentos')} do financeiro que não saíram nem entraram no banco nesse período (lançado em duplicidade, data errada ou ainda não compensado).</span>` : '';
     const parcial = c.extrato_parcial ? `<span class="small err">${esc(c.extrato_parcial)}</span>` : '';
     $('sfInfo').className = 'sf-info ' + (c.status === 'ok' ? 'ok' : c.status === 'divergente' ? 'bad' : c.status === 'centavos' ? 'warn' : '');
     const investigar = c.extrato_real && c.status !== 'ok' ? '<div class="ag-inv" id="agInv"><button type="button" class="btn ghost small" id="btnInvestigar">Investigar a diferença</button><span class="small muted">O agente compara financeiro e extrato e aponta data trocada, sinal invertido, valor digitado errado e lançamentos agrupados.</span></div>' : '';
@@ -986,7 +988,7 @@
           <button type="button" class="btn ghost" data-ag="classificar" ${L.some(x => x.layer === 'PENDENTE' && !isDone(x)) ? '' : 'disabled'} title="Agente classificador: a IA sugere a conta dos grupos sem contrapartida (você aprova)">Sugerir contas (IA)</button>
         </div></div>
       ${semCodigo && appr ? `<div class="hint-bar"><span>Para gerar o arquivo da Domínio, informe o código da empresa na Domínio (passo 1).</span><button type="button" class="btn ghost small" data-go="empresa">Informar código</button></div>` : ''}
-      ${semContra || respondidos ? `<div class="client-bar"><div><b>Não dá para classificar só com o financeiro?</b><span>Envie ao cliente a planilha com os ${semContra} lançamentos sem contrapartida. Ele descreve cada operação e você importa a resposta aqui: a descrição aparece no lançamento e entra no histórico.${respondidos ? ` <b>${respondidos} já respondido(s) pelo cliente.</b>` : ''}</span></div>
+      ${semContra || respondidos ? `<div class="client-bar"><div><b>Não dá para classificar só com o financeiro?</b><span>Envie ao cliente a planilha com os ${semContra} lançamentos sem contrapartida. Ele descreve cada operação e você importa a resposta aqui: a descrição aparece no lançamento e entra no histórico.${respondidos ? ` <b>${plur(respondidos, 'já respondido', 'já respondidos')} pelo cliente.</b>` : ''}</span></div>
         <div class="row-actions"><button type="button" class="btn ghost small" data-ag="mensagem" ${semContra ? '' : 'disabled'}>Mensagem ao cliente</button><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
@@ -1066,7 +1068,7 @@
       return head + filhos;
     }).join('');
     const n = gs.filter(g => g.items.length > 1).length, soltos = gs.filter(g => g.items.length === 1).length;
-    return `<p class="small muted g-sum">${vis.length} lançamentos em ${n} grupo(s) de parecidos${soltos ? ` e ${soltos} sozinho(s)` : ''}. Abra um grupo para ver as linhas.</p>
+    return `<p class="small muted g-sum">${vis.length} lançamentos em ${plur(n, 'grupo', 'grupos')} de parecidos${soltos ? ` e ${plur(soltos, 'sozinho', 'sozinhos')}` : ''}. Abra um grupo para ver as linhas.</p>
       <table class="lanc grp"><thead><tr><th></th><th></th><th>Movimento</th><th colspan="2">Contrapartida</th><th class="v">Valor</th><th>Situação</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`;
   }
   async function aprovarGrupo(i) {
@@ -1084,14 +1086,14 @@
       const papel = g.sign === '+' ? 'cliente' : 'fornecedor';
       try { await comConta(() => api(M() + '/parties', { method: 'POST', json: { role: papel, name: g.label, account_in: digitada, account_out: digitada } })); toast('Conta guardada para ' + g.label + '.'); await reloadAll(); } catch (e) { toast(e.message, true); }
     }]);
-    toastUndo(`${itens.length} lançamento(s) de "${g.label}" aprovado(s)` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'), extra);
+    toastUndo(`${plur(itens.length, 'lançamento', 'lançamentos')} de "${g.label}" ${plw(itens.length, 'aprovado', 'aprovados')}` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'), extra);
   }
 
   /* ---------- v1.9.4 (protótipo) — barra de ação fixa, atalhos e desfazer ---------- */
   function barraAcao(pickedOpen, pickedDone) {
     const L = S.motor.items, soma = rows => money(rows.reduce((n, r) => { const x = L.find(i => i.bank_row === r); return n + (x ? cents(x.amount) : 0); }, 0) / 100);
-    if (pickedOpen.length) return `<div class="actbar on"><b>${pickedOpen.length} selecionado(s)</b><span class="num">${soma(pickedOpen)}</span><span class="ab-sep"></span><span>Conta</span>${acct('bulkAcc', '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" id="bulkFill">Preencher</button><button type="button" class="btn primary small" id="approvePicked">Aprovar ${pickedOpen.length}</button><button type="button" class="btn link muted-link" id="pickClear">Limpar (Esc)</button></div>`;
-    if (pickedDone.length) return `<div class="actbar on"><b>${pickedDone.length} aprovado(s) selecionado(s)</b><span class="num">${soma(pickedDone)}</span><button type="button" class="btn ghost small" id="unapprovePicked">Desaprovar</button><button type="button" class="btn link muted-link" id="pickClear">Limpar (Esc)</button></div>`;
+    if (pickedOpen.length) return `<div class="actbar on"><b>${plur(pickedOpen.length, 'selecionado', 'selecionados')}</b><span class="num">${soma(pickedOpen)}</span><span class="ab-sep"></span><span>Conta</span>${acct('bulkAcc', '', '', { placeholder: 'Conta' })}<button type="button" class="btn ghost small" id="bulkFill">Preencher</button><button type="button" class="btn primary small" id="approvePicked">Aprovar ${pickedOpen.length}</button><button type="button" class="btn link muted-link" id="pickClear">Limpar (Esc)</button></div>`;
+    if (pickedDone.length) return `<div class="actbar on"><b>${plur(pickedDone.length, 'aprovado selecionado', 'aprovados selecionados')}</b><span class="num">${soma(pickedDone)}</span><button type="button" class="btn ghost small" id="unapprovePicked">Desaprovar</button><button type="button" class="btn link muted-link" id="pickClear">Limpar (Esc)</button></div>`;
     return `<div class="actbar"><span class="kbd-hint"><kbd>↑</kbd><kbd>↓</kbd> andar · <kbd>Espaço</kbd> selecionar · <kbd>A</kbd> aprovar · <kbd>C</kbd> conta · <kbd>Enter</kbd> abrir grupo · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer</span>${S.undo ? `<button type="button" class="btn link" id="undoLast">Desfazer última aprovação (${S.undo.length})</button>` : ''}</div>`;
   }
   let ttU;
@@ -1105,7 +1107,7 @@
   async function desfazer() {
     const rows = S.undo; if (!rows || !rows.length) return;
     S.undo = null;
-    if (await unapproveRows(rows, true)) toast(`Desfeito: ${rows.length} lançamento(s) voltaram para a sugestão do motor.`);
+    if (await unapproveRows(rows, true)) toast(`Desfeito: ${plur(rows.length, 'lançamento voltou', 'lançamentos voltaram')} para a sugestão do motor.`);
   }
   function moverFoco(passo) {
     const els = [...$('panel').querySelectorAll('[data-kf]')]; if (!els.length) return;
@@ -1175,8 +1177,8 @@
     const txt = ok ? 'Exportando todos os lançamentos, a conta fica na Domínio com o mesmo saldo do extrato.'
       : f.diferenca_com_tudo_aprovado != null ? `Exportando tudo, a conta fica ${money(f.diferenca_com_tudo_aprovado)} diferente do banco.` + (ce ? '' : ' Importe o extrato do mês para a ferramenta ajustar os centavos e incluir o que só o banco tem.')
       : 'Informe o saldo do banco para conferir o arquivo.';
-    const det = ce ? `<small>Conferido com <b>${esc(ce.extrato)}</b>: ${ce.ajustes_centavos} valor(es) ajustado(s) ao banco · ${ce.so_no_banco} movimento(s) só do banco incluído(s) · ${ce.fora_do_banco} lançamento(s) do financeiro fora do banco (não exportados).</small>` : '';
-    const falta = f.lancamentos_faltando ? `<small>${f.lancamentos_faltando} lançamento(s) ainda não aprovado(s) (${money(f.valor_faltando)}): com só os aprovados, a conta fica em ${money(f.saldo_com_aprovados)}.</small>` : '<small>Todos os lançamentos estão aprovados.</small>';
+    const det = ce ? `<small>Conferido com <b>${esc(ce.extrato)}</b>: ${plur(ce.ajustes_centavos, 'valor ajustado', 'valores ajustados')} ao banco · ${plur(ce.so_no_banco, 'movimento', 'movimentos')} só do banco ${plw(ce.so_no_banco, 'incluído', 'incluídos')} · ${plur(ce.fora_do_banco, 'lançamento', 'lançamentos')} do financeiro fora do banco (não exportados).</small>` : '';
+    const falta = f.lancamentos_faltando ? `<small>${plur(f.lancamentos_faltando, 'lançamento', 'lançamentos')} ainda não ${plw(f.lancamentos_faltando, 'aprovado', 'aprovados')} (${money(f.valor_faltando)}): com só os aprovados, a conta fica em ${money(f.saldo_com_aprovados)}.</small>` : '<small>Todos os lançamentos estão aprovados.</small>';
     return `<div class="prova ${ok ? 'ok' : 'warn'}"><div class="pa-head"><b>Prova do arquivo</b><span>${esc(txt)}</span></div>${conta}${det}${falta}</div>`;
   }
   function lancRow(x) {
@@ -1243,7 +1245,7 @@
     const bf = $('bulkFill'); if (bf) bf.onclick = () => {
       const v = ($('bulkAcc').value || '').trim(); if (!v) { toast('Escolha a conta para preencher.', true); $('bulkAcc').focus(); return; }
       let n = 0; for (const r of S.lpicked) { const x = byRow(r); if (x && !isDone(x)) { S.draft[r] = v; n++; } }
-      renderPanel(); toast(`Conta ${v} preenchida em ${n} lançamento(s). Confira e aprove.`);
+      renderPanel(); toast(`Conta ${v} preenchida em ${plur(n, 'lançamento', 'lançamentos')}. Confira e aprove.`);
     };
     p.querySelectorAll('#pickClear').forEach(b => b.onclick = () => { S.lpicked.clear(); renderPanel(); });
     const up = $('unapprovePicked'); if (up) up.onclick = () => unapproveRows([...S.lpicked].filter(r => isDone(byRow(r))));
@@ -1254,7 +1256,7 @@
       try {
         const f = new FormData(); f.append('file', file);
         const r = await api(M() + '/pendencias/import', { method: 'POST', body: f });
-        toast(`${r.saved} resposta(s) do cliente importada(s)` + (r.rejected ? ` · ${r.rejected} linha(s) ignorada(s): data ou valor não conferem com o extrato.` : '.'));
+        toast(`${plur(r.saved, 'resposta', 'respostas')} do cliente ${plw(r.saved, 'importada', 'importadas')}` + (r.rejected ? ` · ${plur(r.rejected, 'linha ignorada', 'linhas ignoradas')}: data ou valor não conferem com o extrato.` : '.'));
         await autoRun(true);
       } catch (e) { toast(e.message, true); }
     };
@@ -1276,7 +1278,7 @@
     try {
       await comConta(() => decide('APROVAR', items));
       S.undo = items.map(it => it.bank_row);
-      if (!quiet) toastUndo(`${items.length} lançamento(s) aprovado(s).`);
+      if (!quiet) toastUndo(`${plur(items.length, 'lançamento aprovado', 'lançamentos aprovados')}.`);
       for (const it of items) delete S.draft[it.bank_row];
       S.lpicked.clear(); S.editing = null; await autoRun(true); return true;
     } catch (e) { toast(e.message, true); await autoRun(true); return false; }
@@ -1285,13 +1287,13 @@
     const com = rows.filter(r => contaEfetiva(byRow(r))), sem = rows.length - com.length;
     if (!com.length) { toast('Nenhum dos selecionados tem conta. Use "Preencher com a conta" primeiro.', true); return; }
     if (await approve(com.map(r => ({ bank_row: r, contra: S.draft[r] || undefined })), true))
-      toastUndo(`${com.length} lançamento(s) aprovado(s)` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'));
+      toastUndo(`${plur(com.length, 'lançamento aprovado', 'lançamentos aprovados')}` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'));
   }
   async function unapproveRows(rows, quiet) {
     if (!rows.length) return false;
     try { await decide('REABRIR', rows.map(r => ({ bank_row: r }))); }
     catch (e) { toast(e.message, true); return false; }
-    if (!quiet) toast(`${rows.length} lançamento(s) desaprovado(s): saíram do arquivo e voltaram para a sugestão do motor.`);
+    if (!quiet) toast(`${plur(rows.length, 'lançamento desaprovado', 'lançamentos desaprovados')}: saíram do arquivo e voltaram para a sugestão do motor.`);
     S.lpicked.clear(); S.editing = null; await autoRun(true); return true;
   }
   async function unapproveOne(row) {
@@ -1303,7 +1305,7 @@
       // cliente/fornecedor: parecido = mesma pessoa; demais: mesmo trecho de histórico
       && (['CLIENTE', 'FORNECEDOR'].includes(x.layer) && party ? normTxt(i.party) === party : (pat.length >= 3 && patternOf(i) === pat)));
     if (!parecidos.length) return;
-    const escolhidos = await listDialog(`Desaprovar também ${parecidos.length} lançamento(s) parecido(s)?`,
+    const escolhidos = await listDialog(`Desaprovar também ${plur(parecidos.length, 'lançamento parecido', 'lançamentos parecidos')}?`,
       `Aprovados com a mesma conta <b>${esc(contra)} · ${esc(S.accNames[contra] || '')}</b> e histórico parecido com "${esc(x.description)}".`, parecidos, 'Desaprovar selecionados');
     if (escolhidos.length) await unapproveRows(escolhidos);
   }
@@ -1332,7 +1334,7 @@
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-      toast(fmt === 'pendencias' ? `Planilha com ${r.headers.get('x-dmf-linhas') || ''} lançamento(s) gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${r.headers.get('x-dmf-lancamentos') || ''} lançamento(s), conferido antes de baixar.`);
+      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}, conferido antes de baixar.`);
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {
@@ -1365,7 +1367,7 @@
     const draw = () => {
       const hits = analytic ? S.motor.items.filter(i => i !== x && semConta(i) && normTxt(i.party) === normTxt(x.party) && sgnOf(i) === sgn)
                             : ruleHits(pat, sgn, includeSelf ? null : x);
-      $('smartTitle').textContent = hits.length ? `Usar a mesma conta em ${hits.length} lançamento(s) parecido(s)?` : 'Guardar para os próximos meses?';
+      $('smartTitle').textContent = hits.length ? `Usar a mesma conta em ${plur(hits.length, 'lançamento parecido', 'lançamentos parecidos')}?` : 'Guardar para os próximos meses?';
       $('smartList').innerHTML = hits.length ? `<label class="check all"><input type="checkbox" id="smAll" checked> <span>Selecionar todos</span></label><table class="mini smart"><tbody>${hits.map(h => `<tr><td><input type="checkbox" data-sm="${h.bank_row}" checked aria-label="Incluir"></td><td class="d">${date(h.date)}</td><td>${esc(h.description)}<small> ${esc(h.party)}</small></td><td class="v ${sign(h.amount)}">${money(h.amount)}</td><td class="muted small">sem conta</td></tr>`).join('')}</tbody></table>`
         : '<p class="small muted">Nenhum outro lançamento sem contrapartida com esse histórico neste extrato.</p>';
       const all = $('smAll'); if (all) all.onchange = () => $('smartList').querySelectorAll('[data-sm]').forEach(c => { c.checked = all.checked; });
@@ -1384,7 +1386,7 @@
           else if (normTxt(pat).length >= 3) await api(M() + '/rules', { method: 'POST', json: { pattern: normTxt(pat), sign: sgn, account: contra, label: '' } });
         });
         if (rows.length) await approve(rows, true);
-        (rows.length ? toastUndo : toast)(`${rows.length ? rows.length + ' lançamento(s) aprovado(s)' : 'Nenhum lançamento alterado'}${ruleOn ? ' e regra salva para os próximos meses' : ''}.`);
+        (rows.length ? toastUndo : toast)(`${rows.length ? plur(rows.length, 'lançamento aprovado', 'lançamentos aprovados') : 'Nenhum lançamento alterado'}${ruleOn ? ' e regra salva para os próximos meses' : ''}.`);
         await reloadAll();
       } catch (e) { toast(e.message, true); }
     };
@@ -1490,7 +1492,7 @@
           const r = await api(AG() + '/mensagem-cliente', { method: 'POST', json: { ...ids, canal } });
           b.innerHTML = fala('mensagem', 'pronto', r.ia ? 'Pronto! Escrevi a mensagem a partir dos pendentes. Revise antes de enviar.' : 'Pronto! Montei a mensagem com os pendentes agrupados.', r.ia ? 'ia' : 'regras') + `<div class="seg ag-canal" role="radiogroup" aria-label="Canal"><button type="button" role="radio" data-c="whatsapp" aria-checked="${canal === 'whatsapp'}">WhatsApp</button><button type="button" role="radio" data-c="email" aria-checked="${canal === 'email'}">E-mail</button></div>
             <textarea class="ag-msg" id="agMsg" rows="16">${esc(r.texto)}</textarea>
-            <div class="row-actions"><button type="button" class="btn primary small" id="agCopy">Copiar</button><span class="small muted">${r.ia ? 'Texto escrito pela IA a partir dos pendentes. Revise antes de enviar.' : 'Texto do modelo do Saldovera' + (r.motivo ? ` (${esc(r.motivo)})` : '') + '.'} ${r.pendentes} lançamento(s) pendente(s).</span></div>`;
+            <div class="row-actions"><button type="button" class="btn primary small" id="agCopy">Copiar</button><span class="small muted">${r.ia ? 'Texto escrito pela IA a partir dos pendentes. Revise antes de enviar.' : 'Texto do modelo do Saldovera' + (r.motivo ? ` (${esc(r.motivo)})` : '') + '.'} ${plur(r.pendentes, 'lançamento pendente', 'lançamentos pendentes')}.</span></div>`;
           b.querySelectorAll('[data-c]').forEach(x => x.onclick = () => pedir(x.dataset.c));
           $('agCopy').onclick = async () => { try { await navigator.clipboard.writeText($('agMsg').value); toast('Mensagem copiada.'); } catch (_) { $('agMsg').select(); } };
         } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -1520,7 +1522,7 @@
       const lidos = L.filter(x => x.st !== 'lendo').length;
       const usar = L.filter(x => x.usar);
       $('loteStatus').textContent = lidos < L.length ? `Lendo ${lidos + 1} de ${L.length}… (cada arquivo é conferido antes de ir para a lista)`
-        : `${usar.length} de ${L.length} arquivo(s) serão importados. Confira a conta de cada um.`;
+        : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados. Confira a conta de cada um.`;
       const temFin = usar.some(x => x.r.tipo === 'finance');
       $('loteModo').innerHTML = temFin ? `<fieldset class="seg-radio"><legend class="small">Como trabalhar estas contas</legend>
         <label><input type="radio" name="loteModo" value="sofin" ${S.loteModo !== 'ambos' ? 'checked' : ''}> <b>Só o financeiro</b><small>Os lançamentos vêm do financeiro; o extrato, quando vier junto, serve para conferir o saldo e acertar o arquivo da Domínio.</small></label>
@@ -1533,7 +1535,7 @@
           : x.usar ? `<span class="tag ok">Pronto</span><small>${esc(r.motivo || '')}</small>` : `<span class="tag">Fica de fora</span><small>${esc(x.motivo || r.erro || r.nome_tipo || '')}</small>`;
         return `<tr class="${x.usar ? '' : 'off'}"><td title="${esc(x.file.name)}">${esc(x.file.name)}</td><td>${esc(TIPO[r.tipo] || '—')}</td><td>${conta}</td><td class="num">${r.inicio ? esc(dateFull(r.inicio)) + ' a ' + esc(dateFull(r.fim)) : ''}${r.linhas ? `<small>${r.linhas} mov.</small>` : ''}</td><td class="sit">${sit}</td></tr>`; }).join('')}</tbody></table>`;
       $('loteTab').querySelectorAll('[data-lb]').forEach(el => el.onchange = () => { L[+el.dataset.lb].bank = el.value; decidir(); desenhar(); });
-      if (!S.loteFeito) { $('loteOk').disabled = lidos < L.length || !usar.length || S.loteRodando; $('loteOk').textContent = `Importar ${usar.length} arquivo(s)`; }
+      if (!S.loteFeito) { $('loteOk').disabled = lidos < L.length || !usar.length || S.loteRodando; $('loteOk').textContent = `Importar ${plur(usar.length, 'arquivo', 'arquivos')}`; }
     };
     // quem entra: um financeiro e um extrato por conta e período; PDF do banco tem preferência sobre OFX (traz o saldo para conferir)
     const decidir = () => {
@@ -1597,7 +1599,7 @@
         try { await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico', { method: 'POST', json: body }); sofin++; } catch (err) { erro++; }
       }
       S.loteRodando = false;
-      $('loteStatus').textContent = `${ok} arquivo(s) importado(s)` + (sofin ? ` · ${sofin} conta(s) em modo só financeiro` : '') + (erro ? ` · ${erro} com erro (veja a lista)` : '') + '. Feche para ver as contas.';
+      $('loteStatus').textContent = `${plur(ok, 'arquivo importado', 'arquivos importados')}` + (sofin ? ` · ${plur(sofin, 'conta', 'contas')} em modo só financeiro` : '') + (erro ? ` · ${erro} com erro (veja a lista)` : '') + '. Feche para ver as contas.';
       S.loteFeito = true; $('loteOk').disabled = false; $('loteOk').textContent = 'Ver as contas'; $('loteCancel').textContent = 'Fechar';
       S.detail = await api(C()); renderBankSelect(); await refreshSources(); loadContas(); autoRun();
     };
