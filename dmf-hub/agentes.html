@@ -20,11 +20,6 @@
     <p class="muted">Assistentes que sugerem, explicam e escrevem. Nenhum deles aprova, lança ou altera dado contábil: tudo passa por você.</p>
   </header>
 
-  <section class="ag-card ag-passos" aria-labelledby="tPassos">
-    <h2 id="tPassos">Como usar, em 3 passos <small>sem IA, os agentes de regras já funcionam</small></h2>
-    <ol class="ag-steps" id="passos"></ol>
-  </section>
-
   <section class="ag-card" id="cConexao" aria-labelledby="tConexao">
     <h2 id="tConexao">Conexão com a IA <small>vale para este computador</small></h2>
     <div class="ag-provs" role="radiogroup" aria-label="Provedor" id="provs"></div>
@@ -32,35 +27,38 @@
     <div class="ag-row"><button type="button" class="btn primary" id="btnSalvar">Salvar</button><button type="button" class="btn ghost" id="btnTestar">Testar conexão</button><span class="small" id="msgConexao" role="status"></span></div>
     <p class="ag-nota" id="notaDados"></p>
   </section>
-
   <section class="ag-card" id="cEmpresa" hidden aria-labelledby="tEmpresa">
     <h2 id="tEmpresa">Nesta empresa</h2>
     <label class="ag-sw"><input type="checkbox" id="swAtivo"> <span><b>Autorizar a IA para esta empresa</b><small>Os números e históricos desta empresa podem ser enviados ao provedor escolhido acima quando você pedir um agente que usa IA.</small></span></label>
     <label class="ag-sw"><input type="checkbox" id="swMascarar"> <span><b>Esconder CNPJ, CPF e números de conta</b><small>Saem trocados por [documento] e [conta] antes de ir para a IA.</small></span></label>
     <p class="small" id="msgEmpresa" role="status"></p>
   </section>
-
+  <section class="ag-card" aria-labelledby="tCatalogo">
+    <h2 id="tCatalogo">Os agentes e onde ficam</h2>
+    <div class="ag-cat" id="catalogo"></div>
+  </section>
+  <details class="ag-card ag-passos ag-dobra">
+    <summary><h2 id="tPassos">Como usar, em 3 passos <small>sem IA, os agentes de regras já funcionam</small></h2></summary>
+    <ol class="ag-steps" id="passos"></ol>
+  </details>
   <section class="ag-card ag-vero" aria-labelledby="tVero">
     <div class="ag-vero-fig" id="veroFig" aria-hidden="true"></div>
     <div><h2 id="tVero">Vero, a coruja do Saldovera</h2>
       <p class="muted">Aparece na conversa (botão na barra), enquanto um agente trabalha e em telas vazias. Pareceres e revisões levam só o selo <b>Escrito por IA · revise</b> ou <b>Regras do Saldovera</b>.</p>
       <label class="ag-switch"><input type="checkbox" id="veroOn"> Mostrar mascote <small>(vale para este computador)</small></label></div>
   </section>
-
-  <section class="ag-card" aria-labelledby="tCatalogo">
-    <h2 id="tCatalogo">Os agentes e onde ficam</h2>
-    <div class="ag-cat" id="catalogo"></div>
-  </section>
-
-  <section class="ag-card" aria-labelledby="tLayouts">
+  <details class="ag-card ag-dobra ag-tec">
+    <summary><h2>Detalhes técnicos <small>layouts aprendidos e registro de uso da IA</small></h2></summary>
+  <section class="ag-sub" aria-labelledby="tLayouts">
     <h2 id="tLayouts">Layouts que o Saldovera sabe ler <small>além dos leitores nativos (Itaú, Bradesco, Santander, BB, OFX, Gerente MAX)</small></h2>
     <div id="layouts"></div>
   </section>
-
-  <section class="ag-card" aria-labelledby="tUso">
+  <section class="ag-sub" aria-labelledby="tUso">
     <h2 id="tUso">Registro de uso <small>o que foi enviado à IA, sem o conteúdo</small></h2>
     <div id="uso"></div>
   </section>
+  </details>
+
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/agentes.js"></script>

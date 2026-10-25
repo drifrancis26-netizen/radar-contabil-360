@@ -579,3 +579,20 @@ table.lanc.grp{width:100%}
 /* v2.0.0: sócios */
 table.socios td small{display:block}
 table.socios .acct-inline input{width:150px}
+
+/* v2.0.1 — Conciliação menos carregada: ações secundárias em "Mais", pedido ao cliente numa linha,
+   motivo da sugestão em uma linha (inteiro no title), explicação da exportação recolhida. */
+.mais-acoes{position:relative}
+.mais-acoes>summary{list-style:none;cursor:pointer}
+.mais-acoes>summary::-webkit-details-marker{display:none}
+.mais-acoes .ma-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-2);min-width:230px}
+.mais-acoes .ma-menu .btn{justify-content:flex-start}
+.client-bar{padding:8px 20px}
+.client-bar>div:first-child{display:block}
+.client-bar span{color:var(--ink-2)}
+table.lanc td.why small{-webkit-line-clamp:1}
+.g-sum{padding:8px 20px 0;margin:0}
+details.flow-note>summary{cursor:pointer;font-weight:500;color:var(--ink-2)}
+details.flow-note[open]>summary{margin-bottom:6px}
+

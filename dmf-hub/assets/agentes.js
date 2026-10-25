@@ -68,7 +68,7 @@
     ['Mensagem ao cliente', 'Conciliação → "Mensagem ao cliente"', 'mix', 'Escreve o pedido de explicação dos pendentes para e-mail ou WhatsApp. Com IA, o texto fica mais natural; sem IA, sai de um modelo.'],
     ['Analista financeiro e tributário', 'Radar 360 e Demonstrativos → quadro "Analista"', 'mix', 'Leitura automática por regras (liquidez, endividamento, margens, carga tributária efetiva, regime, consistência) e parecer escrito pela IA com perguntas ao cliente e próximos passos.']];
   function renderCatalogo() {
-    $('catalogo').innerHTML = CAT.map(([n, onde, ia, d]) => `<article class="ag-ag"><div class="ag-ag-h"><b>${esc(n)}</b><span class="ag-pill ${ia === true ? 'ia' : ia === 'mix' ? 'mix' : ''}">${ia === true ? 'Usa IA' : ia === 'mix' ? 'Regras + IA' : 'Funciona sem IA'}</span></div><p>${esc(d)}</p><small>${esc(onde)}</small></article>`).join('');
+    $('catalogo').innerHTML = CAT.map(([n, onde, ia, d]) => `<article class="ag-ag"><div class="ag-ag-h"><b>${esc(n)}</b><span class="ag-pill ${ia === true ? 'ia' : ia === 'mix' ? 'mix' : ''}">${ia === true ? 'Usa IA' : ia === 'mix' ? 'Regras + IA' : 'Funciona sem IA'}</span></div><p title="${esc(d)}">${esc(d)}</p><small>${esc(onde)}</small></article>`).join('');
   }
   async function carregarUso() {
     const r = await api('/api/v19/ia/chamadas');

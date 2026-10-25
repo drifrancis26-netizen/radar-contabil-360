@@ -81,3 +81,8 @@ code{font:500 12px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:1
 #result{overflow-x:auto}
 .fx-box,.fx-grid>*{min-width:0}
 @media (max-width:480px){.fx-kpis{grid-template-columns:minmax(0,1fr)}}
+/* v2.0.1: a lista escondida ocupava uma célula da grade e empilhava os dois relatórios */
+.fx-lista[hidden]{display:none}
+#dropF{grid-area:1/1}#dropC{grid-area:1/2}.fx-lista{grid-area:2/1}.fx-files .confirm{grid-row:3}
+@media (max-width:1000px){#dropF,#dropC,.fx-lista,.fx-files .confirm{grid-area:auto}}
+

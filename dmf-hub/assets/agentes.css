@@ -62,3 +62,16 @@
 
 .ag{grid-template-columns:minmax(0,1fr)}
 .ag>*{min-width:0}
+
+/* v2.0.1 — Agentes em ordem de uso: conexão e empresa primeiro; os agentes em cartões curtos; "como usar"
+   e detalhes técnicos recolhidos (abrem no clique). */
+.ag-dobra>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ag-dobra>summary::-webkit-details-marker{display:none}
+.ag-dobra>summary::after{content:"Mostrar";font-size:var(--fs-sm);color:var(--brand);font-weight:500;flex:none}
+.ag-dobra[open]>summary::after{content:"Recolher"}
+.ag-dobra>summary h2{margin:0}
+.ag-dobra:not([open]){gap:0}
+.ag-sub{display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.ag-sub h2{font-size:16px}
+.ag-ag p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-height:4.35em}
+
