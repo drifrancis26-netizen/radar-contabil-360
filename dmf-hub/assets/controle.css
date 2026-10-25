@@ -194,7 +194,7 @@ body.ct-dw-open .ct-main{padding-right:540px}
 .ct-cad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .ct-cad .span2{grid-column:span 2}
 .ct-inativa{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:var(--fs-sm);color:var(--neg)}
-@media (max-width:1280px){.ct-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.ct-grid{grid-template-columns:1fr}body.ct-dw-open .ct-main{padding-right:40px}}
+@media (max-width:1280px){.ct-grid{grid-template-columns:1fr}body.ct-dw-open .ct-main{padding-right:40px}}
 @media print{.ct-filtros,.ct-top .top-actions,.ct-drawer,.ct-bulk{display:none}}
 .ct-chips-res{display:flex;flex-direction:column;gap:3px}
 .ct-chips-res .ct-mini{width:120px}
@@ -237,3 +237,10 @@ body.ct-dw-open .ct-main{padding-right:540px}
 .dw-f-n small{color:var(--muted)}
 .dw-files li.st-ok{border-left:3px solid var(--pos)} .dw-files li.st-aviso{border-left:3px solid var(--s-parc)} .dw-files li.st-erro{border-left:3px solid var(--neg)} .dw-files li.st-lendo{opacity:.7}
 .dw-files select{height:28px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font-size:12px;max-width:220px}
+
+/* v2.0: as métricas dividem a linha por igual (7 cabem a 1.440 px; em telas menores cada linha
+   fica cheia, sem uma métrica sozinha embaixo); as colunas não esticam e não deixam vão. */
+.ct-kpis{display:flex;flex-wrap:wrap}
+.ct-kpis>*{flex:1 1 140px;min-width:0}
+.ct-grid{align-items:start}
+
