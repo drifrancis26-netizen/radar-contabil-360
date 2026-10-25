@@ -392,7 +392,12 @@ def aplicar_pdf(modelo, raw):
         origem[mv['linha']] = {'pagina': mv['pagina'], 'top': round(mv['top'], 1), 'bottom': round(mv['bottom'], 1)}
     if 'saldo' in rot and any(i['saldo'] is None for i in itens):
         raise Bloqueado('Há movimentos sem o saldo da coluna de saldo: leitura incompleta.', 'prova')
-    return _fechar(modelo, tipo, itens, soltos, 'PDF (modelo ensinado)', origem)
+    try:
+        return _fechar(modelo, tipo, itens, soltos, 'PDF (modelo ensinado)', origem)
+    except Bloqueado as e:        # "Linha 37" (contador interno) → "Página 2, 10.09.2026", que a pessoa acha no documento
+        onde = {mv['linha']: f'Página {mv["pagina"]}, movimento de {mv["data_txt"]}' for mv in movs}
+        msg = re.sub(r'^Linha (\d+)', lambda x: onde.get(int(x.group(1)), x.group(0)), str(e))
+        raise Bloqueado(msg, e.codigo) from e
 
 
 def _fechar(modelo, tipo, itens, soltos, formato, origem):
@@ -409,7 +414,9 @@ def _fechar(modelo, tipo, itens, soltos, formato, origem):
     tem_prova = any(i.get('saldo') is not None for i in itens) or bool({'saldo_final', 'total_creditos', 'total_debitos', 'total_liquido', 'quantidade'} & set(ctrl))
     if not tem_prova:
         avisos.append('ATENÇÃO: este documento não tem saldo nem totais para conferir a leitura. Confira os movimentos com o original.')
+    ultimo = itens[0] if itens and itens[0]['data'] > itens[-1]['data'] else (itens[-1] if itens else None)
     r = U.montar(tipo, itens, meta, ctrl, avisos, formato)
+    r['_saldo_ultimo'] = U._br(ultimo['saldo']) if ultimo and ultimo.get('saldo') is not None else None
     r['metadata']['layout'] = {'id': modelo.get('id'), 'nome': modelo.get('nome'), 'origem': 'ensinada'}
     r['metadata']['adapter'] = 'modelo:' + str(modelo.get('id'))
     r['metadata']['prova'] = 'com_prova' if tem_prova else 'sem_prova'
@@ -549,6 +556,7 @@ def aplicar_modelo(modelo, raw, nome='arquivo'):
     else:
         r = aplicar_tabela(modelo, raw, nome)
     r.pop('_origem', None)
+    r.pop('_saldo_ultimo', None)
     return r
 
 
@@ -738,7 +746,7 @@ def montar_modelo(mapa, tipo, nome):
 def _resumo(r, origem):
     m = r['metadata']
     return {'movimentos': len(r['rows']), 'inicio': m.get('start'), 'fim': m.get('end'), 'conta': m.get('account'), 'agencia': m.get('branch'),
-            'cnpj': m.get('cnpj'), 'saldo_inicial': m.get('saldo_anterior'), 'saldo_final': (m.get('saldo_final') or {}).get('valor') if m.get('saldo_final') else None,
+            'cnpj': m.get('cnpj'), 'saldo_inicial': m.get('saldo_anterior'), 'saldo_final': ((m.get('saldo_final') or {}).get('valor') if m.get('saldo_final') else None) or r.get('_saldo_ultimo'),
             'liquido': m.get('netMovement'), 'prova': m.get('prova'), 'avisos': m.get('warnings', []),
             'linhas': [dict(x, origem=origem.get(x.get('linha'))) for x in r['rows'][:2000]]}
 

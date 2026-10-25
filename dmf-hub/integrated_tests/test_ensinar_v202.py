@@ -20,7 +20,10 @@ CNPJ = '11222333000181'
 
 # ------------------------------------------------------------------ documentos sintéticos (layout que o Saldovera não conhece)
 
-def _pdf(paginas, colunas=('Dt. Movto', 'Lançamento', 'Doc.', 'Valor', 'Saldo'), rodape=True, senha=None):
+IDENT = ['COOPERATIVA DE CRÉDITO FICTÍCIA', 'Titular: EMPRESA TESTE LTDA    CNPJ: 11.222.333/0001-81', 'Agência: 0101    Conta: 77881-0']
+
+
+def _pdf(paginas, colunas=('Dt. Movto', 'Lançamento', 'Doc.', 'Valor', 'Saldo'), rodape=True, senha=None, ident=IDENT):
     """Extrato de uma cooperativa fictícia: datas com ponto (02.09.2026), D/C separado, histórico em duas linhas,
     cabeçalho repetido em cada página e rodapé com número da página."""
     buf = io.BytesIO()
@@ -32,8 +35,7 @@ def _pdf(paginas, colunas=('Dt. Movto', 'Lançamento', 'Doc.', 'Valor', 'Saldo')
     direita = {'Valor', 'Débito', 'Crédito', 'Saldo'}
     for n, (topo, linhas) in enumerate(paginas, 1):
         y = 800
-        for t in ['COOPERATIVA DE CRÉDITO FICTÍCIA', 'Titular: EMPRESA TESTE LTDA    CNPJ: 11.222.333/0001-81',
-                  'Agência: 0101    Conta: 77881-0'] + topo:
+        for t in list(ident) + topo:
             c.drawString(40, y, t)
             y -= 16
         y -= 8
@@ -353,3 +355,41 @@ def test_motor_de_modelos_nos_pdfs_da_bateria():
             with pytest.raises(ValueError):
                 E.aplicar_modelo(modelo, raw)
     assert vistos >= 20
+
+
+def test_financeiro_falha_ensina_e_reutiliza(client):
+    t, h = client
+    csv = ('CNPJ: 11.222.333/0001-81\nQuando pagou;Quem;Nosso nº;Quanto saiu;Quanto entrou\n'
+           '02/09/2026;Fornecedor Sul;A1;250,50;\n03/09/2026;Cliente Alfa;A2;;1.000,00\nTOTAL DE SAÍDAS: 250,50\n')
+    r = t.post('/api/v7/company/a/finance/inspect', files={'file': ('fin.csv', csv.encode())}, headers=h).json()
+    assert r['valid'] is False and r['pode_ensinar'] and r['codigo'] in ('layout', 'ambiguo')
+    s = _ensinar(t, h, csv.encode(), 'fin.csv', 'finance').json()
+    mapa = {'cabecalho': ['Quando pagou', 'Quem', 'Nosso nº', 'Quanto saiu', 'Quanto entrou'],
+            'campos': ['data', 'descricao', 'documento', 'debito', 'credito']}
+    p = t.post(f'/api/v21/company/a/ensinar/{s["sessao"]}/previa', json={'mapa': mapa}, headers=h).json()
+    assert p['ok'] and [(x['data'], x['valor'], x['documento']) for x in p['leitura']['linhas']] == [('2026-09-02', '-250,50', 'A1'), ('2026-09-03', '1000,00', 'A2')]
+    # total impresso conferido: com as colunas trocadas a soma das saídas não fecha
+    trocado = dict(mapa, campos=['data', 'descricao', 'documento', 'credito', 'debito'])
+    assert not t.post(f'/api/v21/company/a/ensinar/{s["sessao"]}/previa', json={'mapa': trocado}, headers=h).json()['ok']
+    assert t.post(f'/api/v21/company/a/ensinar/{s["sessao"]}/salvar', json={'mapa': mapa, 'nome': 'ERP X pagos'}, headers=h).status_code == 200
+    r = t.post('/api/v7/company/a/finance/inspect', files={'file': ('fin.csv', csv.encode())}, headers=h).json()
+    assert r['valid'] and r['rows_count'] == 2
+    # um modelo de financeiro não é usado para extrato
+    assert E.tentar_modelos(csv.encode(), 'fin.csv', 'bank') is None
+
+
+def test_tentativa_que_falha_nao_grava_nada(ambiente):
+    t, h, bid = ambiente
+    raw = _pdf(SETEMBRO)
+    for _ in range(3):
+        assert _upload(t, h, bid, raw, acao='salvar', sha='x' * 64).status_code == 422
+    sid = _ensinar(t, h, raw).json()['sessao']
+    errado = dict(MAPA_PDF, campos=['data', 'descricao', 'documento', 'saldo', 'valor'])
+    assert t.post(f'/api/v21/company/a/ensinar/{sid}/salvar', json={'mapa': errado, 'nome': 'Errado'}, headers=h).status_code == 422
+    import hub_api
+    from hub_api import _db
+    assert not list((Path(hub_api.STORE) / 'layouts').glob('ensinado-*.json'))
+    assert not (Path(hub_api.STORE) / 'uploads' / 'a').exists() or not list((Path(hub_api.STORE) / 'uploads' / 'a').iterdir())
+    with _db() as db:
+        n = db.execute("SELECT name FROM sqlite_master WHERE name='uploads'").fetchone()
+        assert not n or db.execute("SELECT COUNT(*) FROM uploads WHERE company_id='a'").fetchone()[0] == 0

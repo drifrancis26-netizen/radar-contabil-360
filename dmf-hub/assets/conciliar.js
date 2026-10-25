@@ -591,11 +591,19 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
   const busyBody = (kind, text) => { part(kind, 'body').innerHTML = `<div class="status-line"><span class="spinner" aria-hidden="true"></span>${esc(text)}</div>`; };
   function failBody(kind, e, back, file) {
-    // v1.9.7: arquivo que o Saldovera ainda não sabe ler → o agente Leitor pode aprender o layout
-    const ensinar = file && (kind === 'bank' || kind === 'finance') && /não reconhecido|não homologad|sem leitor|layout|Formato aceito|não possui leitor/i.test(e.message);
-    part(kind, 'body').innerHTML = `<p class="err">${esc(e.message)}</p><div class="row-actions">${ensinar ? '<button type="button" class="btn ghost small" data-act="ensinar">Ensinar o Saldovera a ler este arquivo</button>' : ''}<button type="button" class="btn ghost small" data-act="back">Voltar</button></div>`;
+    // v2.0.2: a resposta diz se é falha de layout (dá para ensinar), arquivo com senha/corrompido ou erro interno
+    const antigo = e.pode_ensinar === undefined && /não reconhecido|não homologad|sem leitor|layout|Formato aceito|não possui leitor/i.test(e.message);
+    const ensinar = file && (kind === 'bank' || kind === 'finance') && (e.pode_ensinar || antigo) && window.SVEnsinar;
+    const titulo = e.titulo || (e.codigo === 'interno' ? 'Erro interno' : '');
+    part(kind, 'body').innerHTML = `<div class="fail-box${ensinar ? ' pode' : ''}">${titulo ? `<b>${esc(titulo)}</b>` : ''}<p class="err">${esc(e.message)}</p>
+      ${ensinar ? '<p class="small muted">Mostre ao Saldovera onde estão as colunas neste mesmo arquivo. Ele confere saldo e totais antes de aceitar e guarda o modelo para os próximos meses.</p>' : ''}</div>
+      <div class="row-actions">${ensinar ? '<button type="button" class="btn brand small" data-act="ensinar">Ensinar a ler este arquivo</button>' : ''}<button type="button" class="btn ghost small" data-act="back">Voltar</button>
+      ${ensinar ? '<button type="button" class="btn ghost small" data-act="ia" title="Usa a IA configurada em Agentes">Tentar com IA</button>' : ''}</div>`;
     part(kind, 'body').querySelector('[data-act=back]').onclick = () => { S.busy[kind] = false; back(); };
-    const en = part(kind, 'body').querySelector('[data-act=ensinar]'); if (en) en.onclick = () => ensinarLayout(kind, file);
+    const en = part(kind, 'body').querySelector('[data-act=ensinar]');
+    if (en) en.onclick = () => window.SVEnsinar.abrir({ cid: S.cid, kind, file, api,
+      aoConcluir: nome => { toast(`Modelo "${nome}" salvo. Lendo o arquivo…`); preview(kind, file); } });
+    const ia = part(kind, 'body').querySelector('[data-act=ia]'); if (ia) ia.onclick = () => ensinarLayout(kind, file);
     S.busy[kind] = false;
   }
   async function ensinarLayout(kind, file) {
@@ -626,7 +634,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (kind === 'bank') { f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('action', 'preview');
         const r = await api(C() + '/upload', { method: 'POST', body: f }); meta = r.metadata || {}; count = (r.rows || []).length; sha = r.sha256; meta._link = !!r.requires_bank_link; }
       else { const r = await api('/api/v7/company/' + enc(S.cid) + '/finance/inspect', { method: 'POST', body: f });
-        if (!r.valid) throw new Error(r.reason || 'Leitura não homologada para este arquivo.'); meta = r.metadata || {}; count = r.rows_count || 0; }
+        if (!r.valid) { const e = new Error(r.reason || 'Leitura não homologada para este arquivo.'); if (r.codigo) { e.codigo = r.codigo; e.pode_ensinar = !!r.pode_ensinar; e.titulo = r.titulo; } throw e; }
+        meta = r.metadata || {}; count = r.rows_count || 0; }
       renderPreview(kind, file, meta, count, sha);
     } catch (e) {
       failBody(kind, e, () => renderSummary(kind), file);

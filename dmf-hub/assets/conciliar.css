@@ -596,3 +596,10 @@ table.lanc td.why small{-webkit-line-clamp:1}
 details.flow-note>summary{cursor:pointer;font-weight:500;color:var(--ink-2)}
 details.flow-note[open]>summary{margin-bottom:6px}
 
+
+/* v2.0.2 — falha de leitura: título, mensagem e (quando ajuda) a opção de ensinar o layout */
+.fail-box{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:var(--r-md);background:var(--neg-soft);margin-bottom:10px}
+.fail-box.pode{background:var(--warn-soft);border:1px solid var(--warn-line)}
+.fail-box b{font-size:var(--fs-sm)}
+.fail-box p{margin:0}
+.fail-box.pode .err{color:var(--ink)}
