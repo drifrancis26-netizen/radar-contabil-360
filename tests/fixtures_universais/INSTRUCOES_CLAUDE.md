@@ -1,0 +1,7 @@
+# Tarefa para Claude
+
+Quero tornar o Saldovera quase universal na importação de extratos bancários e relatórios financeiros, SEM dependência da IA ativada. Use sua autonomia técnica; não reescreva a aplicação nem substitua seus controles contábeis.
+
+Anexo uma biblioteca com 84 arquivos sintéticos de diferentes layouts e formatos e um gabarito JSON. Estude a arquitetura existente e execute TODOS os casos, com IA desligada e dados isolados. Adapte o motor de layouts/leitores para reconhecer, normalizar e validar cada arquivo de forma determinística. Um arquivo não reconhecido deve ir para mapeamento/revisão; um arquivo inconsistente deve ser bloqueado, nunca importado por aproximação. Preserve Decimal, valores, datas, saldos, contas, identidades, originais, trilha e aprovação humana. Não transforme totais em movimentos nem aceite dados incompletos como concluídos.
+
+Gere os resultados reais em RESULTADOS_IMPORTACAO.json segundo LEIA_PRIMEIRO.md, rode FERRAMENTAS/avaliar_resultados.py e entregue: arquivos corrigidos, todos os testes automatizados, relatório por caso (aprovado/falhou/bloqueado), tempos p50/p95, testes de regressão, limitações restantes e instruções para atualizar sem apagar minha base. Priorize soluções generalizáveis em vez de expressões criadas apenas para passar estas amostras. Jamais afirme compatibilidade universal apenas porque os arquivos sintéticos passaram.

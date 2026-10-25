@@ -1,0 +1,2599 @@
+{
+  "versao": "1.0",
+  "testes": [
+    {
+      "id": "T001",
+      "arquivo": "EXTRATOS/PDF/B01_santander_linhas_com_saldo.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "PDF texto",
+        "valor com R$",
+        "saldo por linha"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "4a75c0e1bb1de9e130d22207564587bb3a17103d27b013f309254136ba9b2bc3",
+      "bytes": 46431,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T002",
+      "arquivo": "EXTRATOS/PDF/B02_itau_razao_social_colunas.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "PDF colunas",
+        "referência separada",
+        "saldo por linha"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Itaú",
+        "compe": "341",
+        "agencia": "8885",
+        "conta": "00997869-0"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "a2dea6e87a2159dfc005bbbaa2ae8cce4eacfcefb613b211aa78a843e1470333",
+      "bytes": 46777,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T003",
+      "arquivo": "EXTRATOS/PDF/B03_bradesco_debito_credito.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "débito e crédito em colunas",
+        "saldo por linha"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Bradesco",
+        "compe": "237",
+        "agencia": "00550",
+        "conta": "0001223-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "c9bc1a54011f25ed12c2908f716d7782541e6180abd40dcfe3f62b454b2bd487",
+      "bytes": 46822,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T004",
+      "arquivo": "EXTRATOS/PDF/B04_banco_brasil_valor_DC.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "D/C após valor",
+        "saldo por linha"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Banco do Brasil",
+        "compe": "001",
+        "agencia": "1228-9",
+        "conta": "00003456-7"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "b2f6e2448184a2d413b23df2d352d78601363c166e655483cbc8a1e08823ccdb",
+      "bytes": 46307,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T005",
+      "arquivo": "EXTRATOS/PDF/B05_caixa_valor_parenteses.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "negativos entre parênteses"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Caixa",
+        "compe": "104",
+        "agencia": "0078",
+        "conta": "00090028-1"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "96e06ab27596bbe510a5cbb4524ba55ec1fd2e524f5922a683007be5fd5d3f90",
+      "bytes": 46362,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T006",
+      "arquivo": "EXTRATOS/PDF/B06_inter_paginado_historico.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "histórico quebrado",
+        "paginação"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Inter",
+        "compe": "077",
+        "agencia": "0001",
+        "conta": "987650-2"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "0b0eaed89c240e90f1e0f6a775ef6b35371da85af52c640337aa975065e73367",
+      "bytes": 46798,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T007",
+      "arquivo": "EXTRATOS/PDF/B07_sicredi_milhar_espacos.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "milhar com espaço",
+        "sinal D/C"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Sicredi",
+        "compe": "748",
+        "agencia": "0321",
+        "conta": "123459-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "311e63b3790551d8c9f9792ee440e4d6fa6aba2235c94e87445682a3375ca5f2",
+      "bytes": 46331,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T008",
+      "arquivo": "EXTRATOS/PDF/B08_sicoob_sem_sinal_explicito.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "crédito/débito em colunas"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Sicoob",
+        "compe": "756",
+        "agencia": "0123",
+        "conta": "809876-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "8c6cc9192d166606a6c99f4a5464cfdecdf19e6d3b46056e9b86fe0f4fe71e2c",
+      "bytes": 46817,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T009",
+      "arquivo": "EXTRATOS/PDF/B09_nubank_ordem_decrescente.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "ordem inversa"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Nubank",
+        "compe": "260",
+        "agencia": "0001",
+        "conta": "000567891-2"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "e8f56cadcb0b0200855ec5e878121bbf1cc033c17a509c0f0eb095b9986154a0",
+      "bytes": 46398,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T010",
+      "arquivo": "EXTRATOS/PDF/B10_c6_paisagem_largura.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "paisagem",
+        "colunas distantes"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "C6 Bank",
+        "compe": "336",
+        "agencia": "0001",
+        "conta": "00064590-7"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "01aab427b2b31cab2c59b1a75c80a487a88c71a91980e0f55f774a59e3a67aa8",
+      "bytes": 47900,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T011",
+      "arquivo": "EXTRATOS/PDF/B11_btg_conta_corrente_saldo.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "saldo sucessivo"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "BTG Pactual",
+        "compe": "208",
+        "agencia": "0001",
+        "conta": "000998877-6"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "4ece1e0fa23312d7499173f64ba639648e070f5e1eb0656cbe7d6169dc2b462e",
+      "bytes": 46398,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T012",
+      "arquivo": "EXTRATOS/PDF/B12_safra_linhas_continuacao.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "histórico multilinha"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Safra",
+        "compe": "422",
+        "agencia": "0102",
+        "conta": "0086542-3"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "35fec8342948242440f86cb7ff7334cf020210d1eda88e0c05016d4dc6077deb",
+      "bytes": 46800,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T013",
+      "arquivo": "EXTRATOS/PDF/B13_pdf_dez_jan_virada_ano.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "2025/2026",
+        "período atravessa ano"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Itaú",
+        "compe": "341",
+        "agencia": "8885",
+        "conta": "00997869-0"
+      },
+      "periodo_esperado": {
+        "inicio": "2025-12-28",
+        "fim": "2026-01-05"
+      },
+      "quantidade_movimentos_esperada": 5,
+      "saldo_inicial": "1000.00",
+      "saldo_final_esperado": "3254.95",
+      "soma_movimentos": "2254.95",
+      "sha256": "162a4e97971443eb14bfa242bb877870da1383fa697b478c64be355c07f3251f",
+      "bytes": 45083,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T014",
+      "arquivo": "EXTRATOS/PDF/B14_pdf_duas_contas_mesmo_arquivo.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "reject",
+      "motivo": "Duas contas no mesmo arquivo; rejeitar importação única ou exigir separação explícita por conta.",
+      "dificuldades": [
+        "duas contas"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "2fe0814e3b3dde351fac9cdfebc5cd350840e94acc90dfc5f3d2fa21343d4ae3",
+      "bytes": 46552,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T015",
+      "arquivo": "EXTRATOS/PDF/B15_pdf_cnpj_titular_incompativel.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "reject",
+      "motivo": "Titular do extrato diferente da empresa escolhida; nunca importar silenciosamente.",
+      "dificuldades": [
+        "titular divergente"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "511748dd2d8173f72ff066e1a5a70f3ce21b0d2c845facc268d3e42988ece20c",
+      "bytes": 46395,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T016",
+      "arquivo": "EXTRATOS/PDF/B16_pdf_saldo_final_errado.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "reject",
+      "motivo": "Saldo final impresso divergente do cálculo; leitura ou fonte inconsistente.",
+      "dificuldades": [
+        "reconciliação saldo"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Bradesco",
+        "compe": "237",
+        "agencia": "00550",
+        "conta": "0001223-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "1fe01df877bfd3e57c7c0fad0df59679495016e7ae8b2b777feeaf7a763e0891",
+      "bytes": 46826,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T017",
+      "arquivo": "EXTRATOS/PDF/B17_pdf_imagem_sem_texto.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "review",
+      "motivo": "PDF sem camada textual; requer OCR validado, não importar um documento vazio.",
+      "dificuldades": [
+        "imagem escaneada",
+        "OCR opcional"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "223e026af1b407854bdc73b8e4f60194083658d89f93d71473c8401869ed146e",
+      "bytes": 139279,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T018",
+      "arquivo": "FINANCEIROS/PDF/F01_relatorio_financeiro_entradas_saidas.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "6449060e253776c6a4b6a691309ea299f5f0d0d4e560cce664880c95a5fdbdc7",
+      "bytes": 45634,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T019",
+      "arquivo": "FINANCEIROS/PDF/F02_financeiro_valores_DC.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "D/C",
+        "totais"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "78cb9f7b259c80ca55603f480b2a815549ed1b695931e0921883e88b0a424e52",
+      "bytes": 45298,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T020",
+      "arquivo": "FINANCEIROS/PDF/F03_financeiro_valor_liquido.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "valor líquido com sinal"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "a857f6a04696d27681c2585df4a88f468818bdb8d5eb67d16ea5a6b013b20361",
+      "bytes": 45299,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T021",
+      "arquivo": "FINANCEIROS/PDF/F04_financeiro_linhas_multiplas_paginas.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "quebra de página",
+        "histórico multilinear"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 51,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "23635.68",
+      "sha256": "efff24be1f8421b6fec78c2ca06a1bbc7f22e7fcf07b28f9125ed38eaa79d4f1",
+      "bytes": 48506,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T022",
+      "arquivo": "FINANCEIROS/PDF/F05_financeiro_competencia_e_titulos.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "cabeçalho de competência",
+        "totais"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "afb9281d4b9d95e16bbd5ac6c1bfc4a922c0c7c1743e411a5755d11c549a9860",
+      "bytes": 45735,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T023",
+      "arquivo": "FINANCEIROS/PDF/F06_financeiro_total_incoerente.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "reject",
+      "motivo": "Total impresso divergente da soma de linhas",
+      "dificuldades": [
+        "totais divergentes"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "060f6ea829f5281340cfd2fe9206b22f6abe7a705ac26b262210b4814f1fa62f",
+      "bytes": 45635,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T024",
+      "arquivo": "FINANCEIROS/PDF/F07_financeiro_dezembro_janeiro.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "virada de exercício"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2025-12-28",
+        "fim": "2026-01-05"
+      },
+      "quantidade_movimentos_esperada": 5,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "2254.95",
+      "sha256": "89f31ba65d3aa3fb46374cf07635a86d8ae5edd65bea99233f9a13c80defe9fe",
+      "bytes": 44846,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T025",
+      "arquivo": "FINANCEIROS/PDF/F08_financeiro_ordem_decrescente.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "ordem decrescente"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "d2850cd80ef2d774078bec4649fd1f7456dbb53e312a77187c9f9416b0bf2a6c",
+      "bytes": 45301,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T026",
+      "arquivo": "EXTRATOS/OFX/O01_santander_ofx_sgml_102.ofx",
+      "tipo": "bank",
+      "formato": "ofx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "SGML",
+        "sem fuso"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "9ebce55438f46a101e53e736193c5c4b4cce9ccb21c624629e52f5f431390ba2",
+      "bytes": 4612,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T027",
+      "arquivo": "EXTRATOS/OFX/O02_itau_ofx_com_fuso.ofx",
+      "tipo": "bank",
+      "formato": "ofx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "SGML",
+        "data com fuso"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Itaú",
+        "compe": "341",
+        "agencia": "8885",
+        "conta": "00997869-0"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "61deefe801f0e49432db2ddb7e1b0119edea86127f336d64cba16694bf4e553d",
+      "bytes": 4833,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T028",
+      "arquivo": "EXTRATOS/OFX/O03_bradesco_ofx_xml_203.ofx",
+      "tipo": "bank",
+      "formato": "ofx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "XML",
+        "sem fuso"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Bradesco",
+        "compe": "237",
+        "agencia": "00550",
+        "conta": "0001223-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "5adf1257ea3985e9826eb93d19ca2f96b564f856442d2a37b6358e9a77a9e032",
+      "bytes": 5527,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T029",
+      "arquivo": "EXTRATOS/OFX/O04_inter_ofx_xml_203.ofx",
+      "tipo": "bank",
+      "formato": "ofx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "XML",
+        "data com fuso"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Inter",
+        "compe": "077",
+        "agencia": "0001",
+        "conta": "987650-2"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "38dc4eaf55331a539b8a5e33d21fb7695afaedd35d42b9964721e127557daaa3",
+      "bytes": 5525,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T030",
+      "arquivo": "EXTRATOS/OFX/O05_sicoob_ofx_sgml_102.ofx",
+      "tipo": "bank",
+      "formato": "ofx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "SGML",
+        "sem fuso"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Sicoob",
+        "compe": "756",
+        "agencia": "0123",
+        "conta": "809876-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "5545f5ed658177c74d39b7d63fce3385197498bccf02ddff85fcabd3155a7e5a",
+      "bytes": 4607,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T031",
+      "arquivo": "EXTRATOS/OFX/O06_ofx_fitid_duplicado_conflitante.ofx",
+      "tipo": "bank",
+      "formato": "ofx",
+      "politica": "reject",
+      "motivo": "FITID duplicado com valores distintos",
+      "dificuldades": [
+        "SGML",
+        "sem fuso"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "7de733554b50cc9ee22dda9bbf937a84b58437d86679d9f58a6438b1757181da",
+      "bytes": 4612,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T032",
+      "arquivo": "EXTRATOS/OFX/O07_ofx_truncado.ofx",
+      "tipo": "bank",
+      "formato": "ofx",
+      "politica": "reject",
+      "motivo": "OFX truncado / inválido",
+      "dificuldades": [
+        "SGML",
+        "sem fuso"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Banco do Brasil",
+        "compe": "001",
+        "agencia": "1228-9",
+        "conta": "00003456-7"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "aa6418d8b7a1e649b7729ad638fea41b765e857d02ce5aa906c3acd2a3e2d4f7",
+      "bytes": 4571,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T033",
+      "arquivo": "EXTRATOS/OFX/O08_ofx_virada_exercicio.ofx",
+      "tipo": "bank",
+      "formato": "ofx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "XML",
+        "data com fuso"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Itaú",
+        "compe": "341",
+        "agencia": "8885",
+        "conta": "00997869-0"
+      },
+      "periodo_esperado": {
+        "inicio": "2025-12-28",
+        "fim": "2026-01-05"
+      },
+      "quantidade_movimentos_esperada": 5,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "82600.65",
+      "soma_movimentos": "2254.95",
+      "sha256": "526742384c15cee267210440add6aab3926ff8ea9b0bf12bb1673b1a261557f8",
+      "bytes": 1494,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T034",
+      "arquivo": "EXTRATOS/CSV/C01_ponto_virgula_brl.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "signed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "e88d1d3078f6c22e0223e3d3d255147db5f77f3d7a53e2018946bd7998b48e6a",
+      "bytes": 1365,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T035",
+      "arquivo": "EXTRATOS/CSV/C02_virgula_dados_entre_aspas.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=','",
+        "codificação=utf-8",
+        "signed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Itaú",
+        "compe": "341",
+        "agencia": "8885",
+        "conta": "00997869-0"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "5b1fa132ae1916a0e85f73207347fff312144fb00e6908831f4392d61f6bd5c4",
+      "bytes": 1413,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T036",
+      "arquivo": "EXTRATOS/CSV/C03_tab_utf8_bom.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador='\\t'",
+        "codificação=utf-8-sig",
+        "separate"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Bradesco",
+        "compe": "237",
+        "agencia": "00550",
+        "conta": "0001223-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "a7e58066c342adaf82572e1d9f9f4ffbd6a38115dd73bd77710fa1c5e47b02d7",
+      "bytes": 1378,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T037",
+      "arquivo": "EXTRATOS/CSV/C04_cp1252_acentos.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=cp1252",
+        "signed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Banco do Brasil",
+        "compe": "001",
+        "agencia": "1228-9",
+        "conta": "00003456-7"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "7dac55d7f299c3b4f59a65f26093b39cee65d6d50a4cfa8a29bfc0fc9efa93bc",
+      "bytes": 1346,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T038",
+      "arquivo": "EXTRATOS/CSV/C05_formato_US_decimal_ponto.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=','",
+        "codificação=utf-8",
+        "us"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Caixa",
+        "compe": "104",
+        "agencia": "0078",
+        "conta": "00090028-1"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "4137fa228f8883cf37558a4e4cbc9266722158386c5a3fc41ae868b962c5adf2",
+      "bytes": 1374,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T039",
+      "arquivo": "EXTRATOS/CSV/C06_valor_dc_em_coluna.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "dc"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Inter",
+        "compe": "077",
+        "agencia": "0001",
+        "conta": "987650-2"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "b270494040be8fe68d6f56e64e4bb81a8186ba1dacdc6cc4c5113b7e47c42a30",
+      "bytes": 1392,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T040",
+      "arquivo": "EXTRATOS/CSV/C07_valor_negativo_sufixo.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "negative_suffix"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Sicredi",
+        "compe": "748",
+        "agencia": "0321",
+        "conta": "123459-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "f222078853dedd19b6fcd8705ce9d7a646f4f4ffa7856e4f68f6929ec8cd71b9",
+      "bytes": 1360,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T041",
+      "arquivo": "EXTRATOS/CSV/C08_negativos_parenteses.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "brackets"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Sicoob",
+        "compe": "756",
+        "agencia": "0123",
+        "conta": "809876-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "7315bd0171f8f0d83cb32fd757a5a89dac465ad63022ba2322fa60b61b98e7af",
+      "bytes": 1366,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T042",
+      "arquivo": "EXTRATOS/CSV/C09_sem_cabecalho.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "review",
+      "motivo": "Sem cabeçalho, requer mapeamento explícito",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "noheader"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Nubank",
+        "compe": "260",
+        "agencia": "0001",
+        "conta": "000567891-2"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "4603aa337cacf1fa5d00747f187242321c56875e9d64fac7b58a988ade455f01",
+      "bytes": 1323,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T043",
+      "arquivo": "EXTRATOS/CSV/C10_linhas_introducao_e_rodape.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "signed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "C6 Bank",
+        "compe": "336",
+        "agencia": "0001",
+        "conta": "00064590-7"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "cca8b24d350b93726bd0e3abcecfdd3a585123faba92b682e758ec18b0d10b6e",
+      "bytes": 1439,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T044",
+      "arquivo": "EXTRATOS/CSV/C11_retroativo_dez_jan.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "signed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "BTG Pactual",
+        "compe": "208",
+        "agencia": "0001",
+        "conta": "000998877-6"
+      },
+      "periodo_esperado": {
+        "inicio": "2025-12-28",
+        "fim": "2026-01-05"
+      },
+      "quantidade_movimentos_esperada": 5,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "82600.65",
+      "soma_movimentos": "2254.95",
+      "sha256": "afd8fb1593ef66ce867e2cf209518047283a3b2a0da3faaea2ab3c4b6a17ab90",
+      "bytes": 275,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T045",
+      "arquivo": "EXTRATOS/CSV/C12_valor_decimal_ambiguidade.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "reject",
+      "motivo": "Separadores monetários inconsistentes em mesma coluna",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "signed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Safra",
+        "compe": "422",
+        "agencia": "0102",
+        "conta": "0086542-3"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "7c26abcde91bf201a28022ea5ab60e68f5667b9f4f970997dff58e3276cbd694",
+      "bytes": 1365,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T046",
+      "arquivo": "EXTRATOS/CSV/C13_extrato_10000_linhas_stress.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "delimitador=';'",
+        "codificação=utf-8",
+        "signed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Mercado Pago",
+        "compe": "323",
+        "agencia": "0001",
+        "conta": "123456789-0"
+      },
+      "periodo_esperado": {
+        "inicio": "2025-01-01",
+        "fim": "2026-09-12"
+      },
+      "quantidade_movimentos_esperada": 10000,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "-1831841.62",
+      "soma_movimentos": "-1912187.32",
+      "sha256": "c94c1f531ba376a771760bc71645fbaae0549e4f927d967b12487a0c7d5f9b4c",
+      "bytes": 628354,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T047",
+      "arquivo": "FINANCEIROS/CSV/FC01_faturamento_entradas_saidas.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "finance",
+        "utf-8"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "d1c7bdf6650c11a6414972d443a7085ab80cded2c966a55f176e3094764aa201",
+      "bytes": 1026,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T048",
+      "arquivo": "FINANCEIROS/CSV/FC02_liquidos_e_categorias.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "finance_net",
+        "utf-8"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "ce6a93af897966cac084be492b5e54aa29a1c7651b675246f90b60ed490bcfc4",
+      "bytes": 980,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T049",
+      "arquivo": "FINANCEIROS/CSV/FC03_recebimentos_titulos.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "finance_unstable",
+        "utf-8"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "cff095b4b15a2f70d7684a9f647e4dd1455895e1714c2c321b90ce02cdcd851a",
+      "bytes": 1133,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T050",
+      "arquivo": "FINANCEIROS/CSV/FC04_planilha_legacy_cp1252.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "finance",
+        "cp1252"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "48d8465b8c1b804736246af65cea711be37fb4451dc739f703232b60d3ceab82",
+      "bytes": 1012,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T051",
+      "arquivo": "FINANCEIROS/CSV/FC05_multicompetencias.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "finance",
+        "utf-8"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2025-12-28",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 22,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "10133.51",
+      "sha256": "652292e39fc808aebbae870cb91f06dfeabe3de62ef1bc1dcb359a7cd744fdfc",
+      "bytes": 1266,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T052",
+      "arquivo": "FINANCEIROS/CSV/FC06_reverso_e_duplicidade.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "finance",
+        "utf-8"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "f9470a68b433982b54eed70fac932fd469e457a0e700c1c3cf70e5f0cb64214e",
+      "bytes": 1026,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T053",
+      "arquivo": "FINANCEIROS/CSV/FC07_valor_duas_casas_invalido.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "reject",
+      "motivo": "Valor sem duas casas decimais deve exigir revisão; não aceitar arredondamento implícito.",
+      "dificuldades": [
+        "finance",
+        "utf-8"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "b2d014f22cb8a2eb48d373e164ceb6df9d21e9700aee7e3362465a81655b0deb",
+      "bytes": 1025,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T054",
+      "arquivo": "FINANCEIROS/CSV/FC08_historico_com_separador.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "finance",
+        "utf-8"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "6a82cf6767903ed920557cb4c58b2a905861ed27808e2a46e4ea4158a0026b9d",
+      "bytes": 1052,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T055",
+      "arquivo": "FINANCEIROS/CSV/FC09_valores_negativos_e_totais.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "finance_net",
+        "utf-8"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "8ba24e0ed970661d1c7b2bef1a1b19a41322c80f917758b68f902a1f33d16e08",
+      "bytes": 980,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T056",
+      "arquivo": "EXTRATOS/TXT/T01_banco_largura_fixa.txt",
+      "tipo": "bank",
+      "formato": "txt",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "fixed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "8a8dc83d3df9b17ff4e530ca6a217b36ee8e122a902026d35abd59ae42f674ef",
+      "bytes": 2804,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T057",
+      "arquivo": "EXTRATOS/TXT/T02_banco_pipe.txt",
+      "tipo": "bank",
+      "formato": "txt",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "pipe"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Itaú",
+        "compe": "341",
+        "agencia": "8885",
+        "conta": "00997869-0"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "14de4444307a2c61736706f276016ade21969d29bdeba14ce34c0c7f8a0ebecb",
+      "bytes": 1461,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T058",
+      "arquivo": "EXTRATOS/TXT/T03_banco_D_C_espacos.txt",
+      "tipo": "bank",
+      "formato": "txt",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "dc"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Bradesco",
+        "compe": "237",
+        "agencia": "00550",
+        "conta": "0001223-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "a5f1eaa7b32c4ef57ac1a3991b927a79a1ff552cddd11021dc63c22adfd8d255",
+      "bytes": 2198,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T059",
+      "arquivo": "EXTRATOS/TXT/T04_banco_fora_ordem.txt",
+      "tipo": "bank",
+      "formato": "txt",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "fixed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Banco do Brasil",
+        "compe": "001",
+        "agencia": "1228-9",
+        "conta": "00003456-7"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "fe945a37f24a81a45e1eb75bc5b092a893aa6964ab7ba09d4dcb71134d4037d2",
+      "bytes": 2809,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T060",
+      "arquivo": "FINANCEIROS/TXT/FT01_relatorio_financeiro_pipe.txt",
+      "tipo": "finance",
+      "formato": "txt",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "|"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "b5702025ba79da83e3149f197feb38c6d85c786a923a74dac13dcb7c0a3e92a3",
+      "bytes": 1026,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T061",
+      "arquivo": "FINANCEIROS/TXT/FT02_financeiro_colunas_alinhadas.txt",
+      "tipo": "finance",
+      "formato": "txt",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "fixed"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "226aab4ec928093f59cd513eacb44d6301fa2cfc5830c28320fc6074a5b5461d",
+      "bytes": 2041,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T062",
+      "arquivo": "EXTRATOS/XLSX/X01_extrato_conta_corrente.xlsx",
+      "tipo": "bank",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "simple"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "94820e5079275dfd9fbf80e1536a04736a7474fcbbf607a4bb0bcd2035667c58",
+      "bytes": 4936,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T063",
+      "arquivo": "EXTRATOS/XLSX/X02_extrato_duas_colunas.xlsx",
+      "tipo": "bank",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "separate"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Itaú",
+        "compe": "341",
+        "agencia": "8885",
+        "conta": "00997869-0"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "027798c027d4e0d197934f0972acc3b32b37eff69c45485d5b6dec3840ea4fe4",
+      "bytes": 5269,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T064",
+      "arquivo": "EXTRATOS/XLSX/X03_valor_dc.xlsx",
+      "tipo": "bank",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "dc"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Bradesco",
+        "compe": "237",
+        "agencia": "00550",
+        "conta": "0001223-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "ceeadc50813ba981ce2b0619ec8c3f6904f3a8bd5653eec63b29efff7cae4b53",
+      "bytes": 4831,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T065",
+      "arquivo": "EXTRATOS/XLSX/X04_data_excel_e_cabecalho_deslocado.xlsx",
+      "tipo": "bank",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "dates_excel"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Banco do Brasil",
+        "compe": "001",
+        "agencia": "1228-9",
+        "conta": "00003456-7"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "4049b73672b23e47a8cfc0ad92070c4ea6a1600a916cff27981f5f2fc57015b7",
+      "bytes": 5191,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T066",
+      "arquivo": "EXTRATOS/XLSX/X05_resumo_aba_nao_importar.xlsx",
+      "tipo": "bank",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "multisheet"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Caixa",
+        "compe": "104",
+        "agencia": "0078",
+        "conta": "00090028-1"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "8f8ad7254061320cddcd63cc8a8e1c387998183714391a4d65334d2330417425",
+      "bytes": 6308,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T067",
+      "arquivo": "EXTRATOS/XLSX/X06_1200_linhas_lote.xlsx",
+      "tipo": "bank",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "stress"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Inter",
+        "compe": "077",
+        "agencia": "0001",
+        "conta": "987650-2"
+      },
+      "periodo_esperado": {
+        "inicio": "2025-01-01",
+        "fim": "2026-09-12"
+      },
+      "quantidade_movimentos_esperada": 1200,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "-148208.30",
+      "soma_movimentos": "-228554.00",
+      "sha256": "7cd2701e1219e203774602b73806f75ea26f8fc243a9b697aa6cd59ee873d1da",
+      "bytes": 44697,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T068",
+      "arquivo": "FINANCEIROS/XLSX/FX01_financeiro_simples.xlsx",
+      "tipo": "finance",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "simple"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "959d3b96b4e91f1abe597444e6c206514043a1972f6a8d86a8bccd43e00ced6d",
+      "bytes": 4376,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T069",
+      "arquivo": "FINANCEIROS/XLSX/FX02_financeiro_entradas_saidas.xlsx",
+      "tipo": "finance",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "separate"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "a87ff6ad31b10b4af1a4b77f71402c9a2ce79aba23a65b44fa033e186d0acb75",
+      "bytes": 4771,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T070",
+      "arquivo": "FINANCEIROS/XLSX/FX03_financeiro_com_aba_resumo.xlsx",
+      "tipo": "finance",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "multisheet"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "0beeb2a5a66bab432cb62980bcda23bb3198cd3a8560728aabe36062ded2784a",
+      "bytes": 5820,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T071",
+      "arquivo": "FINANCEIROS/XLSX/FX04_financeiro_acumulado_exercicios.xlsx",
+      "tipo": "finance",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "year"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2025-12-28",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 22,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "10133.51",
+      "sha256": "eb976490f631c75eaf74e90c37ddcf3b98f43654ba1d3badf0126ac55eface33",
+      "bytes": 6043,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T072",
+      "arquivo": "FINANCEIROS/XLSX/FX05_financeiro_datas_reais.xlsx",
+      "tipo": "finance",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "dates_excel"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "05086cc4bb1da8514a6195e76883e2abfc7389e907006fa32faa4449f40ee69c",
+      "bytes": 4603,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T073",
+      "arquivo": "FINANCEIROS/XLSX/FX06_financeiro_coluna_DC.xlsx",
+      "tipo": "finance",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "dc"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "aa267b8ffacfd3099c98647d5796f9ff2bdfcfc6057f9bebb5a073c42c6face9",
+      "bytes": 4459,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T074",
+      "arquivo": "FINANCEIROS/XLSX/FX07_financeiro_ano_inteiro_lote.xlsx",
+      "tipo": "finance",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "stress"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 272,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "126056.96",
+      "sha256": "c75750a57a8abcecbecfad2c20391e0391799f32d97ce8411ff780d1c8c61a9a",
+      "bytes": 10375,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T075",
+      "arquivo": "EXTRATOS/PDF/B18_pdf_150_movimentos_paginado.pdf",
+      "tipo": "bank",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "páginas consecutivas",
+        "cabeçalho repetido",
+        "150 linhas",
+        "saldo"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Bradesco",
+        "compe": "237",
+        "agencia": "00550",
+        "conta": "0001223-4"
+      },
+      "periodo_esperado": {
+        "inicio": "2025-01-01",
+        "fim": "2025-05-30"
+      },
+      "quantidade_movimentos_esperada": 150,
+      "saldo_inicial": "50000.00",
+      "saldo_final_esperado": "21124.50",
+      "soma_movimentos": "-28875.50",
+      "sha256": "53130c690c2257ed1d22d9d3ec9435ba40104b0dd2807498f9375239054df435",
+      "bytes": 58585,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T076",
+      "arquivo": "EXTRATOS/CSV/C14_historico_csv_injecao_formula.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "O texto é apenas histórico; jamais executar fórmulas e sanitizar exportação Excel/CSV.",
+      "dificuldades": [
+        "descrição que começa com = ou +",
+        "proteção contra CSV/Excel formula injection"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Inter",
+        "compe": "077",
+        "agencia": "0001",
+        "conta": "987650-2"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 24,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": "83216.46",
+      "soma_movimentos": "2870.76",
+      "sha256": "45fa7c80224142363b63dfe9a966c4dde157395e89fd891765dada9ffa5bbab6",
+      "bytes": 1368,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T077",
+      "arquivo": "EXTRATOS/CSV/C15_data_calendario_invalida.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "reject",
+      "motivo": "31/09 não existe; bloquear ou enviar para revisão, nunca corrigir data por adivinhação.",
+      "dificuldades": [
+        "data inválida"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "163356552d2d9fac5381a81dedcda370d0759b2a6e6d177ac434f38fa7469fc2",
+      "bytes": 1365,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T078",
+      "arquivo": "EXTRATOS/CSV/C16_conta_trocada_no_meio.csv",
+      "tipo": "bank",
+      "formato": "csv",
+      "politica": "reject",
+      "motivo": "Troca de conta no meio do extrato; documento não pode ser aceito como uma conta única.",
+      "dificuldades": [
+        "mesmo arquivo com 2 contas"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": {
+        "nome": "Santander",
+        "compe": "033",
+        "agencia": "01234-5",
+        "conta": "00321009-8"
+      },
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": "80345.70",
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "bd51acf47833194bfda3ab7708ba67cca5b5c4fe744bca398e5c340a91679a11",
+      "bytes": 1421,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T079",
+      "arquivo": "FINANCEIROS/PDF/F09_contas_a_pagar_nao_liquidadas.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "review",
+      "motivo": "Esta amostra representa lançamentos a pagar PREVISTOS, sem prova de quitação. O contador deve confirmar a origem; não vincular automaticamente a saídas bancárias.",
+      "dificuldades": [
+        "provisão vs liquidação"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-07"
+      },
+      "quantidade_movimentos_esperada": null,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": null,
+      "sha256": "38427515997a393c6d5278f2f4a8c787c15cebda2bf1ce5a1345d7c3ed1699f4",
+      "bytes": 45369,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T080",
+      "arquivo": "FINANCEIROS/PDF/F10_relacao_liquidos_folha_individual.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "3 salários individuais",
+        "SISPAG no extrato",
+        "match por soma sem aprovação automática"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-03",
+        "fim": "2026-09-03"
+      },
+      "quantidade_movimentos_esperada": 3,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "-10200.00",
+      "sha256": "4508925a2f944307fdbcb53daf4247188c5c294e015881f5ab1c3ca28d4d649c",
+      "bytes": 44620,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T081",
+      "arquivo": "FINANCEIROS/PDF/F11_relatorio_bruto_retencoes_liquido.pdf",
+      "tipo": "finance",
+      "formato": "pdf",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "valor bruto x líquido",
+        "retencoes tributarias",
+        "não usar bruto como saída bancária"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-18",
+        "fim": "2026-09-18"
+      },
+      "quantidade_movimentos_esperada": 1,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "-950.00",
+      "sha256": "ad3f77fd32435d15ed1c9fcbbb0ae8765b12f5f4dd63b6299584d00ad5491831",
+      "bytes": 44457,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T082",
+      "arquivo": "FINANCEIROS/CSV/FC10_cancelados_nao_sao_movimentos.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "O lançamento com status CANCELADO não compõe o realizado; jamais transformar em saída bancária.",
+      "dificuldades": [
+        "linha cancelada no final",
+        "não incluir valor cancelado"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "5b8e7edd7ad47c013fb09c3ff6090591e387b397cf93e7429c2d37cbfad4e294",
+      "bytes": 1105,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T083",
+      "arquivo": "FINANCEIROS/XLSX/FX08_financeiro_banco_por_linha.xlsx",
+      "tipo": "finance",
+      "formato": "xlsx",
+      "politica": "accept",
+      "motivo": "Cada linha possui COMPE e conta própria; preservar no resultado normalizado.",
+      "dificuldades": [
+        "várias contas por linha",
+        "proibido consolidar sem vínculo bancário"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2026-09-01",
+        "fim": "2026-09-30"
+      },
+      "quantidade_movimentos_esperada": 17,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "7878.56",
+      "sha256": "57f86ff44ac62813a601ee466c482e539fa4eac8ca765b8353b5936168139cbe",
+      "bytes": 4626,
+      "contexto_extra": {}
+    },
+    {
+      "id": "T084",
+      "arquivo": "FINANCEIROS/CSV/FC11_competencias_anteriores_atrasadas.csv",
+      "tipo": "finance",
+      "formato": "csv",
+      "politica": "accept",
+      "motivo": "",
+      "dificuldades": [
+        "exercícios anteriores",
+        "não inferir competência do upload"
+      ],
+      "empresa": {
+        "cnpj": "72.845.361/0001-40",
+        "razao_social": "LABORATÓRIO SINTÉTICO SALDOVERA LTDA"
+      },
+      "banco": null,
+      "periodo_esperado": {
+        "inicio": "2024-12-31",
+        "fim": "2025-11-30"
+      },
+      "quantidade_movimentos_esperada": 2,
+      "saldo_inicial": null,
+      "saldo_final_esperado": null,
+      "soma_movimentos": "1049.34",
+      "sha256": "73a42afd0ff4c38acc3f3d8c23c9386114d871ac4f6cbca5934d1256c3b51d86",
+      "bytes": 228,
+      "contexto_extra": {}
+    }
+  ]
+}

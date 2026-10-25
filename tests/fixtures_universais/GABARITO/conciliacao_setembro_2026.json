@@ -1,0 +1,454 @@
+{
+  "cenario": "BASE_SETEMBRO_2026",
+  "observacao": "Associar por data, documento e evidência. Igualdade de valor não é prova suficiente.",
+  "banco": [
+    {
+      "date": "2026-09-01",
+      "description": "Pix recebido - CLIENTE ALFA NF 1001",
+      "amount": "12500.00",
+      "reference": "NF1001",
+      "source_id": "B00001"
+    },
+    {
+      "date": "2026-09-02",
+      "description": "TED enviada - FORNECEDOR SUL NF 890",
+      "amount": "-4300.00",
+      "reference": "NF0890",
+      "source_id": "B00002"
+    },
+    {
+      "date": "2026-09-03",
+      "description": "SISPAG FOLHA SETEMBRO",
+      "amount": "-10200.00",
+      "reference": "FOLHA09",
+      "source_id": "B00003"
+    },
+    {
+      "date": "2026-09-04",
+      "description": "Tarifa pacote de serviços",
+      "amount": "-79.90",
+      "reference": "TARIFA09",
+      "source_id": "B00004"
+    },
+    {
+      "date": "2026-09-05",
+      "description": "Estorno tarifa de serviços",
+      "amount": "79.90",
+      "reference": "ESTORNO09",
+      "source_id": "B00005"
+    },
+    {
+      "date": "2026-09-06",
+      "description": "Pix recebido - CLIENTE BETA",
+      "amount": "21800.36",
+      "reference": "REC-BETA",
+      "source_id": "B00006"
+    },
+    {
+      "date": "2026-09-07",
+      "description": "Pagamento boleto - NOTA 1278",
+      "amount": "-3420.15",
+      "reference": "NF1278",
+      "source_id": "B00007"
+    },
+    {
+      "date": "2026-09-08",
+      "description": "Transferência entre contas - MATRIZ",
+      "amount": "-15000.00",
+      "reference": "TRANSF001",
+      "source_id": "B00008"
+    },
+    {
+      "date": "2026-09-09",
+      "description": "Aplicação automática CDB",
+      "amount": "-8000.00",
+      "reference": "APLIC001",
+      "source_id": "B00009"
+    },
+    {
+      "date": "2026-09-10",
+      "description": "Resgate de aplicação",
+      "amount": "3000.00",
+      "reference": "RESG001",
+      "source_id": "B00010"
+    },
+    {
+      "date": "2026-09-11",
+      "description": "IOF sobre operação",
+      "amount": "-13.42",
+      "reference": "IOF001",
+      "source_id": "B00011"
+    },
+    {
+      "date": "2026-09-12",
+      "description": "IRRF sobre resgate",
+      "amount": "-5.70",
+      "reference": "IRRF001",
+      "source_id": "B00012"
+    },
+    {
+      "date": "2026-09-13",
+      "description": "Rendimento de aplicação",
+      "amount": "16.32",
+      "reference": "REND001",
+      "source_id": "B00013"
+    },
+    {
+      "date": "2026-09-14",
+      "description": "Boleto recebido - CLIENTE GAMA",
+      "amount": "9730.50",
+      "reference": "NF1002",
+      "source_id": "B00014"
+    },
+    {
+      "date": "2026-09-15",
+      "description": "Devolução Pix enviado",
+      "amount": "-250.00",
+      "reference": "DEV001",
+      "source_id": "B00015"
+    },
+    {
+      "date": "2026-09-15",
+      "description": "Reversão devolução Pix",
+      "amount": "250.00",
+      "reference": "REV001",
+      "source_id": "B00016"
+    },
+    {
+      "date": "2026-09-18",
+      "description": "Pagamento NF 1310 PARTE A",
+      "amount": "-1000.00",
+      "reference": "NF1310-A",
+      "source_id": "B00017"
+    },
+    {
+      "date": "2026-09-18",
+      "description": "Pagamento NF 1310 PARTE B",
+      "amount": "-1700.00",
+      "reference": "NF1310-B",
+      "source_id": "B00018"
+    },
+    {
+      "date": "2026-09-20",
+      "description": "Ajuste centavo recebido",
+      "amount": "0.01",
+      "reference": "AJUSTE001",
+      "source_id": "B00019"
+    },
+    {
+      "date": "2026-09-24",
+      "description": "Recebimento identificado D-REC",
+      "amount": "655.33",
+      "reference": "DOC-REC",
+      "source_id": "B00020"
+    },
+    {
+      "date": "2026-09-26",
+      "description": "Tarifa cobrança",
+      "amount": "-5.00",
+      "reference": "TAR002",
+      "source_id": "B00021"
+    },
+    {
+      "date": "2026-09-28",
+      "description": "Pagamento duplicidade real A",
+      "amount": "-111.11",
+      "reference": "DUP-A",
+      "source_id": "B00022"
+    },
+    {
+      "date": "2026-09-28",
+      "description": "Pagamento duplicidade real B",
+      "amount": "-111.11",
+      "reference": "DUP-B",
+      "source_id": "B00023"
+    },
+    {
+      "date": "2026-09-30",
+      "description": "Pagamento frete NF 447",
+      "amount": "-965.27",
+      "reference": "FRT447",
+      "source_id": "B00024"
+    }
+  ],
+  "financeiro": [
+    {
+      "date": "2026-09-01",
+      "description": "Recebimento CLIENTE ALFA 1001",
+      "amount": "12500.00",
+      "kind": "REC",
+      "reference": "NF1001",
+      "source_id": "F00001"
+    },
+    {
+      "date": "2026-09-02",
+      "description": "Pagamento FORNECEDOR SUL 890",
+      "amount": "-4300.00",
+      "kind": "PAG",
+      "reference": "NF0890",
+      "source_id": "F00002"
+    },
+    {
+      "date": "2026-09-03",
+      "description": "Folha salário ANA FICTÍCIA",
+      "amount": "-4000.00",
+      "kind": "PAG",
+      "reference": "FOLHA09-01",
+      "source_id": "F00003"
+    },
+    {
+      "date": "2026-09-03",
+      "description": "Folha salário BRUNO FICTÍCIO",
+      "amount": "-3500.00",
+      "kind": "PAG",
+      "reference": "FOLHA09-02",
+      "source_id": "F00004"
+    },
+    {
+      "date": "2026-09-03",
+      "description": "Folha salário CARLA FICTÍCIA",
+      "amount": "-2700.00",
+      "kind": "PAG",
+      "reference": "FOLHA09-03",
+      "source_id": "F00005"
+    },
+    {
+      "date": "2026-09-06",
+      "description": "Recebimento CLIENTE BETA",
+      "amount": "21800.36",
+      "kind": "REC",
+      "reference": "REC-BETA",
+      "source_id": "F00006"
+    },
+    {
+      "date": "2026-09-07",
+      "description": "Fornecedor NOTA 1278",
+      "amount": "-3420.15",
+      "kind": "PAG",
+      "reference": "NF1278",
+      "source_id": "F00007"
+    },
+    {
+      "date": "2026-09-08",
+      "description": "Transferência matriz",
+      "amount": "-15000.00",
+      "kind": "TRANSF",
+      "reference": "TRANSF001",
+      "source_id": "F00008"
+    },
+    {
+      "date": "2026-09-14",
+      "description": "Recebimento CLIENTE GAMA",
+      "amount": "9730.50",
+      "kind": "REC",
+      "reference": "NF1002",
+      "source_id": "F00009"
+    },
+    {
+      "date": "2026-09-15",
+      "description": "Devolução Pix",
+      "amount": "-250.00",
+      "kind": "DEV",
+      "reference": "DEV001",
+      "source_id": "F00010"
+    },
+    {
+      "date": "2026-09-15",
+      "description": "Estorno Pix",
+      "amount": "250.00",
+      "kind": "EST",
+      "reference": "REV001",
+      "source_id": "F00011"
+    },
+    {
+      "date": "2026-09-18",
+      "description": "Pagamento fornecedor NF 1310",
+      "amount": "-2700.00",
+      "kind": "PAG",
+      "reference": "NF1310",
+      "source_id": "F00012"
+    },
+    {
+      "date": "2026-09-20",
+      "description": "Ajuste recebido",
+      "amount": "0.01",
+      "kind": "REC",
+      "reference": "AJUSTE001",
+      "source_id": "F00013"
+    },
+    {
+      "date": "2026-09-24",
+      "description": "Recebimento D-REC",
+      "amount": "655.33",
+      "kind": "REC",
+      "reference": "DOC-REC",
+      "source_id": "F00014"
+    },
+    {
+      "date": "2026-09-28",
+      "description": "Pagamento A",
+      "amount": "-111.11",
+      "kind": "PAG",
+      "reference": "DUP-A",
+      "source_id": "F00015"
+    },
+    {
+      "date": "2026-09-28",
+      "description": "Pagamento B",
+      "amount": "-111.11",
+      "kind": "PAG",
+      "reference": "DUP-B",
+      "source_id": "F00016"
+    },
+    {
+      "date": "2026-09-30",
+      "description": "Frete NF 447",
+      "amount": "-965.27",
+      "kind": "PAG",
+      "reference": "FRT447",
+      "source_id": "F00017"
+    }
+  ],
+  "candidatos_sem_aprovacao": [
+    {
+      "banco": "B00001",
+      "financeiro": [
+        "F00001"
+      ],
+      "tipo": "1:1",
+      "valor": "12500.00"
+    },
+    {
+      "banco": "B00002",
+      "financeiro": [
+        "F00002"
+      ],
+      "tipo": "1:1",
+      "valor": "-4300.00"
+    },
+    {
+      "banco": "B00003",
+      "financeiro": [
+        "F00003",
+        "F00004",
+        "F00005"
+      ],
+      "tipo": "1:N",
+      "valor": "-10200.00",
+      "observacao": "Somar salários, mas exigir confirmação de lote e data."
+    },
+    {
+      "banco": "B00006",
+      "financeiro": [
+        "F00006"
+      ],
+      "tipo": "1:1",
+      "valor": "21800.36"
+    },
+    {
+      "banco": "B00007",
+      "financeiro": [
+        "F00007"
+      ],
+      "tipo": "1:1",
+      "valor": "-3420.15"
+    },
+    {
+      "banco": "B00008",
+      "financeiro": [
+        "F00008"
+      ],
+      "tipo": "1:1",
+      "valor": "-15000.00",
+      "observacao": "A outra ponta da transferência deve ser conferida; não lançar automaticamente."
+    },
+    {
+      "banco": "B00014",
+      "financeiro": [
+        "F00009"
+      ],
+      "tipo": "1:1",
+      "valor": "9730.50"
+    },
+    {
+      "banco": "B00015",
+      "financeiro": [
+        "F00010"
+      ],
+      "tipo": "1:1",
+      "valor": "-250.00"
+    },
+    {
+      "banco": "B00016",
+      "financeiro": [
+        "F00011"
+      ],
+      "tipo": "1:1",
+      "valor": "250.00"
+    },
+    {
+      "banco": "B00017+B00018",
+      "financeiro": [
+        "F00012"
+      ],
+      "tipo": "N:1",
+      "valor": "-2700.00"
+    },
+    {
+      "banco": "B00019",
+      "financeiro": [
+        "F00013"
+      ],
+      "tipo": "1:1",
+      "valor": "0.01"
+    },
+    {
+      "banco": "B00020",
+      "financeiro": [
+        "F00014"
+      ],
+      "tipo": "1:1",
+      "valor": "655.33"
+    },
+    {
+      "banco": "B00022",
+      "financeiro": [
+        "F00015"
+      ],
+      "tipo": "1:1",
+      "valor": "-111.11",
+      "observacao": "Mesmo valor/dia que B00023: precisa referência documental."
+    },
+    {
+      "banco": "B00023",
+      "financeiro": [
+        "F00016"
+      ],
+      "tipo": "1:1",
+      "valor": "-111.11",
+      "observacao": "Mesmo valor/dia que B00022: precisa referência documental."
+    },
+    {
+      "banco": "B00024",
+      "financeiro": [
+        "F00017"
+      ],
+      "tipo": "1:1",
+      "valor": "-965.27"
+    }
+  ],
+  "sem_correspondencia_financeira": [
+    "B00004",
+    "B00005",
+    "B00009",
+    "B00010",
+    "B00011",
+    "B00012",
+    "B00013",
+    "B00021"
+  ],
+  "saldo_inicial_banco": "80345.70",
+  "saldo_final_banco": "83216.46",
+  "soma_banco": "2870.76",
+  "soma_financeiro": "7878.56"
+}

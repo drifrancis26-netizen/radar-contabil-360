@@ -1,0 +1,14 @@
+name: Validar fixtures universais Saldovera
+on:
+  push:
+    paths:
+      - 'tests/fixtures_universais/**'
+      - '.github/workflows/validar-fixtures-universais.yml'
+  workflow_dispatch:
+jobs:
+  integridade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar 84 arquivos sintéticos contra SHA256 e estrutura
+        run: python tests/fixtures_universais/FERRAMENTAS/validar_integridade.py

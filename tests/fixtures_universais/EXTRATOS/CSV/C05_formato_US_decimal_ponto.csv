@@ -1,0 +1,25 @@
+Date,Description,Amount,Ref
+09/01/2026,Pix recebido - CLIENTE ALFA NF 1001,"12,500.00",NF1001
+09/02/2026,TED enviada - FORNECEDOR SUL NF 890,"-4,300.00",NF0890
+09/03/2026,SISPAG FOLHA SETEMBRO,"-10,200.00",FOLHA09
+09/04/2026,Tarifa pacote de serviços,-79.90,TARIFA09
+09/05/2026,Estorno tarifa de serviços,79.90,ESTORNO09
+09/06/2026,Pix recebido - CLIENTE BETA,"21,800.36",REC-BETA
+09/07/2026,Pagamento boleto - NOTA 1278,"-3,420.15",NF1278
+09/08/2026,Transferência entre contas - MATRIZ,"-15,000.00",TRANSF001
+09/09/2026,Aplicação automática CDB,"-8,000.00",APLIC001
+09/10/2026,Resgate de aplicação,"3,000.00",RESG001
+09/11/2026,IOF sobre operação,-13.42,IOF001
+09/12/2026,IRRF sobre resgate,-5.70,IRRF001
+09/13/2026,Rendimento de aplicação,16.32,REND001
+09/14/2026,Boleto recebido - CLIENTE GAMA,"9,730.50",NF1002
+09/15/2026,Devolução Pix enviado,-250.00,DEV001
+09/15/2026,Reversão devolução Pix,250.00,REV001
+09/18/2026,Pagamento NF 1310 PARTE A,"-1,000.00",NF1310-A
+09/18/2026,Pagamento NF 1310 PARTE B,"-1,700.00",NF1310-B
+09/20/2026,Ajuste centavo recebido,0.01,AJUSTE001
+09/24/2026,Recebimento identificado D-REC,655.33,DOC-REC
+09/26/2026,Tarifa cobrança,-5.00,TAR002
+09/28/2026,Pagamento duplicidade real A,-111.11,DUP-A
+09/28/2026,Pagamento duplicidade real B,-111.11,DUP-B
+09/30/2026,Pagamento frete NF 447,-965.27,FRT447

@@ -1,0 +1,173 @@
+{
+  "resultados": [
+    {
+      "arquivo": "EXTRATOS/PDF/B01_santander_linhas_com_saldo.pdf",
+      "status": "aceito",
+      "tempo_ms": 45.1,
+      "conta": "00321009-8",
+      "saldo_final": "83216.46",
+      "movimentos": [
+        {
+          "data": "2026-09-01",
+          "valor": "12500.00",
+          "referencia": "NF1001",
+          "descricao": "Pix recebido - CLIENTE ALFA NF 1001"
+        },
+        {
+          "data": "2026-09-02",
+          "valor": "-4300.00",
+          "referencia": "NF0890",
+          "descricao": "TED enviada - FORNECEDOR SUL NF 890"
+        },
+        {
+          "data": "2026-09-03",
+          "valor": "-10200.00",
+          "referencia": "FOLHA09",
+          "descricao": "SISPAG FOLHA SETEMBRO"
+        },
+        {
+          "data": "2026-09-04",
+          "valor": "-79.90",
+          "referencia": "TARIFA09",
+          "descricao": "Tarifa pacote de serviços"
+        },
+        {
+          "data": "2026-09-05",
+          "valor": "79.90",
+          "referencia": "ESTORNO09",
+          "descricao": "Estorno tarifa de serviços"
+        },
+        {
+          "data": "2026-09-06",
+          "valor": "21800.36",
+          "referencia": "REC-BETA",
+          "descricao": "Pix recebido - CLIENTE BETA"
+        },
+        {
+          "data": "2026-09-07",
+          "valor": "-3420.15",
+          "referencia": "NF1278",
+          "descricao": "Pagamento boleto - NOTA 1278"
+        },
+        {
+          "data": "2026-09-08",
+          "valor": "-15000.00",
+          "referencia": "TRANSF001",
+          "descricao": "Transferência entre contas - MATRIZ"
+        },
+        {
+          "data": "2026-09-09",
+          "valor": "-8000.00",
+          "referencia": "APLIC001",
+          "descricao": "Aplicação automática CDB"
+        },
+        {
+          "data": "2026-09-10",
+          "valor": "3000.00",
+          "referencia": "RESG001",
+          "descricao": "Resgate de aplicação"
+        },
+        {
+          "data": "2026-09-11",
+          "valor": "-13.42",
+          "referencia": "IOF001",
+          "descricao": "IOF sobre operação"
+        },
+        {
+          "data": "2026-09-12",
+          "valor": "-5.70",
+          "referencia": "IRRF001",
+          "descricao": "IRRF sobre resgate"
+        },
+        {
+          "data": "2026-09-13",
+          "valor": "16.32",
+          "referencia": "REND001",
+          "descricao": "Rendimento de aplicação"
+        },
+        {
+          "data": "2026-09-14",
+          "valor": "9730.50",
+          "referencia": "NF1002",
+          "descricao": "Boleto recebido - CLIENTE GAMA"
+        },
+        {
+          "data": "2026-09-15",
+          "valor": "-250.00",
+          "referencia": "DEV001",
+          "descricao": "Devolução Pix enviado"
+        },
+        {
+          "data": "2026-09-15",
+          "valor": "250.00",
+          "referencia": "REV001",
+          "descricao": "Reversão devolução Pix"
+        },
+        {
+          "data": "2026-09-18",
+          "valor": "-1000.00",
+          "referencia": "NF1310-A",
+          "descricao": "Pagamento NF 1310 PARTE A"
+        },
+        {
+          "data": "2026-09-18",
+          "valor": "-1700.00",
+          "referencia": "NF1310-B",
+          "descricao": "Pagamento NF 1310 PARTE B"
+        },
+        {
+          "data": "2026-09-20",
+          "valor": "0.01",
+          "referencia": "AJUSTE001",
+          "descricao": "Ajuste centavo recebido"
+        },
+        {
+          "data": "2026-09-24",
+          "valor": "655.33",
+          "referencia": "DOC-REC",
+          "descricao": "Recebimento identificado D-REC"
+        },
+        {
+          "data": "2026-09-26",
+          "valor": "-5.00",
+          "referencia": "TAR002",
+          "descricao": "Tarifa cobrança"
+        },
+        {
+          "data": "2026-09-28",
+          "valor": "-111.11",
+          "referencia": "DUP-A",
+          "descricao": "Pagamento duplicidade real A"
+        },
+        {
+          "data": "2026-09-28",
+          "valor": "-111.11",
+          "referencia": "DUP-B",
+          "descricao": "Pagamento duplicidade real B"
+        },
+        {
+          "data": "2026-09-30",
+          "valor": "-965.27",
+          "referencia": "FRT447",
+          "descricao": "Pagamento frete NF 447"
+        }
+      ]
+    },
+    {
+      "arquivo": "EXTRATOS/OFX/O06_ofx_fitid_duplicado_conflitante.ofx",
+      "status": "rejeitado",
+      "tempo_ms": 7.5,
+      "erros": [
+        "FITID repetido com valores distintos"
+      ]
+    },
+    {
+      "arquivo": "EXTRATOS/PDF/B17_pdf_imagem_sem_texto.pdf",
+      "status": "revisao",
+      "tempo_ms": 10.3,
+      "erros": [
+        "PDF sem camada de texto"
+      ]
+    }
+  ]
+}
