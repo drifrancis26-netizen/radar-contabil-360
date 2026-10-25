@@ -2,6 +2,13 @@
 .vera-btn{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;align-items:center;gap:6px;padding:4px 14px 4px 6px;border:1px solid var(--line,#E2E8F0);border-radius:999px;background:var(--surface,#fff);color:var(--ink,#0F172A);box-shadow:0 6px 24px rgba(15,23,42,.16);cursor:pointer;font:inherit;font-weight:600}
 .vera-btn:hover{box-shadow:0 8px 28px rgba(15,23,42,.22)}
 .vera-btn.on{display:none}
+/* v2.0: na barra superior (ao lado de Buscar), só o rosto do Vero; nada flutua sobre o conteúdo */
+.vera-btn.na-barra{position:static;flex:none;width:34px;height:34px;padding:0;margin-left:10px;justify-content:center;border-radius:var(--r-md,8px);border:1px solid var(--night-3,#1A5C6C);background:transparent;color:var(--night-ink,#D5E4E7);box-shadow:none}
+.vera-btn.na-barra:hover,.vera-btn.na-barra.on{display:flex;background:var(--night-2,#0F4C5C);box-shadow:none}
+.vera-btn.na-barra:focus-visible{outline:2px solid var(--accent,#F2A541);outline-offset:2px}
+.vera-btn.na-barra svg{width:24px;height:24px}
+.vera-btn.na-barra span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.vera-btn.na-barra+.ab-find{margin-left:6px}
 .vera{position:fixed;right:16px;bottom:16px;top:72px;z-index:61;width:min(440px,calc(100vw - 32px));display:flex;flex-direction:column;background:var(--surface,#fff);border:1px solid var(--line,#E2E8F0);border-radius:18px;box-shadow:0 18px 60px rgba(15,23,42,.25);overflow:hidden}
 .vera[hidden]{display:none}
 .vera-h{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line,#E2E8F0)}

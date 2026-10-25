@@ -22,7 +22,11 @@
     <div class="vera-msgs" id="veraMsgs" aria-live="polite"></div>
     <div class="vera-sug" id="veraSug"></div>
     <form class="vera-f" id="veraF"><textarea id="veraQ" rows="2" maxlength="400" placeholder="Ex.: quanto pagamos de frete em agosto?" aria-label="Pergunta"></textarea><button type="submit" class="btn primary small">Perguntar</button></form>`;
-  document.body.appendChild(btn); document.body.appendChild(painel);
+  // v2.0: o botão fica na barra superior, ao lado de Buscar, em vez de flutuar sobre o conteúdo
+  const busca = document.getElementById('abFind');
+  if (busca) { btn.classList.add('na-barra'); btn.setAttribute('aria-expanded', 'false'); busca.before(btn); window.dispatchEvent(new Event('resize')); }
+  else document.body.appendChild(btn);
+  document.body.appendChild(painel);
   const $ = id => painel.querySelector('#' + id);
 
   function tabela(r) {
@@ -68,7 +72,7 @@
     } catch (e) { S.conversa.push({ de: 'vera', texto: e.message, estado: 'alerta' }); }
     S.ocupado = false; guardar(); render();
   }
-  function abrir(v) { S.aberto = v ?? !S.aberto; painel.hidden = !S.aberto; btn.classList.toggle('on', S.aberto); if (S.aberto) { render(); setTimeout(() => $('veraQ').focus(), 50); } }
+  function abrir(v) { S.aberto = v ?? !S.aberto; painel.hidden = !S.aberto; btn.classList.toggle('on', S.aberto); if (btn.classList.contains('na-barra')) btn.setAttribute('aria-expanded', String(S.aberto)); if (S.aberto) { render(); setTimeout(() => $('veraQ').focus(), 50); } }
   btn.onclick = () => abrir();
   painel.querySelector('.vera-x').onclick = () => abrir(false);
   $('veraF').onsubmit = enviar;
