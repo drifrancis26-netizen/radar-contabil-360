@@ -40,7 +40,9 @@
   el.setAttribute('role', 'navigation');
   el.setAttribute('aria-label', 'Navegação');
   // dentro de uma ferramenta, voltar leva ao painel da empresa (as ferramentas); no painel, à lista de empresas
-  const back = active === 'painel' ? ['/', 'Empresas', 'Voltar à lista de empresas'] : ['/empresa' + q(cid), 'Ferramentas', 'Voltar às ferramentas da empresa'];
+  // v2.0: o Painel já é uma aba; voltar sempre leva à lista de empresas (trocar de empresa)
+  const back = ['/', 'Empresas', 'Voltar à lista de empresas'];
+  if (!home) el.classList.add('ab-empresa');
   el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0F4C5C"/><path d="M31 11.5H19a5.6 5.6 0 0 0 0 11.2h6a5.6 5.6 0 0 1 0 11.2H11.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29.5 30.5l4 4 7.5-8.5" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
     (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
       <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
