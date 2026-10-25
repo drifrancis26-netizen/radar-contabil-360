@@ -12,6 +12,8 @@ from zipfile import ZipFile, BadZipFile
 from xml.etree import ElementTree as ET
 from typing import Any
 import pdfplumber
+# v2.0.1: o importador universal decide entre "revisão" (pode ser válido, precisa de pessoa) e "bloqueio" (inconsistente)
+from importador_universal import RevisaoNecessaria, Bloqueado
 
 MAX_BYTES=15*1024*1024
 NS={'m':'http://schemas.openxmlformats.org/spreadsheetml/2006/main','r':'http://schemas.openxmlformats.org/officeDocument/2006/relationships'}
@@ -123,7 +125,7 @@ def _pdf_text(raw):
             pages=[p.extract_text(layout=False) or '' for p in pdf.pages]
     except Exception as e:raise ValueError('Não foi possível abrir PDF nativo: '+type(e).__name__)
     txt='\n'.join(pages)
-    if len(txt.strip())<70:raise ValueError('PDF sem texto extraível; digitalização requer OCR supervisionado (não habilitado)')
+    if len(txt.strip())<70:raise RevisaoNecessaria('PDF sem texto extraível (imagem digitalizada): requer OCR supervisionado, não habilitado. Nada foi importado.')
     return pages
 
 def parse_bank_pdf(raw):
@@ -147,6 +149,11 @@ def parse_bank_pdf(raw):
         from layouts_v197 import achar, aplicar
         rec=achar('\n'.join(pages[:2]))
         if rec and rec.get('tipo')=='bank':return aplicar(rec,raw)
+    if not sant and not bb:
+        # v2.0.1: layout desconhecido → leitor universal (colunas pela posição, conferência por saldo e totais);
+        # se nem ele reconhecer, vai para revisão/mapeamento em vez de erro genérico
+        from importador_universal import ler_pdf_bytes
+        return ler_pdf_bytes(raw,'bank')
     if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ, Santander Empresas, Itaú Empresas (Lançamentos do período), Bradesco Net Empresa e Banco do Brasil conta corrente. Para outros bancos, use o OFX.')
     if sant:
         from bank_adapters import santander_ibpj
@@ -203,7 +210,21 @@ def parse_finance_pdf(data, filename):
     """Leitor cauteloso para PDFs textuais com cabeçalho financeiro e linhas Data/Documento/Valor.
 
     Não extrai valor de nota ou comprovante como baixa; não importa qualquer PDF arbitrário.
+    v2.0.1: o leitor universal vem antes (confere totais impressos e recusa relatório 'previsto/sem baixa');
+    o leitor antigo só é tentado quando o universal pede revisão.
     """
+    from importador_universal import ler_pdf_bytes
+    try:return ler_pdf_bytes(data,'finance')
+    except RevisaoNecessaria as rev:
+        if getattr(rev,'codigo','')!='layout':raise      # estrutura achada mas ambígua: o leitor antigo não resolve
+        revisao=rev
+    try:return _parse_finance_pdf_antigo(data)
+    except Bloqueado:raise
+    except ValueError as antigo:
+        # os dois leitores falharam: a mensagem do leitor antigo é a mais específica; continua sendo "layout"
+        raise RevisaoNecessaria(str(antigo),'layout') from revisao
+
+def _parse_finance_pdf_antigo(data):
     pages=_pdf_text(data)
     content='\n'.join(pages)
     normalized=re.sub(r'\s+',' ',content.upper())
@@ -249,6 +270,20 @@ def parse_finance(data,filename):
     """
     if filename.lower().endswith('.pdf'):
         return parse_finance_pdf(data,filename)
+    # v2.0.1: leitor universal primeiro (colunas pelo conteúdo, cancelados fora, totais conferidos);
+    # o leitor antigo continua para os layouts que só ele conhece
+    from importador_universal import ler_arquivo_tabular
+    try:return ler_arquivo_tabular(data,filename,'finance')
+    except RevisaoNecessaria as rev:
+        if getattr(rev,'codigo','')!='layout':raise
+        revisao=rev
+    try:return _parse_finance_antigo(data,filename)
+    except Bloqueado:raise
+    except ValueError as antigo:
+        # os dois leitores falharam: a mensagem do leitor antigo é a mais específica; continua sendo "layout"
+        raise RevisaoNecessaria(str(antigo),'layout') from revisao
+
+def _parse_finance_antigo(data,filename):
     from datetime import timedelta
     import unicodedata
     rows=xlsx_rows(data) if filename.lower().endswith('.xlsx') else csv_rows(data)
@@ -363,6 +398,10 @@ def parse_bank_ofx(raw:bytes):
     except UnicodeError:txt=raw.decode('cp1252')
     if '<OFX' not in txt.upper():
         raise ValueError('OFX não reconhecido como extrato com transações')
+    up=txt.upper()
+    # v2.0.1: arquivo cortado no meio (download interrompido) não pode virar extrato "completo"
+    if '</OFX>' not in up or ('<BANKTRANLIST>' in up and '</BANKTRANLIST>' not in up):
+        raise Bloqueado('OFX truncado ou incompleto (falta o fechamento do arquivo): baixe o extrato de novo. Nada foi importado.')
     if '<STMTTRN>' not in txt.upper():
         raise ValueError('Este OFX não tem nenhuma movimentação no período (o banco gerou o arquivo vazio). Se a conta não teve movimento, não é preciso importar.')
     # v1.9.5: Bradesco grava TRNAMT/BALAMT com vírgula decimal ("22000,00", "-21418,54")
@@ -377,10 +416,10 @@ def parse_bank_ofx(raw:bytes):
     rows=[]; seen=set()
     for chunk in re.findall(r'<STMTTRN>\s*(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|(?=</BANKTRANLIST>))',txt,re.I|re.S):
         dt,amount,fitid=tag(chunk,'DTPOSTED'),_amt(tag(chunk,'TRNAMT')),tag(chunk,'FITID')
-        if not re.fullmatch(r'\d{8}(?:\d{6})?.*',dt):raise ValueError('Data OFX inválida')
+        if not re.fullmatch(r'\d{8}(?:\d{6})?.*',dt):raise Bloqueado('Data OFX inválida')
         if not re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amount):raise ValueError('TRNAMT não monetário/exato')
         if not fitid:raise ValueError('Movimento sem FITID: não é possível garantir unicidade')
-        if fitid in seen:raise ValueError('FITID duplicado dentro do OFX')
+        if fitid in seen:raise Bloqueado('FITID duplicado dentro do OFX: duas transações com o mesmo identificador. Baixe o extrato de novo ou confira com o banco.')
         seen.add(fitid)
         try:d=datetime.strptime(dt[:8],'%Y%m%d').strftime('%Y-%m-%d')
         except ValueError as e:raise ValueError('Data OFX inválida') from e
@@ -410,8 +449,10 @@ def _process_sem_cache(raw,filename,kind):
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
     if ext in ('.ofx','.qfx') and kind=='bank':return parse_bank_ofx(raw)
-    if ext not in ('.pdf','.csv','.xlsx'):
-        raise ValueError('Formato aceito: PDF nativo, CSV ou XLSX')
+    if ext not in ('.pdf','.csv','.xlsx','.txt'):
+        raise ValueError('Formato aceito: PDF nativo, OFX, CSV, TXT ou XLSX')
+    if ext=='.txt' and kind not in ('bank','finance'):
+        raise ValueError('TXT só é aceito como extrato bancário ou relatório financeiro')
     if ext=='.pdf':
         detected=identify_document(raw,filename)['kind']
         if detected in ('bank','finance','payroll','fiscal','movement','balancete','plan') and detected!=kind:
@@ -434,12 +475,20 @@ def _process_sem_cache(raw,filename,kind):
         if not rows:raise ValueError('CSV vazio')
     if kind=='finance':return parse_finance(raw,'source'+ext)
     if kind=='bank':
+        if ext=='.txt':
+            from importador_universal import ler_arquivo_tabular
+            return ler_arquivo_tabular(raw,filename,'bank')
         rows=xlsx_rows(raw) if ext=='.xlsx' else csv_rows(raw)
         ix=next((i for i,r in enumerate(rows) if any('valor' in str(v).lower() for v in r) and any('data' in str(v).lower() for v in r)),None)
-        if ix is None:raise ValueError('CSV/XLSX bancário sem cabeçalho Data e Valor')
+        if ix is None:
+            from importador_universal import ler_arquivo_tabular
+            return ler_arquivo_tabular(raw,filename,'bank')
         hdr=[str(v).strip().lower() for v in rows[ix]]
         required={'data','valor','descricao','conta','banco','agencia','cnpj'}
-        if not required.issubset(hdr):raise ValueError('CSV/XLSX bancário exige colunas data, valor, descricao, conta, banco (COMPE), agencia, cnpj do titular')
+        if not required.issubset(hdr):
+            # v2.0.1: outros layouts (separadores, D/C, débito/crédito, saldo, datas do Excel) pelo leitor universal
+            from importador_universal import ler_arquivo_tabular
+            return ler_arquivo_tabular(raw,filename,'bank')
         out=[];identity=None
         for n,r in enumerate(rows[ix+1:],ix+2):
             if not any(str(v).strip() for v in r):continue
