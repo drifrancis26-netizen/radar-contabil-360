@@ -54,3 +54,9 @@
 .ag-st{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;background:var(--warn-bg,#fbf1dc);color:var(--warn-ink,#7a5310);margin-top:2px}
 .ag-st.ok{background:var(--ok-bg,#e5f3ea);color:var(--ok-ink,#1e6b3c)}
 @media (max-width:900px){.ag-steps{grid-template-columns:1fr}}
+
+/* v2.0: mesmo cabeçalho das outras telas (serifa de título) e links na cor da marca */
+.ag-top h1{font:500 32px/1.15 var(--display);letter-spacing:-.02em}
+.ag a{color:var(--brand);text-underline-offset:2px}
+.ag-steps a{color:inherit}
+

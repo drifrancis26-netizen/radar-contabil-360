@@ -94,7 +94,7 @@
         <p>Cada empresa precisa de autorização própria, porque os dados dela vão para o provedor. Deixe <b>Esconder CNPJ, CPF e números de conta</b> marcado.</p></li>
       <li><b>Use os botões nas telas</b>
         <p><a href="${conc}">Conciliação</a>: <b>Sugerir contas (IA)</b> para o que ficou sem contrapartida, <b>Revisar</b> antes de exportar, <b>Mensagem ao cliente</b> para os pendentes e <b>Ensinar o Saldovera a ler este arquivo</b> quando um extrato novo não for reconhecido.
-        <a href="${radar}">Radar 360</a> e Demonstrativos: quadro <b>Analista</b>. Em qualquer tela: <b>Pergunte ao Vero</b>. Tudo que a IA sugere aparece marcado e só vale depois que você aprova.</p></li>`;
+        <a href="${radar}">Radar 360</a> e Demonstrativos: quadro <b>Analista</b>. Em qualquer tela da empresa: <b>Pergunte ao Vero</b> (o rosto do Vero na barra, ao lado de Buscar). Tudo que a IA sugere aparece marcado e só vale depois que você aprova.</p></li>`;
   }
   async function boot() {
     S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
