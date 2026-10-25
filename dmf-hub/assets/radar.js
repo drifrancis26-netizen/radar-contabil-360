@@ -11,7 +11,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const S = { csrf: '', cid: '', data: null, idx: 0, view: 'mes', metric: 'receita_liquida', depth: 'dre', open: new Set(), drawer: null, showAllAlerts: false };
 
   /* ---------------- números ---------------- */
-  const N = v => (v === null || v === undefined || v === '') ? null : Number(v);
+  // As linhas do Balancete chegam como "-9612400,00" (vírgula decimal); o resto da API usa ponto.
+  const N = v => {
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'number') return v;
+    const s = String(v).trim();
+    return Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
+  };
   const MINUS = '−';
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = v => v === null || v === undefined || isNaN(v) ? '—' : 'R$ ' + BRL.format(v).replace(/^-/, MINUS);
