@@ -244,3 +244,11 @@ body.ct-dw-open .ct-main{padding-right:540px}
 .ct-kpis>*{flex:1 1 140px;min-width:0}
 .ct-grid{align-items:start}
 
+/* v2.0: a busca encolhe em telas estreitas (antes 320 px fixos estouravam o celular) */
+.ct-busca{min-width:0;max-width:100%}
+.ct-busca input{width:320px;max-width:100%}
+.ct-hero>*{min-width:0}
+@media (max-width:640px){.ct-hero{grid-template-columns:minmax(0,1fr);padding:18px}}
+
+/* v2.0: o mês aceita digitação por partes; o anel aparece em qualquer foco, não só no foco "visível" */
+.ct-mes input:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}

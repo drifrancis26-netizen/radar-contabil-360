@@ -189,3 +189,9 @@ html.sv-in main{animation:sv-revela var(--dur-2) var(--ease-in) both}
 table .btn.primary.small{background:var(--surface);color:var(--ink);border-color:var(--line-strong);box-shadow:none}
 table .btn.primary.small:hover{background:var(--surface-2);border-color:var(--muted)}
 
+/* v2.0: celular e zoom de 200%: nada passa da largura da tela. O símbolo já leva à lista de empresas,
+   então o "Empresas" escrito sai abaixo de 480 px e os botões da barra ficam mais juntos. */
+@media (max-width:480px){.ab-empresa .ab-back{display:none}.vera-btn.na-barra{margin-left:2px}.vera-btn.na-barra+.ab-find,.ab-find{margin-left:4px}.appbar{gap:6px}}
+.top-actions select{max-width:100%;min-width:0}
+@media (max-width:760px){.top-actions{flex-wrap:wrap}.top-actions .btn{flex:1 1 auto;min-width:max-content}}
+.btn.link:focus-visible{box-shadow:var(--ring)}

@@ -60,3 +60,5 @@
 .ag a{color:var(--brand);text-underline-offset:2px}
 .ag-steps a{color:inherit}
 
+.ag{grid-template-columns:minmax(0,1fr)}
+.ag>*{min-width:0}

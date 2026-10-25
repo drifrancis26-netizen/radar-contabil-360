@@ -146,3 +146,9 @@ table.st.bp tr.final td{padding-top:10px}
 .sh-brand-t span{font-size:11.5px;color:var(--muted)}
 .sh-by{margin:28px 0 0;text-align:center;font:400 11.5px var(--font);color:var(--muted);letter-spacing:.02em}
 @media print{.sh-brand{margin:0 0 16px;padding-bottom:10px;border-bottom-color:#0F4C5C}.sh-brand img{height:44px}}
+
+/* v2.0: no celular a folha rola dentro de si; a página não ganha rolagem lateral */
+.d-grid>*{min-width:0}
+.sheet{min-width:0;overflow-x:auto}
+@media (max-width:640px){.sh-brand{flex-wrap:wrap}}
+@media (max-width:1100px){.d-grid{grid-template-columns:minmax(0,1fr)}}

@@ -76,3 +76,8 @@ code{font:500 12px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:1
 .fx-lidos ul{list-style:none;margin:4px 0 0;padding:0}
 .fx-lidos li{display:flex;gap:6px;padding:2px 0;border-bottom:1px dotted var(--line)}
 .fx-lidos li span{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+
+/* v2.0: celular sem rolagem lateral; a tabela rola dentro do quadro */
+#result{overflow-x:auto}
+.fx-box,.fx-grid>*{min-width:0}
+@media (max-width:480px){.fx-kpis{grid-template-columns:minmax(0,1fr)}}
