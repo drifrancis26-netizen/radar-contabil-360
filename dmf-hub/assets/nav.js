@@ -8,7 +8,7 @@
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (_) { return ''; } };
   let cid = params.get('c') || params.get('empresa') || store('dmf_company_selected') || store('dmf.cid');
   // telas do escritório (sem empresa escolhida): lista de empresas e controle de documentos da carteira
-  const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle']];
+  const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle'], ['calendario', 'Calendário', '/calendario']];
   const home = el && HOME.some(([k]) => k === el.dataset.active);
   if (!cid && !home) { location.replace('/'); return; }
   if (cid && !home) { store('dmf_company_selected', cid); store('dmf.cid', cid); store('dmf.conciliar.cid', cid); }

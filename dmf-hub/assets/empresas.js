@@ -13,7 +13,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
     all = ((await fetch('/api/v13/companies', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).companies) || [];
     render();
-    resumoControle();
+    resumoControle(); resumoCalendario();
     if (!all.length && !document.getElementById('ctlCard')) openNew();
     // v1.9: andamento do fechamento de cada empresa (pode demorar um pouco com muitas empresas)
     cart = ((await fetch('/api/v16/carteira', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))).carteira) || {};
@@ -57,6 +57,18 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const seg = (k, c) => A[k] ? `<i class="${c}" style="flex:${A[k]}"></i>` : '';
     $('ctlBar').innerHTML = seg('conferida', 'b-conf') + seg('completa', 'b-rec') + seg('parcial', 'b-parc') + seg('nao_recebida', 'b-nao') + seg('sem_registro', 'b-sem');
     $('ctlCard').href = '/controle?comp=' + comp;
+  }
+  // v2.0.0 — calendário contábil: o próximo prazo com pendência e o que já passou sem entrega
+  async function resumoCalendario() {
+    const p = await fetch('/api/v20/calendario', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!p) return;
+    const hoje = p.hoje, br = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+    const atras = p.itens.filter(i => i.atrasada), prox = p.itens.filter(i => i.data >= hoje && i.pendentes);
+    const n = prox[0];
+    $('calResumo').textContent = n ? `Próximo: ${n.nome} (${n.rotulo_comp}) em ${br(n.data)}, ${plur(n.pendentes, 'empresa pendente', 'empresas pendentes')}${atras.length ? ` · ${plur(atras.length, 'prazo vencido', 'prazos vencidos')} sem entrega marcada` : ''}`
+      : (atras.length ? `${plur(atras.length, 'prazo vencido', 'prazos vencidos')} sem entrega marcada` : 'Nenhum prazo pendente nos próximos 45 dias.');
+    const dias = [...new Set(prox.map(i => i.data))].slice(0, 3);
+    $("calProx").innerHTML = dias.map(d => { const n = prox.filter(i => i.data === d).length; return `<i><b>${br(d)}</b>${plur(n, "prazo", "prazos")}</i>`; }).join("");
   }
   // v1.9.8 — excluir empresa: pede o nome digitado; o servidor guarda um backup completo antes de apagar
   function excluir(c) {

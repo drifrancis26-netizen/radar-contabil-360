@@ -508,6 +508,12 @@ from socios_v200 import router as socios_v200_router
 app.include_router(socios_v200_router)
 from apuracao_v200 import router as apuracao_v200_router
 app.include_router(apuracao_v200_router)
+from calendario_v200 import router as calendario_v200_router
+app.include_router(calendario_v200_router)
+
+@app.get("/calendario")
+async def calendario_page():
+    return FileResponse(ROOT/"calendario.html",media_type="text/html")
 
 @app.get("/apuracao")
 async def apuracao_page():
