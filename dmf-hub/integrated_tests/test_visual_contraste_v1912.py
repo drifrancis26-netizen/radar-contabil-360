@@ -71,3 +71,27 @@ def test_texto_nao_usa_o_cinza_decorativo():
     ruins = [f'{n}.css' for n in TELAS_ATUAIS
              if re.search(r'(?<![-\w])color:var\(--faint\)', (ASSETS / f'{n}.css').read_text(encoding='utf-8'))]
     assert not ruins, ruins
+
+
+# ---------------------------------------------------------------- texto cortado, janela estreita e selos
+def _css(nome):
+    return (ASSETS / nome).read_text(encoding='utf-8')
+
+
+def test_legenda_dos_cartoes_do_radar_nao_e_cortada():
+    regra = re.search(r'\.kpi-foot\{[^}]*\}', _css('radar.css')).group(0)
+    assert 'nowrap' not in regra and 'overflow:hidden' not in regra and 'flex-wrap:wrap' in regra
+
+
+def test_janela_estreita_quebra_linha_em_vez_de_estourar():
+    assert '.ct-tools{display:flex;flex-wrap:wrap;' in _css('conciliar.css')
+    assert '.rules-box{max-width:100%;overflow-x:auto}' in _css('conciliar.css')
+    assert 'minmax(min(320px,100%),1fr)' in _css('radar.css')
+    regra = re.search(r'\.al-kind\{[^}]*\}', _css('radar.css')).group(0)
+    assert 'nowrap' not in regra and 'min-width:0' in regra
+
+
+def test_selos_usam_o_menor_tamanho_da_escala():
+    assert re.search(r'\.ind-sit\{[^}]*font-size:var\(--fs-xs\)', _css('radar.css'))
+    assert re.search(r'\.al-kind\{[^}]*font-size:var\(--fs-xs\)', _css('radar.css'))
+    assert 'font:600 var(--fs-xs)/1 var(--font)' in (ASSETS / 'mascote.js').read_text(encoding='utf-8')

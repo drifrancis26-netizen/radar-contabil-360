@@ -481,7 +481,7 @@ table.lanc.grp{width:100%}
 .contas{margin-top:16px;padding:18px 20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-1)}
 .ct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 .ct-head h2{margin:0}
-.ct-tools{display:flex;gap:10px;align-items:center}
+.ct-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .ct-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:14px}
 .ct-card{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
 .ct-card:hover{border-color:var(--line-strong);box-shadow:var(--shadow-1)}
@@ -549,3 +549,5 @@ table.lanc.grp{width:100%}
 .folha-contas summary { cursor: pointer; font-size: 13px; color: var(--ink-2, #44505c); padding: 4px 0; }
 .folha-contas[open] summary { margin-bottom: 8px; }
 .folha-host td.num, .folha-host th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* v1.9.12: tabela de regras rola dentro da própria caixa em janela estreita (antes era cortada pelo overflow:clip da seção) */
+.rules-box{max-width:100%;overflow-x:auto}

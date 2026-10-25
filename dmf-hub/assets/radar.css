@@ -28,7 +28,7 @@
 .kpi-label{font-size:var(--fs-sm);color:var(--muted);font-weight:500}
 .kpi-value{font:500 var(--fs-2xl)/1.1 var(--display);letter-spacing:-.02em;font-feature-settings:"lnum","tnum";white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi-value small{font:500 var(--fs-lg) var(--display);color:var(--muted);margin-left:2px}
-.kpi-foot{display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;font-size:var(--fs-xs);color:var(--muted);min-height:20px}
+.kpi-foot{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:var(--fs-xs);color:var(--muted);min-height:20px}
 .delta{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;font-weight:600;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:var(--r-pill)}
 .delta.up{color:var(--brand-ink);background:var(--up-soft)}
 .delta.down{color:#9B3412;background:var(--down-soft)}
@@ -152,11 +152,11 @@ table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .ind-src{font-size:11.5px;color:var(--muted)}
 
 /* pontos para revisar */
-.alerts{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+.alerts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:10px}
 .al{border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;display:flex;flex-direction:column;gap:4px;cursor:pointer;background:var(--surface)}
 .al:hover{border-color:var(--brand-line);background:var(--brand-soft)}
 .al-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:var(--fs-sm);font-weight:600}
-.al-kind{flex:none;align-self:flex-start;font-size:11.5px;font-weight:500;color:var(--warn);background:var(--warn-soft);padding:1px 8px;border-radius:var(--r-pill);white-space:nowrap}
+.al-kind{flex:0 1 auto;min-width:0;align-self:flex-start;font-size:var(--fs-xs);font-weight:500;color:var(--warn);background:var(--warn-soft);padding:1px 8px;border-radius:var(--r-pill);max-width:100%}
 .al-kind.info{color:var(--info);background:var(--info-soft)}
 .al p{margin:0;font-size:var(--fs-xs);color:var(--muted);line-height:1.5}
 .check-ok{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-md);background:var(--pos-soft);color:var(--pos);font-size:var(--fs-sm);margin-bottom:14px}
@@ -266,7 +266,7 @@ body.present .hint-present{display:block}
 .ind-scale b{transition:width .9s var(--ease),background-color .6s var(--ease)}
 .ind.q .ind-scale b{background:hsl(var(--h) 72% 52% / .9)}
 .ind.q .ind-val{color:hsl(var(--h) 62% 34%);transition:color .6s var(--ease)}
-.ind-sit{margin-left:8px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:10.5px;font-weight:600;letter-spacing:.02em;
+.ind-sit{margin-left:8px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:var(--fs-xs);font-weight:600;letter-spacing:.02em;
   color:hsl(var(--h) 62% 30%);background:hsl(var(--h) 80% 92%);transition:color .6s var(--ease),background-color .6s var(--ease);vertical-align:1px}
 @media screen{
   :root[data-theme="dark"] .ind.q .ind-val{color:hsl(var(--h) 70% 66%)}

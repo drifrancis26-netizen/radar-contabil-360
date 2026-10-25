@@ -90,7 +90,7 @@
       .vero-fala{display:flex;gap:12px;align-items:flex-start}
       .vero-fala .vero-balao{position:relative;flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
       .vero-fala:not(.sem) .vero-balao::before{content:"";position:absolute;left:-7px;top:16px;width:12px;height:12px;background:inherit;border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
-      .sv-selo{display:inline-flex;align-items:center;gap:6px;font:600 11.5px/1 var(--font);letter-spacing:.01em;padding:5px 9px;border-radius:999px;white-space:nowrap}
+      .sv-selo{display:inline-flex;align-items:center;gap:6px;font:600 var(--fs-xs)/1 var(--font);letter-spacing:.01em;padding:5px 9px;border-radius:999px;white-space:nowrap}
       .sv-selo::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
       .sv-selo-ia{color:var(--warn);background:var(--warn-soft);border:1px solid var(--warn-line)}
       .sv-selo-regras{color:var(--brand-ink);background:var(--brand-soft);border:1px solid var(--brand-line)}
