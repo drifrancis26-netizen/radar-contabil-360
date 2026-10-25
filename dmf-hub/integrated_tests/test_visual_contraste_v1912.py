@@ -95,3 +95,8 @@ def test_selos_usam_o_menor_tamanho_da_escala():
     assert re.search(r'\.ind-sit\{[^}]*font-size:var\(--fs-xs\)', _css('radar.css'))
     assert re.search(r'\.al-kind\{[^}]*font-size:var\(--fs-xs\)', _css('radar.css'))
     assert 'font:600 var(--fs-xs)/1 var(--font)' in (ASSETS / 'mascote.js').read_text(encoding='utf-8')
+
+
+def test_sem_transition_all_nas_telas_atuais():
+    ruins = [n for n in TELAS_ATUAIS if re.search(r'transition:\s*all\b', _css(f'{n}.css'))]
+    assert not ruins, ruins

@@ -36,7 +36,7 @@ main{max-width:1240px}
 .t-state b{font-weight:600;color:var(--ink)}
 .t-state .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--faint)}
 .t-state .dot.ok{background:#22A06B}.t-state .dot.wait{background:#E0A11B}
-.t-go{height:36px;padding:0 16px;border:1px solid var(--line-strong);border-radius:var(--r-md);display:inline-flex;align-items:center;font-weight:500;font-size:var(--fs-sm);background:var(--surface);transition:all .15s var(--ease)}
+.t-go{height:36px;padding:0 16px;border:1px solid var(--line-strong);border-radius:var(--r-md);display:inline-flex;align-items:center;font-weight:500;font-size:var(--fs-sm);background:var(--surface);transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),box-shadow .15s var(--ease)}
 
 .cols{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:40px}
 .block h2{margin:0 0 6px;font:600 20px/1.25 var(--display);letter-spacing:-.01em}

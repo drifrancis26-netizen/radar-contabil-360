@@ -67,7 +67,7 @@ main{max-width:1360px;margin:0 auto;padding:28px 32px 72px}
 .alerts li::before{content:"";position:absolute;left:3px;top:.62em;width:5px;height:5px;border-radius:50%;background:var(--warn)}
 details.more{margin-top:8px}
 details.more summary{cursor:pointer;color:var(--muted);font-size:var(--fs-xs)}
-.drop{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px dashed var(--line-strong);border-radius:var(--r-md);padding:12px 14px 12px 46px;cursor:pointer;color:var(--muted);background:var(--surface-2);transition:all .15s var(--ease)}
+.drop{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px dashed var(--line-strong);border-radius:var(--r-md);padding:12px 14px 12px 46px;cursor:pointer;color:var(--muted);background:var(--surface-2);transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),box-shadow .15s var(--ease)}
 .drop::before{content:"";position:absolute;left:14px;top:50%;width:20px;height:20px;margin-top:-10px;background:var(--brand);
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4m0 0-4 4m4-4 4 4'/%3E%3Cpath d='M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'/%3E%3C/svg%3E") center/contain no-repeat;
           mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4m0 0-4 4m4-4 4 4'/%3E%3Cpath d='M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'/%3E%3C/svg%3E") center/contain no-repeat}
@@ -156,7 +156,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--brand);width:15px;heig
 /* barra de ações da lista */
 .batch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface);flex-wrap:wrap;border-radius:var(--r-lg) var(--r-lg) 0 0}
 .chips{display:inline-flex;gap:2px;flex-wrap:wrap;padding:3px;background:var(--surface-3);border-radius:var(--r-md)}
-.chip{border:0;background:none;border-radius:6px;height:28px;padding:0 10px;font-size:var(--fs-sm);font-weight:500;cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;gap:6px;transition:all .15s var(--ease)}
+.chip{border:0;background:none;border-radius:6px;height:28px;padding:0 10px;font-size:var(--fs-sm);font-weight:500;cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;gap:6px;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),box-shadow .15s var(--ease)}
 .chip:hover{color:var(--ink)}
 .chip.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(16,25,21,.08),0 0 0 1px var(--line)}
 .chip .num{color:var(--muted);font-size:var(--fs-xs)}
@@ -238,7 +238,7 @@ table.banks tr.editing td{background:var(--warn-soft)}
 .tag.group{background:var(--violet-soft);color:var(--violet)}
 
 /* conta clicável e campo de conta */
-.acc-btn{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid transparent;background:none;border-radius:var(--r-md);padding:4px 24px 4px 7px;margin:-5px -8px;cursor:pointer;text-align:left;position:relative;color:inherit;font:inherit;transition:all .12s var(--ease)}
+.acc-btn{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid transparent;background:none;border-radius:var(--r-md);padding:4px 24px 4px 7px;margin:-5px -8px;cursor:pointer;text-align:left;position:relative;color:inherit;font:inherit;transition:background-color .12s var(--ease),border-color .12s var(--ease),color .12s var(--ease),box-shadow .12s var(--ease)}
 .acc-btn small{color:var(--muted);font-size:11.5px;max-width:170px}
 .acc-btn .pencil{position:absolute;right:7px;top:5px;color:var(--muted);opacity:0;font-size:12px}
 .acc-btn:hover,.acc-btn:focus-visible{border-color:var(--line-strong);background:var(--surface);box-shadow:var(--shadow-1)}
