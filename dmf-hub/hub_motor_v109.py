@@ -847,8 +847,9 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
         w.writerow(['Data', 'Débito', 'Conta débito', 'Crédito', 'Conta crédito', 'Valor', 'Histórico', 'Camada', 'Confiança', 'Movimento no banco'])
         for s in aprovados:
             for ln in s['lines']:
-                w.writerow([_br(s['date']), ln['debit'], ln.get('debit_name', ''), ln['credit'], ln.get('credit_name', ''),
-                            _fmt_valor(ln['value'], 'virgula'), ln['history'], s['layer'], s['confidence'], s['description']])
+                from texto_pt import seguro
+                w.writerow([_br(s['date']), ln['debit'], seguro(ln.get('debit_name', '')), ln['credit'], seguro(ln.get('credit_name', '')),
+                            _fmt_valor(ln['value'], 'virgula'), seguro(ln['history']), s['layer'], s['confidence'], seguro(s['description'])])
         return Response('﻿' + buf.getvalue(), media_type='text/csv; charset=utf-8',
                         headers={'Content-Disposition': f'attachment; filename="{base}.csv"'})
     # Leiaute de largura fixa 01/02/03 (regras técnicas do escritório) — export_dominio_txt

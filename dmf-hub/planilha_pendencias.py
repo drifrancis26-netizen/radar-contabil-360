@@ -101,8 +101,9 @@ def montar(empresa, cnpj, conta, periodo, itens, meta):
     for n, it in enumerate(itens):
         r = H + 1 + n
         v = Decimal(str(it['amount']))
-        vals = {'ref': int(it['bank_row']), 'data': _iso(it['date']), 'banco': it.get('description', ''),
-                'parte': it.get('party') or '', 'entrada': float(v) if v > 0 else None, 'saida': float(-v) if v < 0 else None,
+        from texto_pt import seguro
+        vals = {'ref': int(it['bank_row']), 'data': _iso(it['date']), 'banco': seguro(it.get('description', '')),
+                'parte': seguro(it.get('party') or ''), 'entrada': float(v) if v > 0 else None, 'saida': float(-v) if v < 0 else None,
                 'tipo': None, 'descricao': None, 'documento': None, 'obs': None}
         listra = PatternFill('solid', fgColor='F7F9F8') if n % 2 else None
         for j, (k, _, _, cliente) in enumerate(COLUNAS, 1):

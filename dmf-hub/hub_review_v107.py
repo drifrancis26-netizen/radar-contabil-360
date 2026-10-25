@@ -5,6 +5,7 @@ settled or considered approved until an operator explicitly confirms. This table
 is distinct from the v1 approved allocations and does not affect accounting.
 """
 from __future__ import annotations
+from texto_pt import seguro
 import csv, hashlib, io, json, re, secrets, sqlite3
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -232,5 +233,5 @@ def export(company_id:str,req:Request,bank_upload_id:str='',finance_source_id:st
     w.writerow(['data','valor','linha_banco','linha_financeiro','historico_banco','historico_financeiro','classificacao','score_indicativo','decisao','justificativa'])
     for item in r['strong']+r['review']:
         decision=item['decision']
-        w.writerow([item['date'],item['amount'],item['bank_row'],item['finance_row'],item['bank_description'],item['financial_description'],item['status'],item['score'],decision['status'],decision.get('rationale','')])
+        w.writerow([item['date'],item['amount'],item['bank_row'],item['finance_row'],seguro(item['bank_description']),seguro(item['financial_description']),item['status'],item['score'],decision['status'],decision.get('rationale','')])
     return Response('\ufeff'+out.getvalue(),media_type='text/csv; charset=utf-8',headers={'Content-Disposition':'attachment; filename="DMF_Confronto_Revisao.csv"'})

@@ -13,6 +13,7 @@ Os totais do Resumo são fórmulas sobre a aba "Em aberto": se o contador apagar
 linha ali, o Resumo acompanha. Decimal na origem; nada é arredondado.
 """
 from __future__ import annotations
+from texto_pt import seguro
 
 import io
 from datetime import date, datetime
@@ -108,7 +109,7 @@ def gerar(empresa, cnpj, c, itens, ativas, resumo, notas=None, revisao=None, pes
         v = Decimal(x['restante']) if x.get('anterior') else Decimal(x['valor'])
         d = date.fromisoformat(x['data']); dias = (fim - d).days
         ab.cell(r, 1, d); ab.cell(r, 2, f'{MESES[d.month - 1]}/{d.year}')
-        ab.cell(r, 3, _num(x['numero'])); ab.cell(r, 4, 'Saldo anterior ainda não abatido' if x.get('anterior') else x['historico'])
+        ab.cell(r, 3, _num(x['numero'])); ab.cell(r, 4, 'Saldo anterior ainda não abatido' if x.get('anterior') else seguro(x['historico']))
         ab.cell(r, 5, _num(x['contrapartida']))
         ab.cell(r, 6, v if x['lado'] == 'D' else None); ab.cell(r, 7, v if x['lado'] == 'C' else None)
         ab.cell(r, 8, f'=F{r}-G{r}' if r == H + 1 else f'=H{r - 1}+F{r}-G{r}')
