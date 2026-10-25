@@ -182,8 +182,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function acct(id, value, label, opts = {}) {
     const v = value || '';
     const input = `<input id="${id}" data-acct value="${esc(v)}" autocomplete="off" spellcheck="false" placeholder="${esc(opts.placeholder || 'Código ou nome da conta')}" aria-autocomplete="list" aria-controls="acctPop">`;
-    return label ? `<label class="field acct">${esc(label)}${input}<small data-acct-for="${id}">${esc(S.accNames[v] || '')}</small></label>`
-                 : `<span class="acct-inline">${input}<small data-acct-for="${id}">${esc(S.accNames[v] || '')}</small></span>`;
+    return label ? `<label class="field acct">${esc(label)}${input}<small data-acct-for="${id}">${inteiro(S.accNames[v] || '')}</small></label>`
+                 : `<span class="acct-inline">${input}<small data-acct-for="${id}">${inteiro(S.accNames[v] || '')}</small></span>`;
   }
   const Pop = { input: null, items: [], idx: -1, timer: null, seq: 0 };
   function popOpen(inp) {
@@ -228,7 +228,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   // conta digitada numa linha de lançamento: guardada até aprovar (sobrevive a filtros e re-render)
   function setDraft(inp) { const m = /^ct(\d+)$/.exec(inp.id || ''); if (m) { const v = inp.value.trim(); if (v) S.draft[+m[1]] = v; else delete S.draft[+m[1]]; } }
   function popClose() { $('acctPop').hidden = true; Pop.input = null; Pop.items = []; }
-  function showAccName(inp) { const s = document.querySelector(`[data-acct-for="${inp.id}"]`); if (s) s.textContent = S.accNames[inp.value.trim()] || ''; }
+  // v2.0: número de conta não quebra no meio ("c/c 7890-1"); o texto copiado continua o mesmo
+  const inteiro = t => esc(t).replace(/(c\/c )?\S*\d-\d\S*/g, m => `<span class="nowrap">${m}</span>`);
+  function showAccName(inp) { const s = document.querySelector(`[data-acct-for="${inp.id}"]`); if (s) s.innerHTML = inteiro(S.accNames[inp.value.trim()] || ''); }
   document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input[data-acct]') && S.cid) popOpen(e.target); });
   document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-acct]')) { setDraft(e.target); showAccName(e.target); if (S.cid) popOpen(e.target); } });
   document.addEventListener('focusout', e => { if (e.target === Pop.input) setTimeout(() => { if (document.activeElement !== Pop.input) popClose(); }, 120); });
@@ -291,6 +293,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('setupBody').hidden = !S.setupOpen;
     $('setupToggle').textContent = S.setupOpen ? 'Recolher' : 'Editar configuração';
     $('setupToggle').setAttribute('aria-expanded', String(!!S.setupOpen));
+    // v2.0: configurada, a empresa não ocupa a tela com o quadro de configuração: ele abre no botão "Configuração"
+    $('setup').classList.toggle('so-botao', !S.setupOpen && !S.newCompany && !!S.cid);
+    const cfgB = $('btnCfg'); if (cfgB) { cfgB.hidden = !S.cid || S.newCompany; cfgB.setAttribute('aria-expanded', String(!!S.setupOpen)); cfgB.title = $('setupSummary').textContent; }
     const fiscalEl = $('slot-fiscal'); $('holder').appendChild(fiscalEl);     // preserva a prévia em andamento
     if (!S.setupOpen) return;
     const step = (key, n, title, done, body, lock) => `<li class="step${done ? ' done' : ''}${lock ? ' locked' : ''}" data-step="${key}">
@@ -870,6 +875,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         sal.innerHTML = `<b>${esc(T[1])}</b> ${esc(c.detalhe)}`;
       }).catch(() => {});
     $('netBank').textContent = money(nb); $('netFin').textContent = money(nf);
+    // v2.0: sem líquido em nenhum dos dois arquivos, a linha de três "—" não informa nada
+    $('netBank').closest('.ledger').hidden = nb === null && nf === null;
     const diffEl = $('netDiff'), note = $('netDiffNote');
     if (nb === null || nf === null) { diffEl.textContent = '—'; diffEl.className = 'num'; note.textContent = 'Um dos arquivos não informa o líquido do período.'; }
     else {
@@ -1396,6 +1403,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   $('company').addEventListener('change', e => (e.target.value === '__new' ? Promise.resolve(startNewCompany()) : loadCompany(e.target.value)).catch(err => toast(err.message, true)));
   $('bankAccount').addEventListener('change', e => loadBank(e.target.value).catch(err => toast(err.message, true)));
   $('setupToggle').addEventListener('click', () => { S.setupOpen = !S.setupOpen; renderSetup(); });
+  $('btnCfg').addEventListener('click', () => { S.setupOpen = !S.setupOpen; renderSetup(); if (S.setupOpen) $('setup').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   // v1.9: vindo da busca geral (?q=), já abre filtrado
   { const q0 = new URLSearchParams(location.search).get('q'); if (q0) { $('search').value = q0; S.search = q0; } }
   let st; $('search').addEventListener('input', e => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value; if (S.review) renderPanel(); }, 120); });

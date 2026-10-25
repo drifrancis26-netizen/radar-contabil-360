@@ -545,3 +545,35 @@ table.lanc.grp{width:100%}
 .folha-host td.num, .folha-host th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* v1.9.12: tabela de regras rola dentro da própria caixa em janela estreita (antes era cortada pelo overflow:clip da seção) */
 .rules-box{max-width:100%;overflow-x:auto}
+
+/* v2.0 — os lançamentos sobem para a primeira tela.
+   Configuração da empresa: com a empresa pronta, vira o botão "Configuração" no topo.
+   Arquivos do mês: o seletor já diz período e movimentos; o quadro de fatos repetia isso (a prévia
+   de um arquivo novo continua completa). Importar vira uma linha.
+   Contas do mês: cartões só com nome, situação e progresso.
+   Atalhos de teclado: a legenda deixa de ficar presa sobre a tabela; a barra só gruda com seleção. */
+.setup.so-botao{display:none}
+.pickers{align-items:flex-end}
+#btnCfg{align-self:flex-end}
+.slot{padding:14px 18px;gap:10px}
+.slot-body>dl.facts{display:none}
+.slot-body>p.muted.small{margin:0}
+.slot .drop{padding:7px 12px 7px 38px;gap:0}
+.slot .drop-sub{display:none}
+.ct-fontes{display:none}
+.actbar:not(.on){position:static}
+.ledger[hidden]{display:none}
+.nowrap{white-space:nowrap}
+/* cada arquivo do mês em uma linha: nome, arquivo salvo, excluir e importar; avisos e prévia abaixo */
+.sources .slot{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.sources .slot-head{flex:1 1 280px;min-width:0;margin:0}
+.sources .slot .drop{flex:none;margin:0}
+.sources .slot-body{flex:1 1 100%;order:3}
+.sources .slot-body:empty{display:none}
+.sources .slot .linkbtn{flex-basis:100%;order:4}
+.sources .slot-head{display:flex;align-items:center;flex-wrap:nowrap;gap:10px}
+.sources .slot-head h2{white-space:nowrap;flex:none}
+.sources .slot-head .slot-saved{flex:1 1 auto;min-width:0}
+.sources .slot-head .slot-saved select{width:100%;min-width:0}
+.sources .slot .linkbtn{text-align:left;justify-self:start}
+
