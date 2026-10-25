@@ -29,3 +29,5 @@
 @media print{.analista{display:none}}   /* rascunho para o contador: não sai no relatório impresso */
 
 .an-who{display:flex;gap:12px;align-items:center}
+/* v2.0: "Recolher" não recolhia: display:grid vencia o atributo hidden */
+.an-body[hidden],.analista [hidden]{display:none}

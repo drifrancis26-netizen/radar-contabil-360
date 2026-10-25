@@ -9,7 +9,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const enc = encodeURIComponent;
   let csrf = '', dados = null, gerando = false, aberto = true, todos = false;
   const CH = 'sv.analista.aberto.' + ferramenta;
-  aberto = ferramenta !== 'demonstrativos';            // nos Demonstrativos o relatório vem primeiro
+  aberto = false;   // v2.0: o relatório vem primeiro; o Analista abre uma linha com o resumo e mostra os pontos no clique
   try { const v = localStorage.getItem(CH); if (v !== null) aberto = v === '1'; } catch (_) {}
   const cid = () => (window.DMF && window.DMF.cid) || new URLSearchParams(location.search).get('c') || '';
   // A página (Radar/Demonstrativos) abre a sessão no /api/bootstrap e publica o token em window.DMF.token.
@@ -57,8 +57,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const selo = t => window.SVMascote ? SVMascote.selo(t) : '';
     box.innerHTML = `<header class="an-head"><div class="an-who">${mv}<div><h2>Analista</h2><p>${esc(gerando ? 'Lendo índices, DRE mês a mês, estrutura e alertas para escrever o parecer…' : resumo)}</p></div></div>
         <div class="an-acts">${P ? '<button type="button" class="btn ghost small" data-a="copiar">Copiar parecer</button>' : ''}
-        <button type="button" class="btn ${P ? 'ghost' : 'primary'} small" data-a="gerar" ${dados.ia_disponivel && !gerando ? '' : 'disabled'} title="${esc(dados.ia_disponivel ? 'Os números da empresa são enviados ao provedor de IA configurado' : dados.ia_motivo || '')}">${gerando ? 'Escrevendo parecer…' : P ? 'Atualizar parecer' : 'Gerar parecer com IA'}</button>
-        <button type="button" class="btn link small" data-a="toggle" aria-expanded="${aberto}">${aberto ? 'Recolher' : 'Mostrar'}</button></div></header>
+        <button type="button" class="btn ${P ? 'ghost' : 'primary'} small" data-a="gerar" ${aberto || gerando ? '' : 'hidden'} ${dados.ia_disponivel && !gerando ? '' : 'disabled'} title="${esc(dados.ia_disponivel ? 'Os números da empresa são enviados ao provedor de IA configurado' : dados.ia_motivo || '')}">${gerando ? 'Escrevendo parecer…' : P ? 'Atualizar parecer' : 'Gerar parecer com IA'}</button>
+        <button type="button" class="btn link small" data-a="toggle" aria-expanded="${aberto}">${aberto ? 'Recolher' : 'Ver os pontos'}</button></div></header>
       <div class="an-body" ${aberto ? '' : 'hidden'}>
         <div class="an-col"><h3>Leitura automática ${selo('regras')}</h3>${L.length ? `<ul class="an-list">${(todos ? L : L.slice(0, 5)).map(ponto).join('')}</ul>${L.length > 5 ? `<button type="button" class="btn link small" data-a="todos">${todos ? 'Mostrar menos' : `Ver todos os ${L.length} pontos`}</button>` : ''}` : `<p class="an-vazio">${esc(dados.mensagem || 'Nenhum ponto pelas regras.')}</p>`}</div>
         <div class="an-col"><h3>Parecer do analista ${selo('ia')}</h3>${ia}</div>
