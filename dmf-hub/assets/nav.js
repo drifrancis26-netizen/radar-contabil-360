@@ -16,7 +16,7 @@
   const q = c => '?c=' + encodeURIComponent(c);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const TOOLS = [['painel', 'Painel', '/empresa'], ['conciliar', 'Conciliação', '/conciliar'], ['radar', 'Radar 360', '/radar'],
-                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
+                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['apuracao', 'Apuração', '/apuracao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
   // cada aba fica presa à própria empresa: o endereço sempre leva ?c= (outra aba aberta com outra
   // empresa muda o "último usado", mas nunca a empresa desta aba)
   if (cid && !home && params.get('c') !== cid) { params.set('c', cid); params.delete('empresa'); history.replaceState(null, '', location.pathname + '?' + params + location.hash); }

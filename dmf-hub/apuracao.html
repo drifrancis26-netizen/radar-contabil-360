@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apuração IRPJ e CSLL · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/apuracao.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="apuracao"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Apuração IRPJ e CSLL</h1>
+    <label class="ap-per"><span class="sr-only">Período</span><select id="selPer"></select></label>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="btnCfg" aria-expanded="false" aria-controls="cfg">Configuração</button>
+      <button type="button" class="btn primary" id="btnPrint">Imprimir ou salvar PDF</button>
+    </div>
+  </header>
+  <main class="ap">
+    <section class="ap-cfg" id="cfg" hidden aria-labelledby="cfgT"></section>
+    <div id="avisos"></div>
+    <div id="vazio" class="ap-vazio" hidden></div>
+    <div id="conteudo" hidden>
+      <section class="ap-head" aria-label="Resumo">
+        <div class="ap-tot"><span>Estimativa no período</span><b id="tTotal" class="num"></b><small id="tFonte"></small></div>
+        <div class="ap-k"><span>IRPJ</span><b id="tIrpj" class="num"></b></div>
+        <div class="ap-k"><span>CSLL</span><b id="tCsll" class="num"></b></div>
+        <div class="ap-k"><span>Lucro antes do IR/CSLL</span><b id="tLair" class="num"></b></div>
+      </section>
+      <div class="ap-grid">
+        <div class="ap-main">
+          <section class="ap-box" aria-labelledby="memT">
+            <header><h2 id="memT">Memória de cálculo <small>LALUR Parte A, simplificado</small></h2></header>
+            <div class="ap-mem" id="mem"></div>
+          </section>
+          <section class="ap-box" id="boxEst" hidden aria-labelledby="estT">
+            <header><h2 id="estT">Estimativa do mês pela receita bruta</h2><p class="muted small" id="estSub"></p></header>
+            <div id="est"></div>
+          </section>
+        </div>
+        <aside class="ap-side">
+          <section class="ap-box" aria-labelledby="ajT">
+            <header><h2 id="ajT">Adições, exclusões e deduções</h2><p class="muted small">Só entram no cálculo depois de confirmadas por você.</p></header>
+            <div id="sug"></div>
+            <div id="aj"></div>
+            <details class="ap-novo"><summary>Incluir ajuste</summary>
+              <form id="fAj" class="ap-form">
+                <label class="fld">Tipo<select id="ajTipo"></select></label>
+                <label class="fld">Vale para<select id="ajTrib"></select></label>
+                <label class="fld ap-w">Descrição<input id="ajDesc" maxlength="200" required placeholder="ex.: IRRF retido sobre aplicação"></label>
+                <label class="fld">Valor (R$)<input id="ajVal" inputmode="decimal" required placeholder="0,00"></label>
+                <div class="ap-w"><button class="btn ghost small">Incluir</button></div>
+              </form>
+            </details>
+          </section>
+          <section class="ap-box ap-nota">
+            <h2>Como ler</h2>
+            <ul>
+              <li>É uma <b>estimativa para revisão</b>: não é guia nem lançamento. Confira cada ajuste e os saldos da Parte B antes de recolher.</li>
+              <li>O resultado do período vem do <b>Comparativo de Movimento</b>; o Balancete só é usado quando o período dele é exatamente o apurado.</li>
+              <li>Adicional de 10% sobre o lucro real acima de R$ 20 mil por mês do período (R$ 60 mil no trimestre).</li>
+              <li>Compensação de prejuízo fiscal e base negativa limitada a 30% do lucro ajustado. Atualize os saldos na Configuração depois de cada apuração.</li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/apuracao.js"></script>
+</body>
+</html>

@@ -506,6 +506,12 @@ from folha_v199 import router as folha_v199_router
 app.include_router(folha_v199_router)
 from socios_v200 import router as socios_v200_router
 app.include_router(socios_v200_router)
+from apuracao_v200 import router as apuracao_v200_router
+app.include_router(apuracao_v200_router)
+
+@app.get("/apuracao")
+async def apuracao_page():
+    return FileResponse(ROOT/"apuracao.html",media_type="text/html")
 from extrato_unico_v1910 import router as extrato_unico_router
 app.include_router(extrato_unico_router)
 

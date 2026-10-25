@@ -195,3 +195,6 @@ table .btn.primary.small:hover{background:var(--surface-2);border-color:var(--mu
 .top-actions select{max-width:100%;min-width:0}
 @media (max-width:760px){.top-actions{flex-wrap:wrap}.top-actions .btn{flex:1 1 auto;min-width:max-content}}
 .btn.link:focus-visible{box-shadow:var(--ring)}
+/* v2.0.0: 9 ferramentas cabem a 1.440 px (a aba Apuração entrou) */
+.ab-empresa .ab-tabs a{padding:0 9px}
+.ab-empresa .ab-tabs a[aria-current="page"] .ab-ind{left:9px;right:9px}

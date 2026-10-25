@@ -159,7 +159,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (u) state('fiscal', `<span class="dot ${div ? 'wait' : 'ok'}"></span>${div ? `<b>${plur(div, 'grupo', 'grupos')} com diferença</b>` : '<b>Tudo conciliado</b>'} · última conferência em ${esc(br(String(u.em || '').slice(0, 10)))}`);
       else state('fiscal', fx.homologado ? '<span class="dot wait"></span>Importar Resumo por Acumulador e Comparativo' : '<span class="dot"></span>Regras desta empresa ainda não configuradas');
     });
-    ['tConc', 'tRazao', 'tRadar', 'tDemo', 'tFiscal'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
+    ['tConc', 'tRazao', 'tRadar', 'tDemo', 'tFiscal', 'tApur'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
     const rz = (razao && razao.contas) || [];
     if (rz.length) {
       const it = rz.reduce((s, c) => s + c.lancamentos, 0), ok = rz.reduce((s, c) => s + c.conciliados, 0);
@@ -173,8 +173,15 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const regime = pf && pf.regime, REG = ['Lucro Real', 'Lucro Presumido', 'Simples Nacional', 'Outro / confirmar'];
     const regItem = `<li class="${regime ? 'ok' : ''}"><span class="ck">${regime ? '✓' : ''}</span><div><b>Regime tributário</b><span>${regime ? esc(regime) : 'Aparece na lista de empresas e no cabeçalho.'}</span></div>
       <select id="regSel" aria-label="Regime tributário"><option value="">${regime ? 'Alterar' : 'Escolher'}</option>${REG.map(x => `<option${x === regime ? ' disabled' : ''}>${esc(x)}</option>`).join('')}</select></li>`;
+    // v2.0.0: no Lucro Real, a forma de apuração decide o período da Apuração IRPJ/CSLL (trimestre ou acumulado do ano)
+    let apCfg = null;
+    if (regime === 'Lucro Real') { try { apCfg = (await (await fetch('/api/v20/company/' + enc(cid) + '/apuracao/config', { credentials: 'same-origin', cache: 'no-store' })).json()).config; } catch (_) {} }
+    const FORMAS = { trimestral: 'Trimestral', anual: 'Anual com estimativas mensais' };
+    state('apur', regime === 'Lucro Real' ? (apCfg && apCfg.forma ? `<span class="dot ok"></span>Lucro Real · ${esc(FORMAS[apCfg.forma].toLowerCase())}` : '<span class="dot wait"></span>Escolha a forma de apuração') : `Simulação: a empresa está como ${esc(regime || 'sem regime')}`);
+    const apItem = regime === 'Lucro Real' ? `<li class="${apCfg && apCfg.forma ? 'ok' : ''}"><span class="ck">${apCfg && apCfg.forma ? '✓' : ''}</span><div><b>Apuração do Lucro Real</b><span>${apCfg && apCfg.forma ? esc(FORMAS[apCfg.forma]) + ' · <a href="/apuracao' + q + '">ver a estimativa de IRPJ e CSLL</a>' : 'Trimestral ou anual com estimativas mensais: decide o período da apuração.'}</span></div>
+      <select id="apSel" aria-label="Forma de apuração do Lucro Real"><option value="">${apCfg && apCfg.forma ? 'Alterar' : 'Escolher'}</option>${Object.entries(FORMAS).map(([k, v]) => `<option value="${k}"${apCfg && apCfg.forma === k ? ' disabled' : ''}>${esc(v)}</option>`).join('')}</select></li>` : '';
     $('checks').innerHTML = [
-      regItem,
+      regItem, apItem,
       item(!!plan, 'Plano de contas', plan ? `${plan.count} contas · importado em ${br(String(plan.created_at).slice(0, 10))}` : 'PDF, CSV ou XLSX exportado da Domínio.', '/conciliar' + q, plan ? 'Atualizar' : 'Importar'),
       item(banks.length > 0, 'Contas bancárias', banks.length ? banks.map(b => esc(`${b.name} ${b.account_number || ''} → ${b.dominio_code}`)).join('<br>') : 'Banco e conta no plano (código reduzido).', '/conciliar' + q, banks.length ? 'Editar' : 'Cadastrar'),
       item(fiscal.length > 0, 'Notas da Domínio', fiscal.length ? `${plur(fiscal.length, 'relatório', 'relatórios')} de Entradas/Saídas` : 'Entradas e Saídas: o motor reconhece clientes e fornecedores.', '/conciliar' + q, 'Importar'),
@@ -189,6 +196,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         body: JSON.stringify({ company_id: cid, cnpj: co.cnpj, name: co.name, tax_regime: v, dominio_company_code: code || '' }) }).catch(() => null);
       if (r && r.ok) { toast('Regime tributário salvo: ' + v); load(cid); }
       else { e.target.disabled = false; e.target.value = ''; toast('Não foi possível salvar o regime.'); }
+    };
+    if ($('apSel')) $('apSel').onchange = async e => {
+      const v = e.target.value; if (!v) return;
+      e.target.disabled = true;
+      const r = await fetch('/api/v20/company/' + enc(cid) + '/apuracao/config', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-dmf-csrf': CSRF }, body: JSON.stringify({ forma: v }) }).catch(() => null);
+      if (r && r.ok) { toast('Forma de apuração salva: ' + FORMAS[v]); load(cid); }
+      else { e.target.disabled = false; e.target.value = ''; toast('Não foi possível salvar a forma de apuração.'); }
     };
     const KIND = { bank: 'Extrato', finance: 'Financeiro', plano: 'Plano de contas', plan: 'Plano de contas', balancete: 'Balancete', movimento: 'Comparativo' };
     const list = ((docs && docs.documents) || []).slice().sort((a, b) => String(b.created_at || b.imported_at || '').localeCompare(String(a.created_at || a.imported_at || ''))).slice(0, 12);
