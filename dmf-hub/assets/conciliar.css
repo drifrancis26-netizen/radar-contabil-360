@@ -576,4 +576,6 @@ table.lanc.grp{width:100%}
 .sources .slot-head .slot-saved{flex:1 1 auto;min-width:0}
 .sources .slot-head .slot-saved select{width:100%;min-width:0}
 .sources .slot .linkbtn{text-align:left;justify-self:start}
-
+/* v2.0.0: sócios */
+table.socios td small{display:block}
+table.socios .acct-inline input{width:150px}

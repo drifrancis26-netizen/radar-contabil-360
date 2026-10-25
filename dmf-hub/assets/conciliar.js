@@ -181,7 +181,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   /* ---------------- campo de conta com lista própria ---------------- */
   function acct(id, value, label, opts = {}) {
     const v = value || '';
-    const input = `<input id="${id}" data-acct value="${esc(v)}" autocomplete="off" spellcheck="false" placeholder="${esc(opts.placeholder || 'Código ou nome da conta')}" aria-autocomplete="list" aria-controls="acctPop">`;
+    const input = `<input id="${id}" data-acct value="${esc(v)}" autocomplete="off" spellcheck="false" placeholder="${esc(opts.placeholder || 'Código ou nome da conta')}"${opts.aria ? ` aria-label="${esc(opts.aria)}"` : ''} aria-autocomplete="list" aria-controls="acctPop">`;
     return label ? `<label class="field acct">${esc(label)}${input}<small data-acct-for="${id}">${inteiro(S.accNames[v] || '')}</small></label>`
                  : `<span class="acct-inline">${input}<small data-acct-for="${id}">${inteiro(S.accNames[v] || '')}</small></span>`;
   }
@@ -338,8 +338,11 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       step('folha', 6, 'Documentos adicionais (opcional)', false, `
         <p class="small muted">Relatório de líquidos da Domínio Folha (salário, férias, rescisão, 13º, adiantamento) em PDF, CSV ou XLSX. Com ele, a saída do banco que bate com o líquido de um funcionário, ou com o total da folha paga em lote, recebe a sugestão “Folha”. Nada é aprovado sozinho, e o relatório pode ser excluído quando quiser.</p>
         <div id="folhaHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
+      step('socios', 7, 'Sócios (opcional)', false, `
+        <p class="small muted">PIX ou TED entre a empresa e um sócio aparece como “Sócio” nos lançamentos, reconhecido pelo nome ou pelo documento no extrato. Pode ser aporte, empréstimo, retirada ou distribuição de lucros: defina a conta de cada sentido e confirme com o comprovante antes de aprovar. Nada é aprovado sozinho.</p>
+        <div id="sociosHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
     ].join('');
-    if (st.bancos) loadFolha();
+    if (st.bancos) { loadFolha(); loadSocios(); }
     const host = document.querySelector('[data-fiscal-host]');
     if (host) { host.appendChild(fiscalEl); renderFiscal(); }
     syncAnalytic();
@@ -383,6 +386,51 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       ev.preventDefault(); const contas = {};
       Object.keys(tipos).forEach(k => { contas[k] = ($('flc_' + k).value || '').trim(); });
       try { await api('/api/v20/company/' + enc(S.cid) + '/folha/contas', { method: 'POST', json: { contas } }); toast('Contas da folha salvas.'); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+    };
+  }
+  /* v2.0.0: sócios (QSA da Receita ou cadastrados aqui) e as contas da movimentação de sócio */
+  async function loadSocios() {
+    const host = $('sociosHost'); if (!host || !S.cid) return;
+    const U = '/api/v20/company/' + enc(S.cid) + '/socios';
+    let j; try { j = await api(U); } catch (e) { host.innerHTML = `<p class="err small">${esc(e.message)}</p>`; return; }
+    const L = j.socios || [];
+    const doc = d => !d ? '—' : d.includes('*') ? 'CPF ' + d.replace(/^\*{3}(\d{3})(\d{3})\*{2}$/, '***.$1.$2-**') : d.length === 14 ? 'CNPJ ' + d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : 'CPF ' + d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+    host.innerHTML = `${L.length ? `<form id="fSocios"><table class="mini socios"><thead><tr><th>Sócio</th><th>Documento</th><th>Conta para o que entra</th><th>Conta para o que sai</th><th>Reconhecer</th><th></th></tr></thead><tbody>${L.map(x => `<tr data-socio="${esc(x.id)}"${x.na_receita || x.origem === 'manual' ? '' : ' class="muted"'}>
+        <td><b>${esc(x.nome)}</b><small>${esc(x.qualificacao || (x.origem === 'manual' ? 'cadastrado aqui' : ''))}${x.origem === 'receita' && !x.na_receita ? ' · não consta mais na Receita' : ''}</small></td>
+        <td class="num">${esc(doc(x.documento))}</td>
+        <td>${acct('sce_' + x.id, x.conta_entrada || '', '', { aria: 'Conta para o que entra de ' + x.nome, placeholder: 'Código ou nome' })}</td><td>${acct('scs_' + x.id, x.conta_saida || '', '', { aria: 'Conta para o que sai para ' + x.nome, placeholder: 'Código ou nome' })}</td>
+        <td><input type="checkbox" data-socio-on ${x.ativo ? 'checked' : ''} aria-label="Reconhecer ${esc(x.nome)} no extrato"></td>
+        <td class="act">${x.origem === 'manual' ? `<button type="button" class="btn link" data-socio-del="${esc(x.id)}">Excluir</button>` : ''}</td></tr>`).join('')}</tbody></table>
+        <div class="row-actions"><button class="btn ghost">Salvar contas dos sócios</button></div></form>` : '<p class="small muted">Nenhum sócio ainda. Busque na Receita ou cadastre abaixo.</p>'}
+      <div class="row-actions"><button type="button" class="btn ghost small" id="socReceita">Buscar sócios na Receita</button><span class="small muted" id="socMsg"></span></div>
+      <details class="folha-contas"><summary>Cadastrar sócio à mão (sem internet, QSA desatualizado, procurador)</summary>
+        <form class="grid3" id="fSocioNovo"><label class="field"><span class="lbl">Nome completo</span><input id="snNome" required maxlength="160" autocomplete="off"></label>
+          <label class="field"><span class="lbl">CPF ou CNPJ <span class="opt">opcional</span></span><input id="snDoc" inputmode="numeric" maxlength="18" autocomplete="off"></label>
+          <div class="row-actions"><button class="btn ghost">Incluir sócio</button></div></form></details>`;
+    const depois = r => { if (S.motor) autoRun(); return r; };
+    $('socReceita').onclick = async () => {
+      const b = $('socReceita'); b.disabled = true; $('socMsg').textContent = 'Consultando o CNPJ…';
+      try { await api('/api/v15/company/' + enc(S.cid) + '/perfil', { method: 'POST' }); toast('Sócios atualizados com o cadastro da Receita.'); loadSocios(); depois(); }
+      catch (e) { b.disabled = false; $('socMsg').textContent = e.message; }
+    };
+    const fs = $('fSocios');
+    if (fs) fs.onsubmit = async ev => {
+      ev.preventDefault();
+      try {
+        for (const tr of fs.querySelectorAll('[data-socio]')) {
+          const id = tr.dataset.socio;
+          await api(U + '/' + enc(id), { method: 'POST', json: { conta_entrada: ($('sce_' + id).value || '').trim(), conta_saida: ($('scs_' + id).value || '').trim(), ativo: tr.querySelector('[data-socio-on]').checked } });
+        }
+        toast('Contas dos sócios salvas.'); loadSocios(); depois();
+      } catch (e) { toast(e.message, true); }
+    };
+    host.querySelectorAll('[data-socio-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Excluir este sócio cadastrado à mão? Os movimentos dele deixam de ser marcados como “Sócio”.')) return;
+      try { await api(U + '/' + enc(b.dataset.socioDel) + '/excluir', { method: 'POST' }); toast('Sócio excluído.'); loadSocios(); depois(); } catch (e) { toast(e.message, true); }
+    });
+    $('fSocioNovo').onsubmit = async ev => {
+      ev.preventDefault();
+      try { await api(U, { method: 'POST', json: { nome: $('snNome').value, documento: $('snDoc').value } }); toast('Sócio incluído.'); loadSocios(); depois(); } catch (e) { toast(e.message, true); }
     };
   }
   function exportForm() {
@@ -899,7 +947,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const appr = L.filter(x => x.decision.status === 'APROVADO').length;
       const pend = L.filter(x => x.status === 'PENDENTE' && x.decision.status !== 'APROVADO').length;
       seg = [['c-strong', 'Cliente / fornecedor', cnt('CLIENTE', 'FORNECEDOR')], ['c-review', 'Transferência entre contas', cnt('TRANSFERENCIA', 'GRUPO')],
-             ['c-group', 'Regra ou memória', cnt('REGRA', 'MEMORIA')], ['c-appr', 'Escolhida por você', L.filter(x => x.status === 'PENDENTE' && x.decision.status === 'APROVADO').length], ['c-due', 'Sem contrapartida', pend]];
+             ['c-group', 'Regra ou memória', cnt('REGRA', 'MEMORIA')], ['c-amb', 'Sócio, folha ou IA', cnt('SOCIO', 'FOLHA', 'IA')], ['c-appr', 'Escolhida por você', L.filter(x => x.status === 'PENDENTE' && x.decision.status === 'APROVADO').length], ['c-due', 'Sem contrapartida', pend]];
       info = `${L.length - pend} de ${L.length} movimentos com contrapartida (${pct(L.length - pend, L.length)}) · ${appr} aprovados para exportar`;
     } else {
       const covered = total - d.onlyBank.length;
@@ -931,7 +979,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function renderPanel() { $('panel').innerHTML = S.tab === 'lanc' ? panelLanc() : panelPending(derived()); wirePanel(); }
 
   /* ---------- Lançamentos ---------- */
-  const LAYER = { FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const LAYER = { SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
   const isDone = x => x.decision.status === 'APROVADO';
   const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
   // ainda sem contrapartida: nem sugerida pelo motor, nem digitada, nem aprovada

@@ -1,5 +1,5 @@
 """Perfil público da empresa (cadastro na Receita via BrasilAPI): atividade principal (CNAE),
-atividades secundárias, início de atividade, município, porte e situação.
+atividades secundárias, início de atividade, município, porte, situação e sócios (QSA).
 
 Serve para o painel da empresa dizer o que a empresa faz. A consulta pública é feita uma vez e
 guardada; só é repetida quando o usuário pede "atualizar". Sem internet, o painel segue
@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from hub_api import _db, _local
 from hub_setup import only, company_record
+from socios_v200 import do_qsa, sincronizar
 
 router = APIRouter(prefix='/api/v15')
 # a BrasilAPI usa a base da Minha Receita; se uma estiver fora do ar, tenta a outra (mesmo formato)
@@ -50,6 +51,7 @@ def resumir(obj: dict) -> dict:
         'situacao': obj.get('descricao_situacao_cadastral') or '',
         'simples': obj.get('opcao_pelo_simples'),
         'mei': obj.get('opcao_pelo_mei'),
+        'socios': do_qsa(obj),               # v2.0.0: quadro societário (CPF vem mascarado)
     }
 
 
@@ -113,4 +115,5 @@ def atualizar(company_id: str, req: Request):
     with _db() as db:
         _schema(db)
         db.execute('INSERT OR REPLACE INTO company_profile_v15 VALUES (?,?,?,?)', (cid, digits, json.dumps(dados, ensure_ascii=False), em))
+        sincronizar(db, cid, dados['socios'])
         return {'perfil': dados, 'consultado_em': em, 'regime': _regime(db, cid)}

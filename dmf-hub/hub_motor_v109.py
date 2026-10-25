@@ -608,12 +608,15 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     if virtual:
         _marcar_ajustes(sugs, ajinfo)
     # v1.9.6: grupos ainda sem contrapartida recebem a conta sugerida pela IA (se o operador pediu)
+    # v2.0.0: PIX/TED de ou para um sócio vira sugestão "Sócio" antes da IA (identidade pesa mais que palpite)
+    from socios_v200 import aplicar_socios
+    aplicar_socios(db, cid, sugs, bank[0])
     from agentes_v196 import aplicar_sugestoes_ia
     aplicar_sugestoes_ia(db, cid, sugs, bank[0])
     from folha_v199 import aplicar_folha
     aplicar_folha(db, cid, sugs, bank[0])
     for s in sugs:
-        if s.get('layer') in ('IA', 'FOLHA'):
+        if s.get('layer') in ('IA', 'FOLHA', 'SOCIO'):
             for ln in s['lines']:
                 ln['debit_name'] = plan.get(ln['debit'], {}).get('description', '')
                 ln['credit_name'] = plan.get(ln['credit'], {}).get('description', '')

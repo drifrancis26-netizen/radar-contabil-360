@@ -50,6 +50,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const lista = tamb.length > 1 ? tamb.slice(0, -1).join(', ') + ' e ' + tamb[tamb.length - 1] : tamb[0];
       $('lead').innerHTML = `${esc(p.atividade)}.${tamb.length ? ` <span class="also">Também ${esc(lista)}.</span>` : ''}${nota}`;
       $('pfMeta').innerHTML = `<span>CNAE principal <b>${esc(p.cnae)}</b></span>` +
+        ((p.socios || []).length ? `<details class="pf-sec"><summary>${plur(p.socios.length, 'sócio', 'sócios')}</summary><ul>${p.socios.map(x => `<li>${esc(x.nome)}${x.qualificacao ? ` <span class="muted">· ${esc(x.qualificacao)}</span>` : ''}</li>`).join('')}</ul></details>` : '') +
         (sec.length ? `<details class="pf-sec"><summary>${sec.length} ${sec.length === 1 ? 'atividade secundária' : 'atividades secundárias'}</summary><ul>${sec.map(x => `<li><span class="num">${esc(x.codigo)}</span>${esc(x.descricao)}</li>`).join('')}</ul></details>` : '') +
         `<span class="pf-src">Cadastro na Receita, consultado em ${esc(br(String(pf.consultado_em || '').slice(0, 10)))}</span><button type="button" class="link" id="pfAct">Atualizar</button><span id="pfMsg" class="pf-msg"></span>`;
     }
