@@ -125,9 +125,13 @@ def ler_liquidos(raw: bytes, nome: str):
     if raw[:5] != b'%PDF-':
         return _tabela(raw, nome)
     out, total = [], None
-    for ln in _linhas_texto(raw, nome):
+    linhas = _linhas_texto(raw, nome)
+    # v3.0.1: a Domínio imprime o milhar com espaço (3 180,40); antes só o ponto era aceito e "3 180,40" virava 180,40
+    from valores_br import padrao, estilo_milhar
+    money = r'-?' + padrao(estilo_milhar('\n'.join(linhas)))
+    for ln in linhas:
         t = ln.strip()
-        vals = re.findall(MONEY, t)
+        vals = re.findall(money, t)
         if not vals:
             continue
         n = _norm(t)
@@ -136,7 +140,7 @@ def ler_liquidos(raw: bytes, nome: str):
             continue
         # nome = maior trecho de letras da linha; o líquido = último valor da linha
         cpf = _CPF.search(t)
-        sem_num = re.sub(MONEY, ' ', t)
+        sem_num = re.sub(money, ' ', t)
         sem_num = _CPF.sub(' ', sem_num)
         trechos = [x.strip() for x in re.findall(r"[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'.\- ]{4,}", sem_num)]
         trechos = [x for x in trechos if not _IGNORAR.match(_norm(x)) and len(_norm(x).split()) >= 2]

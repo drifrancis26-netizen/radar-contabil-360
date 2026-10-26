@@ -49,7 +49,9 @@ def parse_pdf_plan(raw):
 def payroll_pdf(raw):
     pages=_pdf_text(raw)
     res=[];totals=[]
-    pattern=re.compile(r'^\s*(\d{2,9})\s+(.+?)\s+(?:\d{8,14}\s+)?((?:\d{1,3}(?: \d{3})*|\d+),\d{2})\s*$')
+    # v3.0.1: milhar com espaço (3 180,40) ou com ponto (3.180,40); o estilo vem do documento inteiro
+    from valores_br import padrao, estilo_milhar
+    pattern=re.compile(r'^\s*(\d{2,9})\s+(.+?)\s+(?:\d{8,14}\s+)?('+padrao(estilo_milhar('\n'.join(pages)))+r')\s*$')
     for pn,p in enumerate(pages,1):
         if 'RELAÇÃO GERAL DOS LÍQUIDOS' not in p.upper():raise ValueError('Relatório de Líquidos não reconhecido')
         c=re.search(r'Competência:\s*(\d{2}/\d{4})',p,re.I)
