@@ -1,8 +1,8 @@
-# Saldovera — imagem do servidor (modo servidor, atrás do Caddy). Os dados ficam no volume /dados, fora da imagem.
+# Saldovera — plataforma (portal + um processo por escritório). Os dados ficam no volume /dados, fora da imagem.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
-    SALDOVERA_MODO=servidor DMF_DATA_DIR=/dados/saldovera TZ=America/Bahia
+    SV_DADOS=/dados TZ=America/Bahia
 
 WORKDIR /app
 COPY requirements.txt .
@@ -17,6 +17,6 @@ USER saldovera
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD python -c "import urllib.request,os;h=os.environ.get('SALDOVERA_HOSTS','').split(',')[0];urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/health',headers={'Host':h}),timeout=4)"
-# um processo só: as sessões de login ficam na memória do processo
-CMD ["python", "-m", "uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header", "--log-level", "warning"]
+  CMD python -c "import urllib.request,os;urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/_sv/saude',headers={'Host':'app.'+os.environ.get('SV_DOMINIO','saldovera.com.br')}),timeout=4)"
+# um processo de portal (as sessões ficam no banco central); cada escritório ganha o próprio processo sob demanda
+CMD ["python", "-m", "uvicorn", "plataforma.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header", "--log-level", "warning"]

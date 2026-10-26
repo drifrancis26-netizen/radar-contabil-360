@@ -5,6 +5,7 @@
                                                         para o e-mail (prova que a caixa é sua); senão, aparece aqui.
   python -m plataforma.cli escritorio "NOME"            cria um escritório (já ativo) — útil para o escritório inicial
   python -m plataforma.cli restaurar ID ARQUIVO.zip     restaura o backup de UM escritório (ex.: base vinda do Windows)
+  python -m plataforma.cli vincular EMAIL ID [admin]     liga um usuário já existente (ex.: o acesso mestre) a um escritório
   python -m plataforma.cli auditoria                    confere a integridade da trilha de auditoria
 """
 from __future__ import annotations
@@ -69,18 +70,33 @@ def restaurar(eid: str, arquivo: str):
     print(f'Restaurado: {res["empresas"]} empresa(s). Pasta anterior: {res["anterior"] or "nenhuma"}.')
 
 
+def vincular(email: str, eid: str, papel: str):
+    if papel not in ('admin', 'usuario'):
+        sys.exit('Papel deve ser admin ou usuario.')
+    with central.db() as con:
+        u = con.execute('SELECT id FROM usuarios WHERE email=?', (email.strip().lower(),)).fetchone()
+        if not u or not con.execute('SELECT 1 FROM escritorios WHERE id=?', (eid,)).fetchone():
+            sys.exit('Usuário ou escritório não encontrado.')
+        con.execute('INSERT OR REPLACE INTO vinculos VALUES (?,?,?,1,?)', (u[0], eid, papel, central.agora()))
+        central.auditar(con, 'servidor', 'vinculo_criado', eid, {'email': email, 'papel': papel})
+    print(f'{email} ligado a {eid} como {papel}.')
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m plataforma.cli', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     a = sub.add_parser('superadmin'); a.add_argument('email'); a.add_argument('nome'); a.add_argument('--mostrar-link', action='store_true')
     b = sub.add_parser('escritorio'); b.add_argument('nome')
     c = sub.add_parser('restaurar'); c.add_argument('id'); c.add_argument('arquivo')
+    v = sub.add_parser('vincular'); v.add_argument('email'); v.add_argument('id'); v.add_argument('papel', nargs='?', default='admin')
     sub.add_parser('auditoria')
     o = ap.parse_args(argv)
     if o.cmd == 'superadmin':
         superadmin(o.email, o.nome, o.mostrar_link)
     elif o.cmd == 'escritorio':
         escritorio(o.nome)
+    elif o.cmd == 'vincular':
+        vincular(o.email, o.id, o.papel)
     elif o.cmd == 'restaurar':
         restaurar(o.id, o.arquivo)
     else:

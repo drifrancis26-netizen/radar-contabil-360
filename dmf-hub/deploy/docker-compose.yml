@@ -1,15 +1,14 @@
-# Saldovera em servidor (VPS). Uso, dentro desta pasta:
+# Saldovera em servidor (VPS). Dentro desta pasta:
 #   cp .env.example .env   (e preencha)
 #   docker compose up -d --build
-# Só o Caddy fica exposto (portas 80/443, com HTTPS automático). O Saldovera não tem porta aberta para a internet.
+# Só o Caddy fica exposto (80/443, HTTPS automático). O portal e os processos dos escritórios ficam na rede interna.
 services:
   saldovera:
     build: ..
     restart: unless-stopped
     env_file: .env
     environment:
-      SALDOVERA_MODO: servidor
-      DMF_DATA_DIR: /dados/saldovera   # subpasta: a restauração de backup troca a pasta inteira com segurança
+      SV_DADOS: /dados
     volumes:
       - dados:/dados
     expose:
@@ -32,7 +31,7 @@ services:
     networks: [interna]
 
 volumes:
-  dados:          # banco, originais importados, cópias diárias e modelos ensinados — NUNCA apagar
+  dados:          # banco central + uma pasta por escritório (banco, originais, cópias, backups) — NUNCA apagar
   caddy_dados:    # certificados HTTPS
   caddy_config:
 

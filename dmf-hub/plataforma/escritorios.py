@@ -57,7 +57,8 @@ def criar_pasta(eid: str):
 
 
 def _env(eid: str) -> dict:
-    env = {k: v for k, v in os.environ.items() if not k.startswith(_SEGREDOS) and k not in ('SALDOVERA_MODO', 'SALDOVERA_HOSTS')}
+    # o processo do escritório não recebe nada da plataforma (caminho do banco central, SMTP, segredos)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(_SEGREDOS + ('SV_',)) and k not in ('SALDOVERA_MODO', 'SALDOVERA_HOSTS')}
     env['DMF_DATA_DIR'] = str(pasta_dados(eid))
     env['SV_ESCRITORIO'] = eid
     return env

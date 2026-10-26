@@ -29,7 +29,9 @@ p{margin:0}
 
 .topo{position:sticky;top:0;z-index:50;background:rgba(10,52,64,.94);backdrop-filter:saturate(1.4) blur(10px)}
 .topo .faixa{display:flex;align-items:center;gap:28px;height:68px}
-.marca img{height:34px;width:auto}
+.marca{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;font:600 22px/1 Inter,system-ui,sans-serif;letter-spacing:-.01em}
+.marca img{height:34px;width:34px}
+.marca b{color:var(--ambar);font-weight:600}
 .menu{display:flex;gap:26px;margin-left:auto}
 .menu a{color:#D5E4E7;text-decoration:none;font-size:15px;font-weight:500}
 .menu a:hover{color:#fff}
@@ -37,14 +39,14 @@ p{margin:0}
 .heroi{background:radial-gradient(1200px 520px at 80% -10%,#1A5C6C 0%,transparent 60%),linear-gradient(180deg,var(--pet-esc),var(--pet-noite));color:#fff;padding:72px 0 96px;overflow:hidden}
 .heroi-g{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.25fr);gap:56px;align-items:center}
 .selo{display:inline-block;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ambar);margin-bottom:18px}
-.heroi h1{font-size:clamp(44px,6vw,76px)}
-.heroi h1 em{font-style:normal;background:linear-gradient(transparent 62%,rgba(242,165,65,.55) 62%);padding:0 .05em}
+.heroi h1{font-size:clamp(42px,5.2vw,66px)}
+.heroi h1 em{font-style:normal;color:var(--ambar);white-space:nowrap}
 .lead{margin-top:22px;font-size:19px;line-height:1.6;color:#D5E4E7;max-width:540px}
 .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:32px}
 .provas{list-style:none;margin:36px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;color:#A9C4CA;font-size:14px}
 .provas li{display:flex;gap:10px;align-items:baseline}
 .provas li::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--ambar);transform:translateY(-1px)}
-.provas b{color:#fff;font-weight:600}
+.provas b{color:#fff;font-weight:600;white-space:nowrap}
 .tela{margin:0;border-radius:var(--raio);overflow:hidden;background:var(--papel);box-shadow:0 30px 80px -30px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.06)}
 .tela-heroi{transform:perspective(1600px) rotateY(-6deg) rotateX(2deg);transform-origin:left center}
 .janela{display:flex;align-items:center;gap:7px;height:36px;padding:0 14px;background:#EFECE5;border-bottom:1px solid var(--linha)}
@@ -108,10 +110,10 @@ p{margin:0}
 .campo{display:flex;flex-direction:column;gap:6px}
 .campo label{font-size:14px;font-weight:600}
 .opc{font-weight:400;color:var(--mudo)}
-.campo input,.campo textarea{font:inherit;font-size:16px;color:var(--tinta);background:#fff;border:1px solid #D2CCBF;border-radius:10px;padding:11px 13px}
+.campo input,.campo textarea{width:100%;min-width:0;font:inherit;font-size:16px;color:var(--tinta);background:#fff;border:1px solid #D2CCBF;border-radius:10px;padding:11px 13px}
 .campo input:focus,.campo textarea:focus{outline:none;border-color:var(--pet);box-shadow:0 0 0 3px rgba(15,76,92,.18)}
 .campo.ruim input,.campo.ruim textarea{border-color:#BD3F2C}
-.duas{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
 .erro{color:#BD3F2C;font-size:13px;min-height:0}
 .erro:empty{display:none}
 .mel{position:absolute;left:-5000px;width:1px;height:1px;overflow:hidden}

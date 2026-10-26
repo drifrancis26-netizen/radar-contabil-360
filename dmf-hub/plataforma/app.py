@@ -948,6 +948,13 @@ def privacidade():
     return FileResponse(AQUI / 'site' / 'privacidade.html', media_type='text/html', headers={'Cache-Control': 'public, max-age=300'})
 
 
+@app.get('/_sv/saude')
+def saude():
+    with central.db() as con:
+        con.execute('SELECT 1')
+    return {'ok': True}
+
+
 @app.get('/robots.txt')
 def robots():
     return Response('User-agent: *\nAllow: /\n', media_type='text/plain')

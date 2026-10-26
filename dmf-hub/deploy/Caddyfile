@@ -1,4 +1,4 @@
-# HTTPS automático (Let's Encrypt) para o domínio do Saldovera.
+# HTTPS automático (Let's Encrypt) para a página comercial e para a aplicação.
 {
 	email {$ACME_EMAIL}
 }
@@ -8,14 +8,12 @@ www.{$DOMINIO} {
 	redir https://{$DOMINIO}{uri} permanent
 }
 
-{$DOMINIO} {
+# saldovera.com.br (página comercial) e app.saldovera.com.br (aplicação com login): o portal separa os dois
+{$DOMINIO}, app.{$DOMINIO} {
 	encode zstd gzip
 	request_body {
 		max_size 200MB
 	}
-	header {
-		-Server
-		X-Robots-Tag "noindex, nofollow"
-	}
+	header -Server
 	reverse_proxy saldovera:8000
 }
