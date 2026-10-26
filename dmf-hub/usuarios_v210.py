@@ -179,7 +179,12 @@ def exige(req: Request, admin=False):
 # ------------------------------------------------------------------ tentativas
 
 def _ip(req):
-    return (req.client.host if req.client else '') or '-'
+    ip = (req.client.host if req.client else '') or '-'
+    # v3.0.1: atrás do túnel da Cloudflare todo mundo chega como este computador (127.0.0.1); o endereço real vem em
+    # CF-Connecting-IP (posto pela Cloudflare). Sem isso, 5 senhas erradas de uma pessoa bloqueariam a equipe inteira.
+    if servidor() and ip in ('127.0.0.1', '::1') and req.headers.get('cf-connecting-ip'):
+        return req.headers['cf-connecting-ip'].strip()[:64]
+    return ip
 
 
 def _bloqueado(chaves):

@@ -105,7 +105,10 @@ async def safety(request:Request,call_next):
         try: p=urlsplit(origin); origin_host=p.hostname
         except ValueError: origin_host=None
         ok_host=(origin_host in _SV.hosts()) if servidor else (origin_host in ('localhost','127.0.0.1','::1'))
-        if not ok_host or origin != str(request.base_url).rstrip('/'):
+        # v3.0.1: atrás do túnel da Cloudflare o navegador fala https e o túnel entrega http neste computador; vale a
+        # origem https do próprio endereço (o host já foi conferido acima)
+        mesma=(origin==str(request.base_url).rstrip('/')) or (servidor and origin==f'https://{host}')
+        if not ok_host or not mesma:
             return JSONResponse({'detail':'Origem não autorizada'},status_code=403)
     _u=_SV.usuario_da_sessao(request) if servidor and not _SV.livre(request.url.path) else None
     if _u and _u.get('trocar_senha') and request.url.path not in _SV.SO_COM_SENHA_PROVISORIA:

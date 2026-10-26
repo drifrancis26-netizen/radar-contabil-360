@@ -145,3 +145,51 @@ def test_senha_provisoria_nao_da_acesso_aos_dados(srv):
     assert c.get('/conciliar?c=x', follow_redirects=False).headers['location'] == '/entrar?trocar=1'
     assert c.post('/api/auth/senha', json={'atual': 'Provisoria-123', 'nova': 'Bia-Senha-Propria-7'}, headers={'x-dmf-csrf': csrf_c}).status_code == 200
     assert c.get('/api/v4/companies').status_code == 200
+
+
+# ------------------------------------------------------------------ v3.0.1: atrás do túnel da Cloudflare (PC do escritório)
+
+@pytest.fixture
+def tunel(tmp_path, monkeypatch):
+    import hub_api, hub_setup, server
+    monkeypatch.setenv('SALDOVERA_MODO', 'servidor')
+    monkeypatch.setenv('SALDOVERA_HOSTS', 'app.saldovera.com.br,localhost,127.0.0.1')
+    monkeypatch.setattr(hub_api, 'STORE', tmp_path / 'data')
+    monkeypatch.setattr(hub_api, 'DB', tmp_path / 'data' / 'arquivos.db')
+    monkeypatch.setattr(hub_setup, 'STORE', hub_api.STORE)
+    server._SESSIONS.clear(); SV._FALHAS.clear()
+    (tmp_path / 'data').mkdir()
+    with hub_api._db() as db:
+        SV.criar_usuario(db, 'ana@dmf.com.br', 'Ana Admin', SENHA, 'admin')
+        SV.criar_usuario(db, 'bia@dmf.com.br', 'Bia Equipe', SENHA, 'membro')
+    yield server.app
+    server._SESSIONS.clear(); SV._FALHAS.clear()
+
+
+def test_tunel_entrega_http_com_origem_https(tunel):
+    """O túnel chega em http://127.0.0.1:8501 com Host app.saldovera.com.br; o navegador manda Origin https://."""
+    t = TestClient(tunel, base_url='http://app.saldovera.com.br', client=('127.0.0.1', 5000))
+    o = {'origin': 'https://app.saldovera.com.br', 'cf-connecting-ip': '200.1.1.1'}
+    r = t.post('/api/auth/entrar', json={'email': 'bia@dmf.com.br', 'senha': SENHA}, headers=o)
+    assert r.status_code == 200 and 'secure' in r.headers['set-cookie'].lower()
+    # o cookie é Secure: o navegador (em https) devolve; aqui o túnel fala http, então vai à mão
+    o['cookie'] = 'dmf_session=' + r.cookies['dmf_session']
+    csrf = t.get('/api/bootstrap', headers=o).json()['csrf']
+    assert t.post('/api/v3/company', json={'company_id': 'a', 'cnpj': '11222333000181', 'name': 'A LTDA'},
+                  headers={**o, 'x-dmf-csrf': csrf}).status_code == 200
+    # origem de outro site continua recusada
+    assert t.post('/api/auth/entrar', json={'email': 'bia@dmf.com.br', 'senha': SENHA},
+                  headers={'origin': 'https://ataque.com'}).status_code == 403
+    # e o próprio escritório entra pelo navegador deste computador (com login)
+    loc = TestClient(tunel, base_url='http://localhost:8501', client=('127.0.0.1', 5001))
+    assert loc.get('/api/v4/companies').status_code == 401
+    assert loc.post('/api/auth/entrar', json={'email': 'ana@dmf.com.br', 'senha': SENHA}).status_code == 200
+
+
+def test_tunel_bloqueio_por_pessoa_e_nao_pelo_computador(tunel):
+    t = TestClient(tunel, base_url='http://app.saldovera.com.br', client=('127.0.0.1', 5000))
+    for _ in range(5):
+        t.post('/api/auth/entrar', json={'email': 'x@dmf.com.br', 'senha': 'errada-errada'}, headers={'cf-connecting-ip': '200.1.1.1'})
+    assert t.post('/api/auth/entrar', json={'email': 'ana@dmf.com.br', 'senha': SENHA}, headers={'cf-connecting-ip': '200.1.1.1'}).status_code == 429
+    # outra pessoa (outro endereço real) entra normalmente
+    assert t.post('/api/auth/entrar', json={'email': 'bia@dmf.com.br', 'senha': SENHA}, headers={'cf-connecting-ip': '189.9.9.9'}).status_code == 200
