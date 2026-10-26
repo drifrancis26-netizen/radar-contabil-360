@@ -82,7 +82,7 @@ window.SV_AJUDA = {
     titulo: 'Conciliador de Razão',
     serve: 'Concilia uma conta do Razão da Domínio (clientes, fornecedores, adiantamentos, transitória): **débitos de um lado, créditos do outro**. O que sobra em aberto é a composição do saldo, que sai em Excel para conferir ou mandar ao cliente.',
     passos: [
-      'Na Domínio: **Relatórios › Contabilidade › Razão**, escolha a conta e o período e salve em PDF.',
+      'Na Domínio: **Relatórios › Contabilidade › Razão**, escolha a conta e o período e salve em PDF. Pode deixar **Totalizar por conta** e **Omitir coluna Saldo** marcados; só **não omita a coluna Saldo Exercício**: é com ela que a leitura é conferida linha a linha.',
       'Clique em **Importar Razão**. A leitura confere cada lançamento com o saldo do relatório; se não fechar, nada é gravado.',
       'O que tem **mesma data e mesmo valor** dos dois lados é conciliado sozinho. Veja as **Sugestões** (mesmo valor em datas próximas).',
       'Para o resto, marque lançamentos dos dois lados e clique em **Conciliar**.',

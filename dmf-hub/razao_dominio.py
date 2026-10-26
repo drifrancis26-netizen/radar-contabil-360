@@ -68,6 +68,9 @@ def _colunas(runs):
     pos = {t: x1 for x0, x1, t in runs}
     if 'Débito' not in pos or 'Crédito' not in pos: return None
     col = {'debito': pos['Débito'], 'credito': pos['Crédito'], 'saldo': pos.get('Saldo', pos['Crédito'] + 80)}
+    # v3.0.1: emitido com "Omitir coluna Saldo": o único saldo da linha é o Saldo-Exercício, onde quer que fique
+    if 'Saldo' not in pos and any(t.startswith('Saldo-Exerc') for t in pos):
+        col['saldo'] = -1
     # Razão consolidado: colunas "Cta.C.Part." e "Filial" (números alinhados à direita do rótulo)
     for rot, chave in (('Cta.C.Part.', 'cpart'), ('C.Part.', 'cpart'), ('Filial', 'filial')):
         if rot in pos and chave not in col: col[chave] = pos[rot]
@@ -145,6 +148,12 @@ def ler(raw: bytes) -> dict:
         c['total_credito'] = sum((e['credito'] for e in c['lancamentos']), Z)
         c['saldo_final'] = c['saldo_anterior'] + c['total_debito'] - c['total_credito']
         if not c['lancamentos']: avisos.append(f"Conta {c['codigo']} sem lançamentos no período.")
+        # v3.0.1: sem o Saldo-Exercício por linha, a leitura só é aceita se os totais impressos baterem
+        elif not any(e['saldo_exercicio'] is not None for e in c['lancamentos']):
+            tot = [abs(v) for v in (c['totais'] or [])]
+            if not (c['total_debito'] in tot and c['total_credito'] in tot):
+                avisos.append(f"Conta {c['codigo']}: o relatório não trouxe a coluna Saldo-Exercício nem totais para conferir a leitura. "
+                              'Na Domínio, emita o Razão sem marcar "Omitir coluna Saldo Exercício".')
         for e in c['lancamentos']:
             if (e['debito'] == Z) == (e['credito'] == Z):
                 avisos.append(f"Conta {c['codigo']}, {e['data']} nº {e['numero']}: valor sem coluna de débito/crédito definida.")

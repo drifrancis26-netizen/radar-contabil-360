@@ -76,17 +76,18 @@ LANC = [
 ]
 
 
-def razao_pdf(lanc=LANC, anterior=Decimal('1000'), cnpj='11.222.333/0001-81', quebra=7, estraga=None):
+def razao_pdf(lanc=LANC, anterior=Decimal('1000'), cnpj='11.222.333/0001-81', quebra=7, estraga=None, sem_saldo=False):
     def cab(folha):
         return [(10, 20, 7.68, f'Empresa: EMPRESA TESTE LTDA', False), (500, 20, 7.68, f'Folha: {folha:04d}', False),
                 (10, 30, 7.68, f'C.N.P.J.: {cnpj}', False), (10, 40, 7.68, 'Período: 01/01/2026 - 28/02/2026', False),
                 (250, 50, 7.68, 'RAZÃO', False),
                 (10, 70, 7.68, 'Data', False), (50, 70, 7.68, 'Número', False), (81, 70, 7.68, 'Histórico', False),
                 (273, 70, 7.68, 'Cta.C.Part.', True), (304, 70, 7.68, 'Filial', True), (359, 70, 7.68, 'Débito', True),
-                (413, 70, 7.68, 'Crédito', True), (490, 70, 7.68, 'Saldo', True), (565, 70, 7.68, 'Saldo-Exercício', True),
+                (413, 70, 7.68, 'Crédito', True)] + ([(490, 70, 7.68, 'Saldo-Exercício', True)] if sem_saldo else [(490, 70, 7.68, 'Saldo', True), (565, 70, 7.68, 'Saldo-Exercício', True)]) + [
                 (10, 82, 7.68, 'Conta: 504 - 1.1.2.01.001 CLIENTES DIVERSOS', False)]
     paginas, linhas, top, folha = [], cab(1), 100, 1
-    linhas.append((81, top, 6.72, 'SALDO ANTERIOR', False)); linhas.append((565, top, 6.72, _sld(anterior), True)); top += 12
+    xse = 490 if sem_saldo else 565       # "Omitir coluna Saldo": o Saldo-Exercício ocupa o lugar do Saldo
+    linhas.append((81, top, 6.72, 'SALDO ANTERIOR', False)); linhas.append((xse, top, 6.72, _sld(anterior), True)); top += 12
     saldo, acum = anterior, Decimal(0)
     for n, (data, num, hist, cp, d, c) in enumerate(LANC if lanc is None else lanc):
         if n == quebra:
@@ -98,7 +99,7 @@ def razao_pdf(lanc=LANC, anterior=Decimal('1000'), cnpj='11.222.333/0001-81', qu
                    (307, top + 1, 6.72, '743', True)]
         if d: linhas.append((359, top, 6.72, _br(d), True))
         if c: linhas.append((413, top, 6.72, _br(c), True))
-        linhas += [(490, top + 1, 6.72, _sld(acum), True), (565, top, 6.72, _sld(mostrado), True)]
+        linhas += ([] if sem_saldo else [(490, top + 1, 6.72, _sld(acum), True)]) + [(xse, top, 6.72, _sld(mostrado), True)]
         top += 9
         for h in hist[1:]:
             linhas.append((81, top, 6.72, h, False)); top += 9
@@ -314,3 +315,13 @@ def test_pessoa_do_historico_e_saldo_por_pessoa(client):
     assert d['pessoas'][-1]['anterior'] is True                         # saldo anterior fica por último, separado
     wb = load_workbook(io.BytesIO(t.get('/api/v14/company/a/razao/504/abertos.xlsx').content))
     assert 'Por pessoa' in wb.sheetnames
+
+
+def test_razao_emitido_com_omitir_coluna_saldo():
+    """Configuração comum na Domínio: "Omitir coluna Saldo" marcado. O Saldo-Exercício continua sendo conferido
+    linha a linha, mesmo quando ocupa o lugar da coluna Saldo."""
+    d = R.ler(razao_pdf(sem_saldo=True))
+    assert d['conferido'], d['avisos']
+    assert d['contas'][0]['total_debito'] == Decimal('2850') and len(d['contas'][0]['lancamentos']) == 9
+    d = R.ler(razao_pdf(sem_saldo=True, estraga=3))
+    assert not d['conferido'] and 'difere do calculado' in d['avisos'][0]
