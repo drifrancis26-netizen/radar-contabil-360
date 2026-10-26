@@ -26,10 +26,14 @@ def gerar(saida: Path, app: str | None) -> Path:
     priv = re.sub(r'\s*<li><b>Proteção contra abuso:</b>.*?</li>', '', priv, flags=re.S)
     priv = priv.replace('dado ao marcar a caixa do formulário', 'dado ao marcar a caixa do formulário e ao enviar a mensagem pelo WhatsApp ou e-mail')
     (saida / 'privacidade.html').write_text(priv, encoding='utf-8')
-    for f in ('site.css', 'site.js'):
+    for f in ('site.css', 'site.js', 'tour.js'):
         shutil.copy(SITE / f, saida / '_site' / f)
-    for f in (SITE / 'img').glob('*.webp'):
-        shutil.copy(f, saida / '_site' / 'img' / f.name)
+    for pasta, tipos in (('img', ('*.webp',)), ('video', ('*.mp4', '*.webp'))):
+        for t in tipos:
+            for f in (SITE / pasta).rglob(t):
+                alvo = saida / '_site' / f.relative_to(SITE)
+                alvo.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(f, alvo)
     (saida / 'assets' / 'brand').mkdir(parents=True)
     shutil.copy(ASSETS / 'dmf_ds.css', saida / 'assets' / 'dmf_ds.css')
     shutil.copy(ASSETS / 'mascote.js', saida / 'assets' / 'mascote.js')
@@ -46,6 +50,10 @@ def gerar(saida: Path, app: str | None) -> Path:
     proibido = [p for p in saida.rglob('*') if p.suffix in ('.py', '.db', '.sqlite', '.zip', '.json', '.env')]
     if proibido:
         sys.exit(f'Arquivo indevido no site: {proibido}')
+    # a Cloudflare recusa arquivos acima de 25 MiB
+    grandes = [p for p in saida.rglob('*') if p.is_file() and p.stat().st_size > 25 * 1024 * 1024]
+    if grandes:
+        sys.exit(f'Arquivo acima de 25 MiB (limite da Cloudflare): {grandes}')
     return Path(shutil.make_archive(str(saida), 'zip', saida))
 
 

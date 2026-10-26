@@ -967,7 +967,7 @@ def favicon():
 
 @app.get('/_site/{nome:path}')
 def site_arquivo(nome: str):
-    if not re.fullmatch(r'[a-z0-9_/-]+\.(css|js|svg|png|webp|jpg|woff2?)', nome) or '..' in nome:
+    if not re.fullmatch(r'[a-z0-9_/-]+\.(css|js|svg|png|webp|jpg|woff2?|mp4)', nome) or '..' in nome:
         _erro(404, 'Não encontrado')
     f = AQUI / 'site' / nome
     if not f.exists() and nome.startswith('fonts/'):

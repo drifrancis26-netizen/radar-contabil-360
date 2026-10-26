@@ -28,6 +28,13 @@
     }
     d.showModal();
   }
+  // vídeo: o botão grande dá o play com som; os controles do navegador cuidam do resto
+  const vid = $('videoSv'), play = $('videoPlay');
+  if (vid && play) {
+    play.addEventListener('click', () => { vid.play().catch(() => {}); });
+    vid.addEventListener('play', () => { play.hidden = true; });
+    vid.addEventListener('ended', () => { play.hidden = false; });
+  }
   try { if (window.SVMascote) $('vero').innerHTML = window.SVMascote.svg('leitor', 'pronto', 92); } catch (_) { /* opcional */ }
 
   // máscara simples de WhatsApp
