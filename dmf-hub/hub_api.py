@@ -98,6 +98,8 @@ async def archive_file(req:Request):
   confirmed=str(form.get('confirm_scope') or '')=='true'
   meta=process(raw,f.filename or '',kind)['metadata']
   with _db() as db:
+   from acesso_empresas_v301 import exige_empresa
+   exige_empresa(req, company_id)
    cnpj=_require_company(db,company_id,cnpj,name)
    _meta_agrees(meta,cnpj,name,kind)
    if 'CONSOLIDADO' in str(meta.get('scope','')) and not confirmed:
