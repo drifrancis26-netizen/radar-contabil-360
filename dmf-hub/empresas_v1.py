@@ -31,6 +31,9 @@ def companies(req: Request):
                 if at and at > ultima.get(cid, ''):
                     ultima[cid] = at
     out = []
+    from acesso_v301 import permitidas      # v3.0.1: membro vê só as empresas liberadas
+    p = permitidas(req)
+    rows = [r for r in rows if p is None or r[0] in p]
     for cid, cnpj, name, created in rows:
         m = meta.get(cid, ('', ''))
         p = plano.get(cid)

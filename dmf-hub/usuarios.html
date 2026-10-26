@@ -18,7 +18,7 @@
   <h1>Usuários e acessos</h1>
   <section class="us-card" id="cardNovo" hidden aria-labelledby="tNovo">
     <h2 id="tNovo">Novo usuário</h2>
-    <p class="small muted">Todos os usuários veem todas as empresas do escritório. Informe uma senha provisória e passe-a pessoalmente: no primeiro acesso a pessoa cria a própria senha.</p>
+    <p class="small muted">Administradores veem todas as empresas. A equipe vê as empresas que você liberar (botão <b>Empresas</b>) e as que ela mesma cadastrar. Informe uma senha provisória e passe-a pessoalmente: no primeiro acesso a pessoa cria a própria senha.</p>
     <form class="us-form" id="fNovo">
       <label>Nome<input id="nNome" required maxlength="120" autocomplete="off"></label>
       <label>E-mail<input id="nEmail" type="email" required autocomplete="off"></label>
@@ -48,6 +48,25 @@
     <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
   </section>
 </main>
+<dialog id="dEmp" class="us-dlg" aria-labelledby="dEmpT">
+  <h2 id="dEmpT">Empresas</h2>
+  <p class="small muted">Marque as empresas que esta pessoa pode abrir. As que ela mesma cadastrar continuam liberadas até você desmarcar.</p>
+  <div class="us-emp-acoes"><button type="button" class="btn ghost small" id="dEmpTodas">Marcar todas</button><button type="button" class="btn ghost small" id="dEmpNenhuma">Desmarcar todas</button></div>
+  <div id="dEmpL" class="us-emp-lista"></div>
+  <p class="us-msg err" id="dEmpM" role="alert"></p>
+  <div class="us-emp-acoes fim"><button type="button" class="btn ghost" id="dEmpX">Cancelar</button><button type="button" class="btn primary" id="dEmpOk">Salvar</button></div>
+</dialog>
+<style>
+.us-dlg{border:0;border-radius:16px;padding:24px;width:min(560px,calc(100% - 32px));box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
+.us-dlg::backdrop{background:rgba(7,40,48,.5)}
+.us-dlg h2{margin:0 0 6px}
+.us-emp-lista{max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.us-emp{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line,#e5e1d8);border-radius:10px;cursor:pointer}
+.us-emp input{margin-top:3px;width:16px;height:16px}
+.us-emp small{display:block;color:var(--muted,#5d6c72)}
+.us-emp-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.us-emp-acoes.fim{justify-content:flex-end;margin-top:8px}
+</style>
 <script>
 (function () {
   'use strict';
@@ -71,13 +90,14 @@
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
     $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
-      <td><div class="acoes"><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="senha">Nova senha</button>
+      <td><div class="acoes">${u.papel === 'admin' ? '' : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button>`}<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="senha">Nova senha</button>
       <button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button></div></td></tr>`).join('');
     $('acessos').innerHTML = d.acessos.map(a => `<tr><td>${quando(a.em)}</td><td>${esc(a.email)}</td><td>${esc(EV[a.evento] || a.evento)}</td><td>${esc(a.ip)}</td></tr>`).join('');
   }
   $('lista').addEventListener('click', async e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     try {
+      if (b.dataset.a === 'empresas') return abrirEmpresas(b.dataset.u);
       if (b.dataset.a === 'senha') {
         const s = prompt('Senha provisória (mín. 10 caracteres). A pessoa cria a própria senha no próximo acesso:'); if (!s) return;
         await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u), { method: 'POST', json: { senha: s } });
@@ -89,6 +109,25 @@
       carregar();
     } catch (er) { msg($('mLista'), er.message); }
   });
+  // v3.0.1: empresas que cada pessoa da equipe enxerga
+  const dlg = $('dEmp');
+  async function abrirEmpresas(uid) {
+    const d = await api('/api/v21/usuarios/' + encodeURIComponent(uid) + '/empresas');
+    $('dEmpT').textContent = 'Empresas de ' + d.usuario.nome;
+    $('dEmpL').innerHTML = d.empresas.length ? d.empresas.map(e => `<label class="us-emp"><input type="checkbox" value="${esc(e.id)}" ${e.liberada ? 'checked' : ''}>
+      <span><b>${esc(e.nome)}</b><small>${esc(e.cnpj)}${e.origem === 'criou' ? ' · cadastrada por esta pessoa' : ''}</small></span></label>`).join('')
+      : '<p class="small muted">Nenhuma empresa cadastrada ainda.</p>';
+    $('dEmpM').textContent = ''; dlg.dataset.u = uid; dlg.showModal();
+  }
+  $('dEmpTodas').onclick = () => $('dEmpL').querySelectorAll('input').forEach(i => { i.checked = true; });
+  $('dEmpNenhuma').onclick = () => $('dEmpL').querySelectorAll('input').forEach(i => { i.checked = false; });
+  $('dEmpX').onclick = () => dlg.close();
+  $('dEmpOk').onclick = async () => {
+    const ids = [...$('dEmpL').querySelectorAll('input:checked')].map(i => i.value);
+    try { await api('/api/v21/usuarios/' + encodeURIComponent(dlg.dataset.u) + '/empresas', { method: 'POST', json: { empresas: ids } });
+      dlg.close(); msg($('mLista'), `Acesso atualizado: ${ids.length} empresa(s) liberada(s).`, true); }
+    catch (er) { $('dEmpM').textContent = er.message; }
+  };
   $('fNovo').addEventListener('submit', async e => {
     e.preventDefault();
     try {

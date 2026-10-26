@@ -331,9 +331,13 @@ def carteira(req: Request):
     """Andamento do fechamento mais recente de cada empresa (tela Empresas)."""
     _local(req, False)
     out = {}
+    from acesso_v301 import permitidas      # v3.0.1
+    p = permitidas(req)
     with _db() as db:
         _schema(db)
         for (cid,) in _q(db, 'SELECT company_id FROM companies'):
+            if p is not None and cid not in p:
+                continue
             try:
                 comps = competencias(db, cid)
                 if not comps:

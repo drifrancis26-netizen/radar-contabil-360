@@ -189,6 +189,8 @@ def list_companies(req:Request):
     _local(req,False)
     with _db() as db:
         rows=db.execute('SELECT company_id,cnpj,name,created_at FROM companies ORDER BY name').fetchall()
+    from acesso_v301 import permitidas      # v3.0.1: membro vê só as empresas liberadas
+    p=permitidas(req);rows=[r for r in rows if p is None or r[0] in p]
     return {'companies':[dict(zip(('id','cnpj','name','created_at'),x)) for x in rows]}
 
 def source_tables(db):

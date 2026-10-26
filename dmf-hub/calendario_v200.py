@@ -238,6 +238,14 @@ def calendario(req: Request, de: str = '', ate: str = ''):
     with _db() as db:
         itens = montar(db, d0, d1, hoje)
         obr = _obrigacoes(db)
+    from acesso_v301 import permitidas      # v3.0.1: membro vê só as empresas liberadas
+    p = permitidas(req)
+    if p is not None:
+        for it in itens:
+            it['empresas'] = [e for e in it['empresas'] if e['id'] in p]
+            it['pendentes'] = sum(1 for x in it['empresas'] if not x['status'])
+            it['atrasada'] = it['atrasada'] and it['pendentes'] > 0
+        itens = [it for it in itens if it['empresas']]
     with _db() as db:
         inicio = db.execute("SELECT valor FROM cal_meta_v200 WHERE chave='inicio'").fetchone()[0]
     return {'hoje': hoje.isoformat(), 'inicio': inicio, 'de': d0.isoformat(), 'ate': d1.isoformat(), 'itens': itens,

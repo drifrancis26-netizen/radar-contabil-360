@@ -124,12 +124,21 @@ async def safety(request:Request,call_next):
         from fastapi.responses import RedirectResponse
         volta=request.url.path+(('?'+request.url.query) if request.url.query else '')
         return RedirectResponse('/entrar?volta='+quote(volta,safe=''),status_code=303,headers={'Cache-Control':'no-store'})
+    liberar_depois=None
+    if servidor and _u and not _SV.livre(request.url.path):
+        # v3.0.1: membro da equipe só enxerga as empresas liberadas pelo administrador e as que ele cadastrou
+        import acesso_v301 as _AC
+        recusa,liberar_depois=await _AC.checar(request,_u)
+        if recusa is not None:return recusa
     if request.method in ('POST','PUT','PATCH'):
         try: content_len=int(request.headers.get('content-length','0'))
         except ValueError: return JSONResponse({'detail':'Tamanho inválido'},status_code=400)
         if content_len>MAX_MULTIPART_BYTES:
             return JSONResponse({'detail':'Limite total de upload excedido'},status_code=413)
     resp=await call_next(request)
+    if liberar_depois:
+        import acesso_v301 as _AC
+        _AC.depois(liberar_depois,_u,resp.status_code)
     resp.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
                           'Cache-Control':'no-store','X-Frame-Options':'DENY',
                           'Cross-Origin-Resource-Policy':'same-origin'})
@@ -558,6 +567,8 @@ app.include_router(calendario_v200_router)
 from ensinar_v202 import router as ensinar_v202_router     # v2.0.2: ensinar a ler um arquivo que falhou
 app.include_router(ensinar_v202_router)
 app.include_router(_SV.router)                                # v2.1.0: login e usuários (modo servidor)
+from acesso_v301 import router as _acesso_router                    # v3.0.1: empresas que cada usuário enxerga
+app.include_router(_acesso_router)
 
 
 @app.get('/entrar')
