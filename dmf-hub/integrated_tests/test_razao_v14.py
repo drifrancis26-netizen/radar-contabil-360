@@ -361,7 +361,7 @@ def test_concilia_automatico_pela_nota():
     assert g == {'202400000000015': (['d15'], ['c15']), '202400000000016': (['d16'], ['c16a', 'c16b'])}
     sem_nome = [_it('a', 'D', '50.00', 'Venda nf 1234'), _it('b', 'C', '50.00', 'Recebimento nf 1234', '2024-06-01')]
     assert [x['nota'] for x in V.por_nota(sem_nome, {})] == ['1234']                # sem nome nos históricos: vale a nota
-        assert V.por_nota(itens, {'c15': 'x'}) and '202400000000015' not in {x['nota'] for x in V.por_nota(itens, {'c15': 'x'})}
+    assert V.por_nota(itens, {'c15': 'x'}) and '202400000000015' not in {x['nota'] for x in V.por_nota(itens, {'c15': 'x'})}
 
 
 def test_importacao_concilia_pela_nota_e_desfaz(tmp_path, monkeypatch):
