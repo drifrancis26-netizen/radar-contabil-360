@@ -36,7 +36,8 @@ def companies(req: Request):
         p = plano.get(cid)
         out.append({'id': cid, 'cnpj': cnpj, 'name': name, 'created_at': created, 'tax_regime': m[0] or '',
                     'dominio_code': m[1] or '', 'plan_count': p[0] if p else 0, 'last_activity': ultima.get(cid) or (p[1] if p else created)})
-    return {'companies': out}
+    from acesso_empresas_v301 import filtrar_companies
+    return {'companies': filtrar_companies(req, out)}
 
 
 # v1.9.8 — excluir empresa. Antes de apagar, guarda um backup completo (banco + arquivos) em <dados>/exclusoes e
