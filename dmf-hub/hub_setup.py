@@ -83,7 +83,7 @@ def stripped(s):
 def cells_header(row):
     names=[stripped(x) for x in row]
     def col(keys): return next((i for i,x in enumerate(names) if x in keys),-1)
-    return [col(['codigo','codigo reduzido','reduzido']),col(['classificacao','classificacao contabil','classificacao completa']),col(['descricao','nome da conta','conta','descricao da conta']),col(['tipo','natureza','analitica/sintetica','categoria'])]
+    return [col(['codigo','codigo reduzido','reduzido']),col(['classificacao','classificacao contabil','classificacao completa','codigo contabil']),col(['descricao','nome da conta','conta','descricao da conta']),col(['tipo','natureza','analitica/sintetica','categoria','tipo de conta'])]
 
 def normalize_plan(records, src):
     out=[]; codes=set(); classes=set()

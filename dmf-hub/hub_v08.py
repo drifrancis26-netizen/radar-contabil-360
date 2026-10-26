@@ -16,6 +16,8 @@ AMOUNT=r'-?[\d. ]+,\d{2}'
 
 def parse_pdf_plan(raw):
     pages=_pdf_text(raw)
+    from plano_mv_v301 import e_plano_mv, ler_plano_mv     # v3.0.1: plano do MV (SOULMV)
+    if pages and e_plano_mv(pages):return ler_plano_mv(pages,raw)
     if not pages or 'PLANO DE CONTAS' not in '\n'.join(pages).upper():raise ValueError('Não é um Plano de Contas Domínio reconhecido')
     items=[]
     pattern=re.compile(r'^\s*(?:1\s+)?(?P<code>\d{1,7})\s+(?:(?P<synthetic>S)\s+)?(?P<class>\d+(?:\.\d+){0,7})\s+(?P<description>.+?)\s+(?P<degree>[1-9])\s*$')

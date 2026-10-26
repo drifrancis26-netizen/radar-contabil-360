@@ -311,8 +311,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
           <label class="field">Regime<select id="nTax"><option>Lucro Real</option><option>Lucro Presumido</option><option>Simples Nacional</option><option>Outro / confirmar</option></select></label>
           <div class="row-actions"><button class="btn primary">Cadastrar empresa</button>${S.companies.length ? '<button type="button" class="btn ghost" id="cancelNew">Cancelar</button>' : ''}</div>
         </form>` : `<p class="small">${esc(d.company?.name || '')} · CNPJ ${esc(fmtCnpj(d.company?.cnpj))}</p>${exportForm()}`),
-      step('plano', 2, 'Plano de contas da Domínio', st.plano, `
-        ${st.plano ? `<p class="small">Ativo: ${esc(S.cfg?.plan_count || '')} contas. Importe de novo só se o plano mudar.</p>` : '<p class="small muted">PDF "Plano de Contas" da Domínio, CSV ou XLSX. As contas analíticas viram as opções de contrapartida.</p>'}
+      step('plano', 2, 'Plano de contas', st.plano, `
+        ${st.plano ? `<p class="small">Ativo: ${esc(S.cfg?.plan_count || '')} contas. Importe de novo só se o plano mudar.</p>` : '<p class="small muted">PDF "Plano de Contas" da Domínio ou do MV (SOULMV), CSV ou XLSX. As contas analíticas viram as opções de contrapartida.</p>'}
         <div class="row-actions"><label class="btn ghost">Escolher arquivo<input type="file" id="planFile" accept=".pdf,.csv,.xlsx" hidden></label><span id="planStatus" class="small muted"></span></div>`,
         S.cid ? '' : 'Cadastre a empresa primeiro.'),
       step('bancos', 3, 'Contas bancárias', st.bancos, `
@@ -508,7 +508,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     try {
       const f = new FormData(); f.append('file', file);
       const m = (await api(C() + '/plan/inspect', { method: 'POST', body: f })).metadata || {};
-      const rep = (m.classificacoes_repetidas || []).length ? `<span class="plan-warn">${esc(m.warning.replace(/^.*?aprovar\. /, ''))}</span>` : '';
+      const rep = ((m.classificacoes_repetidas || []).length || (m.tipo_corrigido || []).length) ? `<span class="plan-warn">${esc(m.warning.replace(/^.*?aprovar\. /, ''))}</span>` : '';
       st.innerHTML = `${esc(m.count)} contas · ${esc(m.analytics)} analíticas. ${rep}<label class="check inline"><input type="checkbox" id="planOk"> Conferi o plano</label> <button type="button" class="btn primary small" id="planSave" disabled>Salvar plano</button>`;
       $('planOk').onchange = e => { $('planSave').disabled = !e.target.checked; };
       $('planSave').onclick = async () => {
