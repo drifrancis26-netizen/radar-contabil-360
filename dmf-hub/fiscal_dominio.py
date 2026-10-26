@@ -34,9 +34,9 @@ DATA = re.compile(r'^\d{2}/\d{2}/\d{4}$')
 DINHEIRO = re.compile(r'\d{1,3}(?:[ .]\d{3})*,\d{2}')   # v1.9.10: milhar com espaço ou com ponto
 CFOP = re.compile(r'^\d-\d{3}$')
 # Impostos que o comprador RETÉM do fornecedor: o pagamento sai líquido deles.
-RETENCOES = ('FUNRURAL', 'IRRF', 'CSRF', 'ISS RET')
+RETENCOES = ('FUNRURAL', 'IRRF', 'CSRF', 'ISS RET', 'INSS-RET', 'INSS RET')   # v3.0.1: INSS retido
 TIPOS_IMPOSTO = ('ICMS', 'IPI', 'ISS', 'ISS RET', 'DIFALI', 'IRRF', 'CSRF', 'FUNRURAL',
-                 'PIS', 'COFINS', 'CSLL', 'INSS')
+                 'PIS', 'COFINS', 'CSLL', 'INSS', 'INSS-RET', 'INSS RET')
 UFS = {'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR',
        'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO', 'EX'}
 LIMITE_SERIE = {'entradas': 116.0, 'saidas': 112.5}  # x onde começa a coluna de série
@@ -52,7 +52,11 @@ def _iso(br):
 
 def _separa_colados(w):
     """'730,00ISS' vem colado no PDF: separa o valor do tipo de imposto."""
-    m = re.fullmatch(r'(\d[\d.,]*)([A-Za-zÇç]{2,})', w['text'])   # v3.0.1: também '15.024,45ISS'
+    d = re.fullmatch(r'(\d{1,9})(\d{2}/\d{2}/\d{4})', w['text'])
+    if d:   # v3.0.1: código do lançamento colado na data ("901/08/2026" = lançamento 9 de 01/08/2026)
+        corte = w['x0'] + (w['x1'] - w['x0']) * len(d.group(1)) / len(w['text'])
+        return [dict(w, text=d.group(1), x1=corte), dict(w, text=d.group(2), x0=corte)]
+    m = re.fullmatch(r'(\d[\d.,]*)([A-Za-zÇç]{2,}(?:-[A-Za-zÇç]+)*)', w['text'])   # v3.0.1: '15.024,45ISS', '106,85INSS-RET'
     if not m:
         return [w]
     num, tip = m.groups()
@@ -91,7 +95,7 @@ def _dinheiro_da_linha(tokens, x_min=0):
 
 def _tipo_do_imposto(tokens):
     txt = ' '.join(w['text'] for w in sorted(tokens, key=lambda w: w['x0'])
-                   if re.fullmatch(r'[A-Za-zÇç]+', w['text']) and w['x0'] > 0)
+                   if re.fullmatch(r'[A-Za-zÇç]+(?:-[A-Za-zÇç]+)*', w['text']) and w['x0'] > 0)
     up = txt.upper()
     for t in sorted(TIPOS_IMPOSTO, key=len, reverse=True):
         if re.search(r'(?<![A-Z])' + re.escape(t) + r'(?![A-Z])', up):
@@ -121,8 +125,9 @@ class _Retrato:
     caracteres da coluna Nota/Série e o texto da 1ª página). Pode ser gerado em outro
     processo e é o que permite ler as páginas em paralelo."""
 
-    def __init__(self, palavras, chars, texto=''):
+    def __init__(self, palavras, chars, texto='', blocos=None):
         self._palavras, self.chars, self._texto = palavras, chars, texto
+        self.blocos = blocos or []
 
     def extract_words(self, **kw):
         return self._palavras
@@ -135,7 +140,45 @@ def _retratar(page, primeira=False):
     chave = ('text', 'x0', 'x1', 'top')
     palavras = [{k: w[k] for k in chave} for w in page.extract_words(use_text_flow=True)]
     chars = [{'text': c['text'], 'x0': c['x0'], 'top': c['top']} for c in page.chars if 80 <= c['x0'] <= 150]   # v3.0.1: serviços
-    return _Retrato(palavras, chars, (page.extract_text() or '') if primeira else '')
+    return _Retrato(palavras, chars, (page.extract_text() or '') if primeira else '', _blocos(page))
+
+
+def _blocos(page):
+    """v3.0.1: campos na ordem em que a Domínio os desenha (o nome inteiro, depois cada valor). Quando um nome longo
+    é impresso por cima das colunas de valor, as palavras se misturam ("G0,E0R0AL"), mas cada campo continua sendo
+    um bloco contínuo de caracteres no PDF."""
+    out, atual, prev = [], None, None
+    for c in page.chars:
+        novo = (prev is None or abs(c['top'] - prev['top']) > 1.5 or c['x0'] < prev['x1'] - 0.5 or c['x0'] - prev['x1'] > 1.5)
+        if novo:
+            atual = {'text': '', 'x0': c['x0'], 'x1': c['x1'], 'top': c['top']}
+            out.append(atual)
+        atual['text'] += c['text']; atual['x1'] = c['x1']; prev = c
+    for b in out:
+        b['text'] = b['text'].strip()
+    return [b for b in out if b['text']]
+
+
+_VALOR_BLOCO = re.compile(r'\d{1,3}(?:[ .]\d{3})*,\d{2}|\d+,\d{2}')
+
+
+def _linha_por_blocos(page, top):
+    """Lê a linha da nota pelos blocos (ver _blocos). Só devolve algo se cada coluna tiver exatamente o que se espera;
+    senão a linha continua bloqueando a importação."""
+    bl = [b for b in getattr(page, 'blocos', []) if abs(b['top'] - top) <= 2.5 and b['x0'] >= 6]
+    dinheiro = lambda b: _VALOR_BLOCO.fullmatch(b['text'])
+    valor = [b for b in bl if 320 <= b['x0'] < 352 and dinheiro(b)]
+    direita = sorted((b for b in bl if b['x0'] >= 395 and dinheiro(b)), key=lambda b: b['x0'])
+    cfop = [b for b in bl if 255 <= b['x0'] < 292 and CFOP.match(b['text'])]
+    nome = [b for b in bl if 185 <= b['x0'] < 200 and re.search(r'[A-Za-zÀ-ÿ]', b['text'])]
+    if len(valor) != 1 or len(direita) != 5 or len(cfop) != 1 or len(nome) != 1:
+        return None
+    ac = next((b['text'] for b in bl if 278 <= b['x0'] < 300 and re.fullmatch(r'\d{3,5}', b['text'])), '')
+    uf = next((b['text'] for b in bl if 295 <= b['x0'] < 320 and b['text'] in UFS), '')
+    cod = next((b['text'] for b in bl if 165 <= b['x0'] < 188 and re.fullmatch(r'\d+', b['text'])), '')
+    tipo = next((b['text'].upper() for b in bl if 350 <= b['x0'] < 395 and re.fullmatch(r'[A-Za-zÇç]+(?:[ -][A-Za-zÇç]+)*', b['text'])), '')
+    return {'vals': [_dec(valor[0]['text'])] + [_dec(b['text']) for b in direita], 'cfop': cfop[0]['text'], 'ac': ac,
+            'uf': uf, 'nome': nome[0]['text'], 'cod': cod, 'tipo': tipo if tipo in TIPOS_IMPOSTO else ''}
 
 
 # v1.9.4: relatórios do ano inteiro passam de 500 páginas (SC AGRO: 571 páginas, 55 MB). O pdfplumber guarda
@@ -210,6 +253,7 @@ def parse_paginas(paginas):
     total_geral = None
     total_geral_impostos = {}
     problemas = []
+    sobrepostas = []
 
     for pno, page in enumerate(pdf.pages, 1):
         for top, toks in _linhas(page):
@@ -249,8 +293,11 @@ def parse_paginas(paginas):
                 continue
 
             # --- linha de nota? (código do lançamento + data) ---
-            datas = [w for w in toks if DATA.match(w['text']) and 20 <= w['x0'] <= 60]
-            codigos = [w for w in toks if re.fullmatch(r'\d+', w['text']) and w['x0'] < 20]
+            datas = [w for w in toks if DATA.match(w['text']) and 15 <= w['x0'] <= 60]   # v3.0.1: 15 (data descolada do código)
+            # v3.0.1: o código é alinhado à direita, colado na data; com 1 dígito começa em x≈22 (antes exigia x<20
+            # e o lançamento sumia — o total do fornecedor ficava sem a nota). O "1" da margem (x<6) não é código.
+            codigos = [w for w in toks if re.fullmatch(r'\d+', w['text']) and 6 <= w['x0'] and datas
+                       and w['x1'] <= datas[0]['x0'] + 0.5]
             if datas and codigos:
                 nota_num, serie = _nota_serie(page, top, tipo)
                 esp = [w['text'] for w in toks if 150 <= w['x0'] <= 166 and re.fullmatch(r'\d{2}', w['text'])]
@@ -288,6 +335,13 @@ def parse_paginas(paginas):
                 tipo_imp = _tipo_do_imposto([w for w in toks if w['x0'] >= 350])
                 falta = [k for k, v in (('data', datas), ('codigo', codigos), ('nota', nota_num),
                                         ('cfop', cfop), ('valores', len(vals) >= 6 and vals)) if not v]
+                if falta:
+                    alt = _linha_por_blocos(page, top)
+                    if alt:          # v3.0.1: nome longo impresso por cima das colunas
+                        vals, cfop, ac, uf, nome_parte, tipo_imp = alt['vals'], alt['cfop'], alt['ac'], alt['uf'], alt['nome'], alt['tipo']
+                        cod_parte = alt['cod'] or cod_parte
+                        sobrepostas.append(f'p{pno} lançamento {codigos[0]["text"]}')
+                        falta = [k for k, v in (('nota', nota_num),) if not v]
                 if falta:
                     problemas.append(f'p{pno} lançamento {codigos[0]["text"]}: faltou {", ".join(falta)}')
                     atual = None
@@ -358,7 +412,9 @@ def parse_paginas(paginas):
         'count': len(notas), 'zeradas': sum(1 for n in notas if n['zerada']),
         'total_geral': str(total_geral), 'soma_notas': str(soma),
         'blocos_conferidos': len(blocos),
-        'warnings': [
+        'linhas_sobrepostas': len(sobrepostas),
+        'warnings': ([f'{len(sobrepostas)} notas com nome longo impresso por cima das colunas foram lidas campo a campo '
+                      f'e conferidas pelos totais impressos (ex.: {sobrepostas[0]}).'] if sobrepostas else []) + [
             'Data = data de entrada/saída lançada na Domínio; não é a data de emissão nem de pagamento.',
             'Relatório fiscal comprova a operação, não a liquidação. Vínculo com o financeiro é sugestão.',
         ],
