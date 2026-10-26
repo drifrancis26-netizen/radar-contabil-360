@@ -35,6 +35,12 @@
     const sc = document.createElement('script'); sc.src = '/assets/conta.js'; sc.defer = true; document.head.appendChild(sc); }
   if (!el) return;
   const active = el.dataset.active;
+  // v3.0.1: "?" ajuda de tela (conteúdo em ajuda_conteudo.js; telas sem conteúdo não mostram o botão)
+  if (!window.SV_AJUDA_CARREGANDO) { window.SV_AJUDA_CARREGANDO = 1;
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/ajuda.css'; document.head.appendChild(l);
+    const c = document.createElement('script'); c.src = '/assets/ajuda_conteudo.js';
+    c.onload = () => { const a = document.createElement('script'); a.src = '/assets/ajuda.js'; document.head.appendChild(a); };
+    document.head.appendChild(c); }
   el.className = 'appbar';
   // botão claro/escuro (theme.js guarda a escolha neste computador)
   const SUN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';

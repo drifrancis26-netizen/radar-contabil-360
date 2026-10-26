@@ -1,0 +1,128 @@
+/* Saldovera v3.0.1 — conteúdo da ajuda de tela ("?"). Uma entrada por tela (data-active da barra).
+   Cada item: nome (como aparece na tela), texto (uma ou duas frases), sel (seletor CSS para "mostrar na tela"),
+   abrir (seletor a clicar antes, se o controle estiver escondido) e quando (se o controle só aparece em certa situação).
+   Use **negrito** no texto. Ao mudar uma tela, ajuste aqui. */
+window.SV_AJUDA = {
+
+  conciliar: {
+    titulo: 'Conciliação e lançamentos',
+    serve: 'Transforma o extrato do banco em **lançamentos contábeis prontos para a Domínio**. O Saldovera confronta o extrato com o relatório financeiro, sugere a contrapartida de cada movimento (cliente, fornecedor, regra, folha…) e você aprova. Só o que você aprova vai para o arquivo.',
+    passos: [
+      'Na primeira vez, faça a **Configuração da empresa**: plano de contas, contas bancárias, notas da Domínio e contrapartidas padrão.',
+      'Escolha a **conta bancária** e o **mês**.',
+      'Importe o **extrato** e o **relatório financeiro** do mês (ou use **Importar arquivos do mês** para vários de uma vez).',
+      'Confira o **Fechamento**: saldo inicial + movimento tem de dar o saldo do banco.',
+      'Na aba **Lançamentos**, revise as sugestões, escolha a conta do que ficou sem contrapartida e **aprove**.',
+      'Baixe o **Arquivo Domínio** e importe na Domínio.'
+    ],
+    regras: [
+      'Nada é aprovado sozinho: toda sugestão (cliente, fornecedor, regra, memória, folha, sócio, IA) só entra no arquivo depois de **Aprovar**.',
+      'Arquivo que não fecha com os próprios totais é **bloqueado** na importação: nada é gravado.',
+      'Lançamento do financeiro que não aparece no extrato do banco **não pode ser exportado**.',
+      'No **Desmembrar**, a soma das partes tem de ser igual ao valor do banco, ao centavo.'
+    ],
+    secoes: [
+      { titulo: 'Topo da tela', itens: [
+        { nome: 'Conta', sel: '#bankAccount', texto: 'Escolhe a conta bancária em que você está trabalhando. Extrato, financeiro e lançamentos abaixo são sempre desta conta.' },
+        { nome: 'Configuração', sel: '#btnCfg', texto: 'Abre ou fecha a configuração da empresa (passos 1 a 7). Depois de pronta, ela fica recolhida.' }
+      ] },
+      { titulo: 'Contas do mês', texto: 'Visão de todas as contas bancárias da empresa no mês escolhido.', itens: [
+        { nome: 'Mês', sel: '#ctMes', texto: 'Muda o mês mostrado nos cartões.' },
+        { nome: 'Cartão da conta', sel: '.ct-card', texto: '**Fecha com o banco** (verde) = arquivo pronto; **Extrato + financeiro** = em andamento; diferença em destaque = algo não bate. Os números são: **total** de lançamentos, **com conta** (o motor achou a contrapartida) e **aprovados**. Clique para abrir a conta.' },
+        { nome: 'Importar arquivos do mês', sel: 'label:has(#ctFiles)', texto: 'Solte de uma vez extratos e financeiros de várias contas: o Saldovera descobre de qual conta é cada arquivo e mostra antes de gravar.' },
+        { nome: 'Recolher / Mostrar', sel: '#ctToggle', texto: 'Esconde os cartões para ganhar espaço.' }
+      ] },
+      { titulo: 'Arquivos do mês', itens: [
+        { nome: 'Extrato bancário', sel: '#slot-bank', texto: 'PDF ou OFX do banco. A lista mostra os extratos já salvos; **Importar extrato** lê um novo e mostra uma prévia antes de salvar; **Excluir** apaga o escolhido.' },
+        { nome: 'Relatório financeiro', sel: '#slot-finance', texto: 'Contas pagas e recebidas do sistema do cliente (Gerente MAX, MV, planilha…). É dele que vêm o nome da pessoa e a descrição de cada movimento.' },
+        { nome: 'Não tenho o extrato: usar só o financeiro', sel: '#btnSoFin', quando: 'quando há financeiro e falta o extrato', texto: 'Trabalha só com o financeiro. Para provar que ele fecha com o banco, você informa o saldo final do banco.' },
+        { nome: 'Avisos do leitor', sel: '#slot-bank details.more, #slot-finance details.more', quando: 'quando o leitor tem algo a dizer sobre o arquivo', texto: 'Observações da leitura do arquivo (linhas ignoradas, estornos, período). Vale abrir quando algo não bater.' }
+      ] },
+      { titulo: 'Fechamento do mês', itens: [
+        { nome: 'Prova do arquivo', sel: '#closing', quando: 'depois de importar extrato e financeiro', texto: 'Saldo inicial + movimento do mês = saldo do banco. Se a diferença não for zero, o arquivo da Domínio não fecha.' },
+        { nome: 'Barra colorida', sel: '#meter', quando: 'depois de importar extrato e financeiro', texto: 'Quanto do mês já tem contrapartida, por origem: transferência, cliente/fornecedor, regra ou memória, folha/sócio/IA, escolhida por você e sem contrapartida (cinza).' },
+        { nome: 'Investigar a diferença', sel: '#btnInvestigar', quando: 'quando o extrato e o financeiro não fecham', texto: 'O agente compara financeiro e extrato e aponta data trocada, sinal invertido, valor digitado errado e lançamentos agrupados.' }
+      ] },
+      { titulo: 'Lançamentos', texto: 'Cada linha é um movimento do banco com a conta de débito e de crédito. Uma das contas é sempre a do banco.', itens: [
+        { nome: 'Lançamentos / Pendências do confronto', sel: '#tabs', quando: 'depois de importar os arquivos', texto: '**Lançamentos** é onde você aprova. **Pendências do confronto** lista o que está só no banco ou só no financeiro, e os lotes do dia (vários pagamentos num débito só).' },
+        { nome: 'Buscar', sel: '#search', quando: 'depois de importar os arquivos', texto: 'Filtra por descrição, pessoa ou valor.' },
+        { nome: 'Filtros', sel: '[data-lf]', quando: 'na aba Lançamentos', texto: '**Sem contrapartida**: falta escolher a conta. **Confiança alta**: sugestões mais seguras. **Sugeridos a aprovar**: têm conta, faltam você aprovar. **Aprovados**: já vão para o arquivo.' },
+        { nome: 'Agrupado / Linha a linha', sel: '[data-view]', quando: 'na aba Lançamentos', texto: '**Agrupado** junta movimentos parecidos (mesma pessoa ou histórico) para aprovar vários de uma vez. **Linha a linha** mostra um por um.' },
+        { nome: 'Por quê', sel: 'td.why .tag', quando: 'na aba Lançamentos', texto: 'De onde veio a sugestão: Cliente, Fornecedor, Regra, Memória (você já aprovou igual antes), Transferência, Folha, Sócio, IA ou Sem contrapartida. Ao lado, a confiança.' },
+        { nome: 'Campo Conta', sel: 'input[id^="ct"][data-acct]', quando: 'em lançamento sem contrapartida', texto: 'Digite o código reduzido ou o nome da conta e escolha na lista. **Enter** aprova. Se a conta foi criada na Domínio e não está no plano, a lista oferece incluí-la.' },
+        { nome: 'Aprovar', sel: '[data-one], [data-save]', quando: 'em lançamento ainda não aprovado', texto: 'Aprova o lançamento com a conta mostrada. Depois de mudar a conta, o Saldovera oferece usar a mesma conta nos parecidos e criar uma regra.' },
+        { nome: 'Desmembrar', sel: '[data-split]', quando: 'em lançamento ainda não aprovado', texto: 'Divide um movimento em várias contas, sempre contra o banco. Ex.: guia de 10.000 = 8.000 de INSS + 2.000 de IRRF. Só aprova quando a soma fecha com o banco.' },
+        { nome: 'Desaprovar', sel: '[data-unapprove]', quando: 'em lançamento aprovado', texto: 'Tira o lançamento do arquivo e volta para a sugestão do motor.' },
+        { nome: 'Aprovar todos com conta', sel: '#approveReady', quando: 'na aba Lançamentos', texto: 'Aprova de uma vez tudo deste filtro que já tem conta. Use depois de conferir as sugestões.' },
+        { nome: 'Seleção e Preencher', sel: '#lpAll', quando: 'na aba Lançamentos', texto: 'Marque várias linhas para **Preencher** a mesma conta em todas, **Aprovar** ou **Desaprovar** juntas.' },
+        { nome: 'Desfazer última aprovação', sel: '#undoLast, .kbd-hint', quando: 'logo depois de aprovar', texto: 'Volta a última aprovação (também com Ctrl+Z). Atalhos: ↑ ↓ andar, Espaço selecionar, A aprovar, C conta.' },
+        { nome: 'Regras da empresa', sel: 'details.rules-box', quando: 'na aba Lançamentos', texto: 'Regras criadas ao aprovar ("TARIFA" → Despesas bancárias…). Valem para os próximos meses; dá para apagar aqui.' }
+      ] },
+      { titulo: 'Exportar e falar com o cliente', itens: [
+        { nome: 'Arquivo Domínio', sel: '[data-export="dominio"]', quando: 'na aba Lançamentos', texto: 'Baixa o TXT dos lançamentos aprovados no leiaute de importação da Domínio. Lançamento aprovado com alerta precisa ser revisto antes.' },
+        { nome: 'Planilha dos aprovados (CSV)', sel: '[data-export="csv"]', quando: 'na aba Lançamentos', texto: 'Os mesmos lançamentos em planilha, para conferir ou arquivar.' },
+        { nome: 'Planilha para o cliente', sel: '[data-export="pendencias"]', quando: 'quando há lançamentos sem contrapartida', texto: 'Gera um Excel com o que ficou sem contrapartida. O cliente preenche as colunas em amarelo e devolve.' },
+        { nome: 'Importar resposta', sel: 'label:has(#clientReply)', quando: 'quando há lançamentos sem contrapartida', texto: 'Lê a planilha devolvida pelo cliente: a descrição dele aparece em cada lançamento. Você ainda escolhe a conta.' },
+        { nome: 'Mensagem ao cliente', sel: '[data-ag="mensagem"]', quando: 'quando há lançamentos sem contrapartida', texto: 'Rascunho de mensagem pedindo ao cliente o que falta.' },
+        { nome: 'Sugerir contas (IA) e Revisar', sel: '[data-ag="classificar"], [data-ag="revisar"]', quando: 'na aba Lançamentos, com IA configurada em Agentes', texto: '**Sugerir contas** pede à IA a conta dos grupos sem contrapartida (você aprova). **Revisar** aponta o que parece errado antes de exportar.' }
+      ] },
+      { titulo: 'Configuração da empresa', texto: 'Feita uma vez por empresa. Os passos concluídos ganham um ✓.', itens: [
+        { nome: '1. Empresa', sel: '[data-step="empresa"]', abrir: '#btnCfg', texto: 'CNPJ, razão social e os dados do arquivo da Domínio (código da empresa na Domínio, usuário).' },
+        { nome: '2. Plano de contas', sel: '[data-step="plano"]', abrir: '#btnCfg', texto: 'Importe o plano da Domínio (PDF, CSV ou XLSX), confira e salve. Só contas analíticas recebem lançamento.' },
+        { nome: '3. Contas bancárias', sel: '[data-step="bancos"]', abrir: '#btnCfg', texto: 'Cada conta com banco, agência, número e o **código reduzido** da conta contábil do banco.' },
+        { nome: '4. Notas da Domínio', sel: '[data-step="notas"]', abrir: '#btnCfg', texto: 'Acompanhamento de Entradas, Saídas e Serviços: é com eles que o motor sabe quem é cliente e quem é fornecedor. Pode ser o ano inteiro.' },
+        { nome: '5. Contrapartidas padrão', sel: '[data-step="contas"]', abrir: '#btnCfg', texto: 'Conta de clientes, de fornecedores (única ou uma por pessoa) e a conta transitória para transferências entre contas da empresa.' },
+        { nome: '6. Documentos adicionais', sel: '[data-step="folha"]', abrir: '#btnCfg', texto: 'Relatório de líquidos da folha: a saída do banco que bate com um funcionário ou com o total da folha recebe a sugestão "Folha".' },
+        { nome: '7. Sócios', sel: '[data-step="socios"]', abrir: '#btnCfg', texto: 'PIX ou TED com um sócio vira sugestão "Sócio". Defina a conta de entrada e de saída de cada um.' }
+      ] }
+    ]
+  },
+
+  razao: {
+    titulo: 'Conciliador de Razão',
+    serve: 'Concilia uma conta do Razão da Domínio (clientes, fornecedores, adiantamentos, transitória): **débitos de um lado, créditos do outro**. O que sobra em aberto é a composição do saldo, que sai em Excel para conferir ou mandar ao cliente.',
+    passos: [
+      'Na Domínio: **Relatórios › Contabilidade › Razão**, escolha a conta e o período e salve em PDF.',
+      'Clique em **Importar Razão**. A leitura confere cada lançamento com o saldo do relatório; se não fechar, nada é gravado.',
+      'O que tem **mesma data e mesmo valor** dos dois lados é conciliado sozinho. Veja as **Sugestões** (mesmo valor em datas próximas).',
+      'Para o resto, marque lançamentos dos dois lados e clique em **Conciliar**.',
+      'O que ficar em aberto: anote a situação de cada um e baixe o **Excel em aberto**.'
+    ],
+    regras: [
+      'Conciliação automática só com **mesma data e mesmo valor**; o resto é sugestão ou escolha sua.',
+      'Conciliar com diferença exige uma justificativa (desconto, juros, tarifa…).',
+      'Nada aqui altera a Domínio: é conferência do saldo da conta.'
+    ],
+    secoes: [
+      { titulo: 'Topo da tela', itens: [
+        { nome: 'Conta', sel: '#selConta', quando: 'quando há mais de um Razão importado', texto: 'Troca entre as contas já importadas desta empresa.' },
+        { nome: 'Importar Razão', sel: '#btnImport, #btnImport2', texto: 'Lê o PDF do Razão de uma conta. Reimportar a mesma conta com um período maior (mais meses) mantém o que já foi conciliado.' },
+        { nome: 'Excel em aberto', sel: '#btnXlsx', quando: 'depois de importar um Razão', texto: 'Planilha com a composição do saldo: cada lançamento em aberto, com a anotação e a situação.' },
+        { nome: 'Mais', sel: '#btnMore', quando: 'depois de importar um Razão', texto: '**Conciliar automáticos de novo**, **Desfazer conciliações automáticas**, **Marcar conta como revisada**, **Histórico desta conta** e **Excluir este Razão**.' }
+      ] },
+      { titulo: 'Resumo da conta', itens: [
+        { nome: 'Saldo anterior, Débitos, Créditos, Saldo final', sel: '#nAnt', quando: 'depois de importar um Razão', texto: 'Os números do próprio relatório da Domínio.' },
+        { nome: 'Saldo em aberto', sel: '#nOpen', quando: 'depois de importar um Razão', texto: 'O que ainda não foi conciliado: saldo anterior não abatido + débitos em aberto − créditos em aberto. Quando a conta está toda conciliada, é igual ao saldo final.' },
+        { nome: 'Barra de andamento', sel: '.lh-prog', quando: 'depois de importar um Razão', texto: 'Quantos lançamentos já foram conciliados.' }
+      ] },
+      { titulo: 'Filtros e busca', itens: [
+        { nome: 'Em aberto / Conciliados / Todos', sel: '#segShow', quando: 'depois de importar um Razão', texto: 'Escolhe o que aparece nas duas listas.' },
+        { nome: 'Período e situação', sel: '#selMes, #selSit', quando: 'depois de importar um Razão', texto: 'Mostra só um mês, ou só os lançamentos com certa anotação (aguardando o cliente, em análise, ajustar na Domínio, justificado).' },
+        { nome: 'Buscar nos dois lados', sel: '#q', quando: 'depois de importar um Razão', texto: 'Palavras do histórico, número ou valor. **1.500,00** acha o valor exato; **1500** acha de 1.500,00 a 1.500,99; **>5000**, **<100** e **1000-2000** são faixas. Atalho: tecla **/**.' },
+        { nome: 'Busca de cada lado', sel: '#qD, #qC', quando: 'depois de importar um Razão', texto: 'A mesma busca, só nos débitos ou só nos créditos.' },
+        { nome: 'Por pessoa', sel: '#btnPes', quando: 'depois de importar um Razão', texto: 'Saldo em aberto agrupado por cliente ou fornecedor (lido do histórico), com a idade. Clique numa pessoa para filtrar.' },
+        { nome: 'Sugestões', sel: '#btnSug', quando: 'quando há pares de mesmo valor em datas próximas', texto: 'Pares de mesmo valor em datas próximas. Já vêm marcados os mais seguros (mesma data ou mesmo nome no histórico); confira e concilie de uma vez.' },
+        { nome: 'Compacto', sel: '#btnDens', quando: 'depois de importar um Razão', texto: 'Uma linha por lançamento: cabe quase o dobro na tela. Fica lembrado neste computador.' }
+      ] },
+      { titulo: 'Conciliar', itens: [
+        { nome: 'Listas de débitos e créditos', sel: '#listD', quando: 'depois de importar um Razão', texto: 'Clique para marcar; **Shift** + clique marca um intervalo. Ao marcar de um lado, o valor igual do outro lado fica destacado em amarelo.' },
+        { nome: 'Selecionar visíveis', sel: '[data-all]', quando: 'depois de importar um Razão', texto: 'Marca tudo o que o filtro está mostrando daquele lado.' },
+        { nome: 'Saldo anterior', sel: '.row.ant', quando: 'quando o Razão começa com saldo', texto: 'Linha do saldo que veio do período anterior. Marque-a junto com lançamentos do outro lado para abater.' },
+        { nome: 'Barra de seleção', sel: '#tray', quando: 'quando há lançamentos marcados', texto: 'Soma dos débitos e dos créditos marcados e a diferença. **Conciliar** junta os dois lados (Enter); com diferença, pede a justificativa. **Limpar** desmarca (Esc).' },
+        { nome: 'Procurar combinação', sel: '#btnComb', quando: 'quando há lançamentos marcados de um lado só', texto: 'Marcou um lado só? O Saldovera procura do outro lado os lançamentos que somam o mesmo valor (ex.: 1.000 + 500 contra 1.500).' },
+        { nome: 'Lançamento conciliado', sel: '.row.done', quando: 'com "Conciliados" ou "Todos"', texto: 'Clique para ver com quem foi conciliado e, se preciso, **Desfazer conciliação**.' },
+        { nome: 'Anotar', sel: 'button.ann', quando: 'em lançamento em aberto (passe o mouse no valor)', texto: 'Situação (aguardando o cliente, em análise, ajustar na Domínio, justificado) e uma observação. Sai no Excel em aberto.' }
+      ] }
+    ]
+  }
+};
