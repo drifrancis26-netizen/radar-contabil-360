@@ -47,6 +47,7 @@ def _copia_diaria():
                 except Exception: pass
         asyncio.get_event_loop().create_task(_todo_dia())
 import usuarios_v210 as _SV
+import acesso_empresas_v301 as _PERM
 SESSION_TTL=60*60*(10 if _SV.servidor() else 3)   # servidor: um expediente sem cair; local: como antes
 REPORT_TTL=60*30
 MAX_REPORTS=4
@@ -124,6 +125,8 @@ async def safety(request:Request,call_next):
         from fastapi.responses import RedirectResponse
         volta=request.url.path+(('?'+request.url.query) if request.url.query else '')
         return RedirectResponse('/entrar?volta='+quote(volta,safe=''),status_code=303,headers={'Cache-Control':'no-store'})
+    if servidor and _u and not _PERM.autorizacao_de_rota(request, _u):
+        return JSONResponse({'detail':'Acesso restrito: peça ao administrador acesso à empresa ou função.'},status_code=403,headers={'Cache-Control':'no-store'})
     if request.method in ('POST','PUT','PATCH'):
         try: content_len=int(request.headers.get('content-length','0'))
         except ValueError: return JSONResponse({'detail':'Tamanho inválido'},status_code=400)
@@ -558,6 +561,7 @@ app.include_router(calendario_v200_router)
 from ensinar_v202 import router as ensinar_v202_router     # v2.0.2: ensinar a ler um arquivo que falhou
 app.include_router(ensinar_v202_router)
 app.include_router(_SV.router)                                # v2.1.0: login e usuários (modo servidor)
+app.include_router(_PERM.router)                            # v3.0.1: permissões por empresa
 
 
 @app.get('/entrar')
