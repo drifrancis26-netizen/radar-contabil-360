@@ -22,6 +22,8 @@ Observações do layout (relatórios de exemplo da Domínio):
   (ICMS, FUNRURAL, ISS, IRRF, CSRF, ...).
 """
 from __future__ import annotations
+import logging as _logging
+_logging.getLogger('pdfminer').setLevel(_logging.ERROR)   # v3.0.1: avisos de fonte do PDF (FontBBox) enchiam a janela; não afetam a leitura
 import io
 import os
 import re

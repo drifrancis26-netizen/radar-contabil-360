@@ -6,6 +6,8 @@ O módulo inicial guarda evidências temporárias em RAM; os módulos empresaria
 """
 from __future__ import annotations
 
+import logging as _logging
+_logging.getLogger('pdfminer').setLevel(_logging.ERROR)   # v3.0.1: avisos de fonte do PDF (FontBBox) enchiam a janela; não afetam a leitura
 import asyncio
 import io
 import json
