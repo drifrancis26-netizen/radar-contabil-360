@@ -123,6 +123,23 @@
 
 <div id="acctPop" class="acct-pop" role="listbox" hidden></div>
 
+<dialog id="splitDialog" class="dialog wide" aria-labelledby="splitTitle">
+  <form method="dialog" id="splitForm">
+    <h2 id="splitTitle">Desmembrar lançamento</h2>
+    <p id="splitMov" class="small muted"></p>
+    <div id="splitRows" class="split-rows"></div>
+    <div class="split-foot">
+      <button type="button" class="btn ghost small" id="splitAdd">+ Adicionar conta</button>
+      <p id="splitSaldo" class="split-saldo" role="status" aria-live="polite"></p>
+    </div>
+    <p id="splitErr" class="err small" hidden></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
+      <button value="ok" class="btn primary" id="splitOk">Aprovar desmembrado</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="smartDialog" class="dialog wide" aria-labelledby="smartTitle">
   <form method="dialog" id="smartForm">
     <h2 id="smartTitle">Usar a mesma conta em lançamentos parecidos?</h2>

@@ -615,8 +615,10 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     aplicar_sugestoes_ia(db, cid, sugs, bank[0])
     from folha_v199 import aplicar_folha
     aplicar_folha(db, cid, sugs, bank[0])
+    from darf_v301 import aplicar_darf      # v3.0.1: guia de impostos unificada já desmembrada
+    aplicar_darf(db, cid, sugs, bank[0])
     for s in sugs:
-        if s.get('layer') in ('IA', 'FOLHA', 'SOCIO'):
+        if s.get('layer') in ('IA', 'FOLHA', 'SOCIO', 'DARF'):
             for ln in s['lines']:
                 ln['debit_name'] = plan.get(ln['debit'], {}).get('description', '')
                 ln['credit_name'] = plan.get(ln['credit'], {}).get('description', '')
@@ -651,8 +653,8 @@ def _marcar_ajustes(sugs, info):
         if d.get('status') == 'APROVADO':
             if i in fora:
                 s['alerta'] = 'Aprovado, mas não aparece no extrato do banco. Reabra e rejeite, ou confira com o cliente.'
-            elif d.get('lines') and Decimal(str(d['lines'][0].get('value') or 0)) != abs(Decimal(s['amount'])):
-                s['alerta'] = (f'O valor mudou depois da aprovação (aprovado {d["lines"][0]["value"]}, banco {abs(Decimal(s["amount"]))}). '
+            elif d.get('lines') and sum((Decimal(str(l.get('value') or 0)) for l in d['lines']), Decimal(0)) != abs(Decimal(s['amount'])):
+                s['alerta'] = (f'O valor mudou depois da aprovação (aprovado {sum((Decimal(str(l.get("value") or 0)) for l in d["lines"]), Decimal(0))}, banco {abs(Decimal(s["amount"]))}). '
                                'Reabra e aprove de novo.')
 
 
@@ -721,12 +723,18 @@ async def decision(company_id: str, req: Request):
                     raise HTTPException(409, f'O lançamento de {_br(s["date"])} ({s["amount"]}) não aparece no extrato do banco: '
                                              'não pode ir para a Domínio. Rejeite-o ou confira com o cliente.')
                 if action == 'APROVAR':
-                    contra = str(it.get('contra') or s['contra'] or '').strip()
-                    contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
                     c = Decimal(s['amount'])
-                    deb, cred = (out['bank_code'], contra) if c > 0 else (contra, out['bank_code'])
                     hist = re.sub(r'[|\r\n]', ' ', str(it.get('history') or s['history']))[:512]
-                    lines = [{'debit': deb, 'credit': cred, 'value': str(abs(c)), 'history': hist}]
+                    partes = it.get('partes')
+                    if partes is None and s.get('partes') and (not it.get('contra') or it.get('contra') == s.get('contra')):
+                        partes = s['partes']          # v3.0.1: sugestão já desmembrada (DARF)
+                    if partes:
+                        lines = _desmembrar(plan, s, c, partes, out['bank_code'], hist)
+                    else:
+                        contra = str(it.get('contra') or s['contra'] or '').strip()
+                        contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
+                        deb, cred = (out['bank_code'], contra) if c > 0 else (contra, out['bank_code'])
+                        lines = [{'debit': deb, 'credit': cred, 'value': str(abs(c)), 'history': hist}]
                     status = 'APROVADO'
                 else:
                     lines = []; status = 'REJEITADO' if action == 'REJEITAR' else 'PENDENTE'
@@ -740,6 +748,35 @@ async def decision(company_id: str, req: Request):
                 'scope': 'Aprovação de lançamento sugerido para exportação; nada foi lançado na Domínio.'}
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(_corpo)
+
+
+MAX_PARTES = 30
+
+
+def _desmembrar(plan, s, valor_banco, partes, conta_banco, hist_padrao):
+    """v3.0.1: um movimento do banco em várias contas (ex.: guia de impostos unificada: INSS + IRRF).
+    A contrapartida de cada parte é sempre o banco, e a soma das partes tem de ser o valor do banco ao centavo."""
+    if not isinstance(partes, list) or not 2 <= len(partes) <= MAX_PARTES:
+        raise HTTPException(422, f'Para desmembrar, informe de 2 a {MAX_PARTES} partes')
+    total, lines = Decimal(0), []
+    for i, p in enumerate(partes, 1):
+        if not isinstance(p, dict):
+            raise HTTPException(422, f'Parte {i} em formato inválido')
+        conta = _check_account(plan, p.get('conta'), f'Parte {i} do movimento de {_br(s["date"])}')
+        try:
+            v = Decimal(str(p.get('valor')).replace(' ', ''))
+        except Exception:
+            raise HTTPException(422, f'Parte {i}: valor inválido')
+        if v != v.quantize(Decimal('0.01')) or v <= 0:
+            raise HTTPException(422, f'Parte {i}: o valor precisa ser maior que zero e ter no máximo 2 casas')
+        total += v
+        h = re.sub(r'[|\r\n]', ' ', str(p.get('historico') or hist_padrao))[:512]
+        deb, cred = (conta_banco, conta) if valor_banco > 0 else (conta, conta_banco)
+        lines.append({'debit': deb, 'credit': cred, 'value': str(v), 'history': h})
+    if total != abs(valor_banco):
+        raise HTTPException(422, f'As partes somam {total} e o movimento do banco é {abs(valor_banco)}: '
+                                 f'a diferença de {abs(valor_banco) - total} precisa ir para alguma conta')
+    return lines
 
 
 @router.get('/company/{company_id}/motor/pendencias.xlsx')

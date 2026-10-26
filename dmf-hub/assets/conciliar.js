@@ -338,12 +338,15 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         </form>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
       step('folha', 6, 'Documentos adicionais (opcional)', false, `
         <p class="small muted">Relatório de líquidos da Domínio Folha (salário, férias, rescisão, 13º, adiantamento) em PDF, CSV ou XLSX. Com ele, a saída do banco que bate com o líquido de um funcionário, ou com o total da folha paga em lote, recebe a sugestão “Folha”. Nada é aprovado sozinho, e o relatório pode ser excluído quando quiser.</p>
-        <div id="folhaHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
+        <div id="folhaHost" class="folha-host"><p class="small muted">Carregando…</p></div>
+        <h4 class="sub-h">DARF e Comprovante de Arrecadação</h4>
+        <p class="small muted">Guia de impostos paga numa só saída do banco (ex.: DCTFWeb com INSS e IRRF). Importe o DARF do mês ou o Comprovante de Arrecadação do e-CAC e defina a conta de cada código de receita: a saída do banco com o mesmo valor recebe a sugestão “DARF” já desmembrada, uma linha por conta, sempre contra o banco. Nada é aprovado sozinho. Sem o documento, use “Desmembrar” no próprio lançamento.</p>
+        <div id="darfHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
       step('socios', 7, 'Sócios (opcional)', false, `
         <p class="small muted">PIX ou TED entre a empresa e um sócio aparece como “Sócio” nos lançamentos, reconhecido pelo nome ou pelo documento no extrato. Pode ser aporte, empréstimo, retirada ou distribuição de lucros: defina a conta de cada sentido e confirme com o comprovante antes de aprovar. Nada é aprovado sozinho.</p>
         <div id="sociosHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
     ].join('');
-    if (st.bancos) { loadFolha(); loadSocios(); }
+    if (st.bancos) { loadFolha(); loadDarf(); loadSocios(); }
     const host = document.querySelector('[data-fiscal-host]');
     if (host) { host.appendChild(fiscalEl); renderFiscal(); }
     syncAnalytic();
@@ -387,6 +390,50 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       ev.preventDefault(); const contas = {};
       Object.keys(tipos).forEach(k => { contas[k] = ($('flc_' + k).value || '').trim(); });
       try { await api('/api/v20/company/' + enc(S.cid) + '/folha/contas', { method: 'POST', json: { contas } }); toast('Contas da folha salvas.'); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+    };
+  }
+  /* v3.0.1: DARF / Comprovante de Arrecadação: guia unificada desmembrada por código de receita */
+  async function loadDarf() {
+    const host = $('darfHost'); if (!host || !S.cid) return;
+    const U = '/api/v20/company/' + enc(S.cid) + '/darf';
+    let j; try { j = await api(U); } catch (e) { host.innerHTML = `<p class="err small">${esc(e.message)}</p>`; return; }
+    const contas = j.contas || {}, docs = j.documentos || [], cods = j.codigos || [];
+    const faltam = cods.filter(c => !contas[c.codigo]).length;
+    host.innerHTML = `
+      ${docs.length ? `<table class="mini"><thead><tr><th>Data</th><th>Documento</th><th>Receitas</th><th class="num">Total</th><th></th></tr></thead><tbody>${docs.map(d => `<tr>
+        <td>${esc(dateFull(d.arrecadacao || d.vencimento))}<small>${d.arrecadacao ? 'pago' : 'vencimento'}</small></td>
+        <td>${d.origem === 'comprovante' ? 'Comprovante' : 'DARF'}<small title="${esc(d.arquivo)}">${esc(d.numero || d.arquivo)}</small></td>
+        <td>${d.composicao.map(i => `<span class="num" title="${esc(i.denominacao)}">${esc(i.codigo)}</span> ${esc(money(i.total))}`).join('<br>')}</td>
+        <td class="num">${esc(money(d.total))}</td>
+        <td class="act"><button type="button" class="btn link" data-darf-del="${esc(d.id)}">Excluir</button></td></tr>`).join('')}</tbody></table>` : ''}
+      <div class="row-actions"><label class="btn ghost">Importar DARF ou comprovante (PDF)<input type="file" id="dfFile" accept=".pdf" multiple hidden></label><span id="dfStatus" class="small muted"></span></div>
+      ${cods.length ? `<details class="folha-contas"${faltam ? ' open' : ''}><summary>Conta de cada código de receita${faltam ? ` · ${plur(faltam, 'código sem conta', 'códigos sem conta')}` : ''}</summary>
+        <form class="grid3" id="fDarfContas">${cods.map(c => acct('dc_' + c.codigo, contas[c.codigo] || '', c.codigo + ' · ' + (c.denominacao || '').slice(0, 60))).join('')}
+          ${acct('dc__MULTA', contas._MULTA || '', 'Multa (todas as receitas)')}${acct('dc__JUROS', contas._JUROS || '', 'Juros (todas as receitas)')}
+          <div class="row-actions"><button class="btn ghost">Salvar contas dos impostos</button></div></form></details>` : ''}`;
+    host.querySelectorAll('[data-darf-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Excluir este documento? A sugestão “DARF” que depende dele deixa de aparecer. Lançamentos já aprovados não mudam.')) return;
+      try { await api(U + '/' + enc(b.dataset.darfDel) + '/excluir', { method: 'POST' }); toast('Documento excluído.'); loadDarf(); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+    });
+    $('dfFile').onchange = async ev => {
+      const files = [...ev.target.files]; ev.target.value = ''; if (!files.length) return;
+      const st = $('dfStatus'); let n = 0, rep = 0; const sem = new Set(), erros = [];
+      for (const file of files) {
+        st.textContent = 'Lendo ' + file.name + '…';
+        const f = new FormData(); f.append('file', file);
+        try { const r = await api(U, { method: 'POST', body: f }); n += r.novos; rep += r.repetidos; (r.sem_conta || []).forEach(c => sem.add(c)); }
+        catch (e) { erros.push(file.name + ': ' + e.message); }
+      }
+      st.textContent = '';
+      if (n || rep) toast(`${plur(n, 'documento importado', 'documentos importados')}` + (rep ? ` · ${plur(rep, 'já estava', 'já estavam')} importado${rep > 1 ? 's' : ''}` : '') +
+        (sem.size ? `. Defina a conta de: ${[...sem].join(', ')}.` : '.'), !!sem.size);
+      if (erros.length) toast(erros.join(' · '), true);
+      loadDarf(); if (S.motor) autoRun();
+    };
+    const fc = $('fDarfContas'); if (fc) fc.onsubmit = async ev => {
+      ev.preventDefault(); const out = {};
+      [...cods.map(c => c.codigo), '_MULTA', '_JUROS'].forEach(k => { out[k] = ($('dc_' + k).value || '').trim(); });
+      try { await api(U + '/contas', { method: 'POST', json: { contas: out } }); toast('Contas dos impostos salvas.'); loadDarf(); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
     };
   }
   /* v2.0.0: sócios (QSA da Receita ou cadastrados aqui) e as contas da movimentação de sócio */
@@ -994,7 +1041,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function renderPanel() { $('panel').innerHTML = S.tab === 'lanc' ? panelLanc() : panelPending(derived()); wirePanel(); }
 
   /* ---------- Lançamentos ---------- */
-  const LAYER = { SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const LAYER = { DARF: ['DARF', 'ok'], SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
   const isDone = x => x.decision.status === 'APROVADO';
   const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
   // ainda sem contrapartida: nem sugerida pelo motor, nem digitada, nem aprovada
@@ -1018,11 +1065,22 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const need = normTxt(pattern).split(' ').filter(Boolean); if (!need.length) return [];
     return S.motor.items.filter(x => x !== except && semConta(x) && sgnOf(x) === sgn && need.every(w => rowWords(x).has(w)));
   };
+  function partesOf(x) {
+    const out = toNum(x.amount) < 0;
+    if (isDone(x)) return x.lines.length > 1 ? x.lines.map(l => ({ conta: out ? l.debit : l.credit, valor: l.value, historico: l.history })) : null;
+    return x.partes && x.partes.length > 1 && !S.draft[x.bank_row] ? x.partes : null;
+  }
   function accCell(x, out) {
     const ln = (x.lines || [])[0] || {}, bank = S.motor.bank_code;
     const contra = contraOf(x), bankSide = out ? (ln.credit || bank) : (ln.debit || bank);
     const accTxt = c => c ? `<b class="num">${esc(c)}</b><small>${esc(S.accNames[c] || '')}</small>` : '';
     const draft = S.draft[x.bank_row];
+    // v3.0.1: lançamento desmembrado (aprovado em várias contas ou sugerido pelo DARF)
+    const partes = partesOf(x);
+    if (partes && S.editing !== x.bank_row) {
+      const html = `<button type="button" class="acc-split" data-split="${x.bank_row}" title="${esc(partes.map(p => p.conta + ' ' + (S.accNames[p.conta] || '') + ': ' + money(p.valor)).join('\n'))}"><b>${partes.length} contas</b><small>${esc(partes.map(p => p.conta).join(' · '))}</small></button>`;
+      return out ? [html, accTxt(bankSide)] : [accTxt(bankSide), html];
+    }
     const editable = S.editing === x.bank_row || !contra || (!isDone(x) && draft);
     const contraHtml = editable ? acct('ct' + x.bank_row, draft || (S.editing === x.bank_row ? contra : ''), '', { placeholder: 'Conta' })
       : `<button type="button" class="acc-btn" data-edit="${x.bank_row}" title="Alterar conta">${accTxt(contra)}<span class="pencil" aria-hidden="true">✎</span></button>`;
@@ -1256,7 +1314,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function lancRow(x) {
     const done = isDone(x), out = toNum(x.amount) < 0;
     const manual = done && (x.status === 'PENDENTE' || contraOf(x) !== x.contra);
-    const [lab, cls] = manual ? [x.status === 'PENDENTE' ? 'Escolhida por você' : 'Alterada por você', 'ok'] : (LAYER[x.layer] || [x.layer, 'info']);
+    const split = done && x.lines.length > 1;
+    const [lab, cls] = manual ? [split ? 'Desmembrado por você' : x.status === 'PENDENTE' ? 'Escolhida por você' : 'Alterada por você', 'ok'] : (LAYER[x.layer] || [x.layer, 'info']);
     const [deb, cred] = accCell(x, out);
     const editing = S.editing === x.bank_row || (!done && (!x.contra || S.draft[x.bank_row]));
     return `<tr class="${done ? 'is-done' : ''}${S.kf === 'r:' + x.bank_row ? ' kf' : ''}" data-row="${x.bank_row}" data-kf="r:${x.bank_row}">
@@ -1265,9 +1324,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.origem === 'extrato' ? ' · veio do extrato do banco' : x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${marcasBanco(x)}${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td class="acc">${deb}</td><td class="acc">${cred}</td>
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
-      <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span>${(t => `<small title="${esc(t)}">${esc(t)}</small>`)(manual ? (x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</td>
+      <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span>${(t => `<small title="${esc(t)}">${esc(t)}</small>`)(manual ? (split ? `${x.lines.length} contas, todas contra o banco.` : x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</td>
       <td class="act">${x.fora_do_banco && !done ? `<span class="tag bad" title="${esc(x.reason)}">Fora do banco</span>` : editing ? `<button type="button" class="btn ghost small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
-        : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}</td></tr>`;
+        : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}${!done && !x.fora_do_banco ? `<button type="button" class="btn link muted-link" data-split="${x.bank_row}" title="Dividir este valor em várias contas (ex.: guia com INSS e IRRF)">Desmembrar</button>` : ''}</td></tr>`;
   }
 
   /* ---------- Pendências do confronto ---------- */
@@ -1322,6 +1381,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     p.querySelectorAll('#pickClear').forEach(b => b.onclick = () => { S.lpicked.clear(); renderPanel(); });
     const up = $('unapprovePicked'); if (up) up.onclick = () => unapproveRows([...S.lpicked].filter(r => isDone(byRow(r))));
     p.querySelectorAll('[data-unapprove]').forEach(b => b.onclick = () => unapproveOne(+b.dataset.unapprove));
+    p.querySelectorAll('[data-split]').forEach(b => b.onclick = () => openSplit(+b.dataset.split));
     p.querySelectorAll('[data-export]').forEach(b => b.onclick = () => download(b.dataset.export, b));
     const cr = $('clientReply'); if (cr) cr.onchange = async () => {
       const file = cr.files[0]; cr.value = ''; if (!file) return;
@@ -1382,6 +1442,76 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (escolhidos.length) await unapproveRows(escolhidos);
   }
   // lista com caixas de seleção no diálogo do sugestor; devolve as linhas marcadas
+  /* v3.0.1: desmembrar o movimento do banco em várias contas; a contrapartida é sempre o banco */
+  function openSplit(row) {
+    const x = byRow(row); if (!x) return;
+    const dlg = $('splitDialog'), done = isDone(x), alvo = cents(x.amount) < 0 ? -cents(x.amount) : cents(x.amount);
+    const base = partesOf(x) || [{ conta: contaEfetiva(x), valor: (alvo / 100).toFixed(2), historico: '' }, { conta: '', valor: '', historico: '' }];
+    $('splitTitle').textContent = done ? 'Lançamento desmembrado' : 'Desmembrar lançamento';
+    $('splitMov').innerHTML = `${esc(dateFull(x.date))} · ${esc(x.description)} · <b class="num">${esc(money(x.amount))}</b>` +
+      (x.darf ? `<br>${esc(x.reason || '')}` : '') +
+      (done ? '<br>Para alterar, desaprove o lançamento primeiro.' : '<br>Cada parte vai para uma conta e tem o banco como contrapartida. A soma precisa fechar com o valor do banco.');
+    const fmt = v => v === '' || v == null ? '' : BRL.format(toNum(v));
+    const linha = (p, i) => done
+      ? `<div class="split-row split-ro"><span><b class="num">${esc(p.conta)}</b> ${esc(S.accNames[p.conta] || '')}</span><span class="v-in num">${esc(money(p.valor))}</span><span class="muted">${esc(p.historico || '')}</span><span></span></div>`
+      : `<div class="split-row" data-sp="${i}">${acct('sp' + i, p.conta, '', { placeholder: 'Conta', aria: 'Conta da parte ' + (i + 1) })}
+          <input class="v-in" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Valor da parte ${i + 1}" value="${esc(fmt(p.valor))}">
+          <input class="h-in" maxlength="200" autocomplete="off" placeholder="Histórico (opcional)" aria-label="Histórico da parte ${i + 1}" value="${esc(p.historico || '')}">
+          <button type="button" class="rm" aria-label="Remover parte ${i + 1}" title="Remover">×</button></div>`;
+    const ler = () => [...$('splitRows').querySelectorAll('[data-sp]')].map(r => ({ conta: (r.querySelector('[data-acct]').value || '').trim(),
+      valor: r.querySelector('.v-in').value.trim(), historico: r.querySelector('.h-in').value.trim() }));
+    const desenhar = partes => {
+      $('splitRows').innerHTML = (done ? '' : '<div class="split-head"><span>Conta</span><span>Valor</span><span>Histórico</span><span></span></div>') + partes.map(linha).join('');
+      $('splitRows').querySelectorAll('.rm').forEach((b, i) => b.onclick = () => { const l = ler(); if (l.length <= 2) { toast('São pelo menos 2 partes. Para uma conta só, use Aprovar.', true); return; } l.splice(i, 1); desenhar(l); saldo(); });
+      $('splitRows').querySelectorAll('.v-in, [data-acct]').forEach(i => { i.addEventListener('input', saldo); i.addEventListener('blur', () => setTimeout(saldo, 0)); });
+      $('splitRows').querySelectorAll('.v-in').forEach(i => i.addEventListener('blur', () => { if (toNum(i.value) !== null) i.value = BRL.format(toNum(i.value)); }));
+    };
+    const saldo = () => {
+      if (done) { $('splitSaldo').textContent = ''; return true; }
+      const l = ler(), soma = l.reduce((n, p) => n + cents(p.valor), 0), falta = alvo - soma, el = $('splitSaldo');
+      const ok = falta === 0 && l.every(p => p.conta && cents(p.valor) > 0);
+      el.className = 'split-saldo ' + (falta === 0 ? 'ok' : 'falta');
+      el.textContent = falta === 0 ? (ok ? 'Fecha com o banco.' : 'Fecha com o banco. Falta escolher conta ou valor em alguma parte.')
+        : falta > 0 ? `Falta distribuir ${money(falta / 100)}` : `Passou ${money(-falta / 100)} do valor do banco`;
+      $('splitOk').disabled = falta !== 0;
+      return ok;
+    };
+    desenhar(base);
+    $('splitAdd').hidden = done; $('splitOk').hidden = done; $('splitErr').hidden = true;
+    $('splitAdd').onclick = () => {
+      const l = ler(), soma = l.reduce((n, p) => n + cents(p.valor), 0), falta = alvo - soma;
+      l.push({ conta: '', valor: falta > 0 ? (falta / 100).toFixed(2) : '', historico: '' }); desenhar(l); saldo();
+      const ult = $('splitRows').querySelector('[data-sp]:last-child [data-acct]'); if (ult) ult.focus();
+    };
+    saldo();
+    const pop = $('acctPop'); dlg.appendChild(pop);           // a lista de contas precisa ficar acima do diálogo
+    dlg.onclose = () => { popClose(); document.body.appendChild(pop); };
+    // Enter num campo não fecha o diálogo (o primeiro botão do formulário é Cancelar): vai para o próximo campo
+    $('splitForm').onkeydown = ev => {
+      if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT' || !$('acctPop').hidden) return;
+      ev.preventDefault();
+      const campos = [...$('splitRows').querySelectorAll('input')], i = campos.indexOf(ev.target);
+      if (i >= 0 && i < campos.length - 1) campos[i + 1].focus(); else if (!$('splitOk').disabled) $('splitOk').click();
+    };
+    $('splitForm').onsubmit = async ev => {
+      if (ev.submitter && ev.submitter.value === 'cancel') return;
+      ev.preventDefault();
+      if (!saldo()) { $('splitErr').textContent = 'Escolha a conta e o valor de cada parte.'; $('splitErr').hidden = false; return; }
+      $('splitErr').hidden = true;
+      const partes = ler().map(p => ({ conta: p.conta, valor: (cents(p.valor) / 100).toFixed(2), historico: p.historico || undefined }));
+      $('splitOk').disabled = true;
+      try {
+        await comConta(() => decide('APROVAR', [{ bank_row: row, partes }]));
+        delete S.draft[row]; dlg.close();
+        toastUndo(`Lançamento desmembrado em ${partes.length} contas e aprovado.`); S.undo = [row];
+        S.editing = null; await autoRun(true);
+      } catch (e) { $('splitErr').textContent = e.message; $('splitErr').hidden = false; $('splitOk').disabled = false; }
+    };
+    dlg.showModal();
+    // o diálogo foca o primeiro campo sozinho e isso abriria a lista de contas: foca onde falta preencher, ou o botão
+    const f = done ? null : [...$('splitRows').querySelectorAll('[data-acct]')].find(i => !i.value);
+    if (f) f.focus(); else { (done ? dlg.querySelector('[value=cancel]') : $('splitOk')).focus(); clearTimeout(Pop.timer); Pop.seq++; popClose(); }
+  }
   function listDialog(title, text, rows, okLabel) {
     return new Promise(resolve => {
       const dlg = $('smartDialog');
