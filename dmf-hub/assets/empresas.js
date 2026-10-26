@@ -89,7 +89,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       try {
         const r = await fetch('/api/v13/company/' + encodeURIComponent(c.id) + '/excluir', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-dmf-csrf': csrf }, body: JSON.stringify({ confirmacao: $('delNome').value }) });
         const b = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível excluir');
+        if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : (r.status === 524 || r.status === 504)
+          ? 'A exclusão demorou mais que o acesso online permite. Recarregue a página: ela pode ter sido concluída mesmo assim.'
+          : `Não foi possível excluir (erro ${r.status}). Recarregue a página e tente de novo.`);
         try { if (localStorage.getItem('dmf_company_selected') === c.id) { localStorage.removeItem('dmf_company_selected'); localStorage.removeItem('dmf.cid'); } } catch (_) {}
         d.close(); all = all.filter(x => x.id !== c.id); render();
       } catch (x) { $('delErr').textContent = x.message; $('delErr').hidden = false; $('delSim').disabled = false; $('delSim').textContent = 'Excluir empresa'; }
