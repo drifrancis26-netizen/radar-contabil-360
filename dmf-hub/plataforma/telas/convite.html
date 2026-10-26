@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Convite · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/_sv/static/portal.css">
+</head>
+<body class="pt pt-solo">
+<main class="pt-caixa">
+<div class="pt-marca"><a href="/_sv/entrar"><img class="claro" src="/assets/brand/saldovera-logo.svg" alt="Saldovera"><img class="escuro" src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera"></a></div>
+<form class="pt-card" id="f" novalidate hidden>
+  <h1>Criar seu acesso</h1>
+  <p id="info"></p>
+  <label class="pt-campo">Seu nome<input id="nome" autocomplete="name" required maxlength="120"></label>
+  <label class="pt-campo">Senha<input type="password" id="s1" autocomplete="new-password" minlength="10" required></label>
+  <label class="pt-campo">Repita a senha<input type="password" id="s2" autocomplete="new-password" minlength="10" required></label>
+  <p class="small muted">Mínimo de 10 caracteres. Seu acesso é pessoal: não compartilhe a senha com a equipe.</p>
+  <p class="pt-msg" id="m" role="alert" hidden></p>
+  <button class="btn primary pt-btn" id="b">Criar acesso</button>
+</form>
+<div class="pt-card" id="inval" hidden><h1>Convite indisponível</h1><p id="mi"></p><a class="btn ghost pt-btn" href="/_sv/entrar">Ir para entrar</a></div>
+<p class="pt-rodape">Conexão protegida. O Saldovera nunca pede sua senha por e-mail, mensagem ou telefone.</p>
+</main>
+<script src="/_sv/static/portal.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const t = SV.token(); history.replaceState(null, '', location.pathname);
+  SV.api('/_sv/api/convite/ver', { json: { token: t } }).then(c => {
+    $('info').innerHTML = `Escritório <b>${SV.esc(c.escritorio)}</b> · ${SV.esc(c.email)} · ${c.papel === 'admin' ? 'administrador' : 'usuário'}`;
+    $('f').hidden = false; $('nome').focus();
+  }).catch(er => { $('mi').textContent = er.message; $('inval').hidden = false; });
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('s1').value !== $('s2').value) return SV.msg($('m'), 'As senhas não conferem.');
+    $('b').disabled = true;
+    try { const r = await SV.api('/_sv/api/convite/aceitar', { json: { token: t, nome: $('nome').value, senha: $('s1').value } });
+      if (r.ativo) location.replace('/'); else $('f').innerHTML = '<h1>Acesso criado</h1><p>Seu escritório ainda está aguardando liberação. Você poderá entrar assim que ele for aprovado.</p>'; }
+    catch (er) { SV.msg($('m'), er.message); $('b').disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>

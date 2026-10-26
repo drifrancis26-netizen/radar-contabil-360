@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Verificação em duas etapas · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/_sv/static/portal.css">
+</head>
+<body class="pt pt-solo">
+<main class="pt-caixa">
+<div class="pt-marca"><a href="/_sv/entrar"><img class="claro" src="/assets/brand/saldovera-logo.svg" alt="Saldovera"><img class="escuro" src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera"></a></div>
+<form class="pt-card" id="f" novalidate>
+  <h1>Verificação em duas etapas</h1>
+  <p class="muted">Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+  <label class="pt-campo pt-codigo">Código<input id="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus></label>
+  <p class="pt-msg err" id="m" role="alert" hidden></p>
+  <button class="btn primary pt-btn" id="b">Confirmar</button>
+  <div class="pt-links"><a href="/_sv/entrar">Voltar</a></div>
+</form>
+<p class="pt-rodape">Conexão protegida. O Saldovera nunca pede sua senha por e-mail, mensagem ou telefone.</p>
+</main>
+<script src="/_sv/static/portal.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault(); $('b').disabled = true;
+    try { const r = await SV.api('/_sv/api/dois-fatores', { json: { codigo: $('c').value } }); location.replace(r.proximo); }
+    catch (er) { SV.msg($('m'), er.message); $('c').select(); $('b').disabled = false; if (er.status === 401 && /Entre/.test(er.message)) location.replace('/_sv/entrar'); }
+  });
+})();
+</script>
+</body>
+</html>

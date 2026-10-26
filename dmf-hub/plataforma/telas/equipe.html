@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Equipe e acessos · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/_sv/static/portal.css">
+</head>
+<body class="pt">
+<header class="pt-topo"><a href="/" aria-label="Abrir o Saldovera"><img src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera"></a><span class="tt">Equipe e acessos</span><span class="sp"></span>
+<nav id="nav" style="display:flex;gap:6px;align-items:center"></nav><button type="button" class="btn small" id="sair">Sair</button></header>
+<main class="pt-main" id="main">
+<h1 id="tit">Equipe e acessos</h1>
+<p class="pt-sub">Só pessoas convidadas entram. Cada uma tem o próprio usuário; os dados do escritório ficam num banco só dele.</p>
+<section class="pt-sec"><div class="cab"><h2>Convidar pessoa</h2></div>
+<form class="pt-form" id="fc"><label class="pt-campo">E-mail<input type="email" id="ce" required autocomplete="off"></label>
+<label class="pt-campo">Perfil<select id="cp"><option value="usuario">Usuário (usa as ferramentas)</option><option value="admin">Administrador do escritório</option></select></label>
+<button class="btn primary">Enviar convite</button></form><div id="cm"></div></section>
+<section class="pt-sec"><h2>Pessoas</h2><div class="pt-tab"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Último acesso</th><th></th></tr></thead><tbody id="us"></tbody></table></div><div id="um"></div></section>
+<section class="pt-sec"><h2>Convites</h2><div class="pt-tab"><table><thead><tr><th>E-mail</th><th>Perfil</th><th>Enviado</th><th>Situação</th><th></th></tr></thead><tbody id="cv"></tbody></table></div></section>
+<section class="pt-sec"><h2>Acessos de suporte da plataforma</h2>
+<p class="small muted">Toda vez que o administrador do Saldovera abre o ambiente do seu escritório, isso aparece aqui, com o motivo e o que foi feito.</p>
+<div class="pt-tab"><table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Detalhe</th></tr></thead><tbody id="sp"></tbody></table></div></section>
+<section class="pt-sec"><h2>Últimos acessos da equipe</h2><div class="pt-tab"><table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th></tr></thead><tbody id="ac"></tbody></table></div></section>
+</main>
+<script src="/_sv/static/portal.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = SV.esc;
+  $('sair').onclick = SV.sair;
+  function nav(eu) {
+    $('nav').innerHTML = (eu.ambiente ? '<a class="btn small" href="/">Abrir o Saldovera</a>' : '') + (eu.papel === 'admin' ? '<a class="btn small" href="/_sv/equipe">Equipe</a>' : '')
+      + (eu.superadmin ? '<a class="btn small" href="/_sv/painel">Painel</a>' : '') + '<a class="btn small" href="/_sv/conta">Minha conta</a>';
+  }
+  const AC = { login: 'Entrou', saiu: 'Saiu', convite_criado: 'Convite enviado', convite_aceito: 'Convite aceito', usuario_alterado: 'Acesso alterado', trocou_senha: 'Trocou a senha',
+    suporte_entrou: 'Abriu o ambiente (somente leitura)', suporte_escrita_habilitada: 'Habilitou alterações', suporte_saiu: 'Saiu do ambiente', suporte_escrita: 'Alteração feita no suporte',
+    backup_baixado: 'Baixou o backup', backup_restaurado: 'Restaurou backup' };
+  const det = d => { try { const o = JSON.parse(d || '{}'); return esc(o.motivo || o.rota || ''); } catch (_) { return ''; } };
+  let eu;
+  async function carregar() {
+    const d = await SV.api('/_sv/api/equipe');
+    $('tit').textContent = 'Equipe — ' + d.escritorio.nome;
+    $('us').innerHTML = d.usuarios.map(u => `<tr><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="pt-st suspenso">desativado</span>'}</td><td>${esc(u.email)}</td>
+      <td><span class="pt-st ${u.papel === 'admin' ? 'ok' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Usuário'}</span></td><td>${SV.data(u.ultimo_acesso)}</td>
+      <td><div class="acoes">${u.id === d.eu ? '<small>você</small>' : `<button class="btn ghost small" data-p="${u.id}" data-v="${u.papel === 'admin' ? 'usuario' : 'admin'}">${u.papel === 'admin' ? 'Tornar usuário' : 'Tornar administrador'}</button>
+      <button class="btn ghost small" data-r="${u.id}">Link de nova senha</button><button class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-a="${u.id}" data-v="${u.ativo ? 0 : 1}">${u.ativo ? 'Desativar' : 'Reativar'}</button>`}</div></td></tr>`).join('');
+    const st = c => c.usado_em ? '<span class="pt-st ok">aceito</span>' : c.revogado ? '<span class="pt-st">revogado</span>' : c.expira < new Date().toISOString() ? '<span class="pt-st">vencido</span>' : '<span class="pt-st pendente">pendente</span>';
+    $('cv').innerHTML = d.convites.map(c => `<tr><td>${esc(c.email)}</td><td>${c.papel === 'admin' ? 'Administrador' : 'Usuário'}</td><td>${SV.data(c.criado_em)}</td><td>${st(c)}</td>
+      <td><div class="acoes">${!c.usado_em && !c.revogado ? `<button class="btn ghost small" data-x="${c.id}">Revogar</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="5" class="pt-vazio">Nenhum convite.</td></tr>';
+    $('sp').innerHTML = d.suporte.map(a => `<tr><td>${SV.data(a.em)}</td><td>${esc(a.ator)}</td><td>${AC[a.acao] || esc(a.acao)}</td><td><small>${det(a.detalhe)}</small></td></tr>`).join('') || '<tr><td colspan="4" class="pt-vazio">Nenhum acesso de suporte registrado.</td></tr>';
+    $('ac').innerHTML = d.acessos.map(a => `<tr><td>${SV.data(a.em)}</td><td>${esc(a.ator)}</td><td>${AC[a.acao] || esc(a.acao)}</td></tr>`).join('');
+  }
+  SV.eu().then(e => { eu = e; nav(e); if (e.papel !== 'admin') { $('main').innerHTML = '<p class="pt-aviso">Só o administrador do escritório gerencia a equipe.</p>'; return; } return carregar(); })
+    .catch(() => location.replace('/_sv/entrar'));
+  $('fc').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { const r = await SV.api('/_sv/api/equipe/convites', { json: { email: $('ce').value, papel: $('cp').value } });
+      $('cm').innerHTML = r.link ? SV.linkCopia(r.link) : '<p class="pt-msg ok">Convite enviado por e-mail.</p>'; $('fc').reset(); carregar(); }
+    catch (er) { $('cm').innerHTML = `<p class="pt-msg err">${esc(er.message)}</p>`; }
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-p],button[data-a],button[data-r],button[data-x]'); if (!b) return;
+    try {
+      if (b.dataset.p) await SV.api('/_sv/api/equipe/usuarios/' + b.dataset.p, { json: { papel: b.dataset.v } });
+      if (b.dataset.a) { if (b.dataset.v === '0' && !confirm('Desativar este acesso? A pessoa sai na hora.')) return; await SV.api('/_sv/api/equipe/usuarios/' + b.dataset.a, { json: { ativo: b.dataset.v === '1' } }); }
+      if (b.dataset.r) { const r = await SV.api(`/_sv/api/equipe/usuarios/${b.dataset.r}/redefinir`, { json: {} }); $('um').innerHTML = r.link ? SV.linkCopia(r.link) : '<p class="pt-msg ok">Link enviado por e-mail.</p>'; }
+      if (b.dataset.x) await SV.api(`/_sv/api/equipe/convites/${b.dataset.x}/revogar`, { json: {} });
+      carregar();
+    } catch (er) { $('um').innerHTML = `<p class="pt-msg err">${esc(er.message)}</p>`; }
+  });
+})();
+</script>
+</body>
+</html>

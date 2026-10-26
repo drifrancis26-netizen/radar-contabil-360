@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Entrar · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/_sv/static/portal.css">
+</head>
+<body class="pt pt-solo">
+<main class="pt-caixa">
+<div class="pt-marca"><a href="/_sv/entrar"><img class="claro" src="/assets/brand/saldovera-logo.svg" alt="Saldovera"><img class="escuro" src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera"></a></div>
+<form class="pt-card" id="f" novalidate>
+  <h1>Entrar</h1>
+  <p class="pt-msg info" id="aviso" hidden></p>
+  <label class="pt-campo">E-mail<input type="email" id="email" autocomplete="username" required autofocus></label>
+  <label class="pt-campo">Senha<input type="password" id="senha" autocomplete="current-password" required></label>
+  <p class="pt-msg err" id="m" role="alert" hidden></p>
+  <button class="btn primary pt-btn" id="b">Entrar</button>
+  <div class="pt-links"><a href="/_sv/recuperar">Esqueci minha senha</a><a href="https://saldovera.com.br/" id="site">Conhecer o Saldovera</a></div>
+</form>
+<p class="pt-rodape">Conexão protegida. O Saldovera nunca pede sua senha por e-mail, mensagem ou telefone.</p>
+</main>
+<script src="/_sv/static/portal.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+  const AV = { pendente: 'Seu escritório ainda está aguardando liberação. Você será avisado quando o acesso estiver ativo.', suspenso: 'O acesso do seu escritório está suspenso. Fale com o administrador do Saldovera.', saiu: 'Você saiu do Saldovera.' };
+  if (AV[q.get('aviso')]) SV.msg($('aviso'), AV[q.get('aviso')], 'info');
+  $('site').href = 'https://' + location.hostname.replace(/^app\./, '') + '/';
+  const volta = (() => { const v = q.get('volta') || '/'; return /^\/(?!\/)/.test(v) && !v.startsWith('/_sv/') ? v : '/'; })();
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault(); SV.msg($('m'), '');
+    if (!$('email').value || !$('senha').value) return SV.msg($('m'), 'Informe e-mail e senha.');
+    $('b').disabled = true; $('b').textContent = 'Entrando…';
+    try { const r = await SV.api('/_sv/api/entrar', { json: { email: $('email').value, senha: $('senha').value } });
+      location.replace(r.proximo === '/' ? volta : r.proximo); }
+    catch (er) { SV.msg($('m'), er.message); $('senha').select(); $('b').disabled = false; $('b').textContent = 'Entrar'; }
+  });
+})();
+</script>
+</body>
+</html>

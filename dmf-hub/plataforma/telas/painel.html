@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Painel da plataforma · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/_sv/static/portal.css">
+</head>
+<body class="pt">
+<header class="pt-topo"><a href="/" aria-label="Abrir o Saldovera"><img src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera"></a><span class="tt">Painel da plataforma</span><span class="pill">acesso mestre</span><span class="sp"></span>
+<nav id="nav" style="display:flex;gap:6px;align-items:center"></nav><button type="button" class="btn small" id="sair">Sair</button></header>
+<main class="pt-main" id="main">
+<h1>Painel da plataforma</h1>
+<p class="pt-sub">Indicadores de cada escritório lidos da base dele, só para contagem; as bases contábeis não se misturam.</p>
+<div class="pt-abas" role="tablist" id="abas">
+  <button role="tab" aria-selected="true" data-t="geral">Visão geral</button><button role="tab" aria-selected="false" data-t="esc">Escritórios</button>
+  <button role="tab" aria-selected="false" data-t="sol">Demonstrações<span class="n" id="nsol" hidden></span></button><button role="tab" aria-selected="false" data-t="usu">Usuários e convites</button>
+  <button role="tab" aria-selected="false" data-t="aud">Auditoria</button><button role="tab" aria-selected="false" data-t="sis">Falhas e e-mails</button>
+</div>
+<div id="aviso"></div>
+<section data-p="geral"><dl class="pt-kpis" id="kpis"></dl></section>
+<section data-p="esc" hidden class="pt-sec">
+  <div class="cab"><h2>Escritórios</h2></div>
+  <form class="pt-form" id="fe"><label class="pt-campo">Nome do escritório<input id="en" required maxlength="120"></label><label class="pt-campo">CNPJ (opcional)<input id="ec" inputmode="numeric"></label>
+  <label class="pt-campo">E-mail do administrador (convite)<input id="ea" type="email"></label><input type="hidden" id="es"><button class="btn primary">Cadastrar escritório</button></form><div id="em"></div>
+  <p class="small muted">Escritório novo começa <b>pendente</b>. A equipe pode aceitar o convite, mas só entra depois que você aprovar.</p>
+  <div class="pt-tab"><table><thead><tr><th>Escritório</th><th>Situação</th><th class="num">Usuários</th><th class="num">Empresas</th><th class="num">Importações</th><th class="num">Armazenamento</th><th>Cópia diária</th><th class="num">Uso 30 dias</th><th></th></tr></thead><tbody id="tesc"></tbody></table></div>
+</section>
+<section data-p="sol" hidden class="pt-sec"><h2>Solicitações de demonstração</h2>
+  <div class="pt-tab"><table><thead><tr><th>Quando</th><th>Pessoa</th><th>Escritório</th><th>Contato</th><th>Mensagem</th><th>Aviso por e-mail</th><th>Situação</th><th></th></tr></thead><tbody id="tsol"></tbody></table></div></section>
+<section data-p="usu" hidden class="pt-sec"><h2>Usuários</h2>
+  <div class="pt-tab"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Escritório</th><th>Perfil</th><th>Último acesso</th><th></th></tr></thead><tbody id="tusu"></tbody></table></div><div id="um"></div>
+  <h2>Convites</h2><div class="pt-tab"><table><thead><tr><th>E-mail</th><th>Escritório</th><th>Perfil</th><th>Enviado</th><th>Situação</th></tr></thead><tbody id="tconv"></tbody></table></div></section>
+<section data-p="aud" hidden class="pt-sec"><div class="cab"><h2>Trilha de auditoria</h2><span id="integ"></span></div>
+  <p class="small muted">Só aceita inclusão (o banco recusa alterar ou apagar) e cada registro carrega o hash do anterior.</p>
+  <div class="pt-tab"><table><thead><tr><th>#</th><th>Quando</th><th>Quem</th><th>Escritório</th><th>Ação</th><th>Detalhe</th></tr></thead><tbody id="taud"></tbody></table></div></section>
+<section data-p="sis" hidden class="pt-sec"><h2>Falhas de processamento</h2>
+  <div class="pt-tab"><table><thead><tr><th>Quando</th><th>Escritório</th><th>Rota</th><th>Situação</th><th>Detalhe</th></tr></thead><tbody id="tfal"></tbody></table></div>
+  <h2>E-mails</h2><div class="pt-tab"><table><thead><tr><th>Quando</th><th>Para</th><th>Assunto</th><th>Situação</th></tr></thead><tbody id="tmail"></tbody></table></div></section>
+</main>
+<dialog class="pt-dlg" id="dr"><form id="fr" method="dialog"><h2>Restaurar backup</h2>
+<p class="small">Substitui os dados <b>só deste escritório</b>. Antes, uma cópia do estado atual é guardada no servidor. Os outros escritórios não são afetados.</p>
+<label class="pt-campo">Arquivo (.zip do Saldovera)<input type="file" id="rf" accept=".zip" required></label>
+<label class="pt-campo">Digite <b id="rid"></b> para confirmar<input id="rc" required autocomplete="off"></label><p class="pt-msg" id="rm" hidden></p>
+<div class="acoes"><button type="button" class="btn ghost" id="rx">Cancelar</button><button class="btn danger" id="rb">Restaurar</button></div></form></dialog>
+<script src="/_sv/static/portal.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = SV.esc;
+  $('sair').onclick = SV.sair;
+  let D;
+  const ST = { ativo: 'Ativo', pendente: 'Pendente', suspenso: 'Suspenso', nova: 'Nova', em_contato: 'Em contato', convertida: 'Virou escritório', descartada: 'Descartada', enviado: 'enviado', falhou: 'falhou', nao_configurado: 'sem SMTP' };
+  const pill = s => `<span class="pt-st ${esc(s)}">${esc(ST[s] || s || '—')}</span>`;
+  document.querySelectorAll('#abas button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#abas button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    document.querySelectorAll('[data-p]').forEach(p => p.hidden = p.dataset.p !== b.dataset.t);
+  });
+  const aviso = (t, tipo) => { $('aviso').innerHTML = t ? `<p class="pt-msg ${tipo || 'err'}">${esc(t)}</p>` : ''; };
+  function render() {
+    const E = D.escritorios, soma = k => E.reduce((a, e) => a + (e[k] || 0), 0);
+    const n = s => E.filter(e => e.status === s).length;
+    const semCopia = E.filter(e => e.status === 'ativo' && e.empresas && (!e.ultima_copia || (Date.now() - new Date(e.ultima_copia)) > 2 * 864e5)).length;
+    const novas = D.solicitacoes.filter(s => s.status === 'nova').length;
+    $('nsol').hidden = !novas; $('nsol').textContent = novas;
+    const erros = E.reduce((a, e) => a + e.uso_30d.erros, 0);
+    $('kpis').innerHTML = [
+      ['Escritórios', E.length, `${n('ativo')} ativos · ${n('pendente')} pendentes · ${n('suspenso')} suspensos`],
+      ['Usuários', D.usuarios.filter(u => !u.superadmin).length, `${D.sessoes_ultima_hora} com sessão na última hora`],
+      ['Empresas cadastradas', soma('empresas'), 'somadas a partir de cada base'],
+      ['Demonstrações', D.solicitacoes.length, `${novas} nova(s) para responder`],
+      ['Convites pendentes', D.convites.filter(c => !c.usado_em && !c.revogado && c.expira > new Date().toISOString()).length, 'aguardando aceite'],
+      ['Importações', soma('importacoes'), SV.bytes(soma('bytes_importados')) + ' em arquivos originais'],
+      ['Armazenamento', SV.bytes(soma('armazenamento')), 'bancos, originais e cópias'],
+      ['Erros (30 dias)', erros, `${D.falhas.length} falha(s) registradas`],
+      ['Cópias diárias', semCopia ? semCopia + ' atrasada(s)' : 'em dia', 'escritórios ativos com dados'],
+      ['Auditoria', D.auditoria.integra ? 'íntegra' : 'ADULTERADA', D.auditoria.registros + ' registros conferidos'],
+      ['E-mail (SMTP)', D.smtp ? 'configurado' : 'não configurado', D.smtp ? 'convites e avisos saem por e-mail' : 'links são mostrados para envio manual'],
+    ].map(([t, v, s]) => `<div class="pt-kpi"><dt>${t}</dt><dd>${esc(v)}</dd><small>${esc(s)}</small></div>`).join('');
+    $('tesc').innerHTML = E.map(e => `<tr><td><b>${esc(e.nome)}</b><br><small>${esc(e.id)}${e.cnpj ? ' · ' + esc(e.cnpj) : ''}${e.rodando ? ' · em uso' : ''}</small></td>
+      <td>${pill(e.status)}${e.motivo ? `<br><small>${esc(e.motivo)}</small>` : ''}</td><td class="num">${e.usuarios}</td><td class="num">${e.empresas}</td>
+      <td class="num">${e.importacoes}<br><small>${SV.bytes(e.bytes_importados)}</small></td><td class="num">${SV.bytes(e.armazenamento)}</td>
+      <td>${e.ultima_copia ? esc(e.ultima_copia.split('-').reverse().join('/')) : '<small>sem dados</small>'}${e.ultimo_backup ? `<br><small>backup ${SV.data(e.ultimo_backup)}</small>` : ''}</td>
+      <td class="num">${e.uso_30d.requisicoes}<br><small>${e.uso_30d.erros} erro(s)</small></td>
+      <td><div class="acoes">${e.status === 'ativo' ? `<button class="btn ghost small" data-acessar="${e.id}">Acessar</button><button class="btn danger small" data-st="${e.id}" data-v="suspenso">Suspender</button>`
+        : `<button class="btn primary small" data-st="${e.id}" data-v="ativo">${e.status === 'pendente' ? 'Aprovar' : 'Reativar'}</button>${e.status === 'suspenso' ? `<button class="btn ghost small" data-acessar="${e.id}">Acessar</button>` : ''}`}
+        <button class="btn ghost small" data-conv="${e.id}">Convidar</button><a class="btn ghost small" href="/_sv/api/plataforma/escritorios/${e.id}/backup">Backup</a>
+        <button class="btn ghost small" data-rest="${e.id}">Restaurar</button></div></td></tr>`).join('') || '<tr><td colspan="9" class="pt-vazio">Nenhum escritório ainda.</td></tr>';
+    $('tsol').innerHTML = D.solicitacoes.map(s => `<tr><td>${SV.data(s.criado_em)}<br><small>${esc(s.id)}</small></td><td>${esc(s.nome)}</td><td>${esc(s.escritorio)}</td>
+      <td><a href="mailto:${esc(s.email)}">${esc(s.email)}</a><br><a href="https://wa.me/55${esc(s.whatsapp.replace(/^55/, ''))}" target="_blank" rel="noopener">${esc(s.whatsapp)}</a></td>
+      <td><small>${esc(s.mensagem || '')}</small></td><td>${pill(s.notificacao || '—')}</td>
+      <td><select data-sol="${s.id}" aria-label="Situação">${['nova', 'em_contato', 'convertida', 'descartada'].map(o => `<option value="${o}"${o === s.status ? ' selected' : ''}>${ST[o]}</option>`).join('')}</select></td>
+      <td>${s.status !== 'convertida' ? `<button class="btn ghost small" data-criar="${s.id}">Criar escritório</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="pt-vazio">Nenhuma solicitação ainda.</td></tr>';
+    const nomeEsc = id => (E.find(e => e.id === id) || {}).nome || '';
+    $('tusu').innerHTML = D.usuarios.map(u => `<tr><td>${esc(u.nome)}${u.ativo ? '' : ' ' + pill('suspenso')}</td><td>${esc(u.email)}</td><td>${esc(nomeEsc(u.escritorio_id))}</td>
+      <td>${u.superadmin ? '<span class="pt-st ok">superadministrador</span>' : u.papel === 'admin' ? 'Administrador' : 'Usuário'}${u.vinculo_ativo === 0 ? ' <small>(desligado do escritório)</small>' : ''}</td><td>${SV.data(u.ultimo_acesso)}</td>
+      <td><div class="acoes">${u.superadmin ? '' : `<button class="btn ghost small" data-red="${u.id}">Link de nova senha</button><button class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-usu="${u.id}" data-v="${u.ativo ? 0 : 1}">${u.ativo ? 'Suspender' : 'Reativar'}</button>`}</div></td></tr>`).join('');
+    $('tconv').innerHTML = D.convites.map(c => `<tr><td>${esc(c.email)}</td><td>${esc(c.escritorio)}</td><td>${c.papel === 'admin' ? 'Administrador' : 'Usuário'}</td><td>${SV.data(c.criado_em)}</td>
+      <td>${c.usado_em ? pill('ativo').replace('Ativo', 'aceito') : c.revogado ? '<span class="pt-st">revogado</span>' : c.expira < new Date().toISOString() ? '<span class="pt-st">vencido</span>' : pill('pendente')}</td></tr>`).join('') || '<tr><td colspan="5" class="pt-vazio">Nenhum convite.</td></tr>';
+    $('integ').innerHTML = D.auditoria.integra ? '<span class="pt-st ok">Íntegra</span>' : '<span class="pt-st erro">Corrente quebrada</span>';
+    $('taud').innerHTML = D.auditoria.ultimos.map(a => `<tr><td>${a.seq}</td><td>${SV.data(a.em)}</td><td>${esc(a.ator)}</td><td>${esc(nomeEsc(a.escritorio_id) || a.escritorio_id || '')}</td><td>${esc(a.acao)}</td><td><small>${esc(a.detalhe || '')}</small></td></tr>`).join('');
+    $('tfal').innerHTML = D.falhas.map(f => `<tr><td>${SV.data(f.em)}</td><td>${esc(nomeEsc(f.escritorio_id) || f.escritorio_id || '')}</td><td>${esc(f.rota)}</td><td>${f.situacao}</td><td><small>${esc(f.detalhe)}</small></td></tr>`).join('') || '<tr><td colspan="5" class="pt-vazio">Nenhuma falha registrada.</td></tr>';
+    $('tmail').innerHTML = D.emails.map(m => `<tr><td>${SV.data(m.em)}</td><td>${esc(m.destino)}</td><td>${esc(m.assunto)}</td><td>${pill(m.situacao)}${m.erro && m.situacao === 'falhou' ? `<br><small>${esc(m.erro)}</small>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="pt-vazio">Nenhum e-mail.</td></tr>';
+  }
+  async function carregar() { D = await SV.api('/_sv/api/plataforma'); render(); }
+  SV.eu().then(eu => {
+    $('nav').innerHTML = (eu.escritorio ? '<a class="btn small" href="/">Abrir meu escritório</a>' : '') + '<a class="btn small" href="/_sv/conta">Minha conta</a>';
+    if (!eu.superadmin) { $('main').innerHTML = '<p class="pt-aviso">Acesso restrito.</p>'; return; }
+    if (eu.suporte && eu.ambiente) aviso(`Ambiente de suporte aberto: ${eu.ambiente.nome}. Saia pela faixa do rodapé dentro do Saldovera.`, 'info');
+    return carregar();
+  }).catch(() => location.replace('/_sv/entrar'));
+  $('fe').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { const r = await SV.api('/_sv/api/plataforma/escritorios', { json: { nome: $('en').value, cnpj: $('ec').value, email_admin: $('ea').value || null, solicitacao_id: $('es').value || null } });
+      $('em').innerHTML = (r.link ? SV.linkCopia(r.link) : '') + `<p class="pt-msg ok">Escritório criado (${esc(r.id)}), pendente de aprovação.${r.email === 'enviado' ? ' Convite enviado por e-mail.' : ''}</p>`; $('fe').reset(); carregar(); }
+    catch (er) { $('em').innerHTML = `<p class="pt-msg err">${esc(er.message)}</p>`; }
+  });
+  let restId = '';
+  $('rx').onclick = () => $('dr').close();
+  $('fr').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = new FormData(); f.append('file', $('rf').files[0]); f.append('confirmacao', $('rc').value);
+    $('rb').disabled = true; SV.msg($('rm'), 'Restaurando…', 'info');
+    try { const r = await SV.api(`/_sv/api/plataforma/escritorios/${restId}/restaurar`, { body: f, method: 'POST' }); SV.msg($('rm'), `Restaurado: ${r.empresas} empresa(s).`, 'ok'); carregar(); }
+    catch (er) { SV.msg($('rm'), er.message); } finally { $('rb').disabled = false; }
+  });
+  document.addEventListener('change', async e => {
+    const s = e.target.closest('select[data-sol]'); if (!s) return;
+    try { await SV.api('/_sv/api/plataforma/solicitacoes/' + s.dataset.sol, { json: { status: s.value } }); carregar(); } catch (er) { aviso(er.message); }
+  });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-st],button[data-acessar],button[data-conv],button[data-rest],button[data-criar],button[data-usu],button[data-red]'); if (!b) return;
+    try {
+      if (b.dataset.st) {
+        let motivo = '';
+        if (b.dataset.v === 'suspenso') { motivo = prompt('Motivo da suspensão (o escritório perde o acesso na hora):') || ''; if (!motivo.trim()) return; }
+        await SV.api(`/_sv/api/plataforma/escritorios/${b.dataset.st}/status`, { json: { status: b.dataset.v, motivo } });
+      }
+      if (b.dataset.acessar) {
+        const motivo = prompt('Motivo do acesso de suporte (fica registrado e visível ao escritório):') || ''; if (motivo.trim().length < 5) return;
+        await SV.api(`/_sv/api/plataforma/escritorios/${b.dataset.acessar}/acessar`, { json: { motivo } }); location.href = '/'; return;
+      }
+      if (b.dataset.conv) {
+        const email = prompt('E-mail do administrador do escritório:') || ''; if (!email) return;
+        const r = await SV.api(`/_sv/api/plataforma/escritorios/${b.dataset.conv}/convites`, { json: { email, papel: 'admin' } });
+        $('em').innerHTML = r.link ? SV.linkCopia(r.link) : '<p class="pt-msg ok">Convite enviado por e-mail.</p>';
+      }
+      if (b.dataset.rest) { restId = b.dataset.rest; $('rid').textContent = restId; $('fr').reset(); SV.msg($('rm'), ''); $('dr').showModal(); return; }
+      if (b.dataset.criar) {
+        const s = D.solicitacoes.find(x => x.id === b.dataset.criar);
+        document.querySelector('#abas [data-t=esc]').click(); $('en').value = s.escritorio; $('ea').value = s.email; $('es').value = s.id; $('en').focus(); return;
+      }
+      if (b.dataset.usu) { if (b.dataset.v === '0' && !confirm('Suspender este usuário? As sessões abertas caem na hora.')) return; await SV.api('/_sv/api/plataforma/usuarios/' + b.dataset.usu, { json: { ativo: b.dataset.v === '1' } }); }
+      if (b.dataset.red) { const r = await SV.api(`/_sv/api/plataforma/usuarios/${b.dataset.red}/redefinir`, { json: {} }); $('um').innerHTML = r.link ? SV.linkCopia(r.link) : '<p class="pt-msg ok">Link enviado por e-mail.</p>'; }
+      carregar();
+    } catch (er) { aviso(er.message); }
+  });
+})();
+</script>
+</body>
+</html>

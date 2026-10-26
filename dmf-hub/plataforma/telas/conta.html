@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Minha conta · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/_sv/static/portal.css">
+</head>
+<body class="pt">
+<header class="pt-topo"><a href="/" aria-label="Abrir o Saldovera"><img src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera"></a><span class="tt">Minha conta</span><span class="sp"></span>
+<nav id="nav" style="display:flex;gap:6px;align-items:center"></nav><button type="button" class="btn small" id="sair">Sair</button></header>
+<main class="pt-main" id="main">
+<h1>Minha conta</h1>
+<section class="pt-sec"><h2>Seus dados</h2><p id="dados"></p></section>
+<section class="pt-sec"><h2>Trocar senha</h2>
+<form class="pt-form" id="f"><label class="pt-campo">Senha atual<input type="password" id="a" autocomplete="current-password" required></label>
+<label class="pt-campo">Nova senha<input type="password" id="n1" autocomplete="new-password" minlength="10" required></label>
+<label class="pt-campo">Repita a nova<input type="password" id="n2" autocomplete="new-password" minlength="10" required></label>
+<button class="btn primary">Trocar senha</button></form><p class="pt-msg" id="m" hidden></p>
+<p class="small muted">Ao trocar a senha, as outras sessões abertas com o seu usuário são encerradas.</p></section>
+<section class="pt-sec"><h2>Como funciona o acesso de suporte</h2>
+<p>O administrador da plataforma Saldovera só abre o ambiente de um escritório para suporte ou análise. Ele não vê nem recupera a sua senha, e não existe senha universal.</p>
+<p>O acesso começa em modo somente leitura. Para alterar algo, ele precisa habilitar as alterações informando o motivo. Cada abertura, cada tela e cada alteração ficam registradas numa trilha de auditoria que o administrador do seu escritório consulta na tela Equipe.</p></section>
+</main>
+<script src="/_sv/static/portal.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = SV.esc;
+  $('sair').onclick = SV.sair;
+  function nav(eu) {
+    $('nav').innerHTML = (eu.ambiente ? '<a class="btn small" href="/">Abrir o Saldovera</a>' : '') + (eu.papel === 'admin' ? '<a class="btn small" href="/_sv/equipe">Equipe</a>' : '')
+      + (eu.superadmin ? '<a class="btn small" href="/_sv/painel">Painel</a>' : '') + '<a class="btn small" href="/_sv/conta">Minha conta</a>';
+  }
+  SV.eu().then(eu => { nav(eu); $('dados').innerHTML = `<b>${esc(eu.nome)}</b> · ${esc(eu.email)}<br>${eu.escritorio ? esc(eu.escritorio.nome) + ' · ' + (eu.papel === 'admin' ? 'administrador do escritório' : 'usuário') : ''}${eu.superadmin ? ' · superadministrador da plataforma' : ''}`; })
+    .catch(() => location.replace('/_sv/entrar'));
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('n1').value !== $('n2').value) return SV.msg($('m'), 'As senhas novas não conferem.');
+    try { await SV.api('/_sv/api/senha', { json: { atual: $('a').value, nova: $('n1').value } }); SV.msg($('m'), 'Senha trocada.', 'ok'); $('f').reset(); }
+    catch (er) { SV.msg($('m'), er.message); }
+  });
+})();
+</script>
+</body>
+</html>

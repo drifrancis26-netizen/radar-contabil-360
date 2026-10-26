@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ativar acesso mestre · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/_sv/static/portal.css">
+</head>
+<body class="pt pt-solo">
+<main class="pt-caixa">
+<div class="pt-marca"><a href="/_sv/entrar"><img class="claro" src="/assets/brand/saldovera-logo.svg" alt="Saldovera"><img class="escuro" src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera"></a></div>
+<form class="pt-card" id="f" novalidate hidden>
+  <h1>Ativar acesso mestre</h1>
+  <p id="info" class="muted"></p>
+  <h2>1. Aplicativo autenticador</h2>
+  <p class="small">No Google Authenticator, Microsoft Authenticator ou similar, leia o código abaixo (ou digite a chave).</p>
+  <div class="pt-qr" id="qr"></div>
+  <p class="pt-seg" id="seg"></p>
+  <h2>2. Senha</h2>
+  <label class="pt-campo">Senha<input type="password" id="s1" autocomplete="new-password" minlength="12" required></label>
+  <label class="pt-campo">Repita a senha<input type="password" id="s2" autocomplete="new-password" minlength="12" required></label>
+  <h2>3. Confirmação</h2>
+  <label class="pt-campo pt-codigo">Código do aplicativo<input id="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+  <p class="pt-msg" id="m" role="alert" hidden></p>
+  <button class="btn primary pt-btn" id="b">Ativar</button>
+</form>
+<div class="pt-card" id="inval" hidden><h1>Link indisponível</h1><p id="mi"></p></div>
+<p class="pt-rodape">Conexão protegida. O Saldovera nunca pede sua senha por e-mail, mensagem ou telefone.</p>
+</main>
+<script src="/_sv/static/portal.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const t = SV.token(); history.replaceState(null, '', location.pathname);
+  SV.api('/_sv/api/ativar/ver', { json: { token: t } }).then(r => {
+    $('info').textContent = r.email; $('qr').innerHTML = r.qr; $('seg').textContent = r.segredo; $('f').hidden = false;
+  }).catch(er => { $('mi').textContent = er.message; $('inval').hidden = false; });
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('s1').value !== $('s2').value) return SV.msg($('m'), 'As senhas não conferem.');
+    $('b').disabled = true;
+    try { await SV.api('/_sv/api/ativar', { json: { token: t, senha: $('s1').value, codigo: $('c').value } });
+      $('f').innerHTML = '<h1>Acesso mestre ativado</h1><p>A partir de agora, entre com e-mail, senha e o código do aplicativo.</p><a class="btn primary pt-btn" href="/_sv/entrar">Entrar</a>'; }
+    catch (er) { SV.msg($('m'), er.message); $('b').disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>
