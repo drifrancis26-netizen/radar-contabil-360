@@ -30,6 +30,10 @@ from hub_api import _db, _local
 from hub_setup import company_record, only
 from texto_pt import plur
 
+# Guardado em 26/10/2026 a pedido do usuário: por enquanto só o "Desmembrar" manual na Conciliação.
+# Para ligar: ATIVO = True (rotas, sugestão "DARF" no motor e a seção no passo 6 da configuração voltam juntas).
+ATIVO = False
+
 router = APIRouter(prefix='/api/v20')
 MAX_BYTES = 20 * 1024 * 1024
 DINHEIRO = re.compile(r'^\d{1,3}(?:\.\d{3})*,\d{2}$')
@@ -262,6 +266,8 @@ def partes_do_doc(d, contas):
 
 
 def aplicar_darf(db, cid, sugs, conta_banco):
+    if not ATIVO:
+        return
     try:
         _schema(db)
         docs = [dict(zip(('id', 'origem', 'numero', 'periodo', 'vencimento', 'arrecadacao', 'total', 'composicao'), (*r[:7], json.loads(r[7]))))

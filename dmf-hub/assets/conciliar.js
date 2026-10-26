@@ -15,6 +15,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
               tab: 'lanc', lfilter: 'todos', view: (() => { try { return localStorage.getItem('dmf.conciliar.view') || 'grupos'; } catch (_) { return 'grupos'; } })(), gopen: new Set(), kf: '', undo: null, bankEdit: null, search: '', lpicked: new Set(), busy: {}, setupOpen: null, accNames: {}, editing: null, draft: {} };
 
   /* ---------------- formatos ---------------- */
+  const DARF_ATIVO = false;   // v3.0.1: importação de DARF guardada; liga junto com darf_v301.ATIVO
   function toNum(v) {
     if (v === null || v === undefined || v === '') return null;
     let s = String(v).trim().replace(/\s/g, '');
@@ -148,7 +149,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       st = `<span class="tag ${cls}">${esc(lab)}</span>${det ? `<small>${esc(det)}</small>` : ''}${r.lancamentos.alertas ? `<small class="err">${plur(r.lancamentos.alertas, 'aprovação', 'aprovações')} a revisar</small>` : ''}`;
       const L = r.lancamentos, tot = L.total || 1;
       el.querySelector('[data-bar]').innerHTML = `<i class="b-apr" style="width:${(L.aprovados / tot * 100).toFixed(2)}%"></i><i class="b-rec" style="width:${(Math.max(L.reconhecidos - L.aprovados, 0) / tot * 100).toFixed(2)}%"></i>`;
-      el.querySelector('[data-num]').textContent = `${L.total} lanç. · ${L.reconhecidos} reconhecidos · ${L.aprovados} aprovados`;
+      // v3.0.1: números em destaque, rótulo pequeno embaixo (não quebra no meio da frase)
+      el.querySelector('[data-num]').innerHTML = [[L.total, 'total', 'total', 'lançamentos no mês'], [L.reconhecidos, 'com conta', 'com conta', 'reconhecidos pelo motor (têm contrapartida sugerida)'], [L.aprovados, 'aprovado', 'aprovados', 'aprovados para exportar']]
+        .map(([n, um, v, t]) => `<span class="ct-k" title="${n} ${t}"><b>${esc(n)}</b><small>${n === 1 ? um : v}</small></span>`).join('');
     }
     el.querySelector('[data-st]').innerHTML = st;
   }
@@ -332,21 +335,22 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
           <div class="field">Fornecedores
             <div class="seg" role="radiogroup"><label><input type="radio" name="sm" value="unica" ${p.supplier_mode !== 'analitica' ? 'checked' : ''}> Conta única</label><label><input type="radio" name="sm" value="analitica" ${p.supplier_mode === 'analitica' ? 'checked' : ''}> Uma conta por fornecedor</label></div>
             ${acct('pSupplier', p.supplier_account, 'Conta de fornecedores')}</div>
-          <div class="field">Transferência entre contas da empresa
+          <div class="field"${banks.length < 2 ? ' hidden' : ''}>Transferência entre contas da empresa
             ${acct('pTransit', p.transit_account, 'Conta transitória (só com 2 ou mais bancos)')}</div>
           <div class="row-actions"><button class="btn primary">Salvar contrapartidas</button></div>
         </form>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
       step('folha', 6, 'Documentos adicionais (opcional)', false, `
         <p class="small muted">Relatório de líquidos da Domínio Folha (salário, férias, rescisão, 13º, adiantamento) em PDF, CSV ou XLSX. Com ele, a saída do banco que bate com o líquido de um funcionário, ou com o total da folha paga em lote, recebe a sugestão “Folha”. Nada é aprovado sozinho, e o relatório pode ser excluído quando quiser.</p>
         <div id="folhaHost" class="folha-host"><p class="small muted">Carregando…</p></div>
+${DARF_ATIVO ? `
         <h4 class="sub-h">DARF e Comprovante de Arrecadação</h4>
         <p class="small muted">Guia de impostos paga numa só saída do banco (ex.: DCTFWeb com INSS e IRRF). Importe o DARF do mês ou o Comprovante de Arrecadação do e-CAC e defina a conta de cada código de receita: a saída do banco com o mesmo valor recebe a sugestão “DARF” já desmembrada, uma linha por conta, sempre contra o banco. Nada é aprovado sozinho. Sem o documento, use “Desmembrar” no próprio lançamento.</p>
-        <div id="darfHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
+        <div id="darfHost" class="folha-host"><p class="small muted">Carregando…</p></div>` : ''}`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
       step('socios', 7, 'Sócios (opcional)', false, `
         <p class="small muted">PIX ou TED entre a empresa e um sócio aparece como “Sócio” nos lançamentos, reconhecido pelo nome ou pelo documento no extrato. Pode ser aporte, empréstimo, retirada ou distribuição de lucros: defina a conta de cada sentido e confirme com o comprovante antes de aprovar. Nada é aprovado sozinho.</p>
         <div id="sociosHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
     ].join('');
-    if (st.bancos) { loadFolha(); loadDarf(); loadSocios(); }
+    if (st.bancos) { loadFolha(); if (DARF_ATIVO) loadDarf(); loadSocios(); }
     const host = document.querySelector('[data-fiscal-host]');
     if (host) { host.appendChild(fiscalEl); renderFiscal(); }
     syncAnalytic();
@@ -392,7 +396,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       try { await api('/api/v20/company/' + enc(S.cid) + '/folha/contas', { method: 'POST', json: { contas } }); toast('Contas da folha salvas.'); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
     };
   }
-  /* v3.0.1: DARF / Comprovante de Arrecadação: guia unificada desmembrada por código de receita */
+  /* v3.0.1: DARF / Comprovante de Arrecadação: guia unificada desmembrada por código de receita.
+     Guardado (desligado) a pedido do usuário; liga junto com darf_v301.ATIVO. */
   async function loadDarf() {
     const host = $('darfHost'); if (!host || !S.cid) return;
     const U = '/api/v20/company/' + enc(S.cid) + '/darf';
@@ -637,16 +642,38 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     s.addEventListener('drop', e => { e.preventDefault(); s.classList.remove('dragover'); if (!s.classList.contains('off') && e.dataTransfer.files[0]) go(e.dataTransfer.files[0]); });
   }
   const busyBody = (kind, text) => { part(kind, 'body').innerHTML = `<div class="status-line"><span class="spinner" aria-hidden="true"></span>${esc(text)}</div>`; };
+  const ACAO_ERRO = {
+    fiscal: 'Confira se o PDF é o relatório completo da Domínio (Acompanhamento de Entradas, Saídas ou Serviços) e importe de novo. Se continuar, mande o arquivo ao suporte: nada foi gravado.',
+    bank: 'Confira se o extrato é desta conta e deste período e importe de novo. Nada foi gravado.',
+    finance: 'Confira se é o relatório financeiro desta conta e importe de novo. Nada foi gravado.' };
+  function humanizarErro(kind, msg) {
+    let resumo = String(msg || '').trim(), detalhe = '';
+    const ex = resumo.search(/\.\s*Exemplo:|;\s*importa[çc][ãa]o bloqueada/i);
+    if (ex > 0) { detalhe = resumo.slice(ex).replace(/^[.;]\s*/, '').replace(/^importa[çc][ãa]o bloqueada\.?\s*/i, ''); resumo = resumo.slice(0, ex); }
+    const rot = /^(Relatório (?:fiscal|de serviços)|DARF|Extrato|Financeiro)\s*:\s*/i.exec(resumo);
+    if (rot) resumo = resumo.slice(rot[0].length);
+    resumo = resumo.charAt(0).toUpperCase() + resumo.slice(1);
+    if (!/[.!?]$/.test(resumo)) resumo += '.';
+    const bloqueada = /bloquead|não fecha|não bate|ambígu|nenhuma nota/i.test(msg);
+    return { titulo: bloqueada ? 'Importação bloqueada para não gravar valor errado' : 'Não foi possível importar este arquivo',
+             resumo, detalhe: detalhe.replace(/^Exemplo:\s*/i, 'Exemplo: '), acao: ACAO_ERRO[kind] || '' };
+  }
   function failBody(kind, e, back, file) {
     // v2.0.2: a resposta diz se é falha de layout (dá para ensinar), arquivo com senha/corrompido ou erro interno
     const antigo = e.pode_ensinar === undefined && /não reconhecido|não homologad|sem leitor|layout|Formato aceito|não possui leitor/i.test(e.message);
     const ensinar = file && (kind === 'bank' || kind === 'finance') && (e.pode_ensinar || antigo) && window.SVEnsinar;
-    const titulo = e.titulo || (e.codigo === 'interno' ? 'Erro interno' : '');
-    part(kind, 'body').innerHTML = `<div class="fail-box${ensinar ? ' pode' : ''}">${titulo ? `<b>${esc(titulo)}</b>` : ''}<p class="err">${esc(e.message)}</p>
-      ${ensinar ? '<p class="small muted">Mostre ao Saldovera onde estão as colunas neste mesmo arquivo. Ele confere saldo e totais antes de aceitar e guarda o modelo para os próximos meses.</p>' : ''}</div>
-      <div class="row-actions">${ensinar ? '<button type="button" class="btn brand small" data-act="ensinar">Ensinar a ler este arquivo</button>' : ''}<button type="button" class="btn ghost small" data-act="back">Voltar</button>
-      ${ensinar ? '<button type="button" class="btn ghost small" data-act="ia" title="Usa a IA configurada em Agentes">Tentar com IA</button>' : ''}</div>`;
+    // v3.0.1: título curto + o que fazer; o detalhe técnico (página, lançamento) fica recolhido
+    const h = humanizarErro(kind, e.message || '');
+    const titulo = e.titulo || (e.codigo === 'interno' ? 'Erro interno' : h.titulo);
+    part(kind, 'body').innerHTML = `<div class="fail-box${ensinar ? ' pode' : ''}" role="alert"><span class="fail-ic" aria-hidden="true">!</span><div class="fail-tx">
+      <b>${esc(titulo)}</b><p>${esc(h.resumo)}</p>
+      ${ensinar ? '<p class="small muted">Mostre ao Saldovera onde estão as colunas neste mesmo arquivo. Ele confere saldo e totais antes de aceitar e guarda o modelo para os próximos meses.</p>' : h.acao ? `<p class="small fail-acao">${esc(h.acao)}</p>` : ''}
+      ${h.detalhe ? `<details class="fail-det"><summary>Ver detalhes</summary><p class="small">${esc(h.detalhe)}</p></details>` : ''}</div></div>
+      <div class="row-actions">${ensinar ? '<button type="button" class="btn brand small" data-act="ensinar">Ensinar a ler este arquivo</button>' : `<button type="button" class="btn primary small" data-act="outro">Escolher outro arquivo</button>`}
+      ${ensinar ? '<button type="button" class="btn ghost small" data-act="ia" title="Usa a IA configurada em Agentes">Tentar com IA</button>' : ''}<button type="button" class="btn link muted-link" data-act="back">Voltar</button></div>`;
     part(kind, 'body').querySelector('[data-act=back]').onclick = () => { S.busy[kind] = false; back(); };
+    const outro = part(kind, 'body').querySelector('[data-act=outro]');
+    if (outro) outro.onclick = () => { S.busy[kind] = false; part(kind, 'file').click(); };
     const en = part(kind, 'body').querySelector('[data-act=ensinar]');
     if (en) en.onclick = () => window.SVEnsinar.abrir({ cid: S.cid, kind, file, api,
       aoConcluir: nome => { toast(`Modelo "${nome}" salvo. Lendo o arquivo…`); preview(kind, file); } });

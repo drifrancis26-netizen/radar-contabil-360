@@ -176,7 +176,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const list = l.kind === 'line' ? accs(l.key) : [];
       const open = l.kind === 'line' && (S.accounts || S.open.has(l.key));
       const cls = l.kind === 'line' ? `line${list.length ? ' has-acc' : ''}${open ? ' open' : ''}` : `total${l.final ? ' final' : ''}`;
-      rows += `<tr class="${cls}" data-k="${esc(l.key)}"><td>${esc(l.label)}</td><td>${acc(l.value)}</td>${av ? `<td class="av">${pc(l.av)}</td>` : ''}` +
+      rows += `<tr class="${cls}" data-k="${esc(l.key)}"${l.kind === 'line' && list.length && !S.accounts ? ` tabindex="0" aria-expanded="${open}" title="${open ? 'Recolher' : 'Ver'} as contas desta linha"` : ''}><td>${esc(l.label)}</td><td>${acc(l.value)}</td>${av ? `<td class="av">${pc(l.av)}</td>` : ''}` +
         (cmp ? `<td>${acc(l.compare)}</td>${av ? `<td class="av">${pc(l.av_compare)}</td>` : ''}<td class="av">${pc(l.ah)}</td>` : '') + '</tr>';
       if (open) for (const a of list) rows += `<tr class="acc"><td><small>${esc(a.cls)}</small>${esc(a.desc)}${a.custom ? '<span class="cust">reclassificada</span>' : ''}</td><td>${acc(a.effect)}</td>${av ? '<td></td>' : ''}${cmp ? `<td>${acc(a.compare)}</td>${av ? '<td></td>' : ''}<td></td>` : ''}</tr>`;
     }
@@ -192,7 +192,11 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       <footer class="sh-foot"><p class="sh-date">${esc(st.local ? st.local + ', ' : '')}${data}.</p>
         <div class="signs"><div class="sig"><b>${esc(st.responsavel || ' ')}</b><span>${esc(st.cargo || 'Responsável pela empresa')}</span></div>
         <div class="sig"><b>${esc(st.contador || ' ')}</b><span>Contador${st.crc ? ' · ' + esc(st.crc) : ''}</span></div></div></footer>`;
-    $('sheet').querySelectorAll('tr.line.has-acc').forEach(tr => tr.onclick = () => { if (S.accounts) return; const k = tr.dataset.k; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderSheet(); });
+    $('sheet').querySelectorAll('tr.line.has-acc').forEach(tr => {
+      const alternar = () => { if (S.accounts) return; const k = tr.dataset.k; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderSheet(); const n = $('sheet').querySelector(`tr[data-k="${CSS.escape(k)}"]`); if (n) n.focus(); };
+      tr.onclick = alternar;
+      tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } };   // v3.0.1: abre pelo teclado também
+    });
   }
 
   /* ---------- conferência e avisos ---------- */

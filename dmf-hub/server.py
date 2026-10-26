@@ -563,8 +563,9 @@ from fiscal_regras_v199 import router as fiscal_regras_v199_router
 app.include_router(fiscal_regras_v199_router)
 from folha_v199 import router as folha_v199_router
 app.include_router(folha_v199_router)
-from darf_v301 import router as darf_v301_router
-app.include_router(darf_v301_router)
+from darf_v301 import router as darf_v301_router, ATIVO as _DARF_ATIVO
+if _DARF_ATIVO:   # guardado: importação de DARF desligada por enquanto
+    app.include_router(darf_v301_router)
 from socios_v200 import router as socios_v200_router
 app.include_router(socios_v200_router)
 from apuracao_v200 import router as apuracao_v200_router

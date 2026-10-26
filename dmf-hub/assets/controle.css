@@ -72,7 +72,7 @@ i.plan{opacity:.55}
 .ct-dica{margin:12px 0 0;padding:10px 12px;border-radius:var(--r-md);background:var(--warn-soft);border:1px solid var(--warn-line);font-size:12.5px;color:var(--ink-2)}
 .ct-ev svg{width:100%;height:auto;display:block}
 .ev-g{stroke:var(--line);stroke-width:1}
-.ev-y{font:11px var(--font);fill:var(--faint);text-anchor:end}
+.ev-y{font:12px var(--font);fill:var(--muted);text-anchor:end}
 .ev-x{font:12px var(--font);fill:var(--muted);text-anchor:middle}
 .ev-x.on{fill:var(--ink);font-weight:700}
 .ev-p{font:600 11px var(--font);fill:var(--ink-2);text-anchor:middle}
@@ -218,7 +218,7 @@ body.ct-dw-open .ct-main{padding-right:540px}
 .eq-q small{color:var(--muted);font-size:11px}
 @media (max-width:900px){.eq-grid{grid-template-columns:1fr}}
 .ev-vazio{fill:transparent;stroke:var(--line-strong);stroke-width:1;stroke-dasharray:3 3}
-.ev-sem{fill:var(--faint);font-size:10.5px}
+.ev-sem{fill:var(--muted);font-size:12px}
 .ct-leg i.i-vazio{border:1px dashed var(--line-strong);background:transparent}
 .tr-i.tr-alerta{background:var(--warn-soft);color:var(--warn);font:700 16px/1 var(--font)}
 .ct-reg li{cursor:pointer;border-radius:6px}

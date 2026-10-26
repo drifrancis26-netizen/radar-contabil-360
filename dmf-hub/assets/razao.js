@@ -80,6 +80,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('pTxt').innerHTML = `<b>${done.toLocaleString('pt-BR')}</b> de ${r.itens.toLocaleString('pt-BR')} lançamentos conciliados (${pct.toLocaleString('pt-BR')}%)` +
       (Number(r.diferencas_justificadas) ? ` · diferenças justificadas ${sld(r.diferencas_justificadas)}` : '');
     $('sugN').textContent = S.d.sugestoes.length; $('btnSug').disabled = !S.d.sugestoes.length;
+    $('btnSug').classList.toggle('tem', S.d.sugestoes.length > 0);   // v3.0.1: com sugestões, é a próxima ação da tela
     const o = S.d.orfas || [];
     $('orfas').hidden = !o.length;
     $('orfas').textContent = o.length ? `${plur(o.length, 'conciliação feita antes refere', 'conciliações feitas antes referem')}-se a lançamentos que não estão neste Razão (período menor ou lançamento alterado na Domínio). Elas ficam guardadas e voltam se o lançamento reaparecer.` : '';
@@ -171,12 +172,25 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     return `<li class="${cls}${nt ? ' noted' : ''}" role="option" aria-selected="${sel}" data-k="${esc(x.k)}" title="${esc(x.historico)}"><span class="ck" aria-hidden="true"></span><span class="dt">${dt(x.data)}</span><span class="hs"><b>${esc(x.anterior ? 'Saldo anterior' : x.historico || '—')}</b><span>${sub}</span>${obs}</span><span class="vl">${brl(val(x))}${ann}</span></li>`;
   }
 
+  // v3.0.1: lista vazia diz por que está vazia e qual é a próxima ação
+  function vazio(l) {
+    const lado = l === 'D' ? 'débito' : 'crédito', todos = S.d.itens.filter(x => x.lado === l);
+    const busca = S.q || S.qs[l], filtro = S.mes || S.sit;
+    let txt, acao = '';
+    if (!todos.length) txt = `Este razão não tem lançamentos a ${lado}.`;
+    else if (busca) { txt = `Nenhum ${lado} com “${esc(S.qs[l] || S.q)}”.`; acao = `<button type="button" class="btn ghost small" data-vz="busca" data-side="${l}">Limpar busca</button>`; }
+    else if (S.show === 'open' && !todos.some(x => !x.conciliacao && (!S.mes || x.data.slice(0, 7) === S.mes))) {
+      txt = `<b>Tudo conciliado deste lado.</b> Nenhum ${lado} em aberto${S.mes ? ' neste mês' : ''}.`; acao = `<button type="button" class="btn ghost small" data-vz="done">Ver conciliados</button>`;
+    } else if (filtro) { txt = `Nenhum ${lado} com esses filtros.`; acao = `<button type="button" class="btn ghost small" data-vz="filtros">Limpar filtros</button>`; }
+    else txt = `Nenhum ${lado} ${S.show === 'done' ? 'conciliado ainda' : 'para mostrar'}.`;
+    return `<li class="none"><span>${txt}</span>${acao}</li>`;
+  }
   function render() {
     const h = hintSet(); cabecalhos();
     ['D', 'C'].forEach(l => {
       const rows = ordena(S.d.itens.filter(x => x.lado === l && visible(x)), l);
       const list = $('list' + l), top = list.scrollTop;
-      list.innerHTML = rows.length ? rows.map(x => rowHtml(x, h.side === l && h.vals.has(cents(x.valor)))).join('') : `<li class="none">${S.show === 'open' ? 'Nada em aberto' : 'Nenhum lançamento'} com esses filtros.</li>`;
+      list.innerHTML = rows.length ? rows.map(x => rowHtml(x, h.side === l && h.vals.has(cents(x.valor)))).join('') : vazio(l);
       list.scrollTop = top;
       const tot = rows.reduce((s, x) => s + cents(val(x)), 0) / 100;
       $('sum' + l).textContent = `${rows.length.toLocaleString('pt-BR')} · R$ ${brl(tot)}`;
@@ -398,6 +412,16 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     catch (e) { toast(e.message, true); }
   });
   $('btnSug').addEventListener('click', openSug);
+  // v3.0.1: modo compacto (uma linha por lançamento), lembrado neste navegador
+  const dens = on => { document.body.classList.toggle('razao-compacto', on); $('btnDens').setAttribute('aria-pressed', String(on)); try { localStorage.setItem('sv.razao.compacto', on ? '1' : ''); } catch (_) {} };
+  try { dens(localStorage.getItem('sv.razao.compacto') === '1'); } catch (_) {}
+  $('btnDens').addEventListener('click', () => dens(!document.body.classList.contains('razao-compacto')));
+  ['listD', 'listC'].forEach(id => $(id).addEventListener('click', ev => {
+    const b = ev.target.closest('[data-vz]'); if (!b) return; ev.stopPropagation();
+    if (b.dataset.vz === 'done') setShow('done');
+    else if (b.dataset.vz === 'busca') { $('q').value = ''; S.q = ''; const s2 = $('q' + b.dataset.side); if (s2) s2.value = ''; S.qs[b.dataset.side] = ''; render(); }
+    else { S.mes = ''; S.sit = ''; $('selMes').value = ''; $('selSit').value = ''; render(); }
+  }, true));
   $('sugRows').addEventListener('change', e => { const i = +e.target.dataset.i; if (e.target.checked) S.sugChecked.add(i); else S.sugChecked.delete(i); sugCount(); });
   $('sugAll').addEventListener('change', e => { S.sugChecked = new Set(e.target.checked ? S.d.sugestoes.map((_, i) => i) : []); $('sugRows').querySelectorAll('input').forEach(x => { x.checked = e.target.checked; }); sugCount(); });
   $('sugOk').addEventListener('click', async () => {

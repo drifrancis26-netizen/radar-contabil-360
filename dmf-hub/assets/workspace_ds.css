@@ -15,7 +15,7 @@ body p{line-height:1.6}
 body .muted{color:var(--muted)}
 body .eyebrow,body .elite-eyebrow,body .v104-kicker,body .v106-kicker,body .v107-eyebrow,body .section-mark{font-size:var(--fs-xs);font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted);margin-bottom:8px}
 body .eyebrow:before{display:none}
-body .tool-pill{font-size:11px!important;letter-spacing:.04em!important;font-weight:500!important;color:var(--faint)!important}
+body .tool-pill{font-size:11px!important;letter-spacing:.04em!important;font-weight:500!important;color:var(--muted)!important}
 body .num,body td.num,body .metric,body .v104-stats strong,body .v107-money,body .elite-index strong,body .financial-grid strong{font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum","cv11"}
 
 /* ---------- moldura: sidebar tinta, cabeçalho translúcido ---------- */
@@ -66,7 +66,7 @@ body button:disabled{opacity:.45}
 body input:not([type='checkbox']):not([type='file']):not([type='radio']),body select,body textarea{min-height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);font-size:var(--fs-sm);font-weight:400;color:var(--ink);box-shadow:none}
 body input:not([type='checkbox']):not([type='file']):not([type='radio']):hover,body select:hover{border-color:var(--faint)}
 body input:focus,body select:focus,body textarea:focus{outline:none;border-color:var(--brand)!important;box-shadow:var(--ring)!important}
-body input::placeholder{color:var(--faint)}
+body input::placeholder{color:var(--placeholder)}
 body input[type='checkbox'],body input[type='radio']{accent-color:var(--brand)}
 /* seletor de arquivo nativo ("Choose File / No file chosen") vira zona de envio */
 body input[type='file']{font-size:var(--fs-sm);padding:14px;border:1px dashed var(--line-strong);border-radius:var(--r-md);background:var(--surface-2);color:var(--muted)}

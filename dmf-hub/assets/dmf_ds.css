@@ -21,6 +21,7 @@
   /* v1.9.8 — marca "Petróleo & Âmbar": papel quente de livro contábil, tinta petróleo, visto âmbar */
   --bg:#F7F5F0; --surface:#FFFFFF; --surface-2:#FBFAF7; --surface-3:#EFECE5;
   --ink:#12242B; --ink-2:#34474F; --muted:#5D6C72; --faint:#98A4A8;
+  --placeholder:#66747A;   /* v3.0.1: texto de exemplo nos campos com contraste AA (4,8:1); --faint fica só para bordas e pontos */
   --line:#E5E1D8; --line-strong:#D2CCBF;
   /* marca: petróleo — ação, seleção, foco e série principal dos gráficos */
   --brand:#0F4C5C; --brand-hover:#0A3440; --brand-soft:#E4EFF1; --brand-line:#B8D3D9; --brand-ink:#0A3440;
@@ -31,10 +32,10 @@
   /* barra superior */
   --night:#0A3440; --night-2:#0F4C5C; --night-3:#1A5C6C; --night-ink:#D5E4E7; --night-muted:#8FB0B8;
   /* dados: divergente petróleo (aumenta) × terracota (diminui) */
-  --up:#1D7384; --down:#BC3F2C; --up-soft:#E1F0F3; --down-soft:#FBE9E5;
+  --up:#1D7384; --down:#B03A26; --up-soft:#E1F0F3; --down-soft:#FBE9E5;
   /* estados (reservados, sempre com texto/ícone) */
   --pos:#1C7B51; --pos-soft:#E5F4EC;
-  --neg:#BD3F2C; --neg-soft:#FBEAE6;
+  --neg:#B03A26; --neg-soft:#FBEAE6;   /* v3.0.1: 5,2:1 sobre o fundo de erro */
   --warn:#9A6211; --warn-soft:#FDF3E1; --warn-line:#EFD3A2;
   --info:#2F6FB0; --info-soft:#E9F1FA;
   --violet:#5D4BB8; --violet-soft:#F0EDFA;
@@ -54,7 +55,7 @@
 @media screen{   /* impressão e PDF saem sempre claros */
 :root[data-theme="dark"]{
   --bg:#0B1A1F; --surface:#11252B; --surface-2:#152C33; --surface-3:#1C363E;
-  --ink:#E8EEEF; --ink-2:#C3D0D3; --muted:#8EA2A7; --faint:#66797E;
+  --ink:#E8EEEF; --ink-2:#C3D0D3; --muted:#8EA2A7; --faint:#66797E; --placeholder:#83969B;
   --line:#1F3A42; --line-strong:#2C4A53;
   --brand:#4FB3C8; --brand-hover:#6CC4D6; --brand-soft:#133640; --brand-line:#275866; --brand-ink:#A9DEE8;
   --ring:0 0 0 3px rgba(79,179,200,.38);
@@ -78,5 +79,8 @@
 :root[data-theme="dark"] .mark{background:linear-gradient(transparent 58%,rgba(242,165,65,.32) 58%,rgba(242,165,65,.32) 92%,transparent 92%)}
 :root[data-theme="dark"] dialog{background:var(--surface);color:var(--ink)}
 }
+/* v3.0.1: acessibilidade de uso intenso — texto de exemplo legível e títulos que não somem sob o cabeçalho fixo */
+::placeholder{color:var(--placeholder);opacity:1}
+h1[id],h2[id],h3[id],section[id],[data-anchor]{scroll-margin-top:96px}
 /* marca-texto: traço de caneta atrás do texto, não fundo de bloco */
 .mark{background:linear-gradient(transparent 58%,var(--mark) 58%,var(--mark) 92%,transparent 92%);padding:0 .08em;-webkit-box-decoration-break:clone;box-decoration-break:clone}

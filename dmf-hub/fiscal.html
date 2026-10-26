@@ -20,7 +20,8 @@
     <span class="tl-sub">Conferência por total do período</span>
     <div class="top-actions">
       <a class="btn ghost" id="btnZip" href="#" hidden>Baixar evidências (ZIP)</a>
-      <button type="button" class="btn primary" id="btnRun" disabled>Comparar</button>
+      <span class="run-hint small" id="runHint" aria-live="polite"></span>
+      <button type="button" class="btn primary" id="btnRun" aria-describedby="runHint">Comparar</button>
     </div>
   </header>
   <main class="fx">

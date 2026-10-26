@@ -21,7 +21,7 @@
   painel.innerHTML = `<header class="vera-h">${M('parado', 44)}<div><b>Vero</b><small>Pergunte sobre lançamentos, contas, notas e indicadores desta empresa. Só leitura.</small></div><button type="button" class="vera-x" aria-label="Fechar">×</button></header>
     <div class="vera-msgs" id="veraMsgs" aria-live="polite"></div>
     <div class="vera-sug" id="veraSug"></div>
-    <form class="vera-f" id="veraF"><textarea id="veraQ" rows="2" maxlength="400" placeholder="Ex.: quanto pagamos de frete em agosto?" aria-label="Pergunta"></textarea><button type="submit" class="btn primary small">Perguntar</button></form>`;
+    <form class="vera-f" id="veraF"><div class="vera-in"><textarea id="veraQ" rows="1" maxlength="400" placeholder="Ex.: quanto pagamos de frete em agosto?" aria-label="Pergunta" aria-describedby="veraDica"></textarea><small id="veraDica" class="vera-dica">Enter envia · Shift+Enter quebra a linha</small></div><button type="submit" class="btn primary vera-ok" id="veraOk" disabled>Perguntar</button></form>`;
   // v2.0: o botão fica na barra superior, ao lado de Buscar, em vez de flutuar sobre o conteúdo
   const busca = document.getElementById('abFind');
   if (busca) { btn.classList.add('na-barra'); btn.setAttribute('aria-expanded', 'false'); busca.before(btn); window.dispatchEvent(new Event('resize')); }
@@ -48,21 +48,29 @@
     }
     return '';
   }
+  // v3.0.1: a 1ª linha (a resposta em si) em destaque; o resto como lista quando começa com "Maiores", "Por conta"...
+  function destaque(t) {
+    const L = String(t || '').split('\n').filter(x => x.trim());
+    if (L.length < 2 || L[0].length > 160) return L.map(x => `<p>${esc(x)}</p>`).join('');   // resposta longa: sem negrito em bloco
+    return `<p class="vera-lead">${esc(L[0])}</p>` + L.slice(1).map(x => `<p>${esc(x)}</p>`).join('');
+  }
   function render() {
     const box = $('veraMsgs');
     if (!S.conversa.length) box.innerHTML = window.SVMascote ? SVMascote.fala('pergunte', 'parado', '<b>Oi! Eu sou o Vero, a coruja do Saldovera.</b> Pergunte em português sobre os dados desta empresa: quanto foi pago de tarifas, impostos ou folha, o que falta conciliar, saldos, maiores fornecedores, comparação entre meses, notas de um cliente, indicadores. Depois continue (“e em julho?”, “só no itaú”). Também explico como usar o Saldovera. Eu só leio, não altero nada.', 40) : '';
     else box.innerHTML = S.conversa.map(m => m.de === 'eu' ? `<div class="vera-eu">${esc(m.texto)}</div>`
-      : SVMascote.fala('pergunte', m.estado || 'pronto', `<div class="vera-txt">${esc(m.texto).replace(/\n/g, '<br>')}</div>${(m.resultados || []).map(r => { const t = tabela(r); return t ? `<details class="vera-dados"><summary>Ver dados${r.quantidade != null ? ` (${r.quantidade})` : ''}</summary>${t}</details>` : ''; }).join('')}<small class="vera-meta">${window.SVMascote ? SVMascote.selo(m.ia ? 'ia' : 'regras') : ''} ${m.ia ? 'a partir das consultas acima' : ''}${m.ia_motivo ? ' · ' + esc(m.ia_motivo) : ''}</small>`, 40)).join('')
+      : SVMascote.fala('pergunte', m.estado || 'pronto', `<div class="vera-txt">${destaque(m.texto)}</div>${(m.resultados || []).map(r => { const t = tabela(r); return t ? `<details class="vera-dados"><summary>Ver dados${r.quantidade != null ? ` (${r.quantidade})` : ''}</summary>${t}</details>` : ''; }).join('')}<small class="vera-meta">${window.SVMascote ? SVMascote.selo(m.ia ? 'ia' : 'regras') : ''} ${m.ia ? 'a partir das consultas acima' : ''}${m.ia_motivo ? ' · ' + esc(m.ia_motivo) : ''}</small>`, 40)).join('')
       + (S.ocupado ? SVMascote.fala('pergunte', 'pensando', '<span class="vera-txt">Consultando os dados das contas…</span>', 40) : '');
-    box.scrollTop = box.scrollHeight;
+    // v3.0.1: rola depois do desenho (o mascote e as tabelas mudam a altura) para a resposta não ficar cortada
+    box.scrollTop = box.scrollHeight; requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
     const sug = S.sugestoes || ['O que falta conciliar?', 'Resumo do mês', 'Quanto pagamos de tarifas?', 'O que você sabe fazer?'];
     $('veraSug').innerHTML = S.ocupado ? '' : sug.map(s => `<button type="button" class="vera-chip">${esc(s)}</button>`).join('');
     $('veraSug').querySelectorAll('.vera-chip').forEach(b => b.onclick = () => { $('veraQ').value = b.textContent; enviar(); });
   }
+  const ajustar = () => { const q = $('veraQ'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 112) + 'px'; $('veraOk').disabled = !q.value.trim() || S.ocupado; };
   async function enviar(ev) {
     if (ev) ev.preventDefault();
     const q = $('veraQ').value.trim(); if (!q || S.ocupado) return;
-    $('veraQ').value = ''; S.conversa.push({ de: 'eu', texto: q }); S.ocupado = true; render();
+    $('veraQ').value = ''; S.conversa.push({ de: 'eu', texto: q }); S.ocupado = true; ajustar(); render();
     try {
       const r = await fetch(`/api/v19/company/${enc(cid())}/agentes/perguntar?` + new URLSearchParams({ q, anterior: S.anterior, plano_anterior: S.plano }), { credentials: 'same-origin', cache: 'no-store' });
       const j = await r.json().catch(() => ({}));
@@ -70,12 +78,13 @@
       S.conversa.push({ de: 'vera', texto: j.resposta, resultados: j.resultados, ia: j.ia, ia_motivo: j.ia ? '' : '', estado: 'pronto' });
       S.sugestoes = j.sugestoes; S.anterior = q; S.plano = JSON.stringify(j.consultas || []);
     } catch (e) { S.conversa.push({ de: 'vera', texto: e.message, estado: 'alerta' }); }
-    S.ocupado = false; guardar(); render();
+    S.ocupado = false; guardar(); render(); ajustar();
   }
   function abrir(v) { S.aberto = v ?? !S.aberto; painel.hidden = !S.aberto; btn.classList.toggle('on', S.aberto); if (btn.classList.contains('na-barra')) btn.setAttribute('aria-expanded', String(S.aberto)); if (S.aberto) { render(); setTimeout(() => $('veraQ').focus(), 50); } }
   btn.onclick = () => abrir();
   painel.querySelector('.vera-x').onclick = () => abrir(false);
   $('veraF').onsubmit = enviar;
+  $('veraQ').addEventListener('input', ajustar);
   $('veraQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } if (e.key === 'Escape') abrir(false); });
   window.SVPergunte = { abrir, perguntar: q => { abrir(true); $('veraQ').value = q; enviar(); } };
 })();

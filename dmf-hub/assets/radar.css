@@ -87,14 +87,14 @@
 .mv:last-child{border-bottom:0}
 .mv:hover .mv-name{color:var(--brand)}
 .mv-name{font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mv-name small{display:block;color:var(--muted);font-size:11.5px}
+.mv-name small{display:block;color:var(--muted);font-size:12px}
 .mv-bar{position:relative;height:14px}
 .mv-bar::before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--line-strong)}
 .mv-bar i{position:absolute;top:2px;height:10px;border-radius:3px}
 .mv-bar i.up{left:50%;background:var(--up)}
 .mv-bar i.down{right:50%;background:var(--down)}
 .mv-val{text-align:right;font-size:var(--fs-sm);font-weight:600;font-variant-numeric:tabular-nums}
-.mv-val small{display:block;font-weight:500;color:var(--muted);font-size:11.5px}
+.mv-val small{display:block;font-weight:500;color:var(--muted);font-size:12px}
 
 /* DRE viva */
 .dre-wrap{overflow-x:auto;margin:0 -24px -24px;border-top:1px solid var(--line)}
@@ -111,7 +111,7 @@ table.dre tr.total td{border-top:2px solid var(--ink)}
 table.dre tr.row{cursor:pointer}
 table.dre tr.row:hover td,table.dre tr.row:hover td:first-child{background:var(--brand-soft)}
 table.dre td.tot{font-weight:600;color:var(--ink);border-left:1px solid var(--line)}
-table.dre td .cls{color:var(--muted);font-size:11.5px;margin-right:8px;font-variant-numeric:tabular-nums}
+table.dre td .cls{color:var(--muted);font-size:12px;margin-right:8px;font-variant-numeric:tabular-nums}
 table.dre td.cell{position:relative}
 table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .lvl-2 td:first-child{padding-left:40px!important}.lvl-3 td:first-child{padding-left:56px!important}.lvl-4 td:first-child{padding-left:72px!important}.lvl-5 td:first-child{padding-left:88px!important}
@@ -129,7 +129,7 @@ table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .st-bars i.fim{background:var(--brand)}
 .st-bars i.fim.neg{background:var(--down)}
 .st-val{text-align:right;font-size:var(--fs-sm);font-weight:600;font-variant-numeric:tabular-nums}
-.st-val small{display:block;color:var(--muted);font-weight:500;font-size:11.5px}
+.st-val small{display:block;color:var(--muted);font-weight:500;font-size:12px}
 .legend{display:flex;gap:16px;font-size:var(--fs-xs);color:var(--muted);margin-top:4px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .legend i.ini{background:var(--line-strong)} .legend i.fim{background:var(--brand)}
@@ -149,7 +149,7 @@ table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .ind-scale u{position:absolute;top:-5px;bottom:-5px;width:0;border-left:1px dashed var(--muted)}
 .ind-read{font-size:var(--fs-xs);color:var(--muted);line-height:1.5}
 .ind-read b{color:var(--ink-2);font-weight:600}
-.ind-src{font-size:11.5px;color:var(--muted)}
+.ind-src{font-size:12px;color:var(--muted)}
 
 /* pontos para revisar */
 .alerts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:10px}

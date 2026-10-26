@@ -8,6 +8,8 @@ import darf_v301 as D
 from darf_fixture import pdf, GUIA, COMPROVANTE
 from test_v109_motor import client, Q  # noqa: F401
 
+guardado = pytest.mark.skipif(not D.ATIVO, reason='importação de DARF guardada (desligada) por enquanto')
+
 DEC = lambda t, h, item: t.post('/api/v11/company/a/motor/decision', headers=h,
                                json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR', 'items': [item]})
 ROW = 2   # "Pix Enviado DESCONHECIDO" -77,00 em 12/07/2026
@@ -77,6 +79,7 @@ def test_desmembrar_a_mao_soma_tem_de_fechar(client):
 
 # ------------------------------------------------------------------ DARF importado
 
+@guardado
 def test_darf_sugere_desmembrado_e_aprova_sem_redigitar(client):
     t, h = client
     r = t.post('/api/v20/company/a/darf', headers=h, files={'file': ('darf.pdf', _guia(), 'application/pdf')})
@@ -96,6 +99,7 @@ def test_darf_sugere_desmembrado_e_aprova_sem_redigitar(client):
     assert lst['contas'] == {'1082': '506', '0561': '880'} and [c['codigo'] for c in lst['codigos']] == ['0561', '1082']
 
 
+@guardado
 def test_darf_trocar_por_uma_conta_so_e_excluir(client):
     t, h = client
     t.post('/api/v20/company/a/darf', headers=h, files={'file': ('darf.pdf', _guia(), 'application/pdf')})
@@ -107,6 +111,7 @@ def test_darf_trocar_por_uma_conta_so_e_excluir(client):
     assert t.get('/api/v20/company/a/darf').json()['documentos'] == []
 
 
+@guardado
 def test_darf_fora_da_data_de_outra_empresa_e_contas_invalidas(client):
     t, h = client
     t.post('/api/v20/company/a/darf', headers=h, files={'file': ('d.pdf', _guia(venc='30/09/2026'), 'application/pdf')})
@@ -126,3 +131,10 @@ def test_multa_e_juros_vao_para_as_contas_proprias():
     partes, faltam = D.partes_do_doc(d, {'1138': '506', D.MULTA: '880', D.JUROS: '880'})
     assert not faltam and [(p['conta'], p['valor']) for p in partes] == [('506', '60.00'), ('880', '17.00')]
     assert sum(Decimal(p['valor']) for p in partes) == Decimal('77.00')
+
+
+def test_darf_guardado_nao_aparece(client):
+    t, h = client
+    if D.ATIVO:
+        pytest.skip('ligado')
+    assert t.get('/api/v20/company/a/darf').status_code == 404

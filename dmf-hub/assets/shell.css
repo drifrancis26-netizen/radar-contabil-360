@@ -61,7 +61,7 @@ main{padding:40px 40px 96px;max-width:1480px;width:100%;margin:0 auto}
 .fld input,.fld select{height:40px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 12px;background-color:var(--surface);font-weight:400;font-size:var(--fs-md);width:100%;transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
 .fld input:focus,.fld select:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
 .fld small{font-weight:400;color:var(--muted);font-size:var(--fs-xs)}
-.fld .opt{font-weight:400;color:var(--muted);font-size:11px;margin-left:6px}
+.fld .opt{font-weight:400;color:var(--muted);font-size:12px;margin-left:6px}
 
 /* diálogo e aviso */
 .dialog{border:0;border-radius:var(--r-xl);padding:0;max-width:540px;width:calc(100% - 32px);box-shadow:var(--shadow-pop);color:var(--ink)}
@@ -81,7 +81,7 @@ main{padding:40px 40px 96px;max-width:1480px;width:100%;margin:0 auto}
 .rep-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .rep-list b{font-weight:600;font-size:var(--fs-sm)}
 .rep-list span{color:var(--muted);font-size:var(--fs-xs)}
-.rep-list .inuse{display:inline-block;margin-left:8px;font-size:11px;font-weight:600;color:var(--brand-ink);background:var(--brand-soft);padding:1px 8px;border-radius:var(--r-pill)}
+.rep-list .inuse{display:inline-block;margin-left:8px;font-size:12px;font-weight:600;color:var(--brand-ink);background:var(--brand-soft);padding:1px 8px;border-radius:var(--r-pill)}
 .rep-empty{color:var(--muted);font-size:var(--fs-sm);padding:8px 0}
 
 @media (max-width:1100px){.ab-co{display:none}}

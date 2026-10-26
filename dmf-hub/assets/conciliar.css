@@ -22,7 +22,7 @@ a{color:var(--brand)}
 .picker{position:relative;display:flex;flex-direction:column;justify-content:center;min-width:0;height:40px;padding:0 30px 0 10px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);transition:border-color .15s var(--ease)}
 .picker:hover{border-color:var(--faint)}
 .picker:focus-within{border-color:var(--brand);box-shadow:var(--ring)}
-.picker span{font-size:10.5px;font-weight:500;color:var(--muted);line-height:1.1}
+.picker span{font-size:12px;font-weight:500;color:var(--muted);line-height:1.1}
 .picker select{appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:0;margin:0;font-size:var(--fs-sm);font-weight:500;max-width:300px;min-width:0;cursor:pointer;outline:none}
 .picker::after{content:"";position:absolute;right:11px;top:50%;width:7px;height:7px;margin-top:-5px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);pointer-events:none}
 .topbar-link{color:var(--ink-2);font-size:var(--fs-sm);font-weight:500;text-decoration:none;white-space:nowrap;padding:8px 12px;border-radius:var(--r-md)}
@@ -206,7 +206,7 @@ th:last-child,td:last-child{padding-right:20px}
 tr.cat td{background:var(--surface-3);font-weight:600;font-size:var(--fs-xs);color:var(--ink-2);padding-top:8px;padding-bottom:8px}
 table.lanc td.acc{white-space:nowrap}
 table.lanc td.acc b{font-weight:600}
-table.lanc td.acc small{display:block;color:var(--muted);font-size:11.5px;white-space:normal;max-width:180px;line-height:1.35;margin-top:1px}
+table.lanc td.acc small{display:block;color:var(--muted);font-size:12px;white-space:normal;max-width:180px;line-height:1.35;margin-top:1px}
 table.lanc td.why{max-width:300px}
 table.lanc td.why small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:4px;line-height:1.45}
 table.lanc tr.is-done td{background:var(--surface-2)}
@@ -233,7 +233,7 @@ table.banks tr.editing td{background:var(--warn-soft)}
 
 /* conta clicável e campo de conta */
 .acc-btn{display:flex;flex-direction:column;align-items:flex-start;gap:1px;border:1px solid transparent;background:none;border-radius:var(--r-md);padding:4px 24px 4px 7px;margin:-5px -8px;cursor:pointer;text-align:left;position:relative;color:inherit;font:inherit;transition:background-color .12s var(--ease),border-color .12s var(--ease),color .12s var(--ease),box-shadow .12s var(--ease)}
-.acc-btn small{color:var(--muted);font-size:11.5px;max-width:170px}
+.acc-btn small{color:var(--muted);font-size:12px;max-width:170px}
 .acc-btn .pencil{position:absolute;right:7px;top:5px;color:var(--muted);opacity:0;font-size:12px}
 .acc-btn:hover,.acc-btn:focus-visible{border-color:var(--line-strong);background:var(--surface);box-shadow:var(--shadow-1)}
 .acc-btn:hover .pencil,.acc-btn:focus-visible .pencil{opacity:1}
@@ -241,12 +241,12 @@ table.banks tr.editing td{background:var(--warn-soft)}
 .acct-inline input{height:32px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;width:100px;background:var(--surface);font-variant-numeric:tabular-nums;transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
 .acct-inline input:placeholder-shown{border-style:dashed;background:var(--surface-2)}
 .acct-inline input:focus{outline:none;border-color:var(--brand);border-style:solid;background:var(--surface);box-shadow:var(--ring)}
-.acct-inline small{font-weight:400;color:var(--muted);font-size:11.5px;max-width:180px;line-height:1.35}
+.acct-inline small{font-weight:400;color:var(--muted);font-size:12px;max-width:180px;line-height:1.35}
 .acct-pop{position:fixed;z-index:60;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);max-height:340px;overflow:auto;padding:6px;max-width:520px}
 .acct-opt{display:grid;grid-template-columns:64px 1fr;column-gap:12px;padding:8px 10px;border-radius:var(--r-md);cursor:pointer;align-items:baseline}
 .acct-opt b{color:var(--ink);font-size:var(--fs-sm);font-weight:600;font-variant-numeric:tabular-nums}
 .acct-opt span{font-size:var(--fs-sm);color:var(--ink-2)}
-.acct-opt small{grid-column:2;color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+.acct-opt small{grid-column:2;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .acct-opt.on,.acct-opt:hover{background:var(--brand-soft)}
 .acct-opt.on b{color:var(--brand)}
 .acct-empty{padding:12px;color:var(--muted);font-size:var(--fs-sm)}
@@ -270,7 +270,7 @@ table.banks tr.editing td{background:var(--warn-soft)}
 .field input:disabled{background:var(--surface-3);color:var(--muted)}
 .field small{font-weight:400;color:var(--muted);min-height:1em;font-size:var(--fs-xs)}
 .lbl{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.req,.opt{font-size:11px;font-weight:500}
+.req,.opt{font-size:12px;font-weight:500}
 .req{color:var(--warn)} .opt{color:var(--muted)}
 .seg{display:inline-flex;gap:2px;padding:3px;background:var(--surface-3);border-radius:var(--r-md);font-weight:400;font-size:var(--fs-sm);flex-wrap:wrap;align-self:flex-start}
 .seg label{display:flex;gap:6px;align-items:center;white-space:nowrap;padding:4px 10px;border-radius:6px;cursor:pointer;color:var(--muted)}
@@ -598,11 +598,17 @@ details.flow-note[open]>summary{margin-bottom:6px}
 
 
 /* v2.0.2 — falha de leitura: título, mensagem e (quando ajuda) a opção de ensinar o layout */
-.fail-box{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:var(--r-md);background:var(--neg-soft);margin-bottom:10px}
-.fail-box.pode{background:var(--warn-soft);border:1px solid var(--warn-line)}
-.fail-box b{font-size:var(--fs-sm)}
-.fail-box p{margin:0}
-.fail-box.pode .err{color:var(--ink)}
+.fail-box{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:var(--r-md);background:var(--neg-soft);border:1px solid color-mix(in srgb,var(--neg) 28%,transparent);border-left:4px solid var(--neg);margin-bottom:12px;color:var(--ink)}
+.fail-box.pode{background:var(--warn-soft);border-color:var(--warn-line);border-left-color:var(--warn)}
+.fail-ic{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--neg);color:var(--on-neg);font:700 13px/1 var(--font);margin-top:1px}
+.fail-box.pode .fail-ic{background:var(--warn);color:var(--on-neg)}
+.fail-tx{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fail-box b{font-size:var(--fs-md);color:var(--neg)}
+.fail-box.pode b{color:var(--ink)}
+.fail-box p{margin:0;font-size:var(--fs-sm);line-height:1.5}
+.fail-acao{color:var(--ink-2)}
+.fail-det summary{cursor:pointer;font-size:var(--fs-xs);color:var(--muted);margin-top:2px}
+.fail-det p{margin-top:4px;color:var(--ink-2);word-break:break-word}
 
 /* v3.0.1: desmembrar um movimento do banco em várias contas (guia de impostos unificada) */
 .split-rows{display:flex;flex-direction:column;gap:10px}
@@ -630,3 +636,10 @@ table.mini td small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 .split-row input,.split-row .acct-inline input{height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;width:100%;background:var(--surface);font:inherit;font-size:var(--fs-sm);color:var(--ink);border-style:solid}
 .split-row input:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
 .split-row .rm{align-self:start;margin-top:3px}
+
+/* v3.0.1: contadores do cartão da conta: número em destaque e rótulo curto */
+.ct-num{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:2px}
+.ct-k small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-k{display:flex;flex-direction:column;line-height:1.15}
+.ct-k b{font-size:var(--fs-lg);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.ct-k small{font-size:var(--fs-xs);color:var(--muted)}

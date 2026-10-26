@@ -89,10 +89,20 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if ($('edAbrir')) $('edAbrir').onclick = () => { S.editando = true; S.ed = null; renderRules(); };
   }
 
+  // v3.0.1: o botão Comparar fica sempre visível e diz o que falta; ao clicar sem tudo pronto, leva até o que falta
+  function falta() {
+    if (!S.ctx || !S.ctx.homologado) return ['Configure as regras desta empresa', $('rules')];
+    if (!S.files.f) return ['Falta o Resumo por Acumulador', $('dropF')];
+    if (!S.files.c) return ['Falta o relatório contábil', $('dropC')];
+    if (!$('okScope').checked) return ['Confirme o escopo', $('okScope')];
+    if (!$('okRules') || !$('okRules').checked) return ['Marque “Conferi as regras”', $('okRules') || $('rules')];
+    return null;
+  }
   function state() {
-    const ok = S.ctx && S.ctx.homologado && S.files.f && S.files.c && $('okScope').checked && $('okRules') && $('okRules').checked;
-    $('btnRun').disabled = !ok;
-    $('btnRun').title = ok ? '' : !S.ctx || !S.ctx.homologado ? 'Regras não configuradas para esta empresa' : 'Escolha os dois PDFs e confirme o escopo e as regras';
+    const f = falta();
+    $('btnRun').classList.toggle('pending', !!f);
+    $('btnRun').setAttribute('aria-disabled', String(!!f));
+    $('runHint').textContent = f ? f[0] : '';
   }
 
   // v1.9.9 — o lado fiscal aceita vários arquivos (um Resumo por Acumulador por estabelecimento)
@@ -134,6 +144,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   $('okScope').onchange = state;
 
   $('btnRun').onclick = async () => {
+    const f = falta();
+    if (f) { const el = f[1]; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('chama'); setTimeout(() => el.classList.remove('chama'), 1600); if (el.focus) el.focus({ preventScroll: true }); } toast(f[0] + '.', true); return; }
     const b = $('btnRun'); b.disabled = true; b.textContent = 'Comparando…';
     const fd = new FormData();
     S.fiscais.forEach(f => fd.append('fiscal', f)); fd.append('contabil', S.files.c); fd.append('confirmed_scope', 'true'); fd.append('confirmed_rules', 'true');
@@ -157,7 +169,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const div = rows.filter(x => x.status === 'divergente').length;
     $('kpis').hidden = false;
     $('kpis').innerHTML = `<div><span>Fiscal (operacional)</span><b>${money(tot('fiscal'))}</b></div><div><span>Contábil (operacional)</span><b>${money(tot('accounting'))}</b></div>
-      <div class="${Math.abs(tot('difference')) >= 0.005 ? 'bad' : 'ok'}"><span>Diferença</span><b>${money(tot('difference'))}</b></div>
+      <div class="${Math.abs(tot('difference')) < 0.005 ? 'ok' : Math.abs(tot('difference')) <= Math.abs(tot('fiscal')) * 0.01 ? 'warn' : 'bad'}"><span>Diferença</span><b>${money(tot('difference'))}</b></div>
       <div><span>Situação</span><b class="small-b">${div ? `${plur(div, 'grupo', 'grupos')} com diferença` : 'Tudo conciliado'}</b></div>`;
     $('result').innerHTML = rows.length ? `<table class="fx-t"><thead><tr><th>Grupo</th><th class="r">Fiscal</th><th class="r">Contábil</th><th class="r">Diferença</th><th>Situação</th></tr></thead><tbody>${rows.map(x => {
       const st = STATUS[x.status] || ['', x.status];
@@ -165,7 +177,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         <td class="r">${money(x.fiscal)}</td><td class="r">${money(x.accounting)}</td><td class="r ${Math.abs(Number(x.difference)) >= 0.005 ? 'neg' : ''}">${money(x.difference)}</td>
         <td><span class="st ${st[0]}">${esc(st[1])}</span></td></tr>`; }).join('')}</tbody></table>` : '<p class="fx-empty">Nenhum grupo comparado.</p>';
     const warns = (r.warnings || []).map(w => typeof w === 'string' ? w : w.detalhe).filter(Boolean);
-    if (warns.length || r.limitations) $('result').insertAdjacentHTML('beforeend', `<ul class="fx-warns">${warns.map(w => `<li>${esc(w)}</li>`).join('')}${r.limitations ? `<li>${esc(r.limitations)}</li>` : ''}</ul>`);
+    // v3.0.1: avisos por gravidade (atenção antes de informação), no máximo 2 à vista
+    const todos = warns.concat(r.limitations ? [r.limitations] : []);
+    const ATENCAO = /fora das? regras|n[ãa]o comprovad|parcial|diverg|n[ãa]o (?:foi|é) calculad|aten[çc][ãa]o|confira/i;
+    const lista = todos.map(w => ({ w, at: ATENCAO.test(w) })).sort((a, b) => b.at - a.at);
+    const li = x => `<li class="${x.at ? 'at' : 'in'}"><span class="wi" aria-hidden="true">${x.at ? '!' : 'i'}</span><span><b class="sr-only">${x.at ? 'Atenção: ' : 'Informação: '}</b>${esc(x.w)}</span></li>`;
+    if (lista.length) $('result').insertAdjacentHTML('beforeend', `<ul class="fx-warns">${lista.slice(0, 2).map(li).join('')}</ul>`
+      + (lista.length > 2 ? `<details class="fx-warns-mais"><summary>Ver mais ${plur(lista.length - 2, 'aviso', 'avisos')}</summary><ul class="fx-warns">${lista.slice(2).map(li).join('')}</ul></details>` : ''));
     if (r.evidence_id) { const z = $('btnZip'); z.hidden = false; z.href = '/api/v4/company/' + enc(S.cid) + '/fiscal/evidence/' + r.evidence_id; }
   }
   boot();

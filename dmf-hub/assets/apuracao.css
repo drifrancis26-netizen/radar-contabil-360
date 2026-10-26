@@ -51,3 +51,8 @@ table.ap-t tr:last-child td{border-bottom:1px solid var(--line-strong)}
 @media (max-width:1100px){.ap-grid{grid-template-columns:minmax(0,1fr)}.ap-form4{grid-template-columns:1fr 1fr}}
 @media (max-width:760px){main.ap{padding:20px 16px 48px}.ap-head{grid-template-columns:1fr 1fr}.ap-head>div:nth-child(3){border-left:0;padding-left:0}.ap-mem{grid-template-columns:minmax(0,1fr)}.ap-form,.ap-form4{grid-template-columns:minmax(0,1fr)}.ap-list li{flex-direction:column}}
 @media print{.appbar,.top-actions,.ap-cfg,.ap-novo,.ap-acts button,.ap-acts input,#sug,.ap-desc{display:none!important}main.ap{padding:0}.ap-grid{grid-template-columns:1fr}.ap-box{box-shadow:none}}
+/* v3.0.1: aviso com ícone e borda de gravidade (não depende só da cor do fundo) */
+.ap-aviso{position:relative;padding-left:40px;border:1px solid var(--warn-line);border-left:4px solid var(--warn)}
+.ap-aviso::before{content:"!";position:absolute;left:12px;top:10px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--warn);color:var(--on-solid);font:700 11px/1 var(--font)}
+.ap-aviso.sim{border-color:var(--info-soft);border-left-color:var(--info)}
+.ap-aviso.sim::before{content:"i";background:var(--info);font-style:italic}
