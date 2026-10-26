@@ -156,3 +156,10 @@ p{margin:0}
   .rod-g p{margin-left:0}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.bt,.contato{transition:none}.bt:hover,.contato:hover{transform:none}}
+
+.dlg{border:0;border-radius:18px;padding:26px;width:min(440px,calc(100% - 32px));box-shadow:0 30px 80px -20px rgba(0,0,0,.45);color:var(--tinta)}
+.dlg::backdrop{background:rgba(7,40,48,.55)}
+.dlg h3{font-family:"DMF Display","DMF Serif",Georgia,serif;font-size:24px;margin-bottom:10px}
+.dlg p{color:var(--tinta2)}
+.dlg-acoes{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+.bt-linha-esc{background:#fff;color:var(--tinta);border-color:#D2CCBF;height:44px}

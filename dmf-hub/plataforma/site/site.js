@@ -9,7 +9,25 @@
   $('mailTxt').textContent = EMAIL;
   $('ano').textContent = new Date().getFullYear();
   const app = 'https://app.' + location.hostname.replace(/^www\./, '') + '/_sv/entrar';
-  if (/saldovera\.com\.br$/.test(location.hostname)) { $('entrarTopo').href = app; $('entrarRod').href = app; }
+  // versão estática (hospedagem gratuita, sem servidor): o formulário vira mensagem pronta no WhatsApp e o Entrar
+  // só aponta para a aplicação quando ela estiver no ar (meta sv-app)
+  const ESTATICO = !!document.querySelector('meta[name="sv-estatico"]');
+  const APP_NO_AR = (document.querySelector('meta[name="sv-app"]') || {}).content;
+  if (ESTATICO && !APP_NO_AR) {
+    ['entrarTopo', 'entrarRod'].forEach(id => $(id).addEventListener('click', e => { e.preventDefault(); avisoEntrar(); }));
+  } else if (APP_NO_AR) { $('entrarTopo').href = APP_NO_AR; $('entrarRod').href = APP_NO_AR; }
+  else if (/saldovera\.com\.br$/.test(location.hostname)) { $('entrarTopo').href = app; $('entrarRod').href = app; }
+  function avisoEntrar() {
+    let d = document.getElementById('dlgEntrar');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'dlgEntrar'; d.className = 'dlg';
+      d.innerHTML = `<h3>Área de clientes</h3><p>O acesso ao Saldovera é individual e liberado por convite para os escritórios clientes. Ainda não é cliente? Peça uma demonstração.</p>
+        <div class="dlg-acoes"><button type="button" class="bt bt-linha-esc" data-f>Fechar</button><a class="bt bt-ambar" href="#demo" data-f>Solicitar demonstração</a></div>`;
+      document.body.appendChild(d);
+      d.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => d.close()));
+    }
+    d.showModal();
+  }
   try { if (window.SVMascote) $('vero').innerHTML = window.SVMascote.svg('leitor', 'pronto', 92); } catch (_) { /* opcional */ }
 
   // máscara simples de WhatsApp
@@ -20,7 +38,7 @@
 
   let assinatura = null;
   const pegarAssinatura = () => fetch('/api/demonstracao/inicio', { cache: 'no-store' }).then(r => r.json()).then(a => { assinatura = a; }).catch(() => {});
-  pegarAssinatura();
+  if (!document.querySelector('meta[name="sv-estatico"]')) pegarAssinatura();
 
   const form = $('form'), aviso = $('aviso'), botao = $('enviar');
   const erroCampo = (nome, msg) => {
@@ -48,6 +66,16 @@
     mostrar('', 'ok');
     const e = validar(d);
     if (Object.keys(e).length) { Object.entries(e).forEach(([k, v]) => erroCampo(k, v)); form.querySelector('.ruim input, .ruim textarea')?.focus(); return; }
+    if (ESTATICO) {
+      // sem servidor não há onde gravar: a solicitação vai pronta para o WhatsApp (e o e-mail fica como alternativa)
+      const texto = `Olá, quero conhecer o Saldovera e solicitar uma demonstração.\n\nNome: ${d.nome.trim()}\nEscritório: ${d.escritorio.trim()}\nE-mail: ${d.email.trim()}\nWhatsApp: ${d.whatsapp.trim()}` + (d.mensagem.trim() ? `\n\n${d.mensagem.trim()}` : '');
+      const zap = 'https://wa.me/5571992517972?text=' + encodeURIComponent(texto);
+      const mail = 'mailto:' + EMAIL + '?subject=' + encodeURIComponent('Demonstração do Saldovera — ' + d.escritorio.trim()) + '&body=' + encodeURIComponent(texto);
+      window.open(zap, '_blank', 'noopener');
+      form.innerHTML = `<div class="ok-grande" role="status"><h3>Falta só enviar</h3><p>Abrimos o WhatsApp com a sua solicitação preenchida. Toque em enviar para eu receber.</p>
+        <a class="bt bt-ambar" href="${zap}" target="_blank" rel="noopener">Abrir o WhatsApp de novo</a><a href="${mail}">Prefiro enviar por e-mail</a></div>`;
+      return;
+    }
     if (!assinatura) await pegarAssinatura();
     botao.disabled = true; botao.textContent = 'Enviando…';
     try {
