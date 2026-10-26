@@ -132,3 +132,16 @@ def test_modo_local_continua_sem_login(tmp_path, monkeypatch):
     assert t.get('/api/v4/companies').status_code == 200
     assert t.post('/api/auth/entrar', json={'email': 'a@b.com', 'senha': 'x'}).status_code == 404
     assert TestClient(server.app, base_url='https://saldovera.com.br').get('/').status_code == 403   # local não atende domínio
+
+
+def test_senha_provisoria_nao_da_acesso_aos_dados(srv):
+    t = srv
+    _, csrf = entrar(t)
+    t.post('/api/v21/usuarios', json={'nome': 'Bia Nova', 'email': 'bianova@dmf.com.br', 'senha': 'Provisoria-123'}, headers={'x-dmf-csrf': csrf})
+    c = TestClient(t.app, base_url='https://saldovera.com.br')
+    r, csrf_c = entrar(c, 'bianova@dmf.com.br', 'Provisoria-123')
+    assert r.json()['trocar_senha'] and csrf_c
+    assert c.get('/api/v4/companies').status_code == 403
+    assert c.get('/conciliar?c=x', follow_redirects=False).headers['location'] == '/entrar?trocar=1'
+    assert c.post('/api/auth/senha', json={'atual': 'Provisoria-123', 'nova': 'Bia-Senha-Propria-7'}, headers={'x-dmf-csrf': csrf_c}).status_code == 200
+    assert c.get('/api/v4/companies').status_code == 200

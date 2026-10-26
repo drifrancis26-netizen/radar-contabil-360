@@ -31,6 +31,8 @@ TENTATIVAS, BLOQUEIO = 5, 15 * 60
 _FALHAS: dict[str, list] = {}
 _LOCK = RLock()
 LIVRES = ('/entrar', '/api/auth/entrar', '/api/health', '/favicon.ico')
+# com senha provisória, só dá para criar a própria senha (ou sair) antes de ver qualquer dado
+SO_COM_SENHA_PROVISORIA = ('/api/bootstrap', '/api/auth/senha', '/api/auth/sair', '/api/auth/eu')
 
 
 # ------------------------------------------------------------------ configuração
@@ -73,7 +75,8 @@ def senha_valida(senha: str, email: str = '', nome: str = '') -> str:
     if len(senha) > 200:
         return 'Senha longa demais.'
     baixa = senha.lower()
-    if email and email.split('@')[0].lower() in baixa or len(set(senha)) < 5:
+    local = email.split('@')[0].lower() if email else ''
+    if (len(local) >= 4 and local in baixa) or len(set(senha)) < 5:
         return 'Escolha uma senha menos previsível (não use o e-mail nem repita caracteres).'
     if baixa in ('saldovera123', 'contabilidade', '1234567890', 'senha12345', 'dmfcontabil'):
         return 'Essa senha é muito comum.'

@@ -1,0 +1,21 @@
+# HTTPS automático (Let's Encrypt) para o domínio do Saldovera.
+{
+	email {$ACME_EMAIL}
+}
+
+# www → endereço oficial (301, mantém o caminho)
+www.{$DOMINIO} {
+	redir https://{$DOMINIO}{uri} permanent
+}
+
+{$DOMINIO} {
+	encode zstd gzip
+	request_body {
+		max_size 200MB
+	}
+	header {
+		-Server
+		X-Robots-Tag "noindex, nofollow"
+	}
+	reverse_proxy saldovera:8000
+}

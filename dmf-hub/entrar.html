@@ -25,6 +25,7 @@
   <form class="ent-card" id="troca" hidden novalidate>
     <h1>Crie sua senha</h1>
     <p class="muted small">Sua senha foi definida pelo administrador. Escolha uma senha só sua para continuar (mínimo de 10 caracteres).</p>
+    <label class="ent-campo" id="atualBox" hidden>Senha provisória<input type="password" id="atual" autocomplete="current-password"></label>
     <label class="ent-campo">Nova senha<input type="password" id="nova" autocomplete="new-password" minlength="10" required></label>
     <label class="ent-campo">Repita a nova senha<input type="password" id="nova2" autocomplete="new-password" minlength="10" required></label>
     <p class="ent-erro" id="erro2" role="alert" hidden></p>
@@ -35,6 +36,7 @@
 <script>
 (function () {
   'use strict';
+  if (window.SVReveal) window.SVReveal.done();          // tela simples: aparece na hora
   const $ = id => document.getElementById(id);
   const volta = (() => { const v = new URLSearchParams(location.search).get('volta') || '/'; return /^\/(?!\/)[^\\]*$/.test(v) && !v.startsWith('/entrar') ? v : '/'; })();
   let senhaAtual = '';
@@ -46,6 +48,7 @@
     if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível entrar agora.');
     return b;
   }
+  if (new URLSearchParams(location.search).get('trocar') === '1') { $('form').hidden = true; $('troca').hidden = false; $('atualBox').hidden = false; }
   $('form').addEventListener('submit', async ev => {
     ev.preventDefault();
     const email = $('email').value.trim(), senha = $('senha').value;
@@ -63,7 +66,7 @@
     if ($('nova').value !== $('nova2').value) return erro($('erro2'), 'As senhas não conferem.');
     try {
       const { csrf } = await (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' })).json();
-      await post('/api/auth/senha', { atual: senhaAtual, nova: $('nova').value }, csrf);
+      await post('/api/auth/senha', { atual: senhaAtual || $('atual').value, nova: $('nova').value }, csrf);
       location.replace(volta);
     } catch (e) { erro($('erro2'), e.message); }
   });

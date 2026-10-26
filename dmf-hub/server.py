@@ -107,7 +107,13 @@ async def safety(request:Request,call_next):
         ok_host=(origin_host in _SV.hosts()) if servidor else (origin_host in ('localhost','127.0.0.1','::1'))
         if not ok_host or origin != str(request.base_url).rstrip('/'):
             return JSONResponse({'detail':'Origem não autorizada'},status_code=403)
-    if servidor and not _SV.livre(request.url.path) and not _SV.usuario_da_sessao(request):
+    _u=_SV.usuario_da_sessao(request) if servidor and not _SV.livre(request.url.path) else None
+    if _u and _u.get('trocar_senha') and request.url.path not in _SV.SO_COM_SENHA_PROVISORIA:
+        if request.url.path.startswith('/api/'):
+            return JSONResponse({'detail':'Crie sua senha antes de continuar.'},status_code=403)
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse('/entrar?trocar=1',status_code=303,headers={'Cache-Control':'no-store'})
+    if servidor and not _SV.livre(request.url.path) and not _u:
         # nada de dados contábeis, telas ou APIs sem login: página → tela Entrar; API → 401
         if request.url.path.startswith('/api/'):
             return JSONResponse({'detail':'Entre com seu usuário.'},status_code=401,headers={'X-Saldovera-Login':'1','Cache-Control':'no-store'})
