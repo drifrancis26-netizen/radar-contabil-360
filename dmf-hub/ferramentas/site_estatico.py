@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ))
+from plataforma.pagina import versionar  # noqa: E402
 SITE = RAIZ / 'plataforma' / 'site'
 ASSETS = RAIZ / 'assets'
 
@@ -20,9 +22,9 @@ def gerar(saida: Path, app: str | None) -> Path:
         shutil.rmtree(saida)
     (saida / '_site' / 'img').mkdir(parents=True)
     meta = '<meta name="sv-estatico" content="1">' + (f'<meta name="sv-app" content="{app}">' if app else '')
-    html = (SITE / 'index.html').read_text(encoding='utf-8').replace('<head>', '<head>\n' + meta, 1)
+    html = versionar((SITE / 'index.html').read_text(encoding='utf-8')).replace('<head>', '<head>\n' + meta, 1)
     (saida / 'index.html').write_text(html, encoding='utf-8')
-    priv = (SITE / 'privacidade.html').read_text(encoding='utf-8')
+    priv = versionar((SITE / 'privacidade.html').read_text(encoding='utf-8'))
     priv = re.sub(r'\s*<li><b>Proteção contra abuso:</b>.*?</li>', '', priv, flags=re.S)
     priv = priv.replace('dado ao marcar a caixa do formulário', 'dado ao marcar a caixa do formulário e ao enviar a mensagem pelo WhatsApp ou e-mail')
     (saida / 'privacidade.html').write_text(priv, encoding='utf-8')

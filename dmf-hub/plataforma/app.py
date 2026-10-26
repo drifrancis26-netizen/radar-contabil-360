@@ -18,10 +18,10 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from . import backups, central, config, emails, escritorios as ESC
-from . import seguranca as S
+from . import pagina, seguranca as S
 
 AQUI = Path(__file__).resolve().parent
 COOKIE = '__Host-sv'
@@ -940,12 +940,12 @@ async def restaurar_backup(eid: str, req: Request):
 
 @app.get('/')
 def site():
-    return FileResponse(AQUI / 'site' / 'index.html', media_type='text/html', headers={'Cache-Control': 'public, max-age=300'})
+    return HTMLResponse(pagina.html('index.html'), headers={'Cache-Control': 'public, max-age=300'})
 
 
 @app.get('/privacidade')
 def privacidade():
-    return FileResponse(AQUI / 'site' / 'privacidade.html', media_type='text/html', headers={'Cache-Control': 'public, max-age=300'})
+    return HTMLResponse(pagina.html('privacidade.html'), headers={'Cache-Control': 'public, max-age=300'})
 
 
 @app.get('/_sv/saude')
