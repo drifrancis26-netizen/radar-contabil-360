@@ -320,8 +320,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
             <td class="act"><button type="button" class="btn link edit-link" data-bank-edit="${esc(b.id)}">Editar</button><button type="button" class="btn link" data-bank-del="${esc(b.id)}">Excluir</button></td></tr>`).join('')}</tbody></table>
           <p class="small muted">Com mais de uma conta, o motor reconhece transferências: o mesmo valor saindo de uma e entrando na outra no mesmo dia.</p>` : ''}
         ${bankForm(banks.find(b => b.id === S.bankEdit))}`, st.plano ? '' : 'Importe o plano de contas primeiro.'),
-      step('notas', 4, 'Notas da Domínio (Entradas e Saídas)', st.notas, `
-        <p class="small muted">Saídas trazem os clientes e Entradas os fornecedores. Importe antes das contrapartidas: é com elas que o motor reconhece quem é cliente e quem é fornecedor no extrato. Pode ser o ano todo de uma vez.</p>
+      step('notas', 4, 'Notas da Domínio (Entradas, Saídas e Serviços)', st.notas, `
+        <p class="small muted">Saídas e serviços prestados trazem os clientes; Entradas e serviços tomados, os fornecedores. Importe antes das contrapartidas: é com elas que o motor reconhece quem é cliente e quem é fornecedor no extrato. Pode ser o ano todo de uma vez.</p>
         <div data-fiscal-host></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
       step('contas', 5, 'Contrapartidas padrão', st.contas, `
         <p class="small muted">Entrada no banco de quem é cliente → conta de clientes. Saída para quem é fornecedor → conta de fornecedores. Valor que sai de uma conta da empresa e entra em outra no mesmo dia → transitória. Com uma conta por cliente ou fornecedor, você define a conta de cada um na aba Lançamentos, uma vez só.</p>
@@ -694,11 +694,16 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function renderFiscal() {
     if (S.busy.fiscal) return;
     const body = part('fiscal', 'body'), list = (S.cfg && S.cfg.fiscal) || [];
-    const ultimo = t => list.find(x => x.tipo === t);
-    const row = (t, label, papel) => { const x = ultimo(t); return `<div class="fiscal-row"><span class="tag ${x ? 'ok' : 'warn'}">${label}</span><span>${x
+    // v3.0.1: notas de serviço (prestados = clientes, tomados = fornecedores) ao lado das de mercadorias
+    const ultimo = (t, rel) => list.find(x => x.tipo === t && (x.relatorio || 'mercadorias') === rel);
+    const row = (t, label, papel, rel = 'mercadorias') => { const x = ultimo(t, rel); return `<div class="fiscal-row"><span class="tag ${x ? 'ok' : 'warn'}">${label}</span><span>${x
       ? `${esc(dateFull(x.start))} a ${esc(dateFull(x.end))} · ${esc(x.count)} notas · ${esc(x.parties)} ${papel}`
       : `<span class="muted">não importado: ${papel} não serão reconhecidos</span>`}</span></div>`; };
-    body.innerHTML = row('saidas', 'Saídas', 'clientes') + row('entradas', 'Entradas', 'fornecedores');
+    const tem = rel => list.some(x => x.relatorio === rel);
+    const so = t => tem(t === 'saidas' ? 'servicos_prestados' : 'servicos_tomados') && !ultimo(t, 'mercadorias');
+    body.innerHTML = (so('saidas') ? '' : row('saidas', 'Saídas', 'clientes')) + (so('entradas') ? '' : row('entradas', 'Entradas', 'fornecedores'))
+      + (tem('servicos_prestados') ? row('saidas', 'Serviços prestados', 'clientes', 'servicos_prestados') : '')
+      + (tem('servicos_tomados') ? row('entradas', 'Serviços tomados', 'fornecedores', 'servicos_tomados') : '');
   }
   async function previewFiscal(kind, file) {
     if (ocupado('fiscal')) return; S.busy.fiscal = 'lendo';
@@ -707,7 +712,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     try {
       const f = new FormData(); f.append('file', file);
       const r = await api(M() + '/fiscal/inspect', { method: 'POST', body: f });
-      const m = r.metadata || {}, label = r.tipo === 'saidas' ? 'Saídas (clientes)' : 'Entradas (fornecedores)';
+      const m = r.metadata || {}, label = m.relatorio === 'servicos_prestados' ? 'Serviços prestados (clientes)' : m.relatorio === 'servicos_tomados' ? 'Serviços tomados (fornecedores)' : r.tipo === 'saidas' ? 'Saídas (clientes)' : 'Entradas (fornecedores)';
       const body = part('fiscal', 'body'); S.busy.fiscal = 'previa';
       body.innerHTML = `<div class="preview"><h3>${label}: prévia (ainda não salva)</h3>
         <dl class="facts"><div><dt>Período</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Notas</dt><dd>${esc(m.count)}</dd></div><div><dt>Total geral</dt><dd class="num">${esc(money(m.total_geral))}</dd></div></dl>

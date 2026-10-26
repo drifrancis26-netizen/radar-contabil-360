@@ -138,7 +138,7 @@ def _load_config(db, cid):
         m = json.loads(r[3])
         fiscal.append({'id': r[0], 'tipo': r[1], 'filename': r[2], 'imported_at': r[4], 'start': m.get('start'),
                        'end': m.get('end'), 'count': m.get('count'), 'total_geral': m.get('total_geral'),
-                       'parties': m.get('parties')})
+                       'parties': m.get('parties'), 'relatorio': m.get('relatorio', 'mercadorias')})   # v3.0.1: serviços
     return params, parties, rules, fiscal
 
 
@@ -387,7 +387,7 @@ async def _read_fiscal(req, cid):
     try:
         f = form.get('file')
         if not f:
-            raise HTTPException(422, 'Selecione o PDF de Acompanhamento de Entradas ou Saídas da Domínio')
+            raise HTTPException(422, 'Selecione o PDF de Acompanhamento de Entradas, Saídas ou Serviços da Domínio')
         raw = await f.read(FISCAL_MAX_BYTES + 1)
         if len(raw) > FISCAL_MAX_BYTES:
             raise HTTPException(413, 'Arquivo excede 150 MB. Exporte o relatório em partes (por trimestre, por exemplo).')

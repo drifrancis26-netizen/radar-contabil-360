@@ -52,7 +52,7 @@ def _iso(br):
 
 def _separa_colados(w):
     """'730,00ISS' vem colado no PDF: separa o valor do tipo de imposto."""
-    m = re.fullmatch(r'(\d[\d,]*)([A-Za-zÇç]{2,})', w['text'])
+    m = re.fullmatch(r'(\d[\d.,]*)([A-Za-zÇç]{2,})', w['text'])   # v3.0.1: também '15.024,45ISS'
     if not m:
         return [w]
     num, tip = m.groups()
@@ -134,7 +134,7 @@ class _Retrato:
 def _retratar(page, primeira=False):
     chave = ('text', 'x0', 'x1', 'top')
     palavras = [{k: w[k] for k in chave} for w in page.extract_words(use_text_flow=True)]
-    chars = [{'text': c['text'], 'x0': c['x0'], 'top': c['top']} for c in page.chars if 95 <= c['x0'] <= 135]
+    chars = [{'text': c['text'], 'x0': c['x0'], 'top': c['top']} for c in page.chars if 80 <= c['x0'] <= 150]   # v3.0.1: serviços
     return _Retrato(palavras, chars, (page.extract_text() or '') if primeira else '')
 
 
@@ -191,7 +191,10 @@ def parse_paginas(paginas):
     texto1 = pdf.pages[0].extract_text() or ''
     tipo = identificar(texto1)
     if not tipo:
-        raise ValueError('Documento não reconhecido como Acompanhamento de Entradas/Saídas da Domínio')
+        if 'ACOMPANHAMENTO DE SERVI' in texto1.upper():          # v3.0.1: notas de serviço
+            from servicos_dominio_v301 import parse_paginas as servicos
+            return servicos(paginas)
+        raise ValueError('Documento não reconhecido como Acompanhamento de Entradas/Saídas/Serviços da Domínio')
     cnpj, per, nome = _cabecalho(texto1)
     if not cnpj:
         raise ValueError('CNPJ da empresa não identificado no relatório fiscal')
