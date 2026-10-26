@@ -39,13 +39,32 @@ def identificar(texto: str) -> str:
 
 # posições do relatório de exemplo (usadas se o cabeçalho da página não trouxer a coluna)
 PADRAO = {'data_x1': 57.2, 'nota_x0': 100.0, 'serie_x0': 124.8, 'especie_x0': 150.0, 'parte_x0': 184.2,
-          'acuf_x0': 282.7, 'valor_x0': 307.2}
+          'acuf_x0': 282.7, 'valor_x0': 307.2,
+          # borda direita de cada coluna de valor (os números vêm alinhados à direita)
+          'fim': [349.0, 423.1, 440.2, 482.5, 524.8, 567.1]}
+NOMES_VALORES = ('valor contábil', 'base', 'alíquota', 'imposto', 'isentas', 'outras')
 
 
 def _colunas(toks_cabecalho):
     c = dict(PADRAO)
-    for w in toks_cabecalho:
+    fim = list(PADRAO['fim'])
+    valores_vistos = 0
+    for w in sorted(toks_cabecalho, key=lambda w: w['x0']):
         t = w['text']
+        if t.startswith('Contábil') or t.startswith('Contabil'):
+            fim[0] = w['x0'] + (w['x1'] - w['x0']) * 8 / len(t) + 1
+        elif t in ('Cálculo', 'Calculo') or t.endswith('Cálculo'):
+            fim[1] = w['x1']
+        elif t.startswith('Alíq') or t.startswith('Aliq'):
+            fim[2] = w['x1']
+        elif t == 'Isentas':
+            fim[4] = w['x1']
+        elif t == 'Outras':
+            fim[5] = w['x1']
+        if t == 'Valor':
+            valores_vistos += 1
+            if valores_vistos == 2:
+                fim[3] = w['x1']
         if t == 'Data':
             c['data_x1'] = w['x1']
         elif t.startswith('Série') or t == 'Serie':
@@ -61,7 +80,35 @@ def _colunas(toks_cabecalho):
             c['acuf_x0'] = w['x0']
         elif t == 'Valor' and w['x0'] > c['acuf_x0'] and 'valor_visto' not in c:
             c['valor_x0'] = w['x0']; c['valor_visto'] = True
+    c['fim'] = fim
     return c
+
+
+def _valores_por_coluna(toks, col):
+    """v3.0.1: valores lidos pela posição de cada coluna. Usado quando a linha não traz os seis valores (nota sem
+    imposto, com Base/Alíquota/Valor em branco): coluna vazia vale zero. Valor contábil é obrigatório."""
+    nums = []
+    for w in sorted((w for w in toks if w['x0'] >= col['valor_x0'] - 3), key=lambda w: w['x0']):
+        t = w['text']
+        colado = nums and nums[-1][2] and w['x0'] - nums[-1][1] <= 3
+        if re.fullmatch(r'\d{3}', t) and colado:
+            nums[-1] = [nums[-1][0] + t, w['x1'], True]             # "1 236 155,00": grupo do meio
+        elif re.fullmatch(r'\d{1,3}', t):
+            nums.append([t, w['x1'], True])                       # pode ser milhar com espaço: espera o resto
+        elif re.fullmatch(r'\d{3},\d{2}|\d{3}(?:\.\d{3})*,\d{2}', t) and nums and nums[-1][2] and w['x0'] - nums[-1][1] <= 3:
+            nums[-1] = [nums[-1][0] + t, w['x1'], False]
+        elif re.fullmatch(r'\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2}', t):
+            nums.append([t, w['x1'], False])
+    nums = [n for n in nums if ',' in n[0]]
+    saida = [None] * 6
+    for txt, x1, _ in nums:
+        i = min(range(6), key=lambda k: abs(col['fim'][k] - x1))
+        if abs(col['fim'][i] - x1) > 6 or saida[i] is not None:
+            return None                                              # fora de coluna: ambíguo
+        saida[i] = F._dec(txt.replace('.', '').replace(' ', ''))
+    if saida[0] is None:
+        return None
+    return [v if v is not None else Decimal('0') for v in saida]
 
 
 def _nota_serie(page, top, col):
@@ -151,6 +198,8 @@ def parse_paginas(paginas):
                     if m and m.group(3) in F.UFS:
                         nome_parte, ac, uf = m.group(1).strip(), m.group(2), m.group(3)
                 vals = F._dinheiro_da_linha(toks, col['valor_x0'] - 3)
+                if len(vals) < 6:
+                    vals = _valores_por_coluna(toks, col) or vals
                 tipo_imp = F._tipo_do_imposto([w for w in toks if w['x0'] >= col['valor_x0'] + 20])
                 falta = [k for k, v in (('nota', nota_num), ('cliente/fornecedor', nome_parte),
                                         ('valores', len(vals) >= 6 and vals)) if not v]

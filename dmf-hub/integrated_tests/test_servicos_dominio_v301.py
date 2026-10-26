@@ -27,7 +27,7 @@ NOTAS = [
 ]
 
 
-def servicos(sep=' ', parte='Cliente', notas=NOTAS, total_geral=None, total_bloco=None):
+def servicos(sep=' ', parte='Cliente', notas=NOTAS, total_geral=None, total_bloco=None, brancos=()):
     buf = io.BytesIO(); c = canvas.Canvas(buf, pagesize=A4)
     y = lambda top: H - top - 6
     c.setFont('Helvetica', 5)
@@ -60,7 +60,10 @@ def servicos(sep=' ', parte='Cliente', notas=NOTAS, total_geral=None, total_bloc
             else:
                 c.drawString(282.7, y(top), ac + uf)
             isentas = valor if base == '0,00' and valor != '0,00' else '0,00'
-            valores(top, [_v(valor, sep), _v(base, sep), aliq, _v(imp, sep), _v(isentas, sep), '0,00'], 'ISS')
+            if lan in brancos:     # nota sem imposto: Tipo, Base, Alíq. e Valor do imposto em branco
+                valores(top, [_v(valor, sep), None, None, None, _v(isentas, sep), '0,00'], '')
+            else:
+                valores(top, [_v(valor, sep), _v(base, sep), aliq, _v(imp, sep), _v(isentas, sep), '0,00'], 'ISS')
             top += 8.8
             for t, b, a, v in extras:
                 valores(top, [None, _v(b, sep), a, _v(v, sep), '0,00', '0,00'], t); top += 8.8
@@ -92,6 +95,17 @@ def test_le_as_duas_versoes_nos_dois_formatos(sep, parte, tipo, relatorio):
     assert n['7']['valor'] == '1236155.00' and n['7']['parte_nome'] == 'Clientes Diversos'
     assert (n['14']['parte_nome'], n['14']['acumulador'], n['14']['uf']) == ('BETA EQUIPAMENTOS LTDA', '9000', 'BA')
     assert n['15']['data'] == '2026-09-25' and n['15']['numero'] == '13' and n['15']['especie'] == '39'
+
+
+@pytest.mark.parametrize('sep', [' ', '.'], ids=['milhar-espaco', 'milhar-ponto'])
+def test_nota_sem_imposto_com_colunas_em_branco(sep):
+    """Erro relatado: "p1 lançamento 40: faltou valores". Nota sem ISS sai com Base/Alíq./Valor em branco; cada
+    valor vai para a sua coluna pela posição e a coluna vazia vale zero."""
+    r = F.parse_fiscal_dominio(servicos(sep, brancos=('7', '15')))
+    n = {x['lancamento_dominio']: x for x in r['notas']}
+    assert r['metadata']['count'] == 5 and Decimal(r['metadata']['soma_notas']) == Decimal('1268460.83')
+    assert n['7']['valor'] == '1236155.00' and n['7']['impostos'] == []
+    assert n['15']['valor'] == '16329.98' and n['15']['impostos'] == []
 
 
 def test_total_geral_diferente_bloqueia():
