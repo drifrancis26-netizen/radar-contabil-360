@@ -325,3 +325,59 @@ def test_razao_emitido_com_omitir_coluna_saldo():
     assert d['contas'][0]['total_debito'] == Decimal('2850') and len(d['contas'][0]['lancamentos']) == 9
     d = R.ler(razao_pdf(sem_saldo=True, estraga=3))
     assert not d['conferido'] and 'difere do calculado' in d['avisos'][0]
+
+
+def _it(k, lado, valor, hist, data='2024-05-24'):
+    return {'k': k, 'lado': lado, 'valor': str(Decimal(valor)), 'historico': hist, 'data': data}
+
+
+def test_numero_da_nota_no_historico():
+    assert V.numero_nota('Prestação de serviço cfe. nf 202400000000015 rsm saude - gestao') == '202400000000015'
+    assert V.numero_nota('Baixa de receitas de serviços cfe. NF-e 001520 SGE') == '1520'
+    assert V.numero_nota('PAGTO NOTA FISCAL Nº 33 FORNECEDOR X') == '33'
+    assert V.numero_nota('NFS-e 4410 ref. serviços') == '4410'
+    assert V.numero_nota('VENDA CONF NF 7') == ''                      # um dígito: ignorado
+    assert V.numero_nota('NF 120 E NF 121 BAIXA CONJUNTA') == ''       # duas notas: ambíguo
+    assert V.numero_nota('CONFERENCIA 2024') == '' and V.numero_nota('PIX RECEBIDO 12345678000199') == ''
+
+
+def test_concilia_automatico_pela_nota():
+    """Pedido da usuária: venda "cfe. nf 15" (24/05) e baixa "cfe. nf 15" (23/04): datas diferentes, mesma nota."""
+    itens = [
+        _it('d15', 'D', '10000.00', 'Prestação de serviço cfe. nf 202400000000015 rsm saude - gestao executiva em saude & servicos'),
+        _it('c15', 'C', '10000.00', 'Baixa de receitas de serviços cfe. nf 202400000000015 rsm saude - gestao executiva em saude & servicos', '2024-04-23'),
+        # nota baixada em duas vezes: 2 créditos somam o débito
+        _it('d16', 'D', '2500.00', 'Prestação de serviço cfe. nf 202400000000016 sge saude - gestao executiva'),
+        _it('c16a', 'C', '1500.00', 'Baixa de receitas de serviços cfe. nf 202400000000016 sge saude', '2024-05-15'),
+        _it('c16b', 'C', '1000.00', 'Baixa de receitas de serviços cfe. nf 202400000000016 sge saude', '2024-06-01'),
+        # baixa parcial: soma diferente, fica em aberto
+        _it('d13', 'D', '9823.28', 'Prestação de serviço cfe. nf 202400000000013 zukk servicos em tecnologia ltda'),
+        _it('c13', 'C', '9000.00', 'Baixa de receitas de serviços cfe. nf 202400000000013 zukk servicos', '2024-06-05'),
+        # mesmo número de nota, fornecedores diferentes: não concilia
+        _it('d20', 'D', '300.00', 'Compra cfe. nf 4410 ALFA MATERIAIS'),
+        _it('c20', 'C', '300.00', 'Pagamento cfe. nf 4410 BETA TRANSPORTES', '2024-06-10'),
+    ] + [_it(f'x{i}', 'D', '1.00', f'OUTRO LANCAMENTO {i}') for i in range(20)]
+    g = {x['nota']: (x['debitos'], x['creditos']) for x in V.por_nota(itens, {})}
+    assert g == {'202400000000015': (['d15'], ['c15']), '202400000000016': (['d16'], ['c16a', 'c16b'])}
+    sem_nome = [_it('a', 'D', '50.00', 'Venda nf 1234'), _it('b', 'C', '50.00', 'Recebimento nf 1234', '2024-06-01')]
+    assert [x['nota'] for x in V.por_nota(sem_nome, {})] == ['1234']                # sem nome nos históricos: vale a nota
+        assert V.por_nota(itens, {'c15': 'x'}) and '202400000000015' not in {x['nota'] for x in V.por_nota(itens, {'c15': 'x'})}
+
+
+def test_importacao_concilia_pela_nota_e_desfaz(tmp_path, monkeypatch):
+    import hub_api, hub_setup
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(hub_api, 'STORE', tmp_path / 'd'); monkeypatch.setattr(hub_api, 'DB', tmp_path / 'd' / 'arquivos.db')
+    monkeypatch.setattr(hub_setup, 'STORE', hub_api.STORE)
+    from server import app
+    t = TestClient(app, base_url='http://127.0.0.1:8501'); h = {'x-dmf-csrf': t.get('/api/bootstrap').json()['csrf']}
+    assert t.post('/api/v3/company', json={'company_id': 'a', 'cnpj': '11222333000181', 'name': 'EMPRESA TESTE LTDA'}, headers=h).status_code == 200
+    lanc = [('10/01/2026', '2001', ['SERVICO NF 202600000000015 RSM'], '411', Decimal('10000'), None),
+            ('05/02/2026', '2002', ['BAIXA NF 202600000000015 RSM'], '679', None, Decimal('10000'))]
+    r = t.post('/api/v14/company/a/razao', files={'file': ('razao.pdf', razao_pdf(lanc=lanc, anterior=Decimal('0')))}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()['contas'][0]['automaticas'] == 1
+    v = t.get('/api/v14/company/a/razao/504').json()
+    m = list(v['conciliacoes'].values())[0] if isinstance(v.get('conciliacoes'), dict) else v['conciliacoes'][0]
+    assert m['tipo'] == 'nota' and m['nota'] == 'NF 202600000000015'
+    assert t.post('/api/v14/company/a/razao/504/desfazer-automaticas', headers=h).json()['desfeitas'] == 1

@@ -161,7 +161,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const m = x.conciliacao && S.matches[x.conciliacao];
     const sel = S.sel[x.lado].has(x.k);
     const focus = S.focus && m && S.focus === m.id;
-    const tag = m ? `<span class="tag${Number(m.diferenca) ? ' dif' : ''}">${m.tipo === 'automatica' ? 'automática' : m.tipo === 'sugestao' ? 'sugestão' : m.tipo === 'combinacao' ? 'combinação' : 'manual'}${m.debitos.length + m.creditos.length > 2 ? ` ${m.debitos.length}×${m.creditos.length}` : ''}</span>` : '';
+    const tag = m ? `<span class="tag${Number(m.diferenca) ? ' dif' : ''}">${m.tipo === 'automatica' ? 'automática' : m.tipo === 'nota' ? 'pela nota' : m.tipo === 'sugestao' ? 'sugestão' : m.tipo === 'combinacao' ? 'combinação' : 'manual'}${m.debitos.length + m.creditos.length > 2 ? ` ${m.debitos.length}×${m.creditos.length}` : ''}</span>` : '';
     const cls = ['row', m ? 'done' : '', x.anterior ? 'ant' : '', !m && hint ? 'hint' : '', focus ? 'focus' : ''].filter(Boolean).join(' ');
     const nt = (S.d.notas || {})[x.k];
     const sit = nt && nt.status ? `<span class="sit sit-${esc(nt.status)}">${esc(SIT[nt.status] || '')}</span>` : '';
@@ -232,7 +232,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const m = S.matches[id]; if (!m) return;
     S.focus = id; clearSel(); render(); tray();
     const fmt = ks => ks.map(k => S.byK[k]).filter(Boolean).map(x => x.anterior ? 'saldo anterior' : `${dt(x.data)} R$ ${brl(x.valor)}`).join(', ');
-    const tipo = { automatica: 'Automática (mesma data e valor)', sugestao: 'Sugestão aceita', combinacao: 'Combinação', manual: 'Manual', saldo_anterior: 'Abatimento do saldo anterior' }[m.tipo] || m.tipo;
+    const tipo = { automatica: 'Automática (mesma data e valor)', nota: `Automática pela nota (${m.nota || 'mesmo número'}, mesma soma dos dois lados)`, sugestao: 'Sugestão aceita', combinacao: 'Combinação', manual: 'Manual', saldo_anterior: 'Abatimento do saldo anterior' }[m.tipo] || m.tipo;
     $('infoTxt').innerHTML = `<b style="color:#fff">${esc(tipo)}</b> · ${esc(m.criado_em.slice(0, 16).replace('T', ' '))}<br>Débitos: ${esc(fmt(m.debitos))}<br>Créditos: ${esc(fmt(m.creditos))}` +
       (Number(m.diferenca) ? `<br>Diferença ${brl(m.diferenca)} — ${esc(m.nota)}` : '');
     $('trayInfo').hidden = false;
@@ -439,7 +439,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const menu = $('menuMore');
   $('btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; $('btnMore').setAttribute('aria-expanded', String(!menu.hidden)); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) { menu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });
-  $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); toast(r.conciliados ? `${plur(r.conciliados, 'par', 'pares')} de mesma data e valor ${Number(r.conciliados) === 1 ? 'conciliado' : 'conciliados'}.` : 'Nenhum par novo de mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { toast(e.message, true); } });
+  $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); toast(r.conciliados ? `${plur(r.conciliados, 'conciliação automática nova', 'conciliações automáticas novas')} (pela nota ou por mesma data e valor).` : 'Nada novo para conciliar sozinho: nem mesma nota com a mesma soma, nem mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { toast(e.message, true); } });
   $('mUndoAuto').addEventListener('click', async () => {
     menu.hidden = true; if (!confirm('Desfazer todas as conciliações automáticas desta conta? As manuais e as sugestões aceitas ficam.')) return;
     try { const r = await api(C() + '/desfazer-automaticas', { method: 'POST' }); toast(`${plur(r.desfeitas, 'conciliação automática desfeita', 'conciliações automáticas desfeitas')}.`); await loadConta(false); } catch (e) { toast(e.message, true); }

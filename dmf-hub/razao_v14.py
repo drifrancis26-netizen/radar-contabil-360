@@ -141,6 +141,40 @@ def automaticas(itens, ocupadas):
     return [(g['D'][0]['k'], g['C'][0]['k']) for g in grupo.values() if len(g['D']) == 1 and len(g['C']) == 1 and not conflito(g['D'][0]['k'], g['C'][0]['k'])]
 
 
+# v3.0.1: número da nota no histórico ("cfe. nf 202400000000015", "NF-e 1520", "nota fiscal nº 33", "NFS-e 12")
+_NF = re.compile(r'(?<![A-Z0-9])(?:NFS?-?E?|NOTA\s+FISCAL(?:\s+DE\s+SERVI[CÇ]OS?)?|N\.\s*F\.?)\s*(?:N[º°O.]?\s*|NUM(?:ERO)?\.?\s*|:\s*)?(\d{2,20})(?!\d)')
+
+
+_SUFIXOS = {'LTDA', 'EIRELI', 'EPP', 'SA', 'CIA', 'COMERCIO', 'SERVICOS', 'SERVICO', 'INDUSTRIA', 'DE', 'DA', 'DO', 'DOS', 'DAS', 'EM'}
+
+
+def numero_nota(historico):
+    """Números de nota citados no histórico, sem zeros à esquerda. Mais de um número = ambíguo (devolve vazio)."""
+    achados = {n.lstrip('0') for n in _NF.findall(_sem_acento(historico or '').upper()) if n.strip('0')}
+    return next(iter(achados)) if len(achados) == 1 else ''
+
+
+def por_nota(itens, ocupadas, max_itens=8):
+    """Mesma nota dos dois lados (ex.: "Prestação de serviço cfe. nf 15" × "Baixa de receitas cfe. nf 15"):
+    concilia quando a soma dos débitos da nota é igual à soma dos créditos da mesma nota, ao centavo.
+    Nota parcialmente baixada (somas diferentes) fica em aberto. Nomes diferentes nos históricos
+    (fornecedores diferentes com o mesmo número de nota) não conciliam."""
+    grupo = defaultdict(lambda: {'D': [], 'C': []})
+    for x in itens:
+        if x['k'] in ocupadas or x.get('anterior'): continue
+        n = numero_nota(x['historico'])
+        if n: grupo[n][x['lado']].append(x)
+    out = []
+    for n, g in grupo.items():
+        if not g['D'] or not g['C'] or len(g['D']) + len(g['C']) > max_itens: continue
+        if sum(Decimal(x['valor']) for x in g['D']) != sum(Decimal(x['valor']) for x in g['C']): continue
+        # nome da pessoa no histórico (quando há): todos da nota precisam ser a mesma pessoa
+        nomes = [{w for w in re.findall(r'[A-Z0-9]{3,}', p) if w not in _SUFIXOS} for p in (pessoa_do_historico(x['historico']) for x in g['D'] + g['C']) if p]
+        if any(not _comum(a, b) for i, a in enumerate(nomes) for b in nomes[i + 1:]): continue
+        out.append({'nota': n, 'debitos': [x['k'] for x in g['D']], 'creditos': [x['k'] for x in g['C']]})
+    return out
+
+
 def sugestoes(itens, ocupadas, janela=JANELA_SUGESTAO):
     """Mesmo valor em datas diferentes (até `janela` dias), pareados pelo menor intervalo; cada
     lançamento entra em no máximo uma sugestão."""
@@ -231,10 +265,15 @@ def _ocupadas(itens_por_k, ativas):
 def _auto(db, cid, conta, itens):
     por_k = {x['k']: x for x in itens}
     ocup, _ = _ocupadas(por_k, _ativas(db, cid, conta))
+    # v3.0.1: primeiro pela nota (mesmo número dos dois lados, somas iguais), depois mesma data e valor
+    notas = por_nota(itens, ocup)
+    for g in notas:
+        _grava(db, cid, conta, 'nota', g['debitos'], g['creditos'], nota=f'NF {g["nota"]}')
+        for k in g['debitos'] + g['creditos']: ocup[k] = 'nota'
     pares = automaticas(itens, ocup)
     for d, c in pares: _grava(db, cid, conta, 'automatica', [d], [c])
-    if pares: _trilha(db, cid, conta, 'automatica', {'pares': len(pares)})
-    return len(pares)
+    if pares or notas: _trilha(db, cid, conta, 'automatica', {'pares': len(pares), 'notas': len(notas)})
+    return len(pares) + len(notas)
 
 
 @router.post('/company/{company_id}/razao')
@@ -626,7 +665,7 @@ def desfazer_automaticas(company_id: str, conta: str, req: Request):
     if not SAFE_CONTA.fullmatch(conta): raise HTTPException(422, 'Conta inválida')
     with _db() as db:
         _schema(db)
-        n = db.execute("UPDATE razao_v14_conciliacoes SET desfeito_em=? WHERE company_id=? AND conta=? AND tipo='automatica' AND desfeito_em IS NULL", (agora(), cid, conta)).rowcount
+        n = db.execute("UPDATE razao_v14_conciliacoes SET desfeito_em=? WHERE company_id=? AND conta=? AND tipo IN ('automatica','nota') AND desfeito_em IS NULL", (agora(), cid, conta)).rowcount
         _trilha(db, cid, conta, 'automaticas_desfeitas', {'quantidade': n})
     return {'desfeitas': n}
 

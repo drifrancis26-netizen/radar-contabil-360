@@ -84,12 +84,12 @@ window.SV_AJUDA = {
     passos: [
       'Na Domínio: **Relatórios › Contabilidade › Razão**, escolha a conta e o período e salve em PDF. Pode deixar **Totalizar por conta** e **Omitir coluna Saldo** marcados; só **não omita a coluna Saldo Exercício**: é com ela que a leitura é conferida linha a linha.',
       'Clique em **Importar Razão**. A leitura confere cada lançamento com o saldo do relatório; se não fechar, nada é gravado.',
-      'O que tem **mesma data e mesmo valor** dos dois lados é conciliado sozinho. Veja as **Sugestões** (mesmo valor em datas próximas).',
+      'O Saldovera concilia sozinho: **a mesma nota dos dois lados** ("nf 15" na venda e na baixa) quando a soma fecha, e o que tem **mesma data e mesmo valor**. Depois veja as **Sugestões** (mesmo valor em datas próximas).',
       'Para o resto, marque lançamentos dos dois lados e clique em **Conciliar**.',
       'O que ficar em aberto: anote a situação de cada um e baixe o **Excel em aberto**.'
     ],
     regras: [
-      'Conciliação automática só com **mesma data e mesmo valor**; o resto é sugestão ou escolha sua.',
+      'Conciliação automática só com **mesma nota e mesma soma** dos dois lados, ou **mesma data e mesmo valor**; nota baixada em parte fica em aberto. O resto é sugestão ou escolha sua.',
       'Conciliar com diferença exige uma justificativa (desconto, juros, tarifa…).',
       'Nada aqui altera a Domínio: é conferência do saldo da conta.'
     ],
