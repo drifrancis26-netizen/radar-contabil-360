@@ -13,9 +13,12 @@ SIMPLES = r'\d+,\d{2}'
 
 
 def padrao(estilo: str = 'qualquer') -> str:
-    """Expressão (sem sinal e sem âncoras) para o estilo: 'ponto', 'espaco' ou 'qualquer'."""
+    """Expressão (sem sinal e sem âncoras) para o estilo: 'ponto', 'espaco' ou 'qualquer'.
+
+    O número não pode começar no meio de outro: em "0922489343 677,00" (identidade + líquido) o valor é 677,00,
+    não 343 677,00 — sem a trava, o fim da identidade virava o milhar do valor."""
     alts = {'ponto': (PONTO, SIMPLES), 'espaco': (ESPACO, SIMPLES), 'qualquer': (PONTO, ESPACO, SIMPLES)}[estilo]
-    return '(?:' + '|'.join(alts) + ')'
+    return r'(?<![\d.,])(?:' + '|'.join(alts) + ')'
 
 
 def estilo_milhar(texto: str) -> str:

@@ -138,6 +138,11 @@ def ler_liquidos(raw: bytes, nome: str):
         if n.startswith(('TOTAL', 'TOTAL GERAL', 'TOTAL DA EMPRESA', 'TOTAL LIQUIDO')):
             total = _dec(vals[-1])
             continue
+        # v3.0.1: na Domínio o total vem no fim da linha "Empregados: 42 Estagiários: 0 ... Total da Empresa: 68 023,00"
+        mt = re.search(r'Total\s+(?:da\s+Empresa|Geral|L[íi]quido)\s*:?\s*(' + money + ')', t, re.I)
+        if mt:
+            total = _dec(mt.group(1))
+            continue
         # nome = maior trecho de letras da linha; o líquido = último valor da linha
         cpf = _CPF.search(t)
         sem_num = re.sub(money, ' ', t)

@@ -51,7 +51,8 @@ def payroll_pdf(raw):
     res=[];totals=[]
     # v3.0.1: milhar com espaço (3 180,40) ou com ponto (3.180,40); o estilo vem do documento inteiro
     from valores_br import padrao, estilo_milhar
-    pattern=re.compile(r'^\s*(\d{2,9})\s+(.+?)\s+(?:\d{8,14}\s+)?('+padrao(estilo_milhar('\n'.join(pages)))+r')\s*$')
+    # v3.0.1: código do empregado com 1 dígito (antes exigia 2 e o funcionário sumia da soma)
+    pattern=re.compile(r'^\s*(\d{1,9})\s+(.+?)\s+(?:\d{5,14}\s+)?('+padrao(estilo_milhar('\n'.join(pages)))+r')\s*$')
     for pn,p in enumerate(pages,1):
         if 'RELAÇÃO GERAL DOS LÍQUIDOS' not in p.upper():raise ValueError('Relatório de Líquidos não reconhecido')
         c=re.search(r'Competência:\s*(\d{2}/\d{4})',p,re.I)
@@ -68,7 +69,7 @@ def payroll_pdf(raw):
             code,name,value=m.groups()
             if not re.search('[A-Za-zÀ-ÿ]',name):continue
             # Identity number is not part of employee name; value is ALWAYS last token
-            name=re.sub(r'\s+\d{8,14}\s*$','',name)
+            name=re.sub(r'\s+\d{5,14}\s*$','',name)
             v=dec(value);partial+=v;count+=1
             res.append({'competence':comp,'code':code,'name':name.strip(),'amount':str(v),'type':group,'page':pn})
         expected=dec(total.group(1))
