@@ -1,5 +1,6 @@
 """Consistent SQLite backup and offline restore with validation and rollback copy."""
 import io,json,zipfile,sqlite3,tempfile,hashlib,shutil,argparse
+from contextlib import closing   # v3.0.1: no Windows arquivo aberto não pode ser apagado/renomeado: fechar sempre
 from pathlib import Path
 import hub_api
 
@@ -7,7 +8,7 @@ def create_backup():
     hub_api.STORE.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory() as d:
         path=Path(d)/'arquivos.db'
-        with hub_api._db() as src,sqlite3.connect(path) as dst:src.backup(dst)
+        with hub_api._db() as src,closing(sqlite3.connect(path)) as dst:src.backup(dst)
         output=io.BytesIO();manifest={}
         with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as z:
             # v3.0.1: fora do backup: cópias diárias, backups de exclusões anteriores (um dentro do outro) e a pasta
@@ -30,7 +31,7 @@ def copia_diaria(manter=10):
         alvo=pasta/f'arquivos_{date.today().isoformat()}.db'
         if not alvo.exists():
             tmp=alvo.with_suffix('.tmp')
-            with sqlite3.connect(hub_api.DB) as src,sqlite3.connect(tmp) as dst:src.backup(dst)
+            with closing(sqlite3.connect(hub_api.DB)) as src,closing(sqlite3.connect(tmp)) as dst:src.backup(dst)
             tmp.replace(alvo)
         for velho in sorted(pasta.glob('arquivos_*.db'))[:-manter]:velho.unlink()
         return alvo
@@ -51,7 +52,7 @@ def restore(file,target):
                 raw=z.read(name)
                 if hashlib.sha256(raw).hexdigest()!=digest:raise ValueError('Hash inválido: '+name)
                 dst=temp/p;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(raw)
-        with sqlite3.connect(temp/'arquivos.db') as db:
+        with closing(sqlite3.connect(temp/'arquivos.db')) as db:
             if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('SQLite corrompido')
             db.execute('SELECT company_id FROM companies LIMIT 1')
         previous=target.with_name(target.name+'_antes_restauracao')

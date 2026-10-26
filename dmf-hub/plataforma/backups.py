@@ -8,6 +8,7 @@ import io
 import json
 import shutil
 import sqlite3
+from contextlib import closing
 import tempfile
 import zipfile
 from datetime import datetime
@@ -26,7 +27,7 @@ def criar(eid: str) -> bytes:
         raise ValueError('Este escritório ainda não tem dados para copiar.')
     with tempfile.TemporaryDirectory() as d:
         snap = Path(d) / 'arquivos.db'
-        with sqlite3.connect(f'file:{base / "arquivos.db"}?mode=ro', uri=True) as src, sqlite3.connect(snap) as dst:
+        with closing(sqlite3.connect(f'file:{base / "arquivos.db"}?mode=ro', uri=True)) as src, closing(sqlite3.connect(snap)) as dst:
             src.backup(dst)
         out, manifest = io.BytesIO(), {}
         with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -76,7 +77,7 @@ def validar(raw: bytes, destino: Path) -> int:
             alvo = destino / p
             alvo.parent.mkdir(parents=True, exist_ok=True)
             alvo.write_bytes(dado)
-    with sqlite3.connect(destino / 'arquivos.db') as con:
+    with closing(sqlite3.connect(destino / 'arquivos.db')) as con:
         if con.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
             raise ValueError('O banco do backup está corrompido.')
         try:

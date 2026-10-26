@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import time
@@ -204,7 +205,7 @@ def copia_diaria(eid: str, manter: int = 14):
     alvo = pasta / f'arquivos_{date.today().isoformat()}.db'
     if not alvo.exists():
         tmp = alvo.with_suffix('.tmp')
-        with sqlite3.connect(f'file:{db}?mode=ro', uri=True) as src, sqlite3.connect(tmp) as dst:
+        with closing(sqlite3.connect(f'file:{db}?mode=ro', uri=True)) as src, closing(sqlite3.connect(tmp)) as dst:
             src.backup(dst)
         tmp.replace(alvo)
     for velho in sorted(pasta.glob('arquivos_*.db'))[:-manter]:
