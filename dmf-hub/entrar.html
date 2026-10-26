@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Entrar · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/conta.css">
+</head>
+<body class="app sv-entrar">
+<main class="ent">
+  <div class="ent-marca"><img src="/assets/brand/saldovera-logo.svg" alt="Saldovera" class="ent-logo claro"><img src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera" class="ent-logo escuro"></div>
+  <form class="ent-card" id="form" novalidate>
+    <h1>Entrar</h1>
+    <p class="muted small">Acesso restrito à equipe do escritório.</p>
+    <label class="ent-campo">E-mail<input type="email" id="email" autocomplete="username" required autofocus></label>
+    <label class="ent-campo">Senha<input type="password" id="senha" autocomplete="current-password" required></label>
+    <p class="ent-erro" id="erro" role="alert" hidden></p>
+    <button type="submit" class="btn primary ent-btn" id="btn">Entrar</button>
+  </form>
+  <form class="ent-card" id="troca" hidden novalidate>
+    <h1>Crie sua senha</h1>
+    <p class="muted small">Sua senha foi definida pelo administrador. Escolha uma senha só sua para continuar (mínimo de 10 caracteres).</p>
+    <label class="ent-campo">Nova senha<input type="password" id="nova" autocomplete="new-password" minlength="10" required></label>
+    <label class="ent-campo">Repita a nova senha<input type="password" id="nova2" autocomplete="new-password" minlength="10" required></label>
+    <p class="ent-erro" id="erro2" role="alert" hidden></p>
+    <button type="submit" class="btn primary ent-btn">Salvar e continuar</button>
+  </form>
+  <p class="ent-rodape small muted">Conexão protegida. Nunca informe sua senha por e-mail ou mensagem.</p>
+</main>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const volta = (() => { const v = new URLSearchParams(location.search).get('volta') || '/'; return /^\/(?!\/)[^\\]*$/.test(v) && !v.startsWith('/entrar') ? v : '/'; })();
+  let senhaAtual = '';
+  const erro = (el, msg) => { el.textContent = msg; el.hidden = !msg; };
+  async function post(url, corpo, csrf) {
+    const h = { 'content-type': 'application/json' }; if (csrf) h['x-dmf-csrf'] = csrf;
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: h, body: JSON.stringify(corpo) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível entrar agora.');
+    return b;
+  }
+  $('form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const email = $('email').value.trim(), senha = $('senha').value;
+    if (!email || !senha) return erro($('erro'), 'Informe e-mail e senha.');
+    $('btn').disabled = true; $('btn').textContent = 'Entrando…'; erro($('erro'), '');
+    try {
+      const r = await post('/api/auth/entrar', { email, senha });
+      if (r.trocar_senha) { senhaAtual = senha; $('form').hidden = true; $('troca').hidden = false; $('nova').focus(); return; }
+      location.replace(volta);
+    } catch (e) { erro($('erro'), e.message); $('senha').select(); }
+    finally { $('btn').disabled = false; $('btn').textContent = 'Entrar'; }
+  });
+  $('troca').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if ($('nova').value !== $('nova2').value) return erro($('erro2'), 'As senhas não conferem.');
+    try {
+      const { csrf } = await (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' })).json();
+      await post('/api/auth/senha', { atual: senhaAtual, nova: $('nova').value }, csrf);
+      location.replace(volta);
+    } catch (e) { erro($('erro2'), e.message); }
+  });
+})();
+</script>
+</body>
+</html>

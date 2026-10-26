@@ -1,6 +1,7 @@
 """DMF Contábil Hub — API web local. Motor de conciliação importado sem alteração.
 
-Não destinado à internet: inicializador restringe bind ao loopback, não possui login empresarial.
+Modo local (padrão): só localhost, sem login. Modo servidor (SALDOVERA_MODO=servidor): só os domínios configurados,
+login obrigatório em todas as telas e APIs (usuarios_v210.py), atrás de um proxy HTTPS (Caddy).
 O módulo inicial guarda evidências temporárias em RAM; os módulos empresariais arquivam fontes no banco local por empresa.
 """
 from __future__ import annotations
@@ -37,7 +38,16 @@ def _copia_diaria():
     # v1.8: uma cópia do banco por dia (últimas 10), sem depender de alguém lembrar do backup
     from backup_v1 import copia_diaria
     copia_diaria()
-SESSION_TTL=60*60*3
+    if _SV.servidor():
+        # v2.1.0: no servidor o Saldovera fica aberto dias seguidos: confere a cópia do dia a cada hora
+        async def _todo_dia():
+            while True:
+                await asyncio.sleep(3600)
+                try: await asyncio.to_thread(copia_diaria)
+                except Exception: pass
+        asyncio.get_event_loop().create_task(_todo_dia())
+import usuarios_v210 as _SV
+SESSION_TTL=60*60*(10 if _SV.servidor() else 3)   # servidor: um expediente sem cair; local: como antes
 REPORT_TTL=60*30
 MAX_REPORTS=4
 MAX_REPORT_BYTES=70*1024*1024
@@ -67,6 +77,8 @@ def _session(req:Request, mutating=False):
     with _LOCK:
         s=_SESSIONS.get(sid)
         if not s: raise HTTPException(401,'Sessão expirada. Recarregue a página.')
+        # v2.1.0: no modo servidor só vale sessão de quem entrou com usuário e senha
+        if _SV.servidor() and not s.get('usuario'): raise HTTPException(401,'Entre com seu usuário.')
         if mutating and not secrets.compare_digest(req.headers.get('x-dmf-csrf',''),s['csrf']):
             raise HTTPException(403,'Validação da sessão rejeitada. Recarregue a página.')
         s['updated']=time.monotonic()
@@ -82,15 +94,27 @@ async def _json_quebrado(request:Request,exc):
 @app.middleware('http')
 async def safety(request:Request,call_next):
     host=request.headers.get('host','').split(':',1)[0].lower()
-    if host not in ('localhost','127.0.0.1','[::1]'):
-        return JSONResponse({'detail':'Acesso externo bloqueado. Use localhost.'},status_code=403)
+    servidor=_SV.servidor()
+    # v2.1.0: modo local = só este computador; modo servidor = só os domínios configurados (SALDOVERA_HOSTS)
+    permitidos=_SV.hosts() if servidor else {'localhost','127.0.0.1','[::1]'}
+    if host not in permitidos:
+        return JSONResponse({'detail':'Acesso externo bloqueado. Use localhost.' if not servidor else 'Endereço não autorizado.'},status_code=403)
     origin=request.headers.get('origin')
     if origin:
         from urllib.parse import urlsplit
         try: p=urlsplit(origin); origin_host=p.hostname
         except ValueError: origin_host=None
-        if origin_host not in ('localhost','127.0.0.1','::1') or origin != str(request.base_url).rstrip('/'):
+        ok_host=(origin_host in _SV.hosts()) if servidor else (origin_host in ('localhost','127.0.0.1','::1'))
+        if not ok_host or origin != str(request.base_url).rstrip('/'):
             return JSONResponse({'detail':'Origem não autorizada'},status_code=403)
+    if servidor and not _SV.livre(request.url.path) and not _SV.usuario_da_sessao(request):
+        # nada de dados contábeis, telas ou APIs sem login: página → tela Entrar; API → 401
+        if request.url.path.startswith('/api/'):
+            return JSONResponse({'detail':'Entre com seu usuário.'},status_code=401,headers={'X-Saldovera-Login':'1','Cache-Control':'no-store'})
+        from urllib.parse import quote
+        from fastapi.responses import RedirectResponse
+        volta=request.url.path+(('?'+request.url.query) if request.url.query else '')
+        return RedirectResponse('/entrar?volta='+quote(volta,safe=''),status_code=303,headers={'Cache-Control':'no-store'})
     if request.method in ('POST','PUT','PATCH'):
         try: content_len=int(request.headers.get('content-length','0'))
         except ValueError: return JSONResponse({'detail':'Tamanho inválido'},status_code=400)
@@ -100,6 +124,8 @@ async def safety(request:Request,call_next):
     resp.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
                           'Cache-Control':'no-store','X-Frame-Options':'DENY',
                           'Cross-Origin-Resource-Policy':'same-origin'})
+    if servidor:
+        resp.headers['Strict-Transport-Security']='max-age=31536000'
     return resp
 
 
@@ -122,8 +148,18 @@ async def old_fiscal():
 
 
 @app.get('/api/bootstrap')
-async def bootstrap(response:Response):
+async def bootstrap(request:Request,response:Response):
     _clean()
+    if _SV.servidor():
+        # v2.1.0: a sessão nasce no login; as telas só recebem o token CSRF da sessão já autenticada
+        sid=request.cookies.get('dmf_session','')
+        with _LOCK:
+            s=_SESSIONS.get(sid)
+            if not s or not s.get('usuario'): raise HTTPException(401,'Entre com seu usuário.')
+            s['updated']=time.monotonic()
+            u=s['usuario']
+            return {'csrf':s['csrf'],'engine':'0.1.0','mode':'servidor','usuario':{'nome':u['nome'],'papel':u['papel']},
+                    'features':['csv','xlsx','pdf_dominio','audit_zip']}
     sid=secrets.token_urlsafe(32)
     csrf=secrets.token_urlsafe(32)
     with _LOCK:
@@ -380,7 +416,7 @@ async def export(report_id:str,request:Request):
 
 @app.get('/api/health')
 async def health():
-    return {'status':'ok','engine':'0.1.0','auth':'local-only'}
+    return {'status':'ok','engine':'0.1.0','auth':'login' if _SV.servidor() else 'local-only'}
 
 if __name__=='__main__':
     import uvicorn
@@ -512,6 +548,17 @@ from calendario_v200 import router as calendario_v200_router
 app.include_router(calendario_v200_router)
 from ensinar_v202 import router as ensinar_v202_router     # v2.0.2: ensinar a ler um arquivo que falhou
 app.include_router(ensinar_v202_router)
+app.include_router(_SV.router)                                # v2.1.0: login e usuários (modo servidor)
+
+
+@app.get('/entrar')
+async def entrar_page():
+    return FileResponse(ROOT/'entrar.html',media_type='text/html')
+
+
+@app.get('/usuarios')
+async def usuarios_page():
+    return FileResponse(ROOT/'usuarios.html',media_type='text/html')
 
 @app.get("/calendario")
 async def calendario_page():

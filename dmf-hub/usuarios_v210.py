@@ -1,0 +1,383 @@
+"""v2.1.0 — Saldovera na internet: modo servidor, login e usuários do escritório.
+
+Modo local (padrão, Windows): nada muda — só localhost, sem login, como sempre foi.
+Modo servidor (SALDOVERA_MODO=servidor, atrás do Caddy com HTTPS):
+- só os domínios de SALDOVERA_HOSTS são aceitos; origem precisa ser https://<domínio>;
+- toda página e toda API exigem login (exceto /entrar, /api/auth/entrar, /api/health e /assets);
+- senha guardada com scrypt (sal individual); 5 erros seguidos bloqueiam o e-mail e o IP por 15 minutos;
+- não há cadastro aberto: o primeiro administrador é criado no servidor (python usuarios_v210.py criar-admin) e ele
+  cria os demais na tela Usuários. Todos os usuários veem todas as empresas do escritório (decisão do escritório).
+- desativar um usuário ou trocar a senha derruba as sessões abertas dele.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import sqlite3
+import time
+from datetime import datetime, timezone
+from threading import RLock
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+router = APIRouter()
+EMAIL = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$')
+MIN_SENHA = 10
+TENTATIVAS, BLOQUEIO = 5, 15 * 60
+_FALHAS: dict[str, list] = {}
+_LOCK = RLock()
+LIVRES = ('/entrar', '/api/auth/entrar', '/api/health', '/favicon.ico')
+
+
+# ------------------------------------------------------------------ configuração
+
+def servidor() -> bool:
+    return os.environ.get('SALDOVERA_MODO', '').strip().lower() == 'servidor'
+
+
+def hosts() -> set[str]:
+    return {h.strip().lower() for h in os.environ.get('SALDOVERA_HOSTS', '').split(',') if h.strip()}
+
+
+def livre(path: str) -> bool:
+    return path in LIVRES or path.startswith('/assets/')
+
+
+# ------------------------------------------------------------------ senha
+
+def hash_senha(senha: str) -> str:
+    sal = secrets.token_bytes(16)
+    h = hashlib.scrypt(senha.encode(), salt=sal, n=2 ** 14, r=8, p=1, dklen=32)
+    return f'scrypt$16384$8$1${sal.hex()}${h.hex()}'
+
+
+def confere_senha(senha: str, guardado: str) -> bool:
+    try:
+        alg, n, r, p, sal, h = guardado.split('$')
+        calc = hashlib.scrypt(senha.encode(), salt=bytes.fromhex(sal), n=int(n), r=int(r), p=int(p), dklen=len(h) // 2)
+        return alg == 'scrypt' and hmac.compare_digest(calc.hex(), h)
+    except (ValueError, TypeError):
+        return False
+
+
+_SENHA_FALSA = hash_senha(secrets.token_hex(8))      # para o tempo de resposta não revelar se o e-mail existe
+
+
+def senha_valida(senha: str, email: str = '', nome: str = '') -> str:
+    if len(senha) < MIN_SENHA:
+        return f'A senha precisa ter pelo menos {MIN_SENHA} caracteres.'
+    if len(senha) > 200:
+        return 'Senha longa demais.'
+    baixa = senha.lower()
+    if email and email.split('@')[0].lower() in baixa or len(set(senha)) < 5:
+        return 'Escolha uma senha menos previsível (não use o e-mail nem repita caracteres).'
+    if baixa in ('saldovera123', 'contabilidade', '1234567890', 'senha12345', 'dmfcontabil'):
+        return 'Essa senha é muito comum.'
+    return ''
+
+
+# ------------------------------------------------------------------ banco
+
+def _schema(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS usuarios_v210 (
+        id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, nome TEXT NOT NULL, senha TEXT NOT NULL,
+        papel TEXT NOT NULL DEFAULT 'membro', ativo INTEGER NOT NULL DEFAULT 1, criado_em TEXT NOT NULL,
+        ultimo_acesso TEXT, trocar_senha INTEGER NOT NULL DEFAULT 0)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS acessos_v210 (
+        em TEXT NOT NULL, email TEXT, ip TEXT, evento TEXT NOT NULL)''')
+
+
+def _db():
+    from hub_api import _db as abre
+    return abre()
+
+
+def _agora():
+    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+def _registrar(db, email, ip, evento):
+    db.execute('INSERT INTO acessos_v210 VALUES (?,?,?,?)', (_agora(), email, ip, evento))
+
+
+def criar_usuario(db, email, nome, senha, papel='membro', trocar_senha=False):
+    _schema(db)
+    email = (email or '').strip().lower()
+    nome = re.sub(r'\s+', ' ', nome or '').strip()[:120]
+    if not EMAIL.match(email):
+        raise ValueError('E-mail inválido.')
+    if len(nome) < 2:
+        raise ValueError('Informe o nome.')
+    erro = senha_valida(senha, email, nome)
+    if erro:
+        raise ValueError(erro)
+    if papel not in ('admin', 'membro'):
+        raise ValueError('Papel inválido.')
+    uid = secrets.token_urlsafe(12)
+    try:
+        db.execute('INSERT INTO usuarios_v210 VALUES (?,?,?,?,?,1,?,NULL,?)', (uid, email, nome, hash_senha(senha), papel, _agora(), int(trocar_senha)))
+    except sqlite3.IntegrityError as e:
+        raise ValueError('Já existe um usuário com esse e-mail.') from e
+    return uid
+
+
+def _usuario(db, uid):
+    _schema(db)
+    r = db.execute('SELECT id,email,nome,papel,ativo,trocar_senha FROM usuarios_v210 WHERE id=?', (uid,)).fetchone()
+    return dict(zip(('id', 'email', 'nome', 'papel', 'ativo', 'trocar_senha'), r)) if r else None
+
+
+# ------------------------------------------------------------------ sessões (ficam no dicionário de sessões do server.py)
+
+def _sessoes():
+    import server
+    return server._SESSIONS, server._LOCK
+
+
+def usuario_da_sessao(req: Request):
+    """Usuário logado (dict) ou None. Só olha o cookie; não renova nada."""
+    sess, lock = _sessoes()
+    import server
+    server._clean()
+    with lock:
+        s = sess.get(req.cookies.get('dmf_session', ''))
+        return dict(s['usuario']) if s and s.get('usuario') else None
+
+
+def derrubar_sessoes(uid, exceto=None):
+    sess, lock = _sessoes()
+    with lock:
+        for sid, s in list(sess.items()):
+            if s.get('usuario', {}).get('id') == uid and sid != exceto:
+                sess.pop(sid, None)
+
+
+def cookie(resp, sid):
+    import server
+    resp.set_cookie('dmf_session', sid, max_age=server.SESSION_TTL, httponly=True, samesite='strict', path='/', secure=servidor())
+
+
+def exige(req: Request, admin=False):
+    """Usado pelas rotas de usuários: sessão válida (com CSRF nas mudanças) e, se pedido, papel admin."""
+    import server
+    server._session(req, req.method not in ('GET', 'HEAD'))
+    u = usuario_da_sessao(req)
+    if servidor() and not u:
+        raise HTTPException(401, 'Entre com seu usuário.')
+    if admin and (not u or u['papel'] != 'admin'):
+        raise HTTPException(403, 'Só um administrador pode fazer isso.')
+    return u
+
+
+# ------------------------------------------------------------------ tentativas
+
+def _ip(req):
+    return (req.client.host if req.client else '') or '-'
+
+
+def _bloqueado(chaves):
+    agora = time.monotonic()
+    with _LOCK:
+        for k in chaves:
+            f = [t for t in _FALHAS.get(k, []) if agora - t < BLOQUEIO]
+            _FALHAS[k] = f
+            if len(f) >= TENTATIVAS:
+                return int(BLOQUEIO - (agora - f[0])) // 60 + 1
+    return 0
+
+
+def _falhou(chaves):
+    with _LOCK:
+        for k in chaves:
+            _FALHAS.setdefault(k, []).append(time.monotonic())
+
+
+def _acertou(chaves):
+    with _LOCK:
+        for k in chaves:
+            _FALHAS.pop(k, None)
+
+
+# ------------------------------------------------------------------ rotas
+
+@router.post('/api/auth/entrar')
+async def entrar(req: Request):
+    import server
+    if not servidor():
+        raise HTTPException(404, 'Login só existe no modo servidor.')
+    try:
+        obj = await req.json()
+    except ValueError:
+        raise HTTPException(400, 'Pedido inválido')
+    email = str(obj.get('email') or '').strip().lower()[:254]
+    senha = str(obj.get('senha') or '')[:200]
+    ip = _ip(req)
+    chaves = ('e:' + email, 'i:' + ip)
+    minutos = _bloqueado(chaves)
+    if minutos:
+        with _db() as db:
+            _schema(db); _registrar(db, email, ip, 'bloqueado')
+        raise HTTPException(429, f'Muitas tentativas. Tente de novo em {minutos} minuto(s).')
+    with _db() as db:
+        _schema(db)
+        r = db.execute('SELECT id,senha,ativo FROM usuarios_v210 WHERE email=?', (email,)).fetchone()
+        ok = confere_senha(senha, r[1] if r else _SENHA_FALSA) and r is not None and r[2] == 1
+        if not ok:
+            _falhou(chaves)
+            _registrar(db, email, ip, 'senha_errada' if r else 'email_desconhecido')
+            raise HTTPException(401, 'E-mail ou senha incorretos.')
+        _acertou(chaves)
+        db.execute('UPDATE usuarios_v210 SET ultimo_acesso=? WHERE id=?', (_agora(), r[0]))
+        _registrar(db, email, ip, 'entrou')
+        u = _usuario(db, r[0])
+    sid, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    sess, lock = _sessoes()
+    with lock:
+        sess.pop(req.cookies.get('dmf_session', ''), None)          # nunca reaproveita um cookie anterior
+        sess[sid] = {'csrf': csrf, 'updated': time.monotonic(), 'criada': time.monotonic(), 'usuario': u}
+    resp = JSONResponse({'ok': True, 'nome': u['nome'], 'trocar_senha': bool(u['trocar_senha'])})
+    cookie(resp, sid)
+    return resp
+
+
+@router.post('/api/auth/sair')
+async def sair(req: Request):
+    import server
+    sess, lock = _sessoes()
+    u = usuario_da_sessao(req)
+    try:
+        server._session(req, True)
+    except HTTPException:
+        pass
+    with lock:
+        sess.pop(req.cookies.get('dmf_session', ''), None)
+    if u:
+        with _db() as db:
+            _schema(db); _registrar(db, u['email'], _ip(req), 'saiu')
+    resp = JSONResponse({'ok': True})
+    resp.delete_cookie('dmf_session', path='/')
+    return resp
+
+
+@router.get('/api/auth/eu')
+def eu(req: Request):
+    if not servidor():
+        return {'modo': 'local'}
+    u = usuario_da_sessao(req)
+    if not u:
+        raise HTTPException(401, 'Entre com seu usuário.')
+    return {'modo': 'servidor', 'nome': u['nome'], 'email': u['email'], 'papel': u['papel'], 'trocar_senha': bool(u['trocar_senha'])}
+
+
+@router.post('/api/auth/senha')
+async def trocar_senha(req: Request):
+    u = exige(req)
+    if not u:
+        raise HTTPException(404, 'Só no modo servidor.')
+    obj = await req.json()
+    atual, nova = str(obj.get('atual') or ''), str(obj.get('nova') or '')
+    with _db() as db:
+        _schema(db)
+        guardado = db.execute('SELECT senha FROM usuarios_v210 WHERE id=?', (u['id'],)).fetchone()[0]
+        if not confere_senha(atual, guardado):
+            raise HTTPException(403, 'Senha atual incorreta.')
+        if atual == nova:
+            raise HTTPException(422, 'A nova senha precisa ser diferente da atual.')
+        erro = senha_valida(nova, u['email'], u['nome'])
+        if erro:
+            raise HTTPException(422, erro)
+        db.execute('UPDATE usuarios_v210 SET senha=?, trocar_senha=0 WHERE id=?', (hash_senha(nova), u['id']))
+        _registrar(db, u['email'], _ip(req), 'trocou_senha')
+    derrubar_sessoes(u['id'], exceto=req.cookies.get('dmf_session'))
+    sess, lock = _sessoes()
+    with lock:
+        s = sess.get(req.cookies.get('dmf_session', ''))
+        if s:
+            s['usuario']['trocar_senha'] = 0
+    return {'ok': True}
+
+
+@router.get('/api/v21/usuarios')
+def listar(req: Request):
+    exige(req, admin=True)
+    with _db() as db:
+        _schema(db)
+        rows = db.execute('SELECT id,email,nome,papel,ativo,criado_em,ultimo_acesso FROM usuarios_v210 ORDER BY ativo DESC, nome').fetchall()
+        acessos = db.execute('SELECT em,email,ip,evento FROM acessos_v210 ORDER BY em DESC LIMIT 60').fetchall()
+    return {'usuarios': [dict(zip(('id', 'email', 'nome', 'papel', 'ativo', 'criado_em', 'ultimo_acesso'), r)) for r in rows],
+            'acessos': [dict(zip(('em', 'email', 'ip', 'evento'), r)) for r in acessos]}
+
+
+@router.post('/api/v21/usuarios')
+async def criar(req: Request):
+    adm = exige(req, admin=True)
+    obj = await req.json()
+    with _db() as db:
+        try:
+            uid = criar_usuario(db, obj.get('email'), obj.get('nome'), str(obj.get('senha') or ''), obj.get('papel') or 'membro', trocar_senha=True)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        _registrar(db, str(obj.get('email') or '').lower(), _ip(req), f'criado por {adm["email"]}')
+    return {'ok': True, 'id': uid}
+
+
+@router.post('/api/v21/usuarios/{uid}')
+async def alterar(uid: str, req: Request):
+    adm = exige(req, admin=True)
+    obj = await req.json()
+    with _db() as db:
+        alvo = _usuario(db, uid)
+        if not alvo:
+            raise HTTPException(404, 'Usuário não encontrado.')
+        if uid == adm['id'] and (obj.get('ativo') is False or obj.get('papel') == 'membro'):
+            raise HTTPException(409, 'Você não pode desativar nem rebaixar a si mesmo.')
+        if 'ativo' in obj:
+            if not obj['ativo'] and alvo['papel'] == 'admin' and \
+                    db.execute("SELECT COUNT(*) FROM usuarios_v210 WHERE papel='admin' AND ativo=1").fetchone()[0] <= 1:
+                raise HTTPException(409, 'Precisa sobrar pelo menos um administrador ativo.')
+            db.execute('UPDATE usuarios_v210 SET ativo=? WHERE id=?', (1 if obj['ativo'] else 0, uid))
+        if obj.get('papel') in ('admin', 'membro'):
+            db.execute('UPDATE usuarios_v210 SET papel=? WHERE id=?', (obj['papel'], uid))
+        if obj.get('senha'):
+            erro = senha_valida(str(obj['senha']), alvo['email'], alvo['nome'])
+            if erro:
+                raise HTTPException(422, erro)
+            db.execute('UPDATE usuarios_v210 SET senha=?, trocar_senha=1 WHERE id=?', (hash_senha(str(obj['senha'])), uid))
+        _registrar(db, alvo['email'], _ip(req), f'alterado por {adm["email"]}: ' + ','.join(k for k in ('ativo', 'papel', 'senha') if k in obj))
+    derrubar_sessoes(uid)
+    return {'ok': True}
+
+
+# ------------------------------------------------------------------ comando para o primeiro administrador
+
+def _cli(argv=None):
+    import argparse
+    import getpass
+    ap = argparse.ArgumentParser(description='Usuários do Saldovera (modo servidor)')
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    c = sub.add_parser('criar-admin', help='cria um administrador (pede a senha sem mostrar)')
+    c.add_argument('email'); c.add_argument('nome')
+    sub.add_parser('listar', help='lista os usuários')
+    a = ap.parse_args(argv)
+    with _db() as db:
+        _schema(db)
+        if a.cmd == 'criar-admin':
+            s1 = os.environ.get('SALDOVERA_SENHA_INICIAL') or getpass.getpass('Senha (mín. 10 caracteres): ')
+            if not os.environ.get('SALDOVERA_SENHA_INICIAL') and s1 != getpass.getpass('Repita a senha: '):
+                raise SystemExit('As senhas não conferem.')
+            try:
+                criar_usuario(db, a.email, a.nome, s1, 'admin')
+            except ValueError as e:
+                raise SystemExit(str(e))
+            print(f'Administrador {a.email} criado.')
+        else:
+            for r in db.execute('SELECT email,nome,papel,ativo,ultimo_acesso FROM usuarios_v210 ORDER BY nome'):
+                print(' | '.join(str(x) for x in r))
+
+
+if __name__ == '__main__':
+    _cli()

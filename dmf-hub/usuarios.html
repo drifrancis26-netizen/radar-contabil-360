@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Usuários · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/conta.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="usuarios"></div>
+<script src="/assets/nav.js"></script>
+<main class="us">
+  <h1>Usuários e acessos</h1>
+  <section class="us-card" id="cardNovo" hidden aria-labelledby="tNovo">
+    <h2 id="tNovo">Novo usuário</h2>
+    <p class="small muted">Todos os usuários veem todas as empresas do escritório. Informe uma senha provisória e passe-a pessoalmente: no primeiro acesso a pessoa cria a própria senha.</p>
+    <form class="us-form" id="fNovo">
+      <label>Nome<input id="nNome" required maxlength="120" autocomplete="off"></label>
+      <label>E-mail<input id="nEmail" type="email" required autocomplete="off"></label>
+      <label>Senha provisória<input id="nSenha" type="text" required minlength="10" autocomplete="off"></label>
+      <label>Papel<select id="nPapel"><option value="membro">Equipe</option><option value="admin">Administrador</option></select></label>
+      <button type="submit" class="btn primary">Criar usuário</button>
+    </form>
+    <p class="us-msg" id="mNovo" role="status"></p>
+  </section>
+  <section class="us-card" id="cardLista" hidden aria-labelledby="tLista">
+    <h2 id="tLista">Equipe</h2>
+    <div class="us-tab"><table><thead><tr><th scope="col">Nome</th><th scope="col">E-mail</th><th scope="col">Papel</th><th scope="col">Último acesso</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead><tbody id="lista"></tbody></table></div>
+    <p class="us-msg" id="mLista" role="status"></p>
+  </section>
+  <section class="us-card" id="senha" aria-labelledby="tSenha">
+    <h2 id="tSenha">Trocar minha senha</h2>
+    <form class="us-form" id="fSenha">
+      <label>Senha atual<input id="sAtual" type="password" required autocomplete="current-password"></label>
+      <label>Nova senha<input id="sNova" type="password" required minlength="10" autocomplete="new-password"></label>
+      <label>Repita a nova<input id="sNova2" type="password" required minlength="10" autocomplete="new-password"></label>
+      <button type="submit" class="btn primary">Trocar senha</button>
+    </form>
+    <p class="us-msg" id="mSenha" role="status"></p>
+  </section>
+  <section class="us-card" id="cardAcessos" hidden aria-labelledby="tAc">
+    <h2 id="tAc">Últimos acessos</h2>
+    <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const quando = s => s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  const EV = { entrou: 'Entrou', saiu: 'Saiu', senha_errada: 'Senha errada', email_desconhecido: 'E-mail não cadastrado', bloqueado: 'Bloqueado (tentativas)', trocou_senha: 'Trocou a senha' };
+  let csrf = '';
+  async function api(url, opt = {}) {
+    if (!csrf) csrf = (await (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' })).json()).csrf;
+    const h = { 'x-dmf-csrf': csrf }; if (opt.json) h['content-type'] = 'application/json';
+    const r = await fetch(url, { method: opt.method || 'GET', credentials: 'same-origin', cache: 'no-store', headers: h, body: opt.json ? JSON.stringify(opt.json) : undefined });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir.'); e.status = r.status; throw e; }
+    return b;
+  }
+  const msg = (el, t, ok) => { el.textContent = t; el.className = 'us-msg ' + (ok ? 'ok' : 'err'); };
+  async function carregar() {
+    let d;
+    try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
+    ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
+    $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}</td><td>${esc(u.email)}</td>
+      <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
+      <td><div class="acoes"><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="senha">Nova senha</button>
+      <button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button></div></td></tr>`).join('');
+    $('acessos').innerHTML = d.acessos.map(a => `<tr><td>${quando(a.em)}</td><td>${esc(a.email)}</td><td>${esc(EV[a.evento] || a.evento)}</td><td>${esc(a.ip)}</td></tr>`).join('');
+  }
+  $('lista').addEventListener('click', async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    try {
+      if (b.dataset.a === 'senha') {
+        const s = prompt('Senha provisória (mín. 10 caracteres). A pessoa cria a própria senha no próximo acesso:'); if (!s) return;
+        await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u), { method: 'POST', json: { senha: s } });
+        msg($('mLista'), 'Senha provisória definida. As sessões abertas dessa pessoa foram encerradas.', true);
+      } else {
+        await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u), { method: 'POST', json: { ativo: b.dataset.a === 'on' } });
+        msg($('mLista'), b.dataset.a === 'on' ? 'Usuário reativado.' : 'Usuário desativado e desconectado.', true);
+      }
+      carregar();
+    } catch (er) { msg($('mLista'), er.message); }
+  });
+  $('fNovo').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      await api('/api/v21/usuarios', { method: 'POST', json: { nome: $('nNome').value, email: $('nEmail').value, senha: $('nSenha').value, papel: $('nPapel').value } });
+      msg($('mNovo'), 'Usuário criado. Passe a senha provisória pessoalmente.', true); $('fNovo').reset(); carregar();
+    } catch (er) { msg($('mNovo'), er.message); }
+  });
+  $('fSenha').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('sNova').value !== $('sNova2').value) return msg($('mSenha'), 'As senhas novas não conferem.');
+    try { await api('/api/auth/senha', { method: 'POST', json: { atual: $('sAtual').value, nova: $('sNova').value } }); msg($('mSenha'), 'Senha trocada. Outras sessões suas foram encerradas.', true); $('fSenha').reset(); }
+    catch (er) { msg($('mSenha'), er.message); }
+  });
+  carregar().catch(e => msg($('mLista'), e.message));
+})();
+</script>
+</body>
+</html>

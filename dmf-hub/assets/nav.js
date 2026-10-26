@@ -9,7 +9,7 @@
   let cid = params.get('c') || params.get('empresa') || store('dmf_company_selected') || store('dmf.cid');
   // telas do escritório (sem empresa escolhida): lista de empresas e controle de documentos da carteira
   const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle'], ['calendario', 'Calendário', '/calendario']];
-  const home = el && HOME.some(([k]) => k === el.dataset.active);
+  const home = el && (HOME.some(([k]) => k === el.dataset.active) || el.dataset.active === 'usuarios');
   if (!cid && !home) { location.replace('/'); return; }
   if (cid && !home) { store('dmf_company_selected', cid); store('dmf.cid', cid); store('dmf.conciliar.cid', cid); }
   const APP = 'Saldovera';                                   // nome do produto: só aqui e nos <title>
@@ -29,6 +29,10 @@
     const go = () => add('script', { src: '/assets/pergunte.js', defer: true });
     if (m) m.onload = go; else go();
   }
+  // v2.1.0: no modo servidor, menu do usuário (sair, usuários) e volta à tela Entrar quando a sessão acaba
+  if (!window.SVConta) { window.SVConta = 1;
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/conta.css'; document.head.appendChild(l);
+    const sc = document.createElement('script'); sc.src = '/assets/conta.js'; sc.defer = true; document.head.appendChild(sc); }
   if (!el) return;
   const active = el.dataset.active;
   el.className = 'appbar';
