@@ -78,7 +78,8 @@ def _linhas(page):
 
 def _nota_serie(page, top, tipo):
     """Separa número e série pelos caracteres da coluna (gap entre as colunas)."""
-    cs = sorted((c for c in page.chars if abs(c['top'] - top) <= 2 and 95 <= c['x0'] <= 135),
+    # v3.0.1: nº de nota longo começa antes de x=95 ("5625251A" em 94,9 cortava o 5); a coluna começa depois da data
+    cs = sorted((c for c in page.chars if abs(c['top'] - top) <= 2 and 60 <= c['x0'] <= 135),
                 key=lambda c: c['x0'])
     limite = LIMITE_SERIE[tipo]
     nota = ''.join(c['text'] for c in cs if c['x0'] < limite).strip()
@@ -139,7 +140,7 @@ class _Retrato:
 def _retratar(page, primeira=False):
     chave = ('text', 'x0', 'x1', 'top')
     palavras = [{k: w[k] for k in chave} for w in page.extract_words(use_text_flow=True)]
-    chars = [{'text': c['text'], 'x0': c['x0'], 'top': c['top']} for c in page.chars if 80 <= c['x0'] <= 150]   # v3.0.1: serviços
+    chars = [{'text': c['text'], 'x0': c['x0'], 'top': c['top']} for c in page.chars if 58 <= c['x0'] <= 150]   # v3.0.1: nº de nota longo começa em x≈77
     return _Retrato(palavras, chars, (page.extract_text() or '') if primeira else '', _blocos(page))
 
 

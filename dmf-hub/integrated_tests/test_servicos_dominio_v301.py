@@ -108,6 +108,21 @@ def test_nota_sem_imposto_com_colunas_em_branco(sep):
     assert n['15']['valor'] == '16329.98' and n['15']['impostos'] == []
 
 
+def test_nota_longa_e_nome_por_cima_do_valor():
+    """Relatado (RSM): nº de nota de 15 dígitos começava antes da coluna e saía cortado; nome longo impresso por
+    cima do AC/UF e do Valor contábil ("PBAARTICIPACOES2 .L0T9D0A,00") deixava a linha sem valores. Lido campo a campo."""
+    notas = [[('39', '22/05/2026', '202600000000003', '3', 'SGE SERVICOS EM SAUDE, GESTAO   PARTICIPACOES LTDA', '9000', 'BA',
+               '2.090,00', '2.090,00', '3,00', '62,70', []),
+              ('40', '22/05/2026', '2026000000004', '4', 'RSM SAUDE, PARTICIPACOES   SERVICOS LTDA', '9000', 'BA',
+               '1.045,00', '1.045,00', '3,00', '31,35', [])]]
+    r = F.parse_fiscal_dominio(servicos('.', notas=notas))
+    n = {x['lancamento_dominio']: x for x in r['notas']}
+    assert n['39']['numero'] == '202600000000003' and n['40']['numero'] == '2026000000004'
+    assert n['39']['valor'] == '2090.00' and n['39']['parte_nome'].endswith('PARTICIPACOES LTDA')
+    assert (n['39']['parte_codigo'], n['39']['acumulador'], n['39']['uf']) == ('3', '9000', 'BA')
+    assert n['39']['impostos'][0] == {'tipo': 'ISS', 'base': '2090.00', 'aliquota': '3.00', 'valor': '62.70'}
+
+
 def test_total_geral_diferente_bloqueia():
     with pytest.raises(ValueError, match='não fecha com o Total Geral'):
         F.parse_fiscal_dominio(servicos(' ', total_geral='1.268.461,83'))

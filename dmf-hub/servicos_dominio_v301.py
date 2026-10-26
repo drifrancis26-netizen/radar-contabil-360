@@ -112,11 +112,65 @@ def _valores_por_coluna(toks, col):
 
 
 def _nota_serie(page, top, col):
-    cs = sorted((ch for ch in page.chars if abs(ch['top'] - top) <= 2 and col['nota_x0'] <= ch['x0'] < col['especie_x0']),
+    cs = sorted((ch for ch in page.chars if abs(ch['top'] - top) <= 2 and col['data_x1'] + 2 < ch['x0'] < col['especie_x0']),
                 key=lambda ch: ch['x0'])
     nota = ''.join(ch['text'] for ch in cs if ch['x0'] < col['serie_x0']).strip()
     serie = ''.join(ch['text'] for ch in cs if ch['x0'] >= col['serie_x0']).strip()
     return nota, serie
+
+
+def _por_blocos(page, top, col):
+    """v3.0.1: lê a linha da nota pelos campos na ordem em que a Domínio os desenha (F._blocos). Resolve nome impresso
+    por cima do AC/UF e do Valor contábil ("PBAARTICIPACOES2 .L0T9D0A,00") e nº de nota longo que começa antes da
+    coluna. Só devolve a linha se cada campo estiver no seu lugar; senão volta para a leitura por palavras."""
+    bl = [b for b in getattr(page, 'blocos', []) if abs(b['top'] - top) <= 2.5 and b['x0'] >= 6]
+    if not bl:
+        return None
+    lim_serie = col['serie_x0']
+    nota = [b for b in bl if re.fullmatch(r'\d+', b['text']) and col['data_x1'] + 2 < b['x0'] and b['x1'] <= lim_serie + 1]
+    serie = [b for b in bl if lim_serie - 1 <= b['x0'] < col['especie_x0'] - 2 and re.fullmatch(r'[0-9A-Za-z]{1,5}', b['text'])]
+    especie = [b for b in bl if col['especie_x0'] <= b['x0'] < col['parte_x0'] - 1 and re.fullmatch(r'\d{1,3}', b['text'])]
+    parte = sorted((b for b in bl if col['parte_x0'] - 2 <= b['x0'] < col['acuf_x0'] - 3), key=lambda b: b['x0'])
+    ac = [b for b in bl if abs(b['x0'] - col['acuf_x0']) <= 3 and re.fullmatch(r'\d{1,6}', b['text'])]
+    uf = [b for b in bl if col['acuf_x0'] < b['x0'] < col['valor_x0'] and b['text'] in F.UFS]
+    colado = [re.fullmatch(r'(\d{1,6})([A-Z]{2})', b['text']) for b in bl if abs(b['x0'] - col['acuf_x0']) <= 3]
+    colado = [m for m in colado if m and m.group(2) in F.UFS]
+    if not ac and not uf and len(colado) == 1:          # "9000BA" num campo só
+        ac, uf = [{'text': colado[0].group(1)}], [{'text': colado[0].group(2)}]
+    dinheiro = [b for b in bl if b['x0'] >= col['valor_x0'] - 3 and F._VALOR_BLOCO.fullmatch(b['text'])]
+    tipo = [b['text'].upper() for b in bl if col['valor_x0'] + 20 <= b['x0'] < col['fim'][1] - 25
+            and re.fullmatch(r'[A-Za-zÇç]+(?:[ -][A-Za-zÇç]+)*', b['text'])]
+    if len(nota) != 1 or len(serie) > 1 or len(ac) > 1 or len(uf) > 1 or not parte:
+        return None
+    cod = ''
+    if re.fullmatch(r'\d+', parte[0]['text']):
+        cod = parte[0]['text']; parte = parte[1:]
+    nome = ' '.join(re.sub(r'\s+', ' ', b['text']) for b in parte).strip()
+    m = re.fullmatch(r'(\d+)([A-Za-zÀ-ÿ].*)', nome) if not cod else None
+    if m:                                       # código colado no nome no mesmo campo
+        cod, nome = m.group(1), m.group(2)
+    if not ac:                                  # nome colado no acumulador (e às vezes na UF): "LTDA9000" / "LTDA9000BA"
+        m = re.fullmatch(r'(.*?[A-Za-zÀ-ÿ.)])(\d{1,6})([A-Z]{2})?', nome)
+        if m and (not m.group(3) or m.group(3) in F.UFS):
+            nome, ac = m.group(1).strip(), [{'text': m.group(2)}]
+            if m.group(3):
+                if uf:
+                    return None
+                uf = [{'text': m.group(3)}]
+    if not re.search(r'[A-Za-zÀ-ÿ]', nome):
+        return None
+    vals = [None] * 6
+    for b in dinheiro:
+        i = min(range(6), key=lambda k: abs(col['fim'][k] - b['x1']))
+        if abs(col['fim'][i] - b['x1']) > 6 or vals[i] is not None:
+            return None
+        vals[i] = F._dec(b['text'])
+    if vals[0] is None:
+        return None
+    return {'nota': nota[0]['text'], 'serie': serie[0]['text'] if serie else '', 'especie': especie[0]['text'] if especie else '',
+            'cod': cod, 'nome': nome, 'ac': ac[0]['text'] if ac else '', 'uf': uf[0]['text'] if uf else '',
+            'vals': [v if v is not None else Decimal('0') for v in vals],
+            'tipo': next((t for t in tipo if t in F.TIPOS_IMPOSTO), '')}
 
 
 def parse_servicos_dominio(raw: bytes):
@@ -173,6 +227,19 @@ def parse_paginas(paginas):
 
             datas = [w for w in toks if DATA.match(w['text']) and 15 <= w['x0'] <= col['data_x1'] + 5]
             codigos = [w for w in toks if re.fullmatch(r'\d+', w['text']) and 6 <= w['x0'] and w['x1'] <= datas[0]['x0']] if datas else []
+            if datas and codigos and (pb := _por_blocos(page, top, col)):
+                valor, base, aliq, imposto, isentas, outras = pb['vals']
+                atual = {'origem': 'DOMINIO_' + relatorio.upper(), 'sentido': sentido,
+                         'lancamento_dominio': codigos[-1]['text'], 'data': F._iso(datas[0]['text']),
+                         'data_emissao': F._iso(datas[0]['text']), 'numero': pb['nota'], 'serie': pb['serie'],
+                         'especie': pb['especie'], 'parte_codigo': pb['cod'], 'parte_nome': pb['nome'],
+                         'cfop': '', 'acumulador': pb['ac'], 'uf': pb['uf'], 'valor': str(valor), 'impostos': [], 'chave': '',
+                         'pagina': pno, 'servico': True}
+                if pb['tipo'] or base or imposto:
+                    atual['impostos'].append({'tipo': pb['tipo'], 'base': str(base), 'aliquota': str(aliq), 'valor': str(imposto)})
+                notas.append(atual)
+                bloco_soma += valor
+                continue
             if datas and codigos:
                 nota_num, serie = _nota_serie(page, top, col)
                 esp = [w['text'] for w in toks if col['especie_x0'] <= w['x0'] < col['parte_x0'] - 1 and re.fullmatch(r'\d{1,3}', w['text'])]

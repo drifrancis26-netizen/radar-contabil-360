@@ -97,3 +97,12 @@ def test_nome_longo_por_cima_das_colunas_e_lido_pelos_blocos():
     assert r['nome'].endswith('EM GERAL LTDA')
     pg.blocos = pg.blocos[:-1]                          # falta uma coluna: não adivinha, continua bloqueando
     assert F._linha_por_blocos(pg, 200.0) is None
+
+
+def test_numero_de_nota_longo_comeca_antes_da_coluna():
+    """Relatado (RSM, REDE LONGEVUS): "5625251A" começa em x=94,9 e "2026000017567" em x=77,3; o leitor só via
+    a partir de x=95 e gravava 625251 e 026000017567."""
+    pg = _pagina()
+    pg.chars = [c for c in pg.chars if abs(c['top'] - 74) > 2] + _chars('2026000017567', 77.3, 74) + [{'text': 'A', 'x0': 117.7, 'top': 74}]
+    n = {x['lancamento_dominio']: x for x in F.parse_paginas([pg])['notas']}
+    assert (n['9']['numero'], n['9']['serie']) == ('2026000017567', 'A')
