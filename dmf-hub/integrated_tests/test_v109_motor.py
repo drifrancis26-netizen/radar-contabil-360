@@ -163,7 +163,8 @@ def test_fluxo_completo_sugere_aprova_e_exporta_somente_aprovados(client):
     assert 'CLIENTES DIVERSOS' in csv and csv.count('\n') == 3
     from hub_api import _db
     with _db() as db:
-        assert db.execute('SELECT count(*) FROM motor_audit_v109').fetchone()[0] == 2
+        assert db.execute("SELECT count(*) FROM motor_audit_v109 WHERE action<>'EXPORTADO_DOMINIO'").fetchone()[0] == 2
+        assert db.execute("SELECT count(*) FROM motor_audit_v109 WHERE action='EXPORTADO_DOMINIO'").fetchone()[0] == 1
 
 
 def test_conta_inexistente_na_aprovacao_recusada(client):
@@ -373,3 +374,29 @@ def test_memoria_aprende_com_outro_extrato_e_cala_quando_ambigua(client):
         db.execute('INSERT INTO motor_decisions_v109 VALUES (?,?,?,?,?,?,?)', ('a', 'up2', 0, 'APROVADO', json.dumps([{'debit': '506', 'credit': '9', 'value': '2.96'}]), 'x', '2026-09-01'))
         assert '-TARIFA AVULSA ENVIO PIX' not in M.memoria(db, 'a', 'nenhum')
         assert '-DESCONHECIDO' in M.memoria(db, 'a', 'nenhum')
+
+
+def test_usuario_da_dominio_no_arquivo(client):
+    """v3.0.1: o usuário gravado no registro 02 pode ser o padrão (GERENTE) ou o de quem importa, para auditoria."""
+    t, h = client
+    t.post('/api/v11/company/a/motor/params', json=PARAMS, headers=h)
+    t.post('/api/v11/company/a/motor/decision', json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR',
+                                                      'items': [{'bank_row': 0}]}, headers=h)
+    t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h)
+    padrao = t.get(f'/api/v11/company/a/motor/export?{Q}').content.decode('ascii').split('\r\n')[1]
+    assert padrao[20:50] == 'GERENTE'.ljust(30) and len(padrao) == 150
+    r = t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=adriana.souza')
+    l02 = r.content.decode('ascii').split('\r\n')[1]
+    assert r.headers['x-dmf-usuario-dominio'] == 'ADRIANA.SOUZA'
+    assert l02[20:50] == 'ADRIANA.SOUZA'.ljust(30) and len(l02) == 150 and l02[:20] == padrao[:20]
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=' + 'X' * 31).status_code == 422
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=a%3Bb').status_code == 422
+    # cada pessoa guarda o próprio usuário da Domínio
+    assert t.get('/api/v11/meu-usuario-dominio').json() == {'usuario': ''}
+    assert t.post('/api/v11/meu-usuario-dominio', json={'usuario': 'adriana'}, headers=h).json() == {'usuario': 'ADRIANA'}
+    assert t.get('/api/v11/meu-usuario-dominio').json() == {'usuario': 'ADRIANA'}
+    assert t.post('/api/v11/meu-usuario-dominio', json={'usuario': 'adriana'}).status_code in (401, 403)   # sem CSRF
+    from hub_api import _db
+    with _db() as db:
+        usados = [r[0] for r in db.execute("SELECT rationale FROM motor_audit_v109 WHERE action='EXPORTADO_DOMINIO' ORDER BY reviewed_at")]
+    assert usados == ['Arquivo da Domínio com usuário GERENTE', 'Arquivo da Domínio com usuário ADRIANA.SOUZA']

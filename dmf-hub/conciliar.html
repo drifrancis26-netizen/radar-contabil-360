@@ -123,6 +123,25 @@
 
 <div id="acctPop" class="acct-pop" role="listbox" hidden></div>
 
+<dialog id="usrDialog" class="dialog" aria-labelledby="usrTitle">
+  <form method="dialog" id="usrForm">
+    <h2 id="usrTitle">Usuário no arquivo da Domínio</h2>
+    <p class="small muted">O usuário vai em cada lote do arquivo e fica registrado na Domínio quando o arquivo é importado: serve para a auditoria saber quem lançou.</p>
+    <div class="usr-op" role="radiogroup" aria-label="Usuário no arquivo">
+      <label class="check"><input type="radio" name="usrModo" value="padrao" checked> <span>Padrão da empresa: <b id="usrPadrao">GERENTE</b></span></label>
+      <label class="check"><input type="radio" name="usrModo" value="meu"> <span>Meu usuário na Domínio</span></label>
+      <input id="usrMeu" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Ex.: ADRIANA" aria-label="Meu usuário na Domínio">
+      <small id="usrAviso" class="usr-aviso" hidden>Usuário com mais de 7 letras: na primeira vez, importe um arquivo de teste na Domínio para confirmar.</small>
+      <label class="check small"><input type="checkbox" id="usrGuardar" checked> <span>Guardar meu usuário para as próximas vezes</span></label>
+    </div>
+    <p id="usrErr" class="err small" hidden></p>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
+      <button value="ok" class="btn primary" id="usrOk">Gerar arquivo</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="splitDialog" class="dialog wide" aria-labelledby="splitTitle">
   <form method="dialog" id="splitForm">
     <h2 id="splitTitle">Desmembrar lançamento</h2>

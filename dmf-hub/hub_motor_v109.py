@@ -285,6 +285,52 @@ async def add_plan_account(company_id: str, req: Request):
     return {'saved': True, 'account': {'code': code, 'class_code': cls, 'description': desc, 'analytical': True}}
 
 
+USUARIO_DOMINIO = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 ._-]{0,29}$')
+
+
+def _usuario_dominio(v):
+    """v3.0.1: usuário gravado no registro 02 do TXT (até 30 caracteres, letras, números, ponto, hífen)."""
+    u = str(v or '').strip()
+    if not USUARIO_DOMINIO.match(u):
+        raise HTTPException(422, 'Usuário da Domínio: de 1 a 30 caracteres, só letras, números, espaço, ponto, hífen ou sublinhado')
+    return u.upper()
+
+
+def _chave_usuario(req):
+    """Quem está usando: o usuário do Saldovera no modo com login; 'local' no computador sem login."""
+    try:
+        import acesso_v301
+        u = acesso_v301.usuario(req)
+    except Exception:
+        u = None
+    return (u or {}).get('id') or 'local', (u or {}).get('email') or 'OPERADOR_LOCAL'
+
+
+@router.get('/meu-usuario-dominio')
+def meu_usuario_dominio(req: Request):
+    _local(req, False)
+    chave, _ = _chave_usuario(req)
+    with _db() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS dominio_usuario_v301 (chave TEXT PRIMARY KEY, usuario TEXT NOT NULL, em TEXT NOT NULL)')
+        r = db.execute('SELECT usuario FROM dominio_usuario_v301 WHERE chave=?', (chave,)).fetchone()
+    return {'usuario': r[0] if r else ''}
+
+
+@router.post('/meu-usuario-dominio')
+async def salvar_meu_usuario_dominio(req: Request):
+    _local(req)
+    obj = await req.json()
+    chave, _ = _chave_usuario(req)
+    u = _usuario_dominio(obj.get('usuario')) if obj.get('usuario') else ''
+    with _db() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS dominio_usuario_v301 (chave TEXT PRIMARY KEY, usuario TEXT NOT NULL, em TEXT NOT NULL)')
+        if u:
+            db.execute('INSERT OR REPLACE INTO dominio_usuario_v301 VALUES (?,?,?)', (chave, u, _now()))
+        else:
+            db.execute('DELETE FROM dominio_usuario_v301 WHERE chave=?', (chave,))
+    return {'usuario': u}
+
+
 @router.post('/company/{company_id}/motor/export-settings')
 async def save_export_settings(company_id: str, req: Request):
     _local(req); cid = only(company_id)
@@ -295,12 +341,10 @@ async def save_export_settings(company_id: str, req: Request):
     ctrl = str(obj.get('controle_cabecalho') or '')
     if len(ctrl) > 11:
         raise HTTPException(422, 'Controle do cabeçalho: no máximo 11 caracteres')
-    usuario = str(obj.get('usuario') or 'GERENTE').strip()
-    if len(usuario) > 7:
-        raise HTTPException(422, 'Usuário/origem: no máximo 7 caracteres')
+    usuario = _usuario_dominio(obj.get('usuario') or 'GERENTE')
     comp = str(obj.get('complemento_02') or '')
-    if len(comp) > 123:
-        raise HTTPException(422, 'Complemento do registro 02: no máximo 123 caracteres')
+    if len(comp) > 100:
+        raise HTTPException(422, 'Complemento do registro 02: no máximo 100 caracteres')
     seq = obj.get('sequencia') or 'continua'
     if seq not in ('pareada', 'continua'):
         raise HTTPException(422, 'Sequência inválida')
@@ -864,7 +908,7 @@ def _fmt_valor(v, modo):
 
 @router.get('/company/{company_id}/motor/export')
 def export(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = '',
-           formato: str = 'dominio', valor: str = 'virgula'):
+           formato: str = 'dominio', valor: str = 'virgula', usuario: str = ''):
     _local(req, False); cid = only(company_id); ensure_plan(cid)
     with _db() as db:
         out, plan = _compute(db, cid, bank_upload_id, finance_source_id)
@@ -893,6 +937,8 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
     from export_dominio_txt import gerar
     with _db() as db:
         cfg = _export_settings(db, cid)
+    if usuario:      # v3.0.1: usuário escolhido na hora de exportar (auditoria dentro da Domínio)
+        cfg['usuario'] = _usuario_dominio(usuario)
     datas = sorted(s['date'] for s in out['items'] if s.get('date'))
     lancs = [{'date': s['date'], **ln} for s in aprovados for ln in s['lines']]
     contas = {k for k, v in plan.items() if v['analytical']}
@@ -902,8 +948,13 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
                            complemento_02=cfg['complemento_02'], sequencia=cfg['sequencia'], bom=cfg['bom'])
     except ValueError as e:
         raise HTTPException(422, str(e))
+    with _db() as db:   # v3.0.1: quem exportou e com qual usuário da Domínio (trilha de auditoria)
+        _, quem = _chave_usuario(req)
+        db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, out['bank_upload_id'], -1,
+                   'EXPORTADO_DOMINIO', json.dumps({'lancamentos': info['lancamentos'], 'usuario_dominio': cfg['usuario']}),
+                   f'Arquivo da Domínio com usuário {cfg["usuario"]}', _now(), quem))
     return Response(body, media_type='text/plain; charset=utf-8',
-                    headers={'Content-Disposition': f'attachment; filename="{base}_dominio.txt"',
+                    headers={'Content-Disposition': f'attachment; filename="{base}_dominio.txt"', 'X-DMF-Usuario-Dominio': cfg['usuario'],
                              'X-DMF-Lancamentos': str(info['lancamentos'])})
 
 

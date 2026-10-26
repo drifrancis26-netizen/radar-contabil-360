@@ -59,7 +59,7 @@ window.SV_AJUDA = {
         { nome: 'Regras da empresa', sel: 'details.rules-box', quando: 'na aba Lançamentos', texto: 'Regras criadas ao aprovar ("TARIFA" → Despesas bancárias…). Valem para os próximos meses; dá para apagar aqui.' }
       ] },
       { titulo: 'Exportar e falar com o cliente', itens: [
-        { nome: 'Arquivo Domínio', sel: '[data-export="dominio"]', quando: 'na aba Lançamentos', texto: 'Baixa o TXT dos lançamentos aprovados no leiaute de importação da Domínio. Lançamento aprovado com alerta precisa ser revisto antes.' },
+        { nome: 'Arquivo Domínio', sel: '[data-export="dominio"]', quando: 'na aba Lançamentos', texto: 'Baixa o TXT dos lançamentos aprovados no leiaute de importação da Domínio. Antes, pergunta o **usuário** que vai nos lotes: o padrão da empresa (GERENTE) ou o seu usuário da Domínio, para a auditoria saber quem lançou. Lançamento aprovado com alerta precisa ser revisto antes.' },
         { nome: 'Planilha dos aprovados (CSV)', sel: '[data-export="csv"]', quando: 'na aba Lançamentos', texto: 'Os mesmos lançamentos em planilha, para conferir ou arquivar.' },
         { nome: 'Planilha para o cliente', sel: '[data-export="pendencias"]', quando: 'quando há lançamentos sem contrapartida', texto: 'Gera um Excel com o que ficou sem contrapartida. O cliente preenche as colunas em amarelo e devolve.' },
         { nome: 'Importar resposta', sel: 'label:has(#clientReply)', quando: 'quando há lançamentos sem contrapartida', texto: 'Lê a planilha devolvida pelo cliente: a descrição dele aparece em cada lançamento. Você ainda escolhe a conta.' },

@@ -493,11 +493,11 @@ ${DARF_ATIVO ? `
       <label class="field"><span class="lbl">Código da empresa na Domínio <span class="req">obrigatório para o arquivo</span></span><input id="eCode" inputmode="numeric" maxlength="7" value="${esc(e.dominio_company_code || '')}" placeholder="ex.: 546"></label>
       <details class="export-adv"><summary>Leiaute do arquivo de importação (reproduz o modelo validado na Domínio)</summary>
         <div class="grid3">
-          <label class="field"><span class="lbl">Usuário/origem do registro 02 <span class="opt">7 caracteres</span></span><input id="eUser" maxlength="7" value="${esc(e.usuario || 'GERENTE')}"></label>
+          <label class="field"><span class="lbl">Usuário padrão no arquivo (registro 02) <span class="opt">GERENTE no modelo validado</span></span><input id="eUser" maxlength="30" value="${esc(e.usuario || 'GERENTE')}" title="Na hora de gerar o arquivo, cada pessoa pode trocar pelo próprio usuário da Domínio"></label>
           <label class="field"><span class="lbl">Controle do cabeçalho (pos. 44–54) <span class="opt">11 caracteres</span></span><input id="eCtrl" maxlength="11" value="${esc(e.controle_cabecalho ?? 'N0500000117')}" placeholder="N0500000117"></label>
           <label class="field"><span class="lbl">Numeração dos registros 02/03</span><select id="eSeq"><option value="continua" ${e.sequencia !== 'pareada' ? 'selected' : ''}>Um número por registro: 1,2 · 3,4 (modelo validado)</option><option value="pareada" ${e.sequencia === 'pareada' ? 'selected' : ''}>02 e 03 com o mesmo número: 1,1 · 2,2</option></select></label>
           <label class="field"><span class="lbl">Codificação</span><select id="eBom"><option value="" ${e.bom ? '' : 'selected'}>Sem BOM (modelo validado)</option><option value="1" ${e.bom ? 'selected' : ''}>UTF-8 com BOM</option></select></label>
-          <label class="field span"><span class="lbl">Complemento do registro 02 (pos. 28–150) <span class="opt">até 123 caracteres</span></span><input id="eComp" maxlength="123" value="${esc(e.complemento_02 || '')}" placeholder="em branco"></label>
+          <label class="field span"><span class="lbl">Complemento do registro 02 (pos. 51–150) <span class="opt">até 100 caracteres</span></span><input id="eComp" maxlength="100" value="${esc(e.complemento_02 || '')}" placeholder="em branco"></label>
         </div></details>
       <div class="row-actions"><button class="btn ${e.dominio_company_code ? 'ghost' : 'primary'}">Salvar dados da Domínio</button></div>
     </form>`;
@@ -1550,10 +1550,39 @@ ${DARF_ATIVO ? `
       dlg.onclose = () => resolve(dlg.returnValue === 'ok' ? [...$('smartList').querySelectorAll('[data-sm]:checked')].map(c => +c.dataset.sm) : []);
     });
   }
+  // v3.0.1: na hora de gerar o TXT, escolhe o usuário gravado nos lotes (padrão da empresa ou o próprio usuário da Domínio)
+  async function escolherUsuario() {
+    const dlg = $('usrDialog'), padrao = ((S.cfg && S.cfg.export) || {}).usuario || 'GERENTE';
+    let meu = '';
+    try { meu = (await api('/api/v11/meu-usuario-dominio')).usuario || ''; } catch (_) {}
+    let modo = 'padrao'; try { modo = localStorage.getItem('sv.dominio.usuario.modo') || (meu ? 'meu' : 'padrao'); } catch (_) {}
+    $('usrPadrao').textContent = padrao; $('usrMeu').value = meu; $('usrErr').hidden = true;
+    dlg.querySelectorAll('[name=usrModo]').forEach(r => { r.checked = r.value === modo; });
+    const sync = () => { const m = dlg.querySelector('[name=usrModo]:checked').value === 'meu', v = $('usrMeu').value.trim();
+      $('usrMeu').disabled = !m; $('usrGuardar').disabled = !m; $('usrAviso').hidden = !(m && v.length > 7); };
+    dlg.querySelectorAll('[name=usrModo]').forEach(r => r.onchange = () => { sync(); if (r.checked && r.value === 'meu') $('usrMeu').focus(); });
+    $('usrMeu').oninput = () => { $('usrMeu').value = $('usrMeu').value.toUpperCase(); sync(); };
+    sync();
+    return new Promise(resolve => {
+      $('usrForm').onsubmit = async ev => {
+        if (ev.submitter && ev.submitter.value === 'cancel') { resolve(null); return; }
+        ev.preventDefault();
+        const m = dlg.querySelector('[name=usrModo]:checked').value, v = $('usrMeu').value.trim().toUpperCase();
+        if (m === 'meu' && !/^[A-Z0-9][A-Z0-9 ._-]{0,29}$/.test(v)) { $('usrErr').textContent = 'Informe seu usuário da Domínio: até 30 caracteres, letras e números.'; $('usrErr').hidden = false; $('usrMeu').focus(); return; }
+        try { localStorage.setItem('sv.dominio.usuario.modo', m); } catch (_) {}
+        if (m === 'meu' && $('usrGuardar').checked && v !== meu) { try { await api('/api/v11/meu-usuario-dominio', { method: 'POST', json: { usuario: v } }); } catch (_) {} }
+        dlg.close(); resolve(m === 'meu' ? v : padrao);
+      };
+      dlg.onclose = () => resolve(null);
+      dlg.showModal(); (dlg.querySelector('[name=usrModo]:checked').value === 'meu' ? $('usrMeu') : $('usrOk')).focus();
+    });
+  }
   async function download(fmt, btn) {
+    let usuario = '';
+    if (fmt === 'dominio') { usuario = await escolherUsuario(); if (!usuario) return; }
     btn.disabled = true;
     try {
-      const url = fmt === 'pendencias' ? M() + '/pendencias.xlsx?' + S.q : M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : '');
+      const url = fmt === 'pendencias' ? M() + '/pendencias.xlsx?' + S.q : M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : '&usuario=' + enc(usuario));
       const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) {
         const b = await r.json().catch(() => ({})); const msg = typeof b.detail === 'string' ? b.detail : 'Não foi possível gerar o arquivo';
@@ -1563,7 +1592,7 @@ ${DARF_ATIVO ? `
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}, conferido antes de baixar.`);
+      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}, conferido antes de baixar.`);
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {

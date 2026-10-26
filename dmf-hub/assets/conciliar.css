@@ -643,3 +643,11 @@ table.mini td small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 .ct-k{display:flex;flex-direction:column;line-height:1.15}
 .ct-k b{font-size:var(--fs-lg);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .ct-k small{font-size:var(--fs-xs);color:var(--muted)}
+
+/* v3.0.1: usuário da Domínio no arquivo */
+.usr-op{display:flex;flex-direction:column;gap:10px}
+.usr-op #usrMeu{height:38px;padding:0 12px;border:1px solid var(--line-strong);border-radius:var(--r-md);font:inherit;text-transform:uppercase;margin-left:26px;max-width:260px;background:var(--surface);color:var(--ink)}
+.usr-op #usrMeu:disabled{opacity:.5}
+.usr-op #usrMeu:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
+.usr-aviso{margin-left:26px;color:var(--warn);font-size:var(--fs-xs)}
+.usr-op .check.small{margin-left:26px}

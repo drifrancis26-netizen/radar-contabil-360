@@ -5,8 +5,9 @@ sucedida no Domínio). Não vale automaticamente para outros leiautes.
 
   01  54 caracteres   cabeçalho: tipo, código da empresa (7), CNPJ (14), data inicial,
                       data final (DD/MM/AAAA), controle (11, reproduz o modelo validado)
-  02 150 caracteres   tipo, sequência (7), 'X', data (DD/MM/AAAA), usuário/origem (7),
-                      complemento reservado (123, conforme modelo)
+  02 150 caracteres   tipo, sequência (7), 'X', data (DD/MM/AAAA), usuário (30: "GERENTE" no
+                      modelo validado; v3.0.1 pode ser o usuário de quem importa, para auditoria),
+                      complemento reservado (100, em branco no modelo)
   03 664 caracteres   tipo, sequência (7), débito (7), crédito (7), valor em centavos
                       (15), 7 espaços, histórico (512), '0000000', 100 espaços
 
@@ -118,7 +119,8 @@ def gerar(codigo_empresa, cnpj, inicio, fim, lancamentos, contas_validas, *,
             s02 = seq + 1
             s03 = s02 if sequencia == 'pareada' else s02 + 1
             seq = s02 if sequencia == 'pareada' else s03
-            linhas.append('02' + _num(s02, 7) + 'X' + _br(dt) + _txt(usuario, 7) + _txt(complemento_02, 123))
+            # usuário em 30 posições + 100 de complemento = as mesmas 130 de antes ("GERENTE" sai idêntico)
+            linhas.append('02' + _num(s02, 7) + 'X' + _br(dt) + _txt(usuario, 30) + _txt(complemento_02, 100))
             linhas.append('03' + _num(s03, 7) + _num(ln['debit'], 7) + _num(ln['credit'], 7) + _num(c, 15)
                           + ' ' * 7 + _txt(ln.get('history', ''), 512) + '0000000' + ' ' * 100)
             total_deb += c; total_cred += c
