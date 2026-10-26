@@ -189,7 +189,9 @@ def list_companies(req:Request):
     _local(req,False)
     with _db() as db:
         rows=db.execute('SELECT company_id,cnpj,name,created_at FROM companies ORDER BY name').fetchall()
-    return {'companies':[dict(zip(('id','cnpj','name','created_at'),x)) for x in rows]}
+    from acesso_empresas_v301 import filtrar_companies
+    lista = [dict(zip(('id','cnpj','name','created_at'),x)) for x in rows]
+    return {'companies': filtrar_companies(req, lista)}
 
 def source_tables(db):
     db.execute('''CREATE TABLE IF NOT EXISTS v08_sources (
