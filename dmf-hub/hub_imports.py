@@ -104,10 +104,12 @@ def parse_balancete_xlsx(raw:bytes):
         data.append({'codigo':code,'classificacao':cls,'descricao':description.strip(),'saldo_anterior':prev,'debito':debit,'credito':credit,'saldo_atual':curr,'linha':pos})
     if not data:raise ValueError('Nenhuma conta contábil com saldos válidos')
     classes=set(classes)
+    from hierarquia import com_filhas
+    pais=com_filhas(classes)
     out=[]
     for r in data:
         group={'1':'ATIVO','2':'PASSIVO','3':'RECEITA','4':'DESPESA'}.get(r['classificacao'].split('.')[0],'OUTRO')
-        analytical=not any(c.startswith(r['classificacao']+'.') for c in classes)
+        analytical=r['classificacao'] not in pais
         desc=r['descricao']
         contra=bool(re.search(r'^\s*\(\-\)|REDUTORA|\(-\)',desc,re.I))
         # Análise em 01-08 não é MoM: saldo anterior entregue como vazio para regra mensal.

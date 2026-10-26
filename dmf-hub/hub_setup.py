@@ -105,8 +105,10 @@ def normalize_plan(records, src):
     cls=set(x['class_code'] for x in out)
     from collections import Counter
     rep=Counter(x['class_code'] for x in out)
+    from hierarquia import com_filhas
+    pais=com_filhas(cls)
     for x in out:
-        has_children=any(c.startswith(x['class_code']+'.') for c in cls)
+        has_children=x['class_code'] in pais
         if rep[x['class_code']]>1 and has_children:
             raise ValueError(f"Classificação {x['class_code']} repetida em contas que têm subcontas: "
                              + ', '.join(f"{y['code']} {y['description']}" for y in out if y['class_code']==x['class_code'])

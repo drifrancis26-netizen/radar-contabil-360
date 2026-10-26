@@ -627,6 +627,10 @@ async def audit_movement(company_id:str,req:Request):
             tmp=folder/('.'+secrets.token_hex(8)+'.tmp')
             with tmp.open('xb') as h:h.write(raw)
             os.replace(tmp,saved)
+        try:   # v3.0.1: a leitura já feita fica guardada: o Radar não relê o PDF (63 páginas = 10–20 s)
+            from radar_v2 import guardar_leitura
+            guardar_leitura(saved,parsed)
+        except Exception:pass
         return record
     finally:await form.close()
 

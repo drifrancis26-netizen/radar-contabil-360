@@ -19,6 +19,7 @@ import re
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
+from pathlib import Path
 
 from fastapi import APIRouter, Request
 
@@ -114,11 +115,59 @@ def _plano(db, cid, version):
         'SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=?', (cid, version))}
 
 
+class _Lido:
+    def __init__(self, entries):
+        self.entries = entries
+
+
+def _cache_path(path):
+    return Path(str(path)[:-4] + '.leitura-v1.json')
+
+
+def guardar_leitura(path, parsed):
+    """v3.0.1: guarda a leitura do Comparativo ao lado do PDF. Reler um PDF de 63 páginas leva 10–20 s; o arquivo
+    pronto abre em menos de meio segundo. Se o PDF mudar (data mais nova), a leitura é refeita."""
+    import json, os
+    alvo = _cache_path(path)
+    tmp = alvo.with_suffix('.tmp')
+    dados = [{**e, 'valor': str(e['valor'])} for e in parsed.entries]
+    tmp.write_text(json.dumps({'versao': 1, 'entries': dados}, ensure_ascii=False), encoding='utf-8')
+    os.replace(tmp, alvo)
+
+
 @lru_cache(maxsize=16)
 def _parse_cmp(path, mtime):
+    import json
+    cache = _cache_path(path)
+    try:
+        if cache.exists() and cache.stat().st_mtime >= mtime:
+            d = json.loads(cache.read_text(encoding='utf-8'))
+            if d.get('versao') == 1:
+                return _Lido([{**e, 'valor': Decimal(e['valor'])} for e in d['entries']])
+    except (OSError, ValueError, KeyError):
+        pass                                    # leitura guardada corrompida: relê o PDF
     from dominio_pdf import parse_dominio_pdf
     with open(path, 'rb') as h:
-        return parse_dominio_pdf(h.read(), 'comparativo.pdf', 'contabil')
+        lido = parse_dominio_pdf(h.read(), 'comparativo.pdf', 'contabil')
+    try:
+        guardar_leitura(path, lido)
+    except OSError:
+        pass
+    return lido
+
+
+def aquecer():
+    """v3.0.1: lê, em segundo plano, os Comparativos salvos que ainda não têm a leitura guardada."""
+    pasta = hub_api.STORE / 'movement_files'
+    try:
+        pdfs = [p for p in pasta.glob('*/*.pdf') if not _cache_path(p).exists()]
+    except OSError:
+        return
+    for p in pdfs:
+        try:
+            _parse_cmp(str(p), p.stat().st_mtime)
+        except Exception:
+            pass
 
 
 def comparativo(cid, plano, registro, mapa=None):
@@ -156,9 +205,10 @@ def comparativo(cid, plano, registro, mapa=None):
                     'total': _s(sum((vals.get(k) or Z for k in periodos), Z))})
     out.sort(key=lambda r: [int(x) if x.isdigit() else x for x in r['cls'].split('.')])
     # analítica de fato = sem filhos presentes (o plano pode marcar diferente do relatório)
-    clss = [r['cls'] for r in out]
+    from hierarquia import com_filhas
+    pais = com_filhas(r['cls'] for r in out)
     for r in out:
-        r['leaf'] = not any(c.startswith(r['cls'] + '.') for c in clss)
+        r['leaf'] = r['cls'] not in pais
     descs = {r['cls']: r['desc'] for r in out}
     for r in out:
         partes = r['cls'].split('.')
@@ -211,9 +261,10 @@ def balancete(registro, mapa=None):
         linhas.append({'code': str(r['codigo']), 'cls': cls, 'desc': r['descricao'], 'level': cls.count('.') + 1,
                        'prev': r.get('saldo_anterior_relatorio'), 'debit': r.get('debito'), 'credit': r.get('credito'),
                        'curr': r.get('saldo_atual'), 'in_plan': bool(r.get('plan_match'))})
-    clss = [l['cls'] for l in linhas]
+    from hierarquia import com_filhas
+    pais = com_filhas(l['cls'] for l in linhas)
     for l in linhas:
-        l['leaf'] = not any(c.startswith(l['cls'] + '.') for c in clss)
+        l['leaf'] = l['cls'] not in pais
 
     def val(cls, campo):
         r = by.get(cls)

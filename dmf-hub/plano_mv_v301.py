@@ -50,7 +50,9 @@ def ler_plano_mv(paginas: list[str], raw: bytes) -> dict:
         raise ValueError('Código reduzido repetido no plano do MV: ' + '; '.join(
             f"{c} (página {', '.join(str(i[4]) for i in itens if i[0] == c)})" for c in rep[:5]) + '. Corrija no MV e gere o relatório de novo.')
     classes = {i[1] for i in itens}
-    com_filhas = {i[1] for i in itens if any(c.startswith(i[1] + '.') for c in classes)}
+    from hierarquia import com_filhas as _cf
+    pais = _cf(classes)
+    com_filhas = {i[1] for i in itens if i[1] in pais}
     corrigidas = [i for i in itens if i[3] == 'A' and i[1] in com_filhas]
     linhas = [(cod, cl, desc, 'SINTETICA' if (t == 'S' or cl in com_filhas) else 'ANALITICA') for cod, cl, desc, t, _ in itens]
     out = normalize_plan(linhas, 'PDF MV')

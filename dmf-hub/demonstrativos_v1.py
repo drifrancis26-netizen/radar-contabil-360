@@ -199,6 +199,8 @@ def montar(registro, mapa):
     grupos = {g for g, l in tops.items() if g in ('3', '4') or (re.search(r'RESULTADO|RECEITA|CUSTO|DESPESA', l['desc'].upper()) and not re.search(r'ATIVO|PASSIVO|PATRIM', l['desc'].upper()))}
     contas, avisos = [], []
     cls_set = set(clss)
+    from hierarquia import com_filhas
+    pais_clss = com_filhas(clss)
     orfas = []
     for l in linhas:
         g = l['cls'].split('.')[0]
@@ -209,7 +211,7 @@ def montar(registro, mapa):
         # 3.1.7.01, impressa sob 3.1.6): pela classificação o grupo 3.1.6 pareceria analítico e contaria em dobro.
         if l['analitica'] == 'NAO':
             continue
-        if l['analitica'] != 'SIM' and any(c.startswith(l['cls'] + '.') for c in clss):
+        if l['analitica'] != 'SIM' and l['cls'] in pais_clss:
             continue
         if l['analitica'] == 'SIM' and '.' in l['cls'] and l['cls'].rsplit('.', 1)[0] not in cls_set and l['debit'] is not None and (l['debit'] or l['credit']):
             orfas.append(l)
@@ -406,6 +408,8 @@ def balanco(registro, nivel=3, anterior=None):
         for cls, r in by_ant.items():
             by.setdefault(cls, {**r, 'saldo_atual': '0', 'saldo_anterior_relatorio': '0'})   # conta que zerou: aparece com o valor do ano anterior
     clss = sorted(by, key=lambda c: [int(x) if x.isdigit() else x for x in c.split('.')])
+    from hierarquia import com_filhas
+    pais_nivel = com_filhas(clss, nivel)
     for cls in clss:
         g = cls.split('.')[0]
         if g not in ('1', '2'): continue
@@ -414,7 +418,7 @@ def balanco(registro, nivel=3, anterior=None):
         a, b = par(cls)
         if not (a or b): continue          # sem saldo no início nem no fim
         linhas.append({'cls': cls, 'desc': by[cls].get('descricao', ''), 'level': lvl, 'prev': a, 'curr': b,
-                       'leaf': not any(c.startswith(cls + '.') and c.count('.') + 1 <= nivel for c in clss)})
+                       'leaf': cls not in pais_nivel})
     r3, r4 = par('3'), par('4')
     resultado = tuple((x or Z) - (y or Z) for x, y in zip(r3, r4))
     ativo, passivo = par('1'), par('2')
