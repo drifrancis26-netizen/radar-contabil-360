@@ -98,6 +98,7 @@ window.SV_AJUDA = {
         { nome: 'Conta', sel: '#selConta', quando: 'quando há mais de um Razão importado', texto: 'Troca entre as contas já importadas desta empresa.' },
         { nome: 'Importar Razão', sel: '#btnImport, #btnImport2', texto: 'Lê o PDF do Razão de uma conta. Reimportar a mesma conta com um período maior (mais meses) mantém o que já foi conciliado.' },
         { nome: 'Excel em aberto', sel: '#btnXlsx', quando: 'depois de importar um Razão', texto: 'Planilha com a composição do saldo: cada lançamento em aberto, com a anotação e a situação.' },
+        { nome: 'Contas do balancete', sel: '#btnBalContas', texto: 'Lista as contas analíticas do balancete do mês para marcar a situação de cada uma: **pendente**, **em análise**, **conciliada** ou **não se aplica**, com observação e quem marcou. O Razão da conta aparece como evidência (quanto está conciliado e se o saldo confere), mas nada é marcado sozinho.' },
         { nome: 'Mais', sel: '#btnMore', quando: 'depois de importar um Razão', texto: '**Conciliar automáticos de novo**, **Desfazer conciliações automáticas**, **Marcar conta como revisada**, **Histórico desta conta** e **Excluir este Razão**.' }
       ] },
       { titulo: 'Resumo da conta', itens: [

@@ -196,3 +196,54 @@ table.sug.pes td:first-child{overflow:hidden;text-overflow:ellipsis;white-space:
 .razao-compacto .row .hs > span{flex:0 1 auto;min-width:0;max-width:42%}
 .razao-compacto .row .hs .obs{display:none}
 .razao-compacto .row .vl{font-size:var(--fs-sm)}
+
+/* v3.0.1: Contas do balancete (situação de cada conta no mês) */
+#btnBalContas.on{background:var(--brand-soft);border-color:var(--brand-line);color:var(--brand-ink)}
+.cb{padding:8px 0 40px}
+.cb-carrega,.cb-erro{padding:24px 0;color:var(--muted)}
+.cb-erro{color:var(--neg)}
+.cb-vazio{max-width:640px;margin:40px auto;text-align:left;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.cb-vazio h2{margin:0;font:500 26px/1.2 var(--display)}
+.cb-top{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;flex-wrap:wrap;margin:8px 0 16px}
+.cb-top h2{margin:0 0 4px;font:500 26px/1.2 var(--display)}
+.cb-top p{margin:0;max-width:680px}
+.cb-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cb-bal select{height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-sm);max-width:340px}
+.cb-prog{margin:0 0 16px;padding:14px 0;border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
+.cb-prog p{margin:8px 0 0;font-size:var(--fs-sm);color:var(--ink-2)}
+.cb-bar{display:flex;height:8px;border-radius:999px;background:var(--surface-3);overflow:hidden}
+.cb-bar i{display:block;height:100%}
+.cb-bar .b-ok{background:var(--pos)}
+.cb-bar .b-na{background:var(--faint)}
+.cb-bar .b-an{background:var(--accent)}
+.cb-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.cb-filtros select,.cb-filtros input[type=search]{height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-sm)}
+.cb-filtros input[type=search]{flex:1;min-width:220px}
+.cb-lote{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:10px 14px;border-radius:var(--r-md);background:var(--brand-soft);border:1px solid var(--brand-line);font-size:var(--fs-sm)}
+.cb-lote span{font-weight:600;margin-right:6px}
+.cb-tab{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);overflow:auto}
+.cb-tab table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.cb-tab th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-weight:500;color:var(--muted);font-size:var(--fs-xs);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.cb-tab td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.cb-tab tr:last-child td{border-bottom:0}
+.cb-tab td b{font-weight:600}
+.cb-tab td small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:2px}
+.cb-tab .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cb-tab .ck{width:34px}
+.cb-tab tr.sel td{background:var(--brand-soft)}
+.cb-tab tr.sit-conciliada td:nth-child(2) b::after{content:" ✓";color:var(--pos)}
+.cb-tab tr.sit-nao_aplica td{color:var(--muted)}
+.cb-sit{height:34px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 8px;background:var(--surface);color:var(--ink);font:inherit;font-size:var(--fs-sm)}
+tr.sit-conciliada .cb-sit{border-color:var(--pos);color:var(--pos);font-weight:600}
+tr.sit-analise .cb-sit{border-color:var(--accent);color:var(--accent-ink)}
+.cb-por{max-width:180px}
+.cb-ev{color:var(--ink-2);text-decoration:none;font-size:var(--fs-xs);line-height:1.45;display:block;max-width:300px}
+.cb-ev:hover{text-decoration:underline}
+.cb-ev.ok{color:var(--pos)}
+.cb-usar{font-size:var(--fs-xs);padding:2px 0}
+.cb-obs{border:0;background:none;padding:0;color:var(--muted);font:inherit;font-size:var(--fs-xs);cursor:pointer;text-align:left;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb-obs.tem{color:var(--ink-2)}
+.cb-obs:hover{color:var(--brand);text-decoration:underline}
+.cb-nada{padding:28px 12px!important;color:var(--muted);text-align:center}
+@media (max-width:760px){.cb-tab td:nth-child(4),.cb-tab th:nth-child(4){display:none}}
+.top-actions [hidden],.cb [hidden]{display:none!important}

@@ -48,6 +48,13 @@
     <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
   </section>
 </main>
+<dialog id="dFer" class="us-dlg" aria-labelledby="dFerT">
+  <h2 id="dFerT">Ferramentas</h2>
+  <p class="small muted">Desmarque o que esta pessoa não deve ver. A ferramenta some da barra e do Painel, e o servidor recusa o acesso direto. Painel e Empresas ficam sempre liberados; administradores veem tudo.</p>
+  <div id="dFerL" class="us-emp-lista"></div>
+  <p class="us-msg err" id="dFerM" role="alert"></p>
+  <div class="us-emp-acoes fim"><button type="button" class="btn ghost" id="dFerX">Cancelar</button><button type="button" class="btn primary" id="dFerOk">Salvar</button></div>
+</dialog>
 <dialog id="dEmp" class="us-dlg" aria-labelledby="dEmpT">
   <h2 id="dEmpT">Empresas</h2>
   <p class="small muted">Marque as empresas que esta pessoa pode abrir. As que ela mesma cadastrar continuam liberadas até você desmarcar.</p>
@@ -90,7 +97,7 @@
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
     $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
-      <td><div class="acoes">${u.papel === 'admin' ? '' : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button>`}<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="senha">Nova senha</button>
+      <td><div class="acoes">${u.papel === 'admin' ? '' : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="ferramentas">Ferramentas</button>`}<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="senha">Nova senha</button>
       <button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button></div></td></tr>`).join('');
     $('acessos').innerHTML = d.acessos.map(a => `<tr><td>${quando(a.em)}</td><td>${esc(a.email)}</td><td>${esc(EV[a.evento] || a.evento)}</td><td>${esc(a.ip)}</td></tr>`).join('');
   }
@@ -98,6 +105,7 @@
     const b = e.target.closest('[data-a]'); if (!b) return;
     try {
       if (b.dataset.a === 'empresas') return abrirEmpresas(b.dataset.u);
+      if (b.dataset.a === 'ferramentas') return abrirFerramentas(b.dataset.u);
       if (b.dataset.a === 'senha') {
         const s = prompt('Senha provisória (mín. 10 caracteres). A pessoa cria a própria senha no próximo acesso:'); if (!s) return;
         await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u), { method: 'POST', json: { senha: s } });
@@ -127,6 +135,21 @@
     try { await api('/api/v21/usuarios/' + encodeURIComponent(dlg.dataset.u) + '/empresas', { method: 'POST', json: { empresas: ids } });
       dlg.close(); msg($('mLista'), `Acesso atualizado: ${ids.length} empresa(s) liberada(s).`, true); }
     catch (er) { $('dEmpM').textContent = er.message; }
+  };
+  // v3.0.1: ferramentas que cada pessoa da equipe vê
+  const dlgF = $('dFer');
+  async function abrirFerramentas(uid) {
+    const d = await api('/api/v21/usuarios/' + encodeURIComponent(uid) + '/ferramentas');
+    $('dFerT').textContent = 'Ferramentas de ' + d.usuario.nome;
+    $('dFerL').innerHTML = d.ferramentas.map(f => `<label class="us-emp"><input type="checkbox" value="${esc(f.chave)}" ${f.liberada ? 'checked' : ''}><span><b>${esc(f.nome)}</b></span></label>`).join('');
+    $('dFerM').textContent = ''; dlgF.dataset.u = uid; dlgF.showModal();
+  }
+  $('dFerX').onclick = () => dlgF.close();
+  $('dFerOk').onclick = async () => {
+    const lib = [...$('dFerL').querySelectorAll('input:checked')].map(i => i.value);
+    try { const r = await api('/api/v21/usuarios/' + encodeURIComponent(dlgF.dataset.u) + '/ferramentas', { method: 'POST', json: { liberadas: lib } });
+      dlgF.close(); msg($('mLista'), r.desligadas.length ? `Ferramentas atualizadas: ${r.desligadas.length} desligada(s).` : 'Todas as ferramentas liberadas.', true); }
+    catch (er) { $('dFerM').textContent = er.message; }
   };
   $('fNovo').addEventListener('submit', async e => {
     e.preventDefault();

@@ -198,3 +198,7 @@ table .btn.primary.small:hover{background:var(--surface-2);border-color:var(--mu
 /* v2.0.0: 9 ferramentas cabem a 1.440 px (a aba Apuração entrou) */
 .ab-empresa .ab-tabs a{padding:0 9px}
 .ab-empresa .ab-tabs a[aria-current="page"] .ab-ind{left:9px;right:9px}
+
+/* v3.0.1: ferramenta desligada pelo administrador */
+.sem-vero .vera-btn,.sem-vero .vera{display:none!important}
+.sv-bloq{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:70;max-width:calc(100vw - 32px);padding:12px 18px;border-radius:var(--r-lg);background:var(--solid);color:var(--on-solid);box-shadow:var(--shadow-pop);font-size:var(--fs-sm)}

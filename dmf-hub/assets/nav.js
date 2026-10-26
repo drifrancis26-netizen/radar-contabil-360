@@ -56,6 +56,24 @@
   el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0F4C5C"/><path d="M31 11.5H19a5.6 5.6 0 0 0 0 11.2h6a5.6 5.6 0 0 1 0 11.2H11.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29.5 30.5l4 4 7.5-8.5" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
     (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
       <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
+  /* v3.0.1: ferramentas desligadas pelo administrador somem da barra e dos atalhos do Painel (o servidor também recusa) */
+  fetch('/api/v21/minhas-ferramentas', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    const off = new Set((j && j.bloqueadas) || []); if (!off.size) return;
+    const PATH = Object.fromEntries([...TOOLS, ...HOME].map(([k, , h]) => [k, h]));
+    window.SV_FERRAMENTAS_OFF = off;
+    off.forEach(k => {
+      const h = PATH[k]; if (!h) return;
+      el.querySelectorAll(`.ab-tabs > a[href^="${h}?"], .ab-tabs > a[href="${h}"]`).forEach(a => a.remove());
+      document.querySelectorAll(`a.tool[href^="${h}"]`).forEach(a => { a.hidden = true; });
+    });
+    if (off.has('vero')) { document.documentElement.classList.add('sem-vero'); }
+    window.dispatchEvent(new Event('resize'));
+  }).catch(() => {});
+  if (params.get('bloqueada')) {
+    const n = document.createElement('div'); n.className = 'sv-bloq'; n.setAttribute('role', 'status');
+    n.textContent = 'Essa ferramenta não está liberada para o seu usuário. Se precisar dela, fale com o administrador.';
+    document.addEventListener('DOMContentLoaded', () => document.body.appendChild(n)); setTimeout(() => n.remove(), 9000);
+  }
   /* v1.9.10: abas que não cabem (notebook de 1366 px) vão para "Mais", em vez de sumir à direita */
   (function abasQueCabem() {
     const nav = el.querySelector('.ab-tabs'); if (!nav) return;
@@ -66,10 +84,11 @@
     const btn = mais.querySelector('button'), menu = mais.querySelector('.ab-more-m');
     const fechar = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
     function encaixar() {
-      links.forEach(a => { a.hidden = false; }); menu.innerHTML = ''; mais.hidden = true; btn.classList.remove('on');
+      const vivos = links.filter(a => a.isConnected);        // aba desligada pelo administrador sai da conta
+      vivos.forEach(a => { a.hidden = false; }); menu.innerHTML = ''; mais.hidden = true; btn.classList.remove('on');
       if (nav.scrollWidth <= nav.clientWidth + 1) return;
       mais.hidden = false;
-      for (const a of [...links].reverse()) {
+      for (const a of [...vivos].reverse()) {
         if (nav.scrollWidth <= nav.clientWidth + 1) break;
         if (a.hasAttribute('aria-current')) continue;
         const c = a.cloneNode(true); c.querySelector('.ab-ind')?.remove(); c.setAttribute('role', 'menuitem'); menu.prepend(c); a.hidden = true;

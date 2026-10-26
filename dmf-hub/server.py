@@ -135,6 +135,10 @@ async def safety(request:Request,call_next):
         import acesso_v301 as _AC
         recusa,liberar_depois=await _AC.checar(request,_u)
         if recusa is not None:return recusa
+        # v3.0.1: ferramentas desligadas pelo administrador para este usuário
+        import ferramentas_v301 as _FE
+        recusa=_FE.checar(request,_u)
+        if recusa is not None:return recusa
     if request.method in ('POST','PUT','PATCH'):
         try: content_len=int(request.headers.get('content-length','0'))
         except ValueError: return JSONResponse({'detail':'Tamanho inválido'},status_code=400)
@@ -577,6 +581,10 @@ app.include_router(ensinar_v202_router)
 app.include_router(_SV.router)                                # v2.1.0: login e usuários (modo servidor)
 from acesso_v301 import router as _acesso_router                    # v3.0.1: empresas que cada usuário enxerga
 app.include_router(_acesso_router)
+from ferramentas_v301 import router as _ferramentas_router   # v3.0.1: ferramentas que cada usuário vê
+app.include_router(_ferramentas_router)
+from contas_balancete_v301 import router as _contas_bal_router   # v3.0.1: contas do balancete conciliadas no mês
+app.include_router(_contas_bal_router)
 
 
 @app.get('/entrar')
