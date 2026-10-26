@@ -48,6 +48,7 @@
     <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
   </section>
 </main>
+<dialog id="svPermDialog" style="border:1px solid #d7e1e5;border-radius:16px;padding:24px;max-width:min(600px,95vw);width:100%;max-height:85vh"><h2>Empresas autorizadas</h2><p>Marque somente as empresas que este colaborador pode consultar. Nenhuma marcada = nenhum acesso a dados empresariais.</p><div id="svPermEmpresas" style="max-height:45vh;overflow:auto;padding:10px"></div><p class="us-msg" id="svPermMsg" role="status"></p><div style="display:flex;justify-content:flex-end;gap:10px"><button type="button" class="btn ghost" onclick="document.getElementById('svPermDialog').close()">Cancelar</button><button type="button" class="btn primary" id="svPermSalvar">Salvar acessos</button></div></dialog>
 <script>
 (function () {
   'use strict';
@@ -71,14 +72,28 @@
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
     $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
-      <td><div class="acoes"><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="senha">Nova senha</button>
+      <td><div class="acoes"><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button> <button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="senha">Nova senha</button>
       <button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button></div></td></tr>`).join('');
     $('acessos').innerHTML = d.acessos.map(a => `<tr><td>${quando(a.em)}</td><td>${esc(a.email)}</td><td>${esc(EV[a.evento] || a.evento)}</td><td>${esc(a.ip)}</td></tr>`).join('');
   }
   $('lista').addEventListener('click', async e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     try {
-      if (b.dataset.a === 'senha') {
+      if (b.dataset.a === 'empresas') {
+        const d = await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u) + '/empresas');
+        if (d.administrador_sem_restricao) { msg($('mLista'), 'Administradores têm acesso a todas as empresas.', true); return; }
+        const dialog = document.getElementById('svPermDialog');
+        dialog.querySelector('h2').textContent = 'Empresas de ' + d.usuario.nome;
+        const nomes = dialog.querySelector('#svPermEmpresas');
+        nomes.replaceChildren();
+        for (const emp of d.todas) {
+          const lab = document.createElement('label'); lab.style.cssText = 'display:flex;gap:9px;align-items:center;margin:9px 0';
+          const chk = document.createElement('input'); chk.type='checkbox'; chk.value=emp.id; chk.checked=d.liberadas.includes(emp.id);
+          lab.append(chk, document.createTextNode(emp.name + ' · ' + emp.cnpj)); nomes.append(lab);
+        }
+        dialog.dataset.uid=b.dataset.u;
+        dialog.showModal();
+      } else if (b.dataset.a === 'senha') {
         const s = prompt('Senha provisória (mín. 10 caracteres). A pessoa cria a própria senha no próximo acesso:'); if (!s) return;
         await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u), { method: 'POST', json: { senha: s } });
         msg($('mLista'), 'Senha provisória definida. As sessões abertas dessa pessoa foram encerradas.', true);
@@ -88,6 +103,14 @@
       }
       carregar();
     } catch (er) { msg($('mLista'), er.message); }
+  });
+  document.getElementById('svPermSalvar').addEventListener('click', async () => {
+    const dialog=document.getElementById('svPermDialog');
+    const ids=[...dialog.querySelectorAll('#svPermEmpresas input:checked')].map(c=>c.value);
+    try {
+      await api('/api/v21/usuarios/'+encodeURIComponent(dialog.dataset.uid)+'/empresas', {method:'POST',json:{empresas:ids}});
+      dialog.close(); msg($('mLista'), 'Acessos atualizados: '+ids.length+' empresa(s). A alteração passa a valer imediatamente.', true);
+    } catch(e) { msg($('svPermMsg'), e.message); }
   });
   $('fNovo').addEventListener('submit', async e => {
     e.preventDefault();
