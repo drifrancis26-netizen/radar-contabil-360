@@ -210,6 +210,9 @@ def parse_finance_pdf(data, filename):
     first=_pdf_text(data)[:1]
     if first and 'Extrato de Movimentação Financeira' in first[0] and 'GERENTE MAX' in first[0].upper():
         return parse_gerente_max(data)
+    from mv_extrato_v301 import e_extrato_mv, ler_extrato_mv      # v3.0.1: financeiro do MV (SOULMV Controle Bancário)
+    if first and e_extrato_mv(first[0]):
+        return ler_extrato_mv(_pdf_text(data), data)
     """Leitor cauteloso para PDFs textuais com cabeçalho financeiro e linhas Data/Documento/Valor.
 
     Não extrai valor de nota ou comprovante como baixa; não importa qualquer PDF arbitrário.

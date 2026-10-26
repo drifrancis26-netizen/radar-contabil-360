@@ -171,7 +171,10 @@ def ordem_datas(formas):
 
 # ------------------------------------------------------------------ identidade e controles
 
-_CONTA = re.compile(r'(?i)\b(?:conta(?:\s+corrente)?|c/c)\b[^0-9\n|;]{0,22}?([0-9][0-9.]{2,}(?:-[0-9xX])?)')
+# v3.0.1: "DEB C/C-1476" (débito em conta, lançamento 1476 — relatório do MV) é número de documento, não conta: "c/c"
+# colado num hífen ou precedido de DEB/CRED não conta. E "Conta99483" (rótulo colado no número) passa a contar.
+_CONTA = re.compile(r'(?i)(?<!deb )(?<!cred )(?<!d[ée]bito em )\b(?:conta(?:\s+corrente)?|c/c(?!-))(?![a-z])'
+                    r'[^0-9\n|;]{0,22}?([0-9][0-9.]{2,}(?:-[0-9xX])?)')
 _AG = re.compile(r'(?i)\bag[eê]ncia\b\s*:?\s*([0-9][0-9.]*(?:-[0-9xX])?)')
 _CNPJ = re.compile(r'(?i)\bCNPJ\b[^0-9\n]{0,25}(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})')
 _COMPE = re.compile(r'(?i)\bbanco\b\s*(?:compe)?\s*:?\s*(\d{3})\b')
