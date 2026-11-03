@@ -17,7 +17,11 @@
 <div class="page">
   <header class="topline">
     <h1 class="tl">Conciliador de Razão</h1>
-    <label class="acc-pick" id="accWrap" hidden><span class="sr-only">Conta</span><select id="selConta"></select></label>
+    <div class="acc-pick" id="accWrap" hidden>
+      <label class="acc-q"><span class="sr-only">Buscar conta</span><input type="search" id="accQ" placeholder="Buscar conta: código, classificação ou nome" autocomplete="off" title="Digite parte do nome, do código ou da classificação; Enter abre a primeira"></label>
+      <label><span class="sr-only">Conta</span><select id="selConta"></select></label>
+      <span class="acc-n small muted" id="accN"></span>
+    </div>
     <div class="top-actions">
       <button type="button" class="btn ghost" id="btnImport">Importar Razão</button>
       <button type="button" class="btn ghost" id="btnCruz" hidden title="Achar a mesma nota em outra conta importada (ex.: pagamento lançado no Adiantamento × nota na conta do fornecedor)">Cruzar contas</button>
@@ -28,6 +32,8 @@
         <button type="button" role="menuitem" id="mUndoAuto">Desfazer conciliações automáticas</button>
         <button type="button" role="menuitem" id="mReview">Marcar conta como revisada</button>
         <button type="button" role="menuitem" id="mTrail">Histórico desta conta</button>
+        <a role="menuitem" id="mXEntre" href="#" title="Pares conciliados entre contas desta conta, com a reclassificação">Excel entre contas (esta conta)</a>
+        <a role="menuitem" id="mXEntreTodas" href="#" title="Todos os pares entre contas da empresa">Excel entre contas (empresa)</a>
         <button type="button" role="menuitem" class="danger" id="mDelete">Excluir este Razão</button>
       </div>
     </div>
@@ -64,6 +70,7 @@
           <button type="button" role="radio" aria-checked="true" data-v="open">Em aberto</button>
           <button type="button" role="radio" aria-checked="false" data-v="done">Conciliados</button>
           <button type="button" role="radio" aria-checked="false" data-v="all">Todos</button>
+          <button type="button" role="radio" aria-checked="false" data-v="entre" title="Só o que foi conciliado com lançamento de outra conta (reclassificar na Domínio)">Entre contas</button>
         </div>
         <select id="selMes" aria-label="Mês"></select>
         <select id="selSit" aria-label="Situação"><option value="">Todas as situações</option><option value="*">Com anotação</option><option value="-">Sem anotação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar na Domínio</option><option value="justificado">Justificado, permanece</option></select>
@@ -136,13 +143,14 @@
 <dialog id="dlgCruz" class="dialog wide" aria-labelledby="cruzT">
   <form method="dialog">
     <h2 id="cruzT">Cruzar com outras contas</h2>
-    <p class="muted small">Mesma nota em aberto em outra conta importada, do lado oposto, do mesmo fornecedor e com a mesma soma. Exemplo: pagamento lançado no Adiantamento × nota provisionada na conta do fornecedor. Aceito, o par fica conciliado <b>nas duas contas</b> como “entre contas” e marcado para reclassificar na Domínio. Nada é lançado.</p>
+    <p class="muted small">Mesma nota em aberto em outra conta importada, do lado oposto, do mesmo fornecedor e com a mesma soma. As marcadas <span class="tagname fraca">nome diferente</span> têm nota e valor iguais, mas o nome não confere (ex.: compra por marketplace): vêm desmarcadas para você conferir. Exemplo: pagamento lançado no Adiantamento × nota provisionada na conta do fornecedor. Aceito, o par fica conciliado <b>nas duas contas</b> como “entre contas” e marcado para reclassificar na Domínio. Nada é lançado.</p>
     <div class="cruz-filtro"><label class="fld">Só com estas contas <small class="muted">(códigos separados por vírgula; vazio = todas as importadas)</small><input id="cruzCom" inputmode="numeric" placeholder="Ex.: 1630, 1631"></label><button type="button" class="btn ghost" id="cruzBusca">Procurar</button></div>
     <p class="small" id="cruzResumo"></p>
     <div class="sug-tools"><label class="tg"><input type="checkbox" id="cruzAll"> Marcar todas</label><span class="muted small" id="cruzSel"></span></div>
     <div class="sug-wrap"><table class="sug cruz"><thead><tr><th></th><th>Nesta conta</th><th>Na outra conta</th><th class="r">Valor</th></tr></thead><tbody id="cruzRows"></tbody></table></div>
+    <details class="cruz-esp cruz-dup" id="cruzDup" hidden><summary id="cruzDupT"></summary><ul id="cruzDupList"></ul></details>
     <details class="cruz-esp" id="cruzEsp" hidden><summary id="cruzEspT"></summary><ul id="cruzEspList"></ul></details>
-    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button><button type="button" class="btn brand" id="cruzOk">Conciliar marcadas</button></div>
+    <div class="dialog-actions"><a class="btn ghost" id="cruzXlsx" href="#" title="Pares já conciliados entre contas, com a reclassificação a fazer">Excel do que já foi conciliado</a><button value="close" class="btn ghost">Fechar</button><button type="button" class="btn brand" id="cruzOk">Conciliar marcadas</button></div>
   </form>
 </dialog>
 

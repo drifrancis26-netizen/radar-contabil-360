@@ -206,6 +206,18 @@ def test_dois_razoes_em_excel_e_cruzamento_completo(client):
     assert wb['Resumo'].cell(rotulos['Conciliado com outras contas'], 2).value == 1750      # 1500 + 250 (a 2002 foi desfeita)
     tipos = {c.value for c in wb['Conciliações']['B'] if c.value}
     assert 'Entre contas (reclassificar na Domínio)' in tipos
+    # relatório da empresa: um par por linha, com a reclassificação (débito no fornecedor, crédito no adiantamento)
+    e = t.get('/api/v14/company/a/razao-entre-contas.xlsx')
+    assert e.status_code == 200
+    w = load_workbook(io.BytesIO(e.content))
+    linhas = [r for r in w['Entre contas'].iter_rows(min_row=5, values_only=True) if r and isinstance(r[0], int)]
+    assert len(linhas) == 2 and {r[1] for r in linhas} == {'NF 1001', 'NF 4004'}
+    nf1001 = next(r for r in linhas if r[1] == 'NF 1001')
+    assert nf1001[2] == 1500 and nf1001[3] == '557' and nf1001[7] == '1630'
+    assert nf1001[11].startswith('1630 ') and nf1001[12].startswith('557 ')
+    assert len([r for r in w['Lançamentos'].iter_rows(min_row=2, values_only=True) if r[0]]) == 4
+    so_1631 = load_workbook(io.BytesIO(t.get('/api/v14/company/a/razao-entre-contas.xlsx?conta=1631').content))
+    assert [r[1] for r in so_1631['Entre contas'].iter_rows(min_row=5, values_only=True) if r and isinstance(r[0], int)] == ['NF 4004']
 
 
 def test_importacao_excel_recusa_erros(client):
@@ -218,3 +230,71 @@ def test_importacao_excel_recusa_erros(client):
     assert t.post('/api/v14/company/a/razao', files={'file': ('r.xlsx', outro)}, headers=h).status_code == 409
     assert t.get('/api/v14/company/a/razao').json() == {'contas': []}
 
+
+
+# ------------------------------------------------------------------ v3.0.20.1: mais pares, sem perder precisão
+
+def _conta(cod, nome, lancs, ocup_numeros=()):
+    from decimal import Decimal as D
+    ls = [{'data': d, 'numero': n, 'historico': h, 'contrapartida': '', 'filial': '', 'debito': D(db or 0), 'credito': D(cr or 0)}
+          for d, n, h, db, cr in lancs]
+    itens = RZ.chaves(ls)
+    return {'conta': cod, 'nome': nome, 'itens': itens, 'ocup': {x['k'] for x in itens if x['numero'] in ocup_numeros}}
+
+
+def test_mesmo_numero_de_nota_em_dois_fornecedores_resolve_cada_um():
+    a = _conta('557', 'ADIANTAMENTO DE FORNECEDOR', [
+        ('10/02/2026', '1', 'Pagamento referente a NFSE 35 do título 9/1 de JOSE CLEUDO ALMEIDA SOUZA', '3000.00', None),
+        ('11/02/2026', '2', 'Pagamento referente a NFSE 35 do título 8/1 de MARLON SILVA MUNIZ', '1450.00', None)])
+    b1 = _conta('2001', 'JOSE CLEUDO ALMEIDA SOUZA', [('01/02/2026', '10', 'VLR REF NF 35 JOSE CLEUDO ALMEIDA SOUZA', None, '3000.00')])
+    b2 = _conta('2002', 'MARLON SILVA MUNIZ', [('01/02/2026', '11', 'VLR REF NF 35 MARLON SILVA MUNIZ', None, '1450.00')])
+    s = X.sugerir(a, a['itens'], set(), [b1, b2])
+    assert sorted((g['conta_b'], g['valor'], g['confianca']) for g in s['sugestoes']) == [('2001', '3000.00', 'forte'), ('2002', '1450.00', 'forte')]
+    assert s['ambiguas'] == 0
+
+
+def test_nome_abreviado_e_nome_raro_valem_como_mesmo_fornecedor():
+    a = _conta('557', 'ADIANTAMENTO DE FORNECEDOR', [
+        ('10/02/2026', '1', 'Pagamento do título 1/1 de INCOMAF COMERCIO DE MADEIRAS E FERRAGENS referente a NFPE 13947.', '193.70', None),
+        ('12/02/2026', '2', 'PG. REF. <12300> POLIDIESEL', '180.00', None)])
+    b1 = _conta('2001', 'INCOMAF COM DE MAD E FERR.LTDA', [('01/02/2026', '10', 'VLR REF NF 13947 INCOMAF COM DE MAD.E FERR.LTDA', None, '193.70')])
+    b2 = _conta('2002', 'POLIDIESEL CENTRO DE REPARACAO AUTOMOTIVA', [('01/02/2026', '11', 'VLR REF NF 12300 POLIDIESEL CENTRO DE REPARACAO', None, '180.00')])
+    s = X.sugerir(a, a['itens'], set(), [b1, b2])
+    assert {(g['conta_b'], g['confianca']) for g in s['sugestoes']} == {('2001', 'forte'), ('2002', 'forte')}
+
+
+def test_nome_diferente_vira_sugestao_fraca_e_nunca_se_o_historico_cita_outro_fornecedor():
+    a = _conta('557', 'ADIANTAMENTO DE FORNECEDOR', [
+        ('10/02/2026', '1', 'PG. REF. <1517> MERCADOLIVRE 2PRODUTOS', '75.99', None),
+        ('11/02/2026', '2', 'PG. REF. <NFPE.4004> PAGAMENTO BETA TINTAS LTDA', '250.00', None)])
+    disafe = _conta('2001', 'DISAFE INDUSTRIA E COMERCIO DE PRODUTOS', [('01/02/2026', '10', 'VLR REF NF 1517 DISAFE INDUSTRIA', None, '75.99')])
+    alfa = _conta('2002', 'ALFA FERRAGENS LTDA', [('01/02/2026', '11', 'VLR REF NF 4004 ALFA FERRAGENS LTDA', None, '250.00')])
+    s = X.sugerir(a, a['itens'], set(), [disafe, alfa], {'2001': disafe['nome'], '2002': alfa['nome'], '2003': 'BETA TINTAS LTDA'})
+    assert [(g['conta_b'], g['confianca']) for g in s['sugestoes']] == [('2001', 'nome_diferente')]
+
+
+def test_possivel_duplicidade_e_adiantamento_de_pedido_nao_e():
+    a = _conta('557', 'ADIANTAMENTO DE FORNECEDOR', [
+        ('10/02/2026', '1', 'Pagamento referente a NFPE 15 do título 1/1 de C E M RESTAURANTE E LANCHONETE', '2660.00', None),
+        ('11/02/2026', '2', 'PG. REF. <ADFV.PEDIDO 929 - 5549> Adiantamento ATACADAO DE EQUIPAMENTOS', '462.01', None)])
+    b = _conta('2001', 'C E M RESTAURANTE E LANCHONETE LTDA', [
+        ('01/02/2026', '10', 'VLR REF NF 15 C E M RESTAURANTE E LANCHONETE LTDA', None, '2660.00'),
+        ('02/02/2026', '11', 'PAGTO NF 15 C E M RESTAURANTE', '2660.00', None)], ocup_numeros=('10', '11'))
+    c = _conta('2002', 'ATACADAO DE EQUIPAMENTOS DE PROTECAO', [
+        ('01/02/2026', '12', 'VLR REF NF 5549 ATACADAO DE EQUIPAMENTOS', None, '462.01')], ocup_numeros=('12',))
+    s = X.sugerir(a, a['itens'], set(), [b, c])
+    assert not s['sugestoes'] and [d['nota'] for d in s['duplicidade']] == ['15']
+
+
+def test_nota_entre_sinais_e_nota_do_pedido():
+    assert X.notas('PG. REF. <25197 / 01-10> MULTIPLACAS 001/010') == {'25197'}
+    assert X.notas('PG. REF. <ADFV.PEDIDO 774 - 190602> Adiantamento CREATIVE') == {'190602'}
+    assert X.notas('PG. REF. <ADFV.PEDIDO 591> Adiantamento S E P') == set()
+
+
+def test_adiantamento_com_abatimento_sem_prefixo_nf_fica_dentro_da_conta():
+    a = _conta('557', 'ADIANTAMENTO DE FORNECEDOR', [
+        ('15/05/2025', '1', 'PG. REF. <ADFV.PEDIDO 1068 - 196517> Adiantamento CREATIVE COPIAS LTDA', '320.44', None),
+        ('31/05/2025', '2', 'Abatimento de adiantamento 196517 de CREATIVE COPIAS LTDA - Título 5248/1.', None, '320.44')])
+    b = _conta('1447', 'CREATIVE COPIAS LTDA - FILIAL ES', [('30/05/2025', '10', 'VLR REF NF 196517 CREATIVE COPIAS LTDA', None, '320.44')])
+    assert X.sugerir(a, a['itens'], set(), [b])['sugestoes'] == []

@@ -47,10 +47,24 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('empty').hidden = has; $('work').hidden = !has; $('btnXlsx').hidden = !has; $('btnMore').hidden = !has; $('btnCruz').hidden = !has;
     $('accWrap').hidden = S.contas.length < 2;
     if (!has) { S.conta = ''; return; }
-    $('selConta').innerHTML = S.contas.map(c => `<option value="${esc(c.conta)}">${esc(c.classificacao)} · ${esc(c.nome)} (${esc(c.conta)})</option>`).join('');
     S.conta = S.contas.some(c => c.conta === prefer) ? prefer : S.contas[0].conta;
-    $('selConta').value = S.conta;
+    opcoesConta();
     await loadConta(true);
+  }
+
+  // v3.0.20: busca de conta (código, classificação ou nome, sem acento); a lista mostra quantos lançamentos estão em aberto
+  const semAc = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  function contasFiltradas() {
+    const q = semAc($('accQ').value).trim().split(/\s+/).filter(Boolean);
+    return q.length ? S.contas.filter(c => { const t = semAc(`${c.conta} ${c.classificacao} ${c.nome}`); return q.every(p => t.includes(p)); }) : S.contas;
+  }
+  function opcoesConta() {
+    const lista = contasFiltradas(), atual = S.contas.find(c => c.conta === S.conta);
+    const opt = c => { const ab = c.lancamentos - c.conciliados; return `<option value="${esc(c.conta)}">${esc(c.classificacao)} · ${esc(c.nome)} (${esc(c.conta)})${ab ? ` · ${ab} em aberto` : ' · tudo conciliado'}</option>`; };
+    const mostra = lista.includes(atual) || !atual ? lista : [atual].concat(lista);
+    $('selConta').innerHTML = mostra.map(opt).join('');
+    $('selConta').value = S.conta;
+    $('accN').textContent = $('accQ').value.trim() ? `${plur(lista.length, 'conta encontrada', 'contas encontradas')} de ${S.contas.length}` : (S.contas.length > 1 ? `${S.contas.length} contas` : '');
   }
 
   async function loadConta(reset) {
@@ -65,6 +79,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (reset) { const q0 = new URLSearchParams(location.search).get('q'); if (q0 && !S.qUsed) { S.qUsed = true; $('q').value = q0; S.q = q0; } }
     header(); revInfo(); months(); render(); tray();
     $('btnXlsx').href = C() + '/abertos.xlsx';
+    $('mXEntre').href = A() + '-entre-contas.xlsx?conta=' + enc(S.conta); $('mXEntreTodas').href = A() + '-entre-contas.xlsx';
+    $('cruzXlsx').href = A() + '-entre-contas.xlsx?conta=' + enc(S.conta);
   }
 
   function header() {
@@ -96,6 +112,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function visible(x) {
     if (S.show === 'open' && x.conciliacao) return false;
     if (S.show === 'done' && !x.conciliacao) return false;
+    if (S.show === 'entre' && !(x.conciliacao && (S.matches[x.conciliacao] || {}).tipo === 'entre_contas')) return false;
     if (S.mes && x.data.slice(0, 7) !== S.mes) return false;
     if (S.q && !busca(x, S.q)) return false;
     if (S.qs[x.lado] && !busca(x, S.qs[x.lado])) return false;
@@ -183,7 +200,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     else if (S.show === 'open' && !todos.some(x => !x.conciliacao && (!S.mes || x.data.slice(0, 7) === S.mes))) {
       txt = `<b>Tudo conciliado deste lado.</b> Nenhum ${lado} em aberto${S.mes ? ' neste mês' : ''}.`; acao = `<button type="button" class="btn ghost small" data-vz="done">Ver conciliados</button>`;
     } else if (filtro) { txt = `Nenhum ${lado} com esses filtros.`; acao = `<button type="button" class="btn ghost small" data-vz="filtros">Limpar filtros</button>`; }
-    else txt = `Nenhum ${lado} ${S.show === 'done' ? 'conciliado ainda' : 'para mostrar'}.`;
+    else txt = S.show === 'entre' ? `Nenhum ${lado} conciliado entre contas. Use <b>Cruzar contas</b> para procurar.` : `Nenhum ${lado} ${S.show === 'done' ? 'conciliado ainda' : 'para mostrar'}.`;
     return `<li class="none"><span>${txt}</span>${acao}</li>`;
   }
   function render() {
@@ -334,15 +351,24 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       S.cruz = await api(C() + '/cruzamento' + (com ? '?com=' + encodeURIComponent(com) : ''));
     } catch (e) { $('cruzResumo').textContent = e.message; return; }
     const v = S.cruz, s = v.sugestoes;
-    S.cruzChecked = new Set(s.map((_, i) => i));
+    S.cruzChecked = new Set(s.map((g, i) => g.confianca === 'nome_diferente' ? -1 : i).filter(i => i >= 0));   // fracas vêm desmarcadas
+    const fr = s.filter(g => g.confianca === 'nome_diferente');
     $('cruzResumo').innerHTML = v.contas_cruzadas ? `${plur(s.length, 'par encontrado', 'pares encontrados')} em ${plur(v.contas_cruzadas, 'outra conta', 'outras contas')}, somando <b>R$ ${brl(v.valor_sugerido)}</b>.` +
+      (fr.length ? ` ${plur(fr.length, 'deles tem', 'deles têm')} nome diferente (desmarcados).` : '') +
       (v.ambiguas ? ` ${plur(v.ambiguas, 'nota com mais de um candidato ficou', 'notas com mais de um candidato ficaram')} de fora.` : '') +
       (v.cruzamentos.length ? ` Já conciliados entre contas: ${v.cruzamentos.length}.` : '')
       : 'Importe o Razão da outra conta (ex.: Fornecedores) para cruzar.';
     const lado = x => x.lado === 'D' ? 'D' : 'C';
     const cel = xs => xs.map(x => `${dt(x.data)} · ${lado(x)} ${brl(x.valor)}<small title="${esc(x.historico)}">${esc(x.historico)}</small>`).join('');
-    $('cruzRows').innerHTML = s.map((g, i) => `<tr><td><input type="checkbox" data-i="${i}" checked aria-label="Conciliar este par"></td><td>${cel(g.a)}</td>` +
-      `<td><small class="conta">${esc(g.conta_b)} · ${esc(g.nome_b)}</small>${cel(g.b)}</td><td class="r">${brl(g.valor)}<br><span class="tagname">NF ${esc(g.nota)}</span></td></tr>`).join('');
+    $('cruzRows').innerHTML = s.map((g, i) => `<tr class="${g.confianca === 'nome_diferente' ? 'fraca' : ''}"><td><input type="checkbox" data-i="${i}"${S.cruzChecked.has(i) ? ' checked' : ''} aria-label="Conciliar este par"></td><td>${cel(g.a)}</td>` +
+      `<td><small class="conta">${esc(g.conta_b)} · ${esc(g.nome_b)}</small>${cel(g.b)}</td><td class="r">${brl(g.valor)}<br><span class="tagname">NF ${esc(g.nota)}</span>` +
+      `${g.confianca === 'nome_diferente' ? '<br><span class="tagname fraca">nome diferente</span>' : ''}</td></tr>`).join('');
+    const dup = v.duplicidade || [];
+    $('cruzDup').hidden = !dup.length;
+    if (dup.length) {
+      $('cruzDupT').textContent = `${plur(dup.length, 'possível pagamento em duplicidade', 'possíveis pagamentos em duplicidade')}: a nota já está baixada na conta do fornecedor (R$ ${brl(dup.reduce((a, d) => a + Number(d.valor), 0).toFixed(2))})`;
+      $('cruzDupList').innerHTML = dup.map(d => `<li>${dt(d.data)} · R$ ${brl(d.valor)} · NF ${esc(d.nota)} — ${esc(d.historico)}<br><small>Já baixada em ${esc(d.conta_b)} ${esc(d.nome_b)} (${dt(d.data_b)}): ${esc(d.historico_b)}</small></li>`).join('');
+    }
     const e = v.espelho;
     if (e.conferidos || e.faltando_total) {
       $('cruzEsp').hidden = false;
@@ -416,6 +442,11 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     else if (ev.key === 'Escape' && (S.sel.D.size || S.sel.C.size)) { ev.preventDefault(); clearSel(); render(); tray(); }
   });
   $('selConta').addEventListener('change', e => { S.conta = e.target.value; loadConta(true); });
+  $('accQ').addEventListener('input', () => opcoesConta());
+  $('accQ').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); const l = contasFiltradas(); if (l.length) { S.conta = l[0].conta; opcoesConta(); loadConta(true); } }
+    if (e.key === 'Escape') { $('accQ').value = ''; opcoesConta(); }
+  });
   $('segShow').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setShow(b.dataset.v); });
   $('selMes').addEventListener('change', e => { S.mes = e.target.value; render(); });
   // v1.9: saldo em aberto por pessoa (cliente/fornecedor lido do histórico)
