@@ -61,6 +61,11 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | Financeiro CSV/XLSX | `hub_imports.parse_finance` |
 | Notas Domínio (Entradas/Saídas) | `fiscal_dominio.py` |
 | Plano, Balancete, Comparativo, Razão Domínio | `hub_setup.normalize_plan`, `hub_v1`, `dominio_pdf.py`, `razao_dominio.py` |
+| Plano de Contas MV (SOULMV Contabilidade) | `plano_mv_v301.py` |
+| Financeiro MV — Extrato Bancário Conciliado ou não (SOULMV) | `mv_extrato_v301.py` |
+| Balancete SOULMV (PDF; prévia obrigatória em Demonstrativos) | `balancete_soulmv_v302.py` |
+| Extrato Unificado Bradesco PJ (PDF) | `imports_correcao_v3016.bradesco_unificado` |
+| Financeiro Raffinato — Conta Financeira Analítico (PDF) | `imports_correcao_v3016.raffinato` |
 | Qual é o arquivo? | `hub_imports.identify_document` (lê só as 2 primeiras páginas) |
 
 Todo leitor de extrato confere o saldo (linha a linha ou por dia) e **bloqueia** se não fechar.
@@ -150,3 +155,26 @@ pessoa (ou deixa sem responsável); `/controle/atribuir` faz a atribuição em l
   continuação no topo da página seguinte; prova de saldo linha a linha na ordem cronológica (o banco imprime do mais
   novo para o mais antigo); o quadro "Saldo / Posição em" do fim é ignorado.
 - `fiscal_dominio`: valores com milhar em ponto ou espaço.
+
+## v3.0.18 integrada e v3.0.19 (do pacote local, no Git desde a v3.0.20)
+- Leitores acima: SoulMV (balancete), Bradesco Unificado e Raffinato (layouts de cliente). Reconhecidos pelo
+  cabeçalho em `hub_imports.identify_document`, sem IA. São homologados só nos layouts testados.
+- Plano de Contas Domínio em PDF: o CNPJ da empresa vem **só do cabeçalho** (`imports_correcao_v3016.plan_cnpj`). Sem CNPJ no
+  cabeçalho ou com dois CNPJs diferentes, nada é importado. CNPJ de terceiro na descrição de conta é ignorado.
+- `dre_cpc51_v319.py`: modelo de DRE baseado no CPC 51, adicional ao clássico (`?modelo=cpc51`). Classificação revisada por
+  empresa, origem/plano e perfil (tabela `dre_map_cpc51_v319`), nunca aprovada sozinha. Excel/PDF só depois da revisão
+  (409 com o motivo). Não é certificação de conformidade: sem notas explicativas, MDDA ou reconciliação de transição.
+- Razão › Contas do balancete: observação de até 500 caracteres (a API recusa o excesso, não corta) e exportação Excel
+  dos filtros da tela (`contas_balancete_v301.py`).
+
+## Acesso no modo com login (v3.0.1 → v3.0.20)
+- `acesso_v301.checar` (chamado pelo middleware em `server.py`): administrador vê tudo; membro vê as empresas liberadas
+  (`acesso_empresas_v301`) e as que cadastrou. Empresa no endereço (`/company/<id>`, `/api/v2/library/<id>`), em `?c=`/
+  `company_id=` ou no corpo JSON das rotas de `CORPO`; empresa não liberada → 404.
+- **Padrão seguro (v3.0.20):** rota global (sem empresa) só abre para membro se estiver em `GLOBAIS_MEMBRO`. Rota nova
+  global é do administrador até ser classificada ali. Ao criar rota global para membro, inclua-a na lista **e** filtre a
+  resposta pelo usuário (`acesso_v301.permitidas`).
+- `ferramentas_v301`: o administrador desliga ferramentas por usuário. `PADRAO_DESLIGADA = {'controle'}`: o Controle de
+  documentos (carteira inteira do escritório) só abre para membro quando o administrador liga.
+- Testes: `test_acesso_empresas_v301.py`, `test_ferramentas_v301.py`, `test_segregacao_v3020.py`.
+
