@@ -1,5 +1,11 @@
 # DMF Hub — fonte atual para Claude/Codex
 
+> **Estado em 03/11/2026 (v3.0.20, branch `melhoria/v3019-integracao`).** A `main` ainda está na v1.0.8. A linha atual
+> é `main` → `melhoria/v109` → `v201` → `v202` → `v210` → `v300` → `v3019-integracao`, que traz o pacote local v3.0.19,
+> a segregação por empresa com padrão seguro (lógica da branch `v301`, que não deve ser mesclada separadamente) e o
+> Razão em Excel com cruzamento entre contas. Leia `dmf-hub/CHANGELOG_v3_0_20.md` e `dmf-hub/ARQUITETURA.md`.
+> O que vem abaixo é o registro histórico da importação v1.0.5.
+
 Importado em 20/10/2026 do pacote DMF_Contabil_Hub_v1_0_5_NAVEGACAO_CORRIGIDA_COMPLETO.zip.
 SHA256 do ZIP: f11953aa6887391989311ee1edad1d86be9758f3849e4e1a390516895cfed2bf.
 

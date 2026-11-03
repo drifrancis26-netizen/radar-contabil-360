@@ -61,6 +61,7 @@ mapa diz **onde está cada coisa**. Regras contábeis: `../AGENTS.md` e `CLAUDE.
 | Financeiro CSV/XLSX | `hub_imports.parse_finance` |
 | Notas Domínio (Entradas/Saídas) | `fiscal_dominio.py` |
 | Plano, Balancete, Comparativo, Razão Domínio | `hub_setup.normalize_plan`, `hub_v1`, `dominio_pdf.py`, `razao_dominio.py` |
+| Razão Domínio em Excel (.xls/.xlsx) | `razao_planilha.py` (+ `planilha_xls.py`, leitor .xls só com a biblioteca padrão) |
 | Plano de Contas MV (SOULMV Contabilidade) | `plano_mv_v301.py` |
 | Financeiro MV — Extrato Bancário Conciliado ou não (SOULMV) | `mv_extrato_v301.py` |
 | Balancete SOULMV (PDF; prévia obrigatória em Demonstrativos) | `balancete_soulmv_v302.py` |
@@ -177,4 +178,14 @@ pessoa (ou deixa sem responsável); `/controle/atribuir` faz a atribuição em l
 - `ferramentas_v301`: o administrador desliga ferramentas por usuário. `PADRAO_DESLIGADA = {'controle'}`: o Controle de
   documentos (carteira inteira do escritório) só abre para membro quando o administrador liga.
 - Testes: `test_acesso_empresas_v301.py`, `test_ferramentas_v301.py`, `test_segregacao_v3020.py`.
+
+## Conciliador de Razão: duas ações (v3.0.20)
+- **Dentro da conta** (como sempre, `razao_v14.py`): débitos × créditos da mesma conta — pela nota, mesma data e valor,
+  sugestões, combinações, manual com justificativa.
+- **Entre contas** (`razao_cruzamento_v320.py`, `GET|POST /api/v14/company/{id}/razao/{conta}/cruzamento[?com=1630,1631]`):
+  mesma nota em aberto em outra conta importada, lado oposto, mesma soma, mesmo fornecedor. Fora: espelho (as duas
+  pernas do mesmo lançamento, mesmo número) e nota que fecha dentro da própria conta. Aceito, grava uma conciliação
+  `tipo='entre_contas'` em cada conta (diferença = débitos − créditos daquele lado) ligadas em `razao_v320_cruzamentos`;
+  `DELETE …/conciliacao/{mid}` de um lado desfaz os dois (`desfazer_ligada`). Resumo: `entre_contas` separado de
+  `diferencas_justificadas`. Sempre reclassificação a fazer na Domínio; nada é lançado.
 

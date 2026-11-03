@@ -1,0 +1,41 @@
+# Saldovera v3.0.20 — integração no Git, segregação por empresa e Razão entre contas
+
+Base: branch `melhoria/v300-plataforma` (equivalente à base v3.0.18 local) + pacote local
+`Saldovera_v3_0_19_CPC51_OBSERVACOES_EXCEL.zip`. Branch: `melhoria/v3019-integracao`.
+
+## Trazido do pacote local (antes só fora do Git)
+- v3.0.18 integrada: Balancete SOULMV, Extrato Unificado Bradesco PJ e Raffinato (layouts de cliente); CNPJ do
+  Plano Domínio só do cabeçalho.
+- v3.0.19: DRE no modelo CPC 51 (adicional), observação integral e Excel das Contas do balancete no Razão.
+- Gerado pelo `empacotar_avaliacao.py`, o pacote desta branch tem os mesmos arquivos da v3.0.19 local, com exceção das
+  correções abaixo.
+
+## Correções encontradas pela suíte completa (o pacote local tinha rodado 21 testes)
+- Excel da DRE bloqueado: a mensagem volta a dizer o motivo (incompleta × revisão CPC 51 pendente).
+- "conta(s)" → plural de verdade na revisão CPC 51.
+- **Mudança de comportamento (desde a v3.0.18):** Plano de Contas Domínio em PDF sem CNPJ no cabeçalho não é importado.
+
+## Segurança no modo com login
+- Rotas sem empresa no endereço só abrem para membro se estiverem na lista `GLOBAIS_MEMBRO`; o resto é do
+  administrador (padrão seguro da branch v301).
+- Biblioteca de arquivos `/api/v2/library/<empresa>` passa pela checagem de empresa.
+- Controle de documentos (carteira do escritório inteiro) vem desligado para membro; o administrador libera em
+  Usuários › Ferramentas.
+- Modo local (Windows) sem mudança.
+
+## Conciliador de Razão
+- Importa o Razão da Domínio também em **Excel (.xls/.xlsx)** e **vários arquivos de uma vez**, com a mesma prova de
+  saldo do PDF.
+- Nova ação **Cruzar contas**: pagamento lançado no Adiantamento × nota na conta do fornecedor (e qualquer outro par de
+  contas importadas). Só sugere; aceito, concilia nas duas contas, marcado para reclassificar na Domínio. A conciliação
+  dentro da conta continua igual.
+
+## Testes e CI
+- Suíte: 550 passaram, 36 pulados, 0 falhas (Python 3.13, fastapi 0.162).
+- GitHub Actions roda a suíte em `main` e `melhoria/**`; `reportlab` em `requirements-dev.txt`.
+- O teste da bateria de 84 casos não regrava mais arquivo versionado.
+
+## Não homologado
+Instalação no Windows, servidor online e impressão do PDF da DRE não foram testados. Os leitores Bradesco Unificado e Raffinato foram
+validados só nos layouts testados. O cruzamento entre contas foi conferido em Razões reais de um cliente (base temporária),
+e esses arquivos não estão no Git.
