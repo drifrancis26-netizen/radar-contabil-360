@@ -1787,7 +1787,7 @@ ${DARF_ATIVO ? `
     const desenhar = () => {
       const lidos = L.filter(x => x.st !== 'lendo').length;
       const usar = L.filter(x => x.usar);
-      $('loteStatus').textContent = lidos < L.length ? `Lendo ${lidos + 1} de ${L.length}… (cada arquivo é conferido antes de ir para a lista)`
+      $('loteStatus').textContent = lidos < L.length ? `Lendo ${lidos + 1} de ${L.length}… (cada arquivo é conferido antes de ir para a lista; PDFs grandes podem levar até 1 ou 2 minutos — não feche esta janela)`
         : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados. Confira a conta de cada um.`;
       const temFin = usar.some(x => x.r.tipo === 'finance');
       $('loteModo').innerHTML = temFin ? `<fieldset class="seg-radio"><legend class="small">Como trabalhar estas contas</legend>

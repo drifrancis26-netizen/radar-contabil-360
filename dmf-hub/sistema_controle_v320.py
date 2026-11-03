@@ -45,6 +45,23 @@ def eh_relatorio(texto_inicio: str) -> bool:
     return 'EXTRATO BANCÁRIO · ANALÍTICO' in t and 'PAGAMENTO VENCIMENTO FAVORECIDO' in t and 'INICIAL:' in t
 
 
+def paginas_rapidas(raw: bytes):
+    """Texto das páginas pelo pypdfium2 (já instalado junto com o pdfplumber), uns 30 vezes mais rápido que o
+    pdfplumber para este relatório (26 páginas: de ~19 s para menos de 1 s, com o mesmo resultado). Só devolve
+    quando a primeira página é deste relatório; senão, ou sem a biblioteca, devolve None e vale a leitura de sempre."""
+    try:
+        import pypdfium2 as pdfium
+        doc = pdfium.PdfDocument(raw)
+        try:
+            if not len(doc) or not eh_relatorio(doc[0].get_textpage().get_text_bounded()):
+                return None
+            return [doc[i].get_textpage().get_text_bounded() for i in range(len(doc))]
+        finally:
+            doc.close()
+    except Exception:
+        return None
+
+
 def _d(s: str) -> Decimal:
     return Decimal(s.replace('.', '').replace(',', '.'))
 

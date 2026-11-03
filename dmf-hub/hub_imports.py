@@ -125,8 +125,9 @@ def parse_balancete_xlsx(raw:bytes):
                         'Balancete consolidado: se os lançamentos contábeis forem centralizados na matriz, esta é a base esperada da empresa; não rateie por filial e valide o escopo fiscal separadamente.'] if 'CONSOLIDADO' in scope else []}}
 
 _TEXTO_PDF=None
-def _pdf_text(raw):
-    # v3.0.20: o mesmo PDF é lido por mais de um passo (identificar, despachar, ler); guarda o texto dos últimos 4
+def _pdf_text(raw,primeiras=None):
+    # v3.0.20: o mesmo PDF é lido por mais de um passo (identificar, despachar, ler); guarda o texto dos últimos 4.
+    # primeiras=N lê só as N primeiras páginas (checagens de cabeçalho): em PDF de 26 páginas, de ~19 s para ~1 s.
     import hashlib as _hl
     from collections import OrderedDict as _OD
     global _TEXTO_PDF
@@ -134,11 +135,12 @@ def _pdf_text(raw):
     chave=_hl.sha256(raw).hexdigest()
     with _CACHE_LOCK:
         if chave in _TEXTO_PDF:
-            _TEXTO_PDF.move_to_end(chave);return list(_TEXTO_PDF[chave])
+            _TEXTO_PDF.move_to_end(chave);return list(_TEXTO_PDF[chave])[:primeiras] if primeiras else list(_TEXTO_PDF[chave])
     try:
         with pdfplumber.open(io.BytesIO(raw)) as pdf:
-            pages=[p.extract_text(layout=False) or '' for p in pdf.pages]
+            pages=[p.extract_text(layout=False) or '' for p in (pdf.pages[:primeiras] if primeiras else pdf.pages)]
     except Exception as e:raise abrir_erro(e,'PDF') from e
+    if primeiras:return pages                      # leitura parcial: não vai para o cache nem passa pela checagem de OCR
     with _CACHE_LOCK:
         _TEXTO_PDF[chave]=list(pages)
         while len(_TEXTO_PDF)>4:_TEXTO_PDF.popitem(last=False)
@@ -226,10 +228,11 @@ def parse_finance_pdf(data, filename):
     # Layout homologado: Gerente MAX - Caixa / Extrato de Movimentação Financeira.
     # Nunca roteie este relatório financeiro como extrato bancário de origem.
     from finance_gerente_max import parse_gerente_max
-    _pags=_pdf_text(data);first=_pags[:1]
+    import sistema_controle_v320 as _SC       # v3.0.20: Extrato Bancário · Analítico (várias contas num PDF)
+    _rap=_SC.paginas_rapidas(data)
+    _pags=_rap if _rap else _pdf_text(data);first=_pags[:1]
     from imports_correcao_v3016 import is_raffinato, raffinato
     if first and is_raffinato(first[0]):return raffinato(data)
-    import sistema_controle_v320 as _SC       # v3.0.20: Extrato Bancário · Analítico (várias contas num PDF)
     if first and _SC.eh_relatorio(first[0]):
         lido=_SC.ler(data,_pags)
         ps=_SC.partes(lido)
@@ -503,7 +506,7 @@ def _process_sem_cache(raw,filename,kind):
         if kind=='balancete':return parse_balancete_pdf(raw)
         if kind=='finance':
             from layouts_v197 import achar, aplicar
-            try:rec=achar('\n'.join(_pdf_text(raw)[:2]))
+            try:rec=achar('\n'.join(_pdf_text(raw,2)))
             except ValueError:rec=None
             if rec and rec.get('tipo')=='finance':return aplicar(rec,raw)
             return parse_finance(raw,'source'+ext)

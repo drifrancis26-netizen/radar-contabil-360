@@ -178,3 +178,24 @@ def test_parte_inexistente(client, parte):
     x = t.post('/api/v4/company/a/sources/finance', headers=h, files={'file': ('fin.pdf', relatorio())},
                data={'confirm_company': 'true', 'bank_id': ids['Itaú Barra'], 'confirm_bank_link': 'true', 'parte': parte})
     assert x.status_code == 404
+
+
+def test_leitura_rapida_pdfium_igual_a_do_pdfplumber():
+    import pdfplumber
+    raw = relatorio()
+    rapidas = SC.paginas_rapidas(raw)
+    assert rapidas, 'pypdfium2 deve estar disponível junto com o pdfplumber'
+    with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        lentas = [(p.extract_text() or '') for p in pdf.pages]
+    assert SC.resumo_partes(SC.ler(raw, rapidas)) == SC.resumo_partes(SC.ler(raw, lentas))
+
+
+def test_leitura_rapida_so_para_este_relatorio_e_com_reserva(monkeypatch):
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO(); c = canvas.Canvas(buf); c.drawString(40, 800, 'Outro relatorio qualquer'); c.showPage(); c.save()
+    assert SC.paginas_rapidas(buf.getvalue()) is None
+    import sys
+    monkeypatch.setitem(sys.modules, 'pypdfium2', None)            # sem a biblioteca: cai na leitura de sempre
+    assert SC.paginas_rapidas(relatorio()) is None
+    from hub_imports import process
+    assert process(relatorio(), 'x.pdf', 'finance')['metadata']['multi_contas']
