@@ -116,7 +116,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     S.ctMes = j.mes; S.ct = { lista: j.contas, res: {} };
     const meses = j.meses.length > 1 ? `<label class="picker small"><span>Mês</span><select id="ctMes">${j.meses.map(m => `<option value="${m}" ${m === j.mes ? 'selected' : ''}>${esc(monthName(m + '-01').replace(/^de /, ''))}</option>`).join('')}</select></label>` : `<span class="muted small">${esc(monthName((j.mes || '') + '-01').replace(/^de /, ''))}</span>`;
     box.innerHTML = `<header class="ct-head"><div><h2>Contas do mês</h2><p class="small muted" id="ctResumo">Conferindo ${j.contas.length} contas…</p></div>
-        <div class="ct-tools">${meses}<label class="btn ghost small">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
+        <div class="ct-tools">${meses}<label class="btn ghost small" title="Extratos e financeiros de várias contas e meses de uma vez, inclusive relatório do financeiro com várias contas">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
       <div class="ct-grid" id="ctGrid" ${S.ctFechado ? 'hidden' : ''}>${j.contas.map(cardConta).join('')}</div>`;
     box.hidden = false;
     $('ctToggle').onclick = () => { S.ctFechado = !S.ctFechado; $('ctGrid').hidden = S.ctFechado; $('ctToggle').textContent = S.ctFechado ? 'Mostrar' : 'Recolher'; $('ctToggle').setAttribute('aria-expanded', String(!S.ctFechado)); };
@@ -1693,6 +1693,7 @@ ${DARF_ATIVO ? `
         const f = new FormData(); f.append('file', file);
         const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: f });
         kind = r.kind; nome = r.name || '';
+        if (r.multi_contas) return importarLote(files);   // v3.0.20: relatório com várias contas vai sempre pelo lote
       } catch (err) { avisos.push(`${file.name}: ${err.message}`); continue; }
       const dest = { bank: 'bank', finance: 'finance', notas: 'fiscal' }[kind];
       if (!dest && !kind && /\.(csv|xlsx)$/i.test(file.name)) { abrir.push([null, file]); continue; }
@@ -1788,11 +1789,12 @@ ${DARF_ATIVO ? `
         <label><input type="radio" name="loteModo" value="ambos" ${S.loteModo === 'ambos' ? 'checked' : ''}> <b>Extrato + financeiro</b><small>Os lançamentos vêm do extrato, com a pessoa do financeiro.</small></label></fieldset>` : '';
       $('loteModo').querySelectorAll('input').forEach(i => i.onchange = () => { S.loteModo = i.value; });
       $('loteTab').innerHTML = `<table class="mini"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Conta</th><th>Período</th><th>Situação</th></tr></thead><tbody>${L.map((x, i) => {
+        if (x.expandido) return '';                 // v3.0.20: relatório de várias contas aparece pelas suas partes
         const r = x.r || {};
         const conta = x.st === 'lendo' ? '' : (r.tipo === 'finance' || r.tipo === 'bank') && !r.erro ? `<select data-lb="${i}">${optBanks(x.bank)}</select>` : '';
         const sit = x.st === 'lendo' ? '<span class="spinner" aria-hidden="true"></span>' : x.st === 'feito' ? `<span class="tag ok">${esc(x.msg || 'Importado')}</span>` : x.st === 'falhou' ? `<span class="tag bad">Erro</span><small>${esc(x.msg)}</small>`
           : x.usar ? `<span class="tag ok">Pronto</span><small>${esc(r.motivo || '')}</small>` : `<span class="tag">Fica de fora</span><small>${esc(x.motivo || r.erro || r.nome_tipo || '')}</small>`;
-        return `<tr class="${x.usar ? '' : 'off'}"><td title="${esc(x.file.name)}">${esc(x.file.name)}</td><td>${esc(TIPO[r.tipo] || '—')}</td><td>${conta}</td><td class="num">${r.inicio ? esc(dateFull(r.inicio)) + ' a ' + esc(dateFull(r.fim)) : ''}${r.linhas ? `<small>${r.linhas} mov.</small>` : ''}</td><td class="sit">${sit}</td></tr>`; }).join('')}</tbody></table>`;
+        return `<tr class="${x.usar ? '' : 'off'}"><td title="${esc(x.file.name)}">${esc(x.file.name)}${x.secao ? `<small>${esc(x.secao)}</small>` : ''}</td><td>${esc(TIPO[r.tipo] || '—')}</td><td>${conta}</td><td class="num">${r.inicio ? esc(dateFull(r.inicio)) + ' a ' + esc(dateFull(r.fim)) : ''}${r.linhas ? `<small>${r.linhas} mov.</small>` : ''}</td><td class="sit">${sit}</td></tr>`; }).join('')}</tbody></table>`;
       $('loteTab').querySelectorAll('[data-lb]').forEach(el => el.onchange = () => { L[+el.dataset.lb].bank = el.value; decidir(); desenhar(); });
       if (!S.loteFeito) { $('loteOk').disabled = lidos < L.length || !usar.length || S.loteRodando; $('loteOk').textContent = `Importar ${plur(usar.length, 'arquivo', 'arquivos')}`; }
     };
@@ -1803,7 +1805,7 @@ ${DARF_ATIVO ? `
         const r = x.r; x.usar = false; x.motivo = '';
         if (!r || x.st !== 'pronto') continue;
         if (!(r.tipo === 'finance' || r.tipo === 'bank') || r.erro) { x.motivo = r.erro || r.nome_tipo || 'não é extrato nem financeiro'; continue; }
-        if (!x.bank) { x.motivo = r.motivo || 'escolha a conta'; continue; }
+        if (!x.bank) { x.motivo = r.fora || r.motivo || 'escolha a conta'; continue; }
         const k = x.bank + '|' + r.tipo + '|' + (r.fim || r.inicio || '').slice(0, 7);   // OFX do Itaú começa no último dia do mês anterior
         const ofx = /\.ofx$/i.test(x.file.name);
         const outro = visto[k];
@@ -1823,7 +1825,18 @@ ${DARF_ATIVO ? `
     const worker = async () => { while (fila.length && !S.loteCancelado) { const i = fila.shift(), x = L[i];
       try { const f = new FormData(); f.append('file', x.file); x.r = await api('/api/v18/company/' + enc(S.cid) + '/lote/identificar', { method: 'POST', body: f }); x.bank = x.r.bank_id || ''; }
       catch (e) { x.r = { erro: e.message }; }
-      x.st = 'pronto'; decidir(); desenhar(); } };
+      if (x.r && x.r.multi_contas) {
+        // v3.0.20: um PDF com várias contas (e meses) → uma linha por conta e mês; caixa e conta sem movimento ficam de fora
+        x.expandido = true; x.st = 'pronto';
+        for (const p of x.r.partes || []) {
+          const fora = p.caixa ? 'caixa sem extrato de banco (escolha uma conta para incluir)' : p.sem_movimento ? 'sem movimento no período' : '';
+          L.push({ file: x.file, st: 'pronto', parte: p.parte, secao: `${p.secao} · ${p.mes.slice(5)}/${p.mes.slice(0, 4)}`, bank: p.bank_id || '',
+                   r: { tipo: 'finance', nome_tipo: x.r.nome_tipo, inicio: p.inicio, fim: p.fim, linhas: p.linhas, motivo: p.motivo, fora,
+                        erro: p.conferido ? '' : 'saldo não fecha no relatório: ' + (p.avisos || []).join(' '),
+                        avisos: p.centavos ? [`arredondamento de 1 centavo do relatório em ${plur(p.centavos, 'linha', 'linhas')}`] : [] } });
+        }
+      } else x.st = 'pronto';
+      decidir(); desenhar(); } };
     await Promise.all([worker(), worker(), worker()]);
     $('loteOk').onclick = async ev => {
       ev.preventDefault(); if (S.loteFeito) { dlg.close(); return; } if (S.loteRodando) return; S.loteRodando = true; $('loteOk').disabled = true;
@@ -1834,6 +1847,7 @@ ${DARF_ATIVO ? `
           const f = new FormData(); f.append('file', x.file);
           if (x.r.tipo === 'finance') {
             f.append('confirm_company', 'true'); f.append('bank_id', x.bank); f.append('confirm_bank_link', 'true');
+            if (x.parte) f.append('parte', x.parte);
             const r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f });
             feitos.fin[x.bank] = { id: r.source_id, fim: x.r.fim }; x.msg = r.duplicate ? 'Já estava salvo' : 'Financeiro salvo';
           } else {

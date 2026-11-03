@@ -157,7 +157,7 @@ def original(company_id:str,kind:str,record_id:str,req:Request):
         company_record(db,cid);tables(db);source_tables(db)
         row=db.execute(f'SELECT sha256,filename FROM {table} WHERE company_id=? AND id=?',(cid,record_id)).fetchone()
     if not row:raise HTTPException(404,'Documento ausente nesta empresa')
-    path=hub_api.STORE/folder/cid/(row[0]+'.bin')
+    path=hub_api.STORE/folder/cid/(row[0].split('#')[0]+'.bin')      # v3.0.20: parte de relatório com várias contas
     if not path.is_file():raise HTTPException(404,'Original indisponível')
     return FileResponse(path,filename=row[1],media_type='application/octet-stream')
 

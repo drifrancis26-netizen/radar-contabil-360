@@ -193,6 +193,20 @@ async def lote_identificar(company_id: str, req: Request):
     with _db() as db:
         make_tables(db)
         bancos = db.execute('SELECT id,name,compe,branch,account_number,dominio_code FROM bank_accounts WHERE company_id=?', (cid,)).fetchall()
+        if m.get('multi_contas'):
+            import sistema_controle_v320 as SC
+            guardados = SC.vinculos(db, cid)
+    if m.get('multi_contas'):
+        # v3.0.20: um PDF com várias contas (e meses) vira uma linha por conta e mês no lote
+        partes = []
+        for p in m.get('partes') or []:
+            bid, motivo = (None, '') if p['caixa'] or p['sem_movimento'] else SC.sugerir_conta(p, bancos, guardados)
+            partes.append({'parte': p['parte'], 'secao': p['secao'], 'mes': p['mes'], 'inicio': p['inicio'], 'fim': p['fim'],
+                           'linhas': p['linhas'], 'saldo_inicial': p['saldo_inicial'], 'saldo_final': p['saldo_final'],
+                           'caixa': p['caixa'], 'sem_movimento': p['sem_movimento'], 'conferido': p['conferido'],
+                           'avisos': p['avisos'][:3], 'centavos': p['centavos'], 'bank_id': bid, 'motivo': motivo})
+        out.update(multi_contas=True, partes=partes, inicio=str(m.get('start') or '')[:10], fim=str(m.get('end') or '')[:10])
+        return out
     bid, motivo = casar_conta(kind, m, bancos)
     sf = m.get('saldo_final') if isinstance(m.get('saldo_final'), dict) else None
     # saldo de fechamento de cada dia (último do dia), para usar o do último dia do financeiro

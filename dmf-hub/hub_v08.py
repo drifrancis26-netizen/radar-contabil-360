@@ -211,7 +211,7 @@ def source_tables(db):
 async def sources_save(company_id:str,kind:str,req:Request):
     _local(req);id=only(company_id);ensure_plan(id)
     if kind not in ('payroll','finance','support'):raise HTTPException(422,'Tipo de fonte não habilitado')
-    form=await req.form(max_files=1,max_fields=4)
+    form=await req.form(max_files=1,max_fields=6)
     try:
         file=form.get('file')
         if not file:raise HTTPException(422,'Arquivo não enviado')
@@ -224,6 +224,18 @@ async def sources_save(company_id:str,kind:str,req:Request):
             from hub_imports import process
             try:result=await _rtp(process,raw,file.filename,kind)
             except ValueError as e:raise HTTPException(422,str(e))
+        # v3.0.20: relatório com várias contas → grava UMA parte (conta e mês), já provada pelo leitor
+        parte=str(form.get('parte') or '')
+        if kind=='finance' and result.get('metadata',{}).get('multi_contas'):
+            if not parte:raise HTTPException(409,'Este relatório traz várias contas: importe pelo "Importar vários" e escolha a conta de cada uma')
+            escolhida=(result.get('partes') or {}).get(parte)
+            if not escolhida:raise HTTPException(404,'Conta/mês não encontrado neste relatório')
+            resumo_p=next((p for p in result['metadata'].get('partes') or [] if p['parte']==parte),{})
+            if not resumo_p.get('conferido'):
+                raise HTTPException(422,{'mensagem':'O saldo desta conta não fecha no relatório; nada foi gravado.','avisos':resumo_p.get('avisos',[])[:5]})
+            if not str(form.get('bank_id') or ''):raise HTTPException(409,'Escolha a conta bancária desta parte do relatório')
+            result=escolhida
+        elif parte:raise HTTPException(422,'Este arquivo não é dividido em partes')
         # Gerente MAX: vincule explicitamente o relatório à conta antes de salvar.
         # O cabeçalho do PDF pode trazer apenas o prefixo, nunca suponha o dígito.
         selected_bank_id=str(form.get('bank_id') or '')
@@ -286,7 +298,13 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 result['metadata']['cnpj_impresso']=result['metadata'].get('cnpj');result['metadata']['cnpj']=cnpj
             if not found and str(form.get('confirm_company'))!='true':raise HTTPException(409,'Confirme que o documento sem CNPJ pertence à empresa selecionada')
             digest=hashlib.sha256(raw).hexdigest();uid=secrets.token_urlsafe(15)
-            known=db.execute('SELECT id FROM v08_sources WHERE company_id=? AND kind=? AND sha256=?',(id,kind,digest)).fetchone()
+            # v3.0.20: cada parte (conta e mês) de um relatório de várias contas é uma fonte: chave "<sha>#<parte>";
+            # o original continua guardado uma vez só, em <sha>.bin
+            chave=digest+'#'+parte if parte else digest
+            known=db.execute('SELECT id FROM v08_sources WHERE company_id=? AND kind=? AND sha256=?',(id,kind,chave)).fetchone()
+            if parte:
+                import sistema_controle_v320 as _SC
+                _SC.guardar(db,id,result['metadata']['chave_secao'],str(form.get('bank_id')))
             if known:return {'saved':True,'duplicate':True,'source_id':known[0],'metadata':result['metadata']}
             from hub_api import STORE
             import os
@@ -297,7 +315,7 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 with tmp.open('xb') as f:f.write(raw)
                 os.replace(tmp,dst)
             db.execute('INSERT INTO v08_sources VALUES (?,?,?,?,?,?,?,?)',
-                       (uid,id,kind,digest,file.filename[:170],json.dumps(result['metadata'],ensure_ascii=False),
+                       (uid,id,kind,chave,file.filename[:170],json.dumps(result['metadata'],ensure_ascii=False),
                         json.dumps(result['rows'],ensure_ascii=False,default=str),datetime.now(timezone.utc).isoformat()))
         return {'saved':True,'source_id':uid,'metadata':result['metadata'],'rows':result['rows'][:80]}
     finally:await form.close()

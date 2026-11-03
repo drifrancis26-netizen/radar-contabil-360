@@ -213,9 +213,18 @@ def parse_finance_pdf(data, filename):
     # Layout homologado: Gerente MAX - Caixa / Extrato de Movimentação Financeira.
     # Nunca roteie este relatório financeiro como extrato bancário de origem.
     from finance_gerente_max import parse_gerente_max
-    first=_pdf_text(data)[:1]
+    _pags=_pdf_text(data);first=_pags[:1]
     from imports_correcao_v3016 import is_raffinato, raffinato
     if first and is_raffinato(first[0]):return raffinato(data)
+    import sistema_controle_v320 as _SC       # v3.0.20: Extrato Bancário · Analítico (várias contas num PDF)
+    if first and _SC.eh_relatorio(first[0]):
+        lido=_SC.ler(data,_pags)
+        ps=_SC.partes(lido)
+        return {'kind':'finance','rows':[],'partes':{p['parte']:_SC.resultado_da_parte(lido,p) for p in ps},'metadata':{
+            'source':'SISTEMA_CONTROLE_EXTRATO_ANALITICO','format':'PDF - Extrato Bancário · Analítico (várias contas)',
+            'multi_contas':True,'partes':_SC.resumo_partes(lido),'start':lido['periodo'][0],'end':lido['periodo'][1],'cnpj':'',
+            'count':sum(len(p['itens']) for p in ps),'hash':lido['hash'],
+            'warnings':[f'Relatório com {len(lido["secoes"])} contas: importe pelo "Importar vários" da Conciliação, uma conta por vez.']}}
     if first and 'Extrato de Movimentação Financeira' in first[0] and 'GERENTE MAX' in first[0].upper():
         return parse_gerente_max(data)
     from mv_extrato_v301 import e_extrato_mv, ler_extrato_mv      # v3.0.1: financeiro do MV (SOULMV Controle Bancário)
@@ -376,6 +385,8 @@ def identify_document(raw,filename):
     from imports_correcao_v3016 import is_bradesco_unificado, is_raffinato
     if is_bradesco_unificado(text):return {'kind':'bank','name':'Extrato Unificado Bradesco PJ','confidence':'CABEÇALHO'}
     if is_raffinato(text):return {'kind':'finance','name':'Raffinato Conta Financeira Analítico','confidence':'CABEÇALHO'}
+    import sistema_controle_v320 as _SC
+    if _SC.eh_relatorio(text):return {'kind':'finance','name':'Extrato Bancário · Analítico (várias contas)','confidence':'CABEÇALHO','multi_contas':True}
     from bank_adapters import is_itau_lancamentos
     if is_itau_lancamentos(text):return {'kind':'bank','name':'Extrato Itaú PDF','confidence':'CABEÇALHO'}
     from bank_adapters import is_bradesco_extrato
