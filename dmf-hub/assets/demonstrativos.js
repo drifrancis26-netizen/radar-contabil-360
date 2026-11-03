@@ -6,7 +6,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const enc = encodeURIComponent;
-  const S = { csrf: '', cid: '', d: null, base: '', comp: '', compBP: '', open: new Set(), accounts: false, av: true, doc: 'dre', nivel: 3, bp: null };
+  const S = { csrf: '', cid: '', d: null, base: '', comp: '', compBP: '', open: new Set(), accounts: false, av: true, doc: 'dre', nivel: 3, bp: null, modelo: 'classico', perfil: 'geral' };
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // convenção dos demonstrativos: negativo entre parênteses, zero como traço
   const acc = v => { if (v === null || v === undefined) return ''; const n = Number(v); if (!n) return '–'; return n < 0 ? `(${BRL.format(-n)})` : BRL.format(n); };
@@ -30,13 +30,16 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
     if (window.DMF) window.DMF.token = S.csrf;   // v1.9.6: o quadro Analista usa a mesma sessão (um 2º bootstrap derrubaria esta)
     S.cid = window.DMF && window.DMF.cid; if (!S.cid) return;
+    S.modelo = pref('modelo.' + S.cid) === 'cpc51' ? 'cpc51' : 'classico';
+    S.perfil = pref('perfil.' + S.cid) === 'item73' ? 'item73' : 'geral';
+    $('selModelo').value = S.modelo; $('selPerfil').value = S.perfil;
     S.accounts = pref('accounts') === '1'; S.av = pref('av') !== '0';
     $('optAccounts').checked = S.accounts; $('optAv').checked = S.av;
     S.doc = pref('doc') === 'bp' ? 'bp' : 'dre'; S.nivel = Number(pref('nivel')) || 3; $('selNivel').value = String(S.nivel);
     await load();
   }
   async function load() {
-    const q = new URLSearchParams(); if (S.base) q.set('balancete', S.base); if (S.comp) q.set('compare', S.comp);
+    const q = new URLSearchParams({modelo:S.modelo, perfil:S.perfil}); if (S.base) q.set('balancete', S.base); if (S.comp) q.set('compare', S.comp);
     try { S.d = await api(A() + '/dre?' + q); }
     catch (e) { showEmpty('Não foi possível montar a DRE', esc(e.message)); return; }
     if (!S.d.statement) {
@@ -57,11 +60,12 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   /* ---------- DRE × Balanço patrimonial ---------- */
   async function showDoc() {
     const bp = S.doc === 'bp';
+    $('cpcOptions').hidden = bp || S.modelo !== 'cpc51';
     document.querySelectorAll('#segDoc [data-doc]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.doc === S.doc)));
     document.querySelectorAll('.dre-only').forEach(e => { e.hidden = bp; });
     document.querySelectorAll('.bp-only').forEach(e => { e.hidden = !bp; });
     $('avLbl').textContent = bp ? 'Análise vertical (% do ativo total)' : 'Análise vertical (% da receita líquida)';
-    $('basis').textContent = bp ? 'Estrutura conforme a Lei 6.404/76, art. 178, e o CPC 26 (R1): ativo e passivo separados em circulante e não circulante.' : 'Estrutura conforme a Lei 6.404/76, art. 187, e o CPC 26 (R1), item 82, com despesas classificadas por função.';
+    $('basis').textContent = bp ? 'Estrutura conforme a Lei 6.404/76, art. 178, e o CPC 26 (R1): ativo e passivo separados em circulante e não circulante.' : S.modelo === 'cpc51' ? 'Apresentação baseada no CPC 51, itens 47 e 69 a 75. Não substitui a avaliação de conformidade e das divulgações aplicáveis à entidade.' : 'Estrutura conforme a Lei 6.404/76, art. 187, e o CPC 26 (R1), item 82, com despesas classificadas por função.';
     $('sheet').setAttribute('aria-label', bp ? 'Balanço patrimonial' : 'Demonstração do Resultado do Exercício');
     if (bp) {
       const qb = { balancete: S.base, nivel: S.nivel }; if (S.compBP) qb.compare = S.compBP;
@@ -72,13 +76,15 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       $('btnPrint').disabled = false;
     } else {
       renderComp(); renderSheet(); renderCheck();
-      const x = new URLSearchParams({ balancete: S.base }); x.set('compare', S.d.compare ? S.d.compare.id : 'nenhum');
+      const x = new URLSearchParams({ balancete: S.base, modelo:S.modelo, perfil:S.perfil }); x.set('compare', S.d.compare ? S.d.compare.id : 'nenhum');
       if (S.d.complete) { $('btnXlsx').href = A() + '/dre.xlsx?' + x; $('btnXlsx').classList.remove('off'); }
       else { $('btnXlsx').removeAttribute('href'); $('btnXlsx').classList.add('off'); }
       $('btnPrint').disabled = !S.d.complete;
     }
   }
   $('segDoc').addEventListener('click', e => { const b = e.target.closest('[data-doc]'); if (!b || b.dataset.doc === S.doc) return; S.doc = b.dataset.doc; pref('doc', S.doc); if (S.d && S.d.statement) showDoc(); });
+  $('selModelo').onchange = e => { S.modelo = e.target.value; pref('modelo.' + S.cid, S.modelo); S.open.clear(); load(); };
+  $('selPerfil').onchange = e => { S.perfil = e.target.value; pref('perfil.' + S.cid, S.perfil); S.open.clear(); load(); };
   $('selNivel').onchange = e => { S.nivel = Number(e.target.value); pref('nivel', String(S.nivel)); showDoc(); };
 
   // v1.9.9 — marca do escritório (Dados do escritório, na tela inicial): faixa no topo e "Elaborado por" no rodapé
@@ -183,12 +189,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const st = d.settings || {};
     const hoje = new Date(), data = `${hoje.getDate()} de ${MES[hoje.getMonth()]} de ${hoje.getFullYear()}`;
     const per = p => `${p.start} a ${p.end}`;
+    const preliminar = d.preliminary ? '<div class="sh-incomplete"><b>DRE PRELIMINAR — SOULMV.</b> A conferência do resultado não comprova o fechamento patrimonial. Revise as diferenças e contas antes de emitir.</div>' : '';
     const incompleta = !d.complete ? `<div class="sh-incomplete"><b>Demonstração incompleta — não emitir.</b> ${esc(d.warnings[0] || 'O Balancete não cobre receitas e custos/despesas do período.')}</div>` : '';
-    $('sheet').innerHTML = incompleta + marcaEscritorio() + `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
+    $('sheet').innerHTML = incompleta + preliminar + marcaEscritorio() + `<header class="sh-head"><p class="sh-co">${esc(d.company.name)}</p><p class="sh-cnpj">CNPJ ${esc(cnpjFmt(d.company.cnpj))}</p>
         <h2 class="sh-title">Demonstração do Resultado do Exercício</h2>
         <p class="sh-period">${esc(b.label)} · ${esc(per(b))}${cmp ? ` · comparado com ${esc(per(c))}` : ''}</p>
-        <p class="sh-unit">Valores expressos em reais (R$)</p></header>
+        <p class="sh-unit">Valores expressos em reais (R$)${d.modelo === 'cpc51' ? ' · Modelo CPC 51' + (d.perfil === 'item73' ? ' · Exceção do item 73' : '') : ''}</p></header>
       <table class="st"><thead><tr><th></th><th>${esc(per(b))}</th>${av ? '<th class="av">AV</th>' : ''}${cmp ? `<th>${esc(per(c))}</th>${av ? '<th class="av">AV</th>' : ''}<th class="av">AH</th>` : ''}</tr></thead><tbody>${rows}</tbody></table>
+      ${d.modelo === 'cpc51' ? `<p class="sh-model-note">${esc(d.model_note)}</p>` : ''}
       <footer class="sh-foot"><p class="sh-date">${esc(st.local ? st.local + ', ' : '')}${data}.</p>
         <div class="signs"><div class="sig"><b>${esc(st.responsavel || ' ')}</b><span>${esc(st.cargo || 'Responsável pela empresa')}</span></div>
         <div class="sig"><b>${esc(st.contador || ' ')}</b><span>Contador${st.crc ? ' · ' + esc(st.crc) : ''}</span></div></div></footer>`;
@@ -202,7 +210,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   /* ---------- conferência e avisos ---------- */
   function renderCheck() {
     const d = S.d, ck = d.check, items = [];
-    if (!d.complete) items.push(`<div class="ck bad"><i>!</i><span><b>Incompleta.</b> Sem receitas ou sem custos e despesas no período, a DRE não fecha. Excel e impressão ficam bloqueados.</span></div>`);
+    if (d.mapping_pending_count) items.push(`<div class="ck warn"><i>!</i><span><b>Revisão CPC 51.</b> ${d.mapping_pending_count} conta(s) aguardam confirmação. Abra Revisar classificação; a soma contábil foi preservada.</span></div>`);
+    if (!(d.data_complete ?? d.complete)) items.push(`<div class="ck bad"><i>!</i><span><b>Incompleta.</b> Sem receitas ou sem custos e despesas no período, a DRE não fecha. Excel e impressão ficam bloqueados.</span></div>`);
     else items.push(ck.ok ? `<div class="ck"><i>✓</i><span><b>Confere com o Balancete.</b> O resultado da DRE (${acc(ck.by_accounts)}) é igual ao saldo do período dos grupos de resultado ${esc(ck.groups.join(' e '))}.</span></div>`
       : `<div class="ck bad"><i>!</i><span><b>Não confere com o Balancete.</b> DRE ${acc(ck.by_accounts)}; grupos de resultado ${acc(ck.by_groups)}. Alguma conta analítica não foi lida: revise o Balancete importado.</span></div>`);
     for (const w of d.warnings.slice(d.complete ? 0 : 1)) items.push(`<div class="ck warn"><i>!</i><span>${esc(w)}</span></div>`);
@@ -225,22 +234,49 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   };
 
   /* ---------- classificação ---------- */
+  function mapAccounts() {
+    const q = $('mapQ').value.trim().toLowerCase();
+    return S.d.accounts.filter(a => !q || `${a.desc} ${a.code} ${a.cls} ${a.parent}`.toLowerCase().includes(q))
+      .sort((x,y) => x.cls.localeCompare(y.cls,'pt-BR',{numeric:true}));
+  }
+  async function saveMapping(items) {
+    await api(A() + '/dre/map', {method:'POST', json:{modelo:S.modelo, perfil:S.perfil,
+      balancete:S.base, compare:S.d.compare ? S.d.compare.id : 'nenhum', items}});
+    await load(); renderMap();
+  }
   function renderMap() {
-    const d = S.d, q = $('mapQ').value.trim().toLowerCase();
-    const opts = d.lines.map(l => `<option value="${l.key}">${esc(l.label)}</option>`).join('');
-    const rows = d.accounts.filter(a => !q || `${a.desc} ${a.code} ${a.cls} ${a.parent}`.toLowerCase().includes(q))
-      .sort((x, y) => x.cls.localeCompare(y.cls, 'pt-BR', { numeric: true }));
-    $('mapRows').innerHTML = rows.map(a => `<tr class="${a.custom ? 'custom' : ''}"><td>${esc(a.desc)}${a.custom ? '<span class="tagc">alterada</span>' : ''}<small>${esc(a.cls)} · código ${esc(a.code)}${a.parent ? ' · ' + esc(a.parent) : ''}</small></td><td class="r">${acc(a.effect)}</td>
-      <td><select data-code="${esc(a.code)}" data-default="${a.default}" aria-label="Linha da DRE para ${esc(a.desc)}">${opts}</select></td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhuma conta encontrada.</td></tr>';
-    $('mapRows').querySelectorAll('select').forEach(s => {
-      const a = d.accounts.find(x => x.code === s.dataset.code); s.value = a.line;
-      s.onchange = async () => {
-        const line = s.value === s.dataset.default ? '' : s.value;     // voltar à regra apaga a escolha
-        try { await api(A() + '/dre/map', { method: 'POST', json: { code: s.dataset.code, line } }); await load(); renderMap(); toast(line ? 'Classificação alterada.' : 'Conta voltou para a regra do plano.'); }
-        catch (x) { toast(x.message, true); }
+    const d = S.d, novo = S.modelo === 'cpc51', rows = mapAccounts();
+    $('mapReview').hidden = !novo;
+    $('mapHelp').textContent = novo ? 'Revise conforme a natureza das contas e a atividade principal. Financeiras, outras receitas/despesas e participações exigem escolha explícita. A confirmação inclui contas do comparativo e fica separada do modelo atual.' : 'Contas com movimento no período escolhido. As marcadas alterada seguem a sua escolha; as demais, a regra pela hierarquia do plano.';
+    $('mapPending').textContent = novo ? `${plur(d.mapping_pending_count, 'conta aguardando confirmação', 'contas aguardando confirmação')}` : '';
+    const suggestions = rows.filter(a => !a.confirmed && a.line !== 'pendente');
+    $('confirmSuggestions').disabled = !suggestions.length;
+    $('confirmSuggestions').textContent = `Confirmar ${plur(suggestions.length, 'sugestão exibida', 'sugestões exibidas')}`;
+    const opts = d.lines.map(l => `<option value="${l.key}">${esc((novo && l.category ? l.category + ' · ' : '') + l.label)}</option>`).join('');
+    $('mapRows').innerHTML = rows.map(a => `<tr class="${a.custom ? 'custom' : ''}"><td>${esc(a.desc)}${novo ? `<span class="tagc">${a.confirmed ? 'confirmada' : 'revisar'}</span>` : a.custom ? '<span class="tagc">alterada</span>' : ''}<small>${esc(a.cls)} · código ${esc(a.code)}${a.only_compare ? ' · só no comparativo' : ''}${a.parent ? ' · ' + esc(a.parent) : ''}</small></td><td class="r">${acc(a.effect)}${a.only_compare ? `<small>Comparativo: ${acc(a.compare)}</small>` : ''}</td>
+      <td><select data-code="${esc(a.code)}" data-default="${esc(a.default)}" aria-label="Linha da DRE para ${esc(a.desc)}">${opts}</select>${novo ? `<button type="button" class="btn ghost small" data-confirm="${esc(a.code)}" ${a.line === 'pendente' ? 'disabled' : ''}>${a.confirmed ? 'Reabrir revisão' : 'Confirmar'}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhuma conta encontrada.</td></tr>';
+    $('mapRows').querySelectorAll('select').forEach(el => {
+      const a = d.accounts.find(x => x.code === el.dataset.code); el.value = a.line;
+      el.onchange = async () => {
+        const line = novo ? (el.value === 'pendente' ? '' : el.value) : (el.value === el.dataset.default ? '' : el.value);
+        el.disabled = true;
+        try { await saveMapping([{code:a.code,line}]); toast(novo ? 'Classificação CPC 51 salva.' : 'Classificação atualizada.'); }
+        catch (x) { el.value = a.line; el.disabled = false; toast(x.message,true); }
       };
     });
+    $('mapRows').querySelectorAll('[data-confirm]').forEach(btn => btn.onclick = async () => {
+      const a = d.accounts.find(x => x.code === btn.dataset.confirm); btn.disabled = true;
+      try { await saveMapping([{code:a.code,line:a.confirmed ? '' : a.line}]); toast(a.confirmed ? 'Revisão reaberta.' : 'Classificação confirmada.'); }
+      catch(x) { btn.disabled = false; toast(x.message,true); }
+    });
   }
+  $('confirmSuggestions').onclick = async () => {
+    const items = mapAccounts().filter(a => !a.confirmed && a.line !== 'pendente').map(a => ({code:a.code,line:a.line}));
+    if (!items.length) return;
+    $('confirmSuggestions').disabled = true;
+    try { for (let i=0;i<items.length;i+=500) await saveMapping(items.slice(i,i+500)); toast('Sugestões exibidas confirmadas. Contas sem categoria continuam pendentes.'); }
+    catch(x) { renderMap(); toast(x.message,true); }
+  };
   $('btnMap').onclick = () => { $('mapQ').value = ''; renderMap(); $('dlgMap').showModal(); };
   $('mapQ').oninput = renderMap;
 
@@ -258,13 +294,44 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
   function openBal() { $('balStatus').textContent = ''; $('balStatus').className = ''; $('dlgBal').showModal(); renderBalList(); }
   $('btnBal').onclick = openBal;
+  function soulConfirmar(meta, expected) {
+    return new Promise(resolve => {
+      const dialog = $('dlgSoulMV');
+      $('soulResumo').textContent = `No PDF: ${meta.company_detected || 'não identificado'}\nNo cadastro: ${expected.name} · CNPJ ${expected.cnpj}\nOrigem: ${meta.source_system} · Plano ${meta.source_plan || 'não informado'}\nPeríodo: ${meta.start} a ${meta.end} · Escopo: ${meta.scope}\nContas: ${meta.count} (analíticas: ${meta.analytic})\nResultado do relatório: R$ ${meta.result_report}\nDébitos totais: R$ ${meta.groups_debit} · Créditos totais: R$ ${meta.groups_credit}`;
+      $('soulAviso').textContent = (meta.warnings || []).join('\n');
+      $('soulCnpj').value = '';
+      $('soulEscopo').checked = false;
+      let settled = false;
+      const finish = value => { if (settled) return; settled = true; dialog.close(); resolve(value); };
+      const done = e => { e.preventDefault(); const c = $('soulCnpj').value.replace(/\D/g, '');
+        if (c !== String(expected.cnpj).replace(/\D/g,'')) { $('soulAviso').textContent = 'O CNPJ digitado não corresponde à empresa cadastrada. Verifique antes de importar.'; return; }
+        if (!$('soulEscopo').checked) { $('soulAviso').textContent = 'Confirme expressamente a empresa e a origem consolidada.'; return; }
+        finish(c);
+      };
+      const cancel = () => finish(null);
+      $('soulSalvar').onclick = done;
+      $('soulCancelar').onclick = cancel;
+      dialog.oncancel = e => { e.preventDefault(); cancel(); };
+      dialog.showModal();
+    });
+  }
   async function upload(file) {
     const em = $('balStatus'); em.className = ''; em.textContent = `Lendo "${file.name}"…`;
     try {
-      const f = new FormData(); f.append('file', file);
-      const r = await api('/api/v5/company/' + enc(S.cid) + '/audit', { method: 'POST', body: f });
+      const endpoint = '/api/v5/company/' + enc(S.cid) + '/audit';
+      const preview = new FormData(); preview.append('file',file); preview.append('action','preview');
+      // Domínio conserva o comportamento anterior; SoulMV exige prévia e confirmação.
+      let r = await api(endpoint, {method:'POST',body:preview});
+      if (r.preview && r.metadata && r.metadata.source_system === 'SOULMV') {
+        const cnpj = await soulConfirmar(r.metadata, r.company);
+        if (!cnpj) { em.textContent = 'Importação cancelada. Nada foi salvo.'; return; }
+        em.textContent = 'Salvando Balancete SOULMV confirmado…';
+        const form = new FormData(); form.append('file',file); form.append('confirmed_hash',r.sha256);
+        form.append('confirmed_cnpj',cnpj); form.append('confirm_scope','true');
+        r = await api(endpoint,{method:'POST',body:form});
+      }
       const m = r.metadata || {};
-      em.textContent = `Importado: ${m.start} a ${m.end}, ${m.count} contas.`;
+      em.textContent = `${r.duplicate ? 'Já importado' : 'Importado'}: ${m.start} a ${m.end}, ${m.count} contas${m.source_system === 'SOULMV' ? ' · SOULMV' : ''}.`;
       S.base = ''; S.comp = ''; await renderBalList(); await load();
     } catch (x) { em.className = 'err'; em.textContent = x.message; }
   }
@@ -273,8 +340,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
-  $('btnPrint').onclick = () => { if (S.doc === 'bp' && S.bp) { window.print(); return; } if (S.d && S.d.statement && S.d.complete) window.print(); else toast(S.d && S.d.statement ? 'DRE incompleta: importe o Balancete com todos os grupos de resultado.' : 'Importe um Balancete primeiro.', true); };
-  $('btnXlsx').addEventListener('click', e => { if (S.doc !== 'bp' && !$('btnXlsx').getAttribute('href')) { e.preventDefault(); toast('DRE incompleta: o Excel só é gerado com receitas e custos/despesas do período.', true); } });
+  $('btnPrint').onclick = () => { if (S.doc === 'bp' && S.bp) { window.print(); return; } if (S.d && S.d.statement && S.d.complete) window.print(); else toast(S.d && S.d.statement ? 'Revise os avisos da DRE e as classificações pendentes antes de emitir.' : 'Importe um Balancete primeiro.', true); };
+  $('btnXlsx').addEventListener('click', e => { if (S.doc !== 'bp' && !$('btnXlsx').getAttribute('href')) { e.preventDefault(); toast('Revise os avisos da DRE e as classificações pendentes antes de exportar.', true); } });
 
   boot().catch(e => showEmpty('O Saldovera não respondeu', esc(e.message)));
 })();

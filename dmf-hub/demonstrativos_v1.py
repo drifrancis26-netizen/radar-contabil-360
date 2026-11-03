@@ -30,9 +30,11 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
 import hub_api
+import dre_cpc51_v319 as CPC51
 from hub_api import _db, _local
 from hub_setup import only, company_record
 from hub_v08 import ensure_plan
+from hub_setup import make_tables, company_record
 
 router = APIRouter(prefix='/api/v13')
 Z = Decimal(0)
@@ -162,7 +164,7 @@ def tipo_periodo(ini, fim):
 def _schema(db):
     from hub_v1 import tables
     from hub_v08 import _movement_table
-    tables(db); _movement_table(db)
+    tables(db); _movement_table(db); CPC51.schema(db)
     db.execute('''CREATE TABLE IF NOT EXISTS dre_map_v1 (company_id TEXT NOT NULL, code TEXT NOT NULL, line TEXT NOT NULL,
         updated_at TEXT NOT NULL, PRIMARY KEY(company_id,code))''')
     db.execute('''CREATE TABLE IF NOT EXISTS dre_settings_v1 (company_id TEXT PRIMARY KEY, settings_json TEXT NOT NULL, updated_at TEXT NOT NULL)''')
@@ -173,9 +175,16 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _plan_active_or_empty(cid):
+    # Um Balancete SOULMV auto-descritivo pode gerar DRE sem Plano Domínio.
+    with _db() as db:
+        make_tables(db); company_record(db,cid)
+        v=db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1',(cid,)).fetchone()
+    return v[0] if v else '__SEM_PLANO_DOMINIO__'
+
 def _balancetes(db, cid, version):
     out = []
-    for rid, fn, js, at in db.execute("SELECT id,filename,result_json,created_at FROM analysis_v1 WHERE company_id=? AND plan_version=? AND kind='balancete' ORDER BY created_at DESC", (cid, version)):
+    for rid, fn, js, at in db.execute("SELECT id,filename,result_json,created_at FROM analysis_v1 WHERE company_id=? AND (plan_version=? OR plan_version LIKE 'SOULMV:%') AND kind='balancete' ORDER BY created_at DESC", (cid, version)):
         d = json.loads(js); m = d.get('metadata') or {}
         out.append({'id': rid, 'filename': fn, 'start': m.get('start'), 'end': m.get('end'), 'count': m.get('count') or len(d.get('rows') or []),
                     'saved_at': at, 'label': tipo_periodo(m.get('start'), m.get('end')), '_data': d})
@@ -235,10 +244,11 @@ def montar(registro, mapa):
     # conferência: resultado pelos grupos (sintéticas do Balancete) × soma das analíticas
     pelo_grupo = sum((-(tops[g]['debit'] - tops[g]['credit']) for g in grupos if tops[g]['debit'] is not None and tops[g]['credit'] is not None), Z)
     total = sum(soma.values(), Z)
+    fonte = (registro.get('metadata') or {}).get('source_system')
     for l in orfas[:5]:
         avisos.append(f'A conta analítica {l["cls"]} {l["desc"]} (código {l["code"]}) está fora da hierarquia do plano: o grupo '
-                      f'{l["cls"].rsplit(".", 1)[0]} não existe. A Domínio a imprime sob outro grupo; o Saldovera conta só a analítica. '
-                      'Corrija a classificação no plano de contas da Domínio.')
+                      f'{l["cls"].rsplit(".", 1)[0]} não existe. O Saldovera conta só a analítica. '
+                      + ('Revise o plano SOULMV.' if fonte == 'SOULMV' else 'Corrija a classificação no plano de contas da Domínio.'))
     # encerramento do exercício (zeramento) dentro do período: receitas e despesas se anulam
     for g in grupos:
         t = tops[g]
@@ -310,7 +320,11 @@ def _ctx(db, cid, version, bal_id, cmp_id):
     comp = next((b for b in bals if b['id'] == cmp_id), None) if cmp_id else None
     if comp and comp['id'] == base['id']:
         comp = None
-    mapa = dict(db.execute('SELECT code,line FROM dre_map_v1 WHERE company_id=?', (cid,)).fetchall())
+    todas = dict(db.execute('SELECT code,line FROM dre_map_v1 WHERE company_id=?', (cid,)).fetchall())
+    origem = (base['_data'].get('metadata') or {}).get('source_system')
+    prefixo = 'SOULMV:'+str((base['_data'].get('metadata') or {}).get('source_plan') or 'SEM_PLANO')+':'
+    mapa = {k[len(prefixo):]:v for k,v in todas.items() if k.startswith(prefixo)} if origem=='SOULMV' else {k:v for k,v in todas.items() if not k.startswith('SOULMV:')}
+    if comp and (comp['_data'].get('metadata') or {}).get('source_system') != origem:comp=None
     return base, comp, mapa, bals
 
 
@@ -348,8 +362,10 @@ def _escolher_comparacao(base, bals, compare, so_fim=False):
 
 
 @router.get('/company/{company_id}/dre')
-def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
-    _local(req, False); cid = only(company_id); version = ensure_plan(cid)['version_id']
+def dre(company_id: str, req: Request, balancete: str = '', compare: str = '', modelo: str = 'classico', perfil: str = 'geral'):
+    _local(req, False); cid = only(company_id); version = _plan_active_or_empty(cid)
+    if modelo not in ('classico', 'cpc51') or perfil not in ('geral', 'item73'):
+        raise HTTPException(422, 'Modelo ou perfil da DRE inválido')
     with _db() as db:
         _schema(db)
         cnpj, nome = company_record(db, cid)
@@ -358,9 +374,39 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
     lista = [{k: v for k, v in b.items() if k != '_data'} for b in bals]
     if not base:
         return {'company': {'name': nome, 'cnpj': cnpj}, 'balancetes': lista, 'statement': None, 'settings': json.loads(st[0]) if st else {}}
-    comp, regra, sugerido = _escolher_comparacao(base, bals, compare)
+    mesma_origem = [b for b in bals if CPC51.source_key(b['_data'], version) == CPC51.source_key(base['_data'], version)]
+    comp, regra, sugerido = _escolher_comparacao(base, mesma_origem, compare)
+    if compare not in ('', 'auto', 'nenhum', 'inicio', base['id']) and comp is None:
+        raise HTTPException(422, 'Comparativo não pertence à mesma empresa, origem e plano do período atual')
     mb = montar(base['_data'], mapa)
     mc = montar(comp['_data'], mapa) if comp else None
+    if modelo == 'cpc51':
+        with _db() as db:
+            mapping = dict(db.execute('SELECT code,line FROM dre_map_cpc51_v319 WHERE company_id=? AND source_key=?',
+                           (cid, CPC51.source_key(base['_data'], version, perfil))).fetchall())
+        cb = CPC51.classificar(mb, mapping)
+        cc = CPC51.classificar(mc, mapping) if mc else None
+        contas51 = CPC51.contas_comparadas(cb, cc)
+        pendentes = sum(not a['confirmed'] for a in contas51)
+        complete = mb['complete'] and mb['check']['ok'] and (mc['complete'] and mc['check']['ok'] if mc else True)
+        warnings = mb['warnings'] + (base['_data'].get('metadata') or {}).get('warnings', [])
+        if mc: warnings += ['Período comparado: ' + w for w in mc['warnings']]
+        if pendentes: warnings.insert(0, f'Revise e confirme a classificação CPC 51 de {pendentes} conta(s), incluindo o comparativo. Impressão e Excel aguardam essa revisão.')
+        return {
+            'company': {'name': nome, 'cnpj': cnpj}, 'balancetes': lista,
+            'base': {k: v for k, v in base.items() if k != '_data'},
+            'compare': {k: v for k, v in comp.items() if k != '_data'} if comp else None,
+            'compare_rule': regra, 'compare_suggest': sugerido['id'] if sugerido else None,
+            'statement': CPC51.demonstracao(cb, cc, perfil), 'accounts': contas51,
+            'lines': [{'key': k, 'label': r, 'effect': e, 'category': CPC51.CATEGORIAS[cat]} for k, r, e, cat in CPC51.LINHAS],
+            'complete': complete and not pendentes, 'data_complete': complete, 'coverage': mb['coverage'],
+            'mapping_pending_count': pendentes, 'modelo': modelo, 'perfil': perfil, 'model_note': CPC51.AVISO,
+            'check': {'ok': mb['check']['ok'] and mb['complete'], 'by_groups': _s(mb['check']['by_groups']),
+                      'by_accounts': _s(mb['check']['by_accounts']), 'groups': mb['groups']},
+            'warnings': warnings, 'source_system': (base['_data'].get('metadata') or {}).get('source_system', 'DOMINIO'),
+            'preliminary': (base['_data'].get('metadata') or {}).get('source_system') == 'SOULMV',
+            'settings': json.loads(st[0]) if st else {},
+        }
     linhas = demonstracao(mb, mc)
     contas = [{**c, 'effect': _s(c['effect'])} for c in mb['accounts']]
     if mc:
@@ -373,9 +419,11 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = ''):
         'compare_rule': regra, 'compare_suggest': sugerido['id'] if sugerido else None,
         'statement': linhas, 'accounts': contas,
         'lines': [{'key': k, 'label': r, 'effect': e} for k, r, e, _ in LINHAS],
-        'complete': mb['complete'] and (mc['complete'] if mc else True), 'coverage': mb['coverage'],
+        'complete': mb['complete'] and mb['check']['ok'] and (mc['complete'] and mc['check']['ok'] if mc else True), 'coverage': mb['coverage'],
         'check': {'ok': mb['check']['ok'] and mb['complete'], 'by_groups': _s(mb['check']['by_groups']), 'by_accounts': _s(mb['check']['by_accounts']), 'groups': mb['groups']},
-        'warnings': mb['warnings'] + ([f'Período comparado: {w}' for w in mc['warnings']] if mc else []),
+        'warnings': mb['warnings'] + (base['_data'].get('metadata') or {}).get('warnings',[]) + ([f'Período comparado: {w}' for w in mc['warnings']] if mc else []),
+        'source_system': (base['_data'].get('metadata') or {}).get('source_system','DOMINIO'),
+        'preliminary': (base['_data'].get('metadata') or {}).get('source_system')=='SOULMV',
         'settings': json.loads(st[0]) if st else {},
     }
 
@@ -440,7 +488,7 @@ def balanco(registro, nivel=3, anterior=None):
 
 @router.get('/company/{company_id}/balanco')
 def balanco_rota(company_id: str, req: Request, balancete: str = '', nivel: int = 3, compare: str = ''):
-    _local(req, False); cid = only(company_id); version = ensure_plan(cid)['version_id']
+    _local(req, False); cid = only(company_id); version = _plan_active_or_empty(cid)
     nivel = max(1, min(int(nivel), 6))
     with _db() as db:
         _schema(db)
@@ -535,13 +583,25 @@ def balanco_xlsx(company_id: str, req: Request, balancete: str = '', nivel: int 
 async def dre_map(company_id: str, req: Request):
     _local(req); cid = only(company_id)
     obj = await req.json()
+    if obj.get('modelo') == 'cpc51':
+        return _salvar_mapa_cpc51(cid, obj)
+    if obj.get('modelo', 'classico') != 'classico':
+        raise HTTPException(422, 'Modelo da DRE inválido')
     itens = obj.get('items') if isinstance(obj.get('items'), list) else [obj]
+    bal_id=str(obj.get('balancete') or '')
+    with _db() as db:
+        source=db.execute("SELECT result_json FROM analysis_v1 WHERE company_id=? AND id=? AND kind='balancete'",(cid,bal_id)).fetchone() if bal_id else None
+    source_meta=(json.loads(source[0]).get('metadata') or {}) if source else {}
+    soulmv=source_meta.get('source_system')=='SOULMV'
+    prefixo='SOULMV:'+str(source_meta.get('source_plan') or 'SEM_PLANO')+':'
     if not 1 <= len(itens) <= 500:
         raise HTTPException(422, 'Informe de 1 a 500 contas')
     with _db() as db:
         _schema(db)
         for it in itens:
-            code = re.sub(r'\D', '', str(it.get('code') or ''))
+            original=str(it.get('code') or '')
+            code = (prefixo+original) if soulmv and re.fullmatch(r'\d+(?:\.\d+){0,9}',original) else re.sub(r'\D','',original) if not soulmv else ''
+            if '.' in original and not soulmv:raise HTTPException(409,'Selecione o Balancete SOULMV antes de mapear contas por classificação.')
             line = str(it.get('line') or '')
             if not code:
                 raise HTTPException(422, 'Conta inválida')
@@ -552,6 +612,43 @@ async def dre_map(company_id: str, req: Request):
             else:
                 db.execute('DELETE FROM dre_map_v1 WHERE company_id=? AND code=?', (cid, code))
     return {'saved': len(itens)}
+
+
+def _salvar_mapa_cpc51(cid, obj):
+    version = _plan_active_or_empty(cid)
+    perfil = obj.get('perfil', 'geral')
+    if perfil not in ('geral', 'item73'):
+        raise HTTPException(422, 'Perfil CPC 51 inválido')
+    with _db() as db:
+        _schema(db); company_record(db, cid)
+        bals = _balancetes(db, cid, version)
+        base = next((b for b in bals if b['id'] == obj.get('balancete')), None)
+        if not base:
+            raise HTTPException(422, 'Selecione um balancete desta empresa antes de classificar')
+        key = CPC51.source_key(base['_data'], version, perfil)
+        comp_id = obj.get('compare')
+        comp = next((b for b in bals if b['id'] == comp_id and CPC51.source_key(b['_data'], version, perfil) == key), None)
+        if comp_id and comp_id not in ('nenhum', base['id']) and not comp:
+            raise HTTPException(422, 'Comparativo de outra origem ou empresa')
+        valid = {a['code'] for b in [base, comp] if b for a in montar(b['_data'], {})['accounts']}
+        itens = obj.get('items') if isinstance(obj.get('items'), list) else [obj]
+        if not 1 <= len(itens) <= 500:
+            raise HTTPException(422, 'Informe de 1 a 500 contas')
+        # Valida o lote inteiro antes de gravar. A classificação clássica permanece intacta.
+        checked = []
+        for item in itens:
+            code, line = str(item.get('code') or ''), str(item.get('line') or '')
+            if code not in valid or (line and line not in CPC51.CHAVES):
+                raise HTTPException(422, 'Conta ou linha CPC 51 inválida para os períodos selecionados')
+            checked.append((code, line))
+        for code, line in checked:
+            if line:
+                db.execute('INSERT OR REPLACE INTO dre_map_cpc51_v319 VALUES (?,?,?,?,?)', (cid, key, code, line, _now()))
+            else:
+                db.execute('DELETE FROM dre_map_cpc51_v319 WHERE company_id=? AND source_key=? AND code=?', (cid, key, code))
+        db.execute('INSERT INTO reports_audit_v1 VALUES (?,?,?,?)', (cid, 'dre_cpc51_classificacao',
+                   json.dumps({'source_key': key, 'balancete': base['id'], 'items': checked}, ensure_ascii=False), _now()))
+    return {'saved': len(checked)}
 
 
 @router.post('/company/{company_id}/dre/settings')
@@ -566,12 +663,12 @@ async def dre_settings(company_id: str, req: Request):
 
 
 @router.get('/company/{company_id}/dre.xlsx')
-def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = ''):
-    d = dre(company_id, req, balancete, compare)
+def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = '', modelo: str = 'classico', perfil: str = 'geral'):
+    d = dre(company_id, req, balancete, compare, modelo, perfil)
     if not d.get('statement'):
         raise HTTPException(409, 'Importe um Balancete para montar a DRE')
     if not d.get('complete'):
-        raise HTTPException(409, 'DRE incompleta: o Balancete não traz receitas e custos/despesas do período. Nada foi exportado.')
+        raise HTTPException(409, 'DRE não liberada: revise a cobertura do balancete, a conferência dos totais e as classificações CPC 51 pendentes. Nada foi exportado.')
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -587,8 +684,13 @@ def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = 
     for row, txt, font in ((1, d['company']['name'], F(14, True)), (2, f'CNPJ {cn[:2]}.{cn[2:5]}.{cn[5:8]}/{cn[8:12]}-{cn[12:]}', F(9, color=suave)),
                            (4, 'Demonstração do Resultado do Exercício', F(13, True)),
                            (5, f'{b["label"]} · {b["start"]} a {b["end"]}' + (f' · comparado com {c["start"]} a {c["end"]}' if c else ''), F(10)),
-                           (6, 'Valores expressos em reais (R$)', F(9, italic=True, color=suave))):
+                           (6, 'Valores expressos em reais (R$)' + (' · Modelo CPC 51' + (' · Exceção do item 73' if perfil == 'item73' else '') if modelo == 'cpc51' else ''), F(9, italic=True, color=suave))):
         ws.merge_cells(f'A{row}:{last}{row}'); x = ws.cell(row, 1, txt); x.font = font; x.alignment = Alignment(horizontal='center')
+    if d.get('preliminary'):
+        ws.merge_cells(f'A7:{last}7')
+        v=ws.cell(7,1,'DRE PRELIMINAR — SOULMV: saldo total a conferir, contas incompletas ou sem vínculo com o plano devem ser revisadas antes da emissão oficial.')
+        v.font=F(9,True,'9D3C17');v.alignment=Alignment(horizontal='center',wrap_text=True)
+        ws.row_dimensions[7].height=29
     H = 8
     for j, h in enumerate(head, 1):
         x = ws.cell(H, j, h); x.font = F(9.5, True, 'FFFFFF'); x.fill = PatternFill('solid', fgColor=tinta)
@@ -612,6 +714,10 @@ def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = 
         r += 1
     ws.column_dimensions['A'].width = 56
     for col in 'BCDEF': ws.column_dimensions[col].width = 20 if col in 'BD' else 9
+    if modelo == 'cpc51':
+        r += 1; ws.merge_cells(f'A{r}:{last}{r}')
+        note = ws.cell(r, 1, CPC51.AVISO); note.font = F(9, color=suave); note.alignment = Alignment(wrap_text=True)
+        ws.row_dimensions[r].height = 60
     # data e assinaturas, como no documento impresso
     st = d.get('settings') or {}
     from datetime import date as _date
@@ -660,7 +766,7 @@ def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = 
     w2.page_setup.orientation = 'landscape'; w2.page_setup.fitToWidth = 1; w2.page_setup.fitToHeight = 0; w2.sheet_properties.pageSetUpPr.fitToPage = True
     w2.print_title_rows = '4:4'
     buf = io.BytesIO(); wb.save(buf)
-    nome = f'DRE_{d["company"]["cnpj"]}_{b["start"].replace("/", "")}_{b["end"].replace("/", "")}.xlsx'
+    nome = f'DRE_{"CPC51_" if modelo == "cpc51" else ""}{d["company"]["cnpj"]}_{b["start"].replace("/", "")}_{b["end"].replace("/", "")}.xlsx'
     return Response(buf.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                     headers={'Content-Disposition': f'attachment; filename="{nome}"'})
 
@@ -669,7 +775,7 @@ def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = 
 
 @router.get('/company/{company_id}/reports')
 def reports(company_id: str, req: Request):
-    _local(req, False); cid = only(company_id); version = ensure_plan(cid)['version_id']
+    _local(req, False); cid = only(company_id); version = _plan_active_or_empty(cid)
     with _db() as db:
         _schema(db)
         bals = [{k: v for k, v in b.items() if k != '_data'} for b in _balancetes(db, cid, version)]
@@ -685,7 +791,7 @@ def reports(company_id: str, req: Request):
 def delete_report(company_id: str, kind: str, report_id: str, req: Request):
     """Exclui o resultado importado (o Radar e a DRE passam a usar o anterior, se houver).
     O arquivo original só é apagado quando nenhum outro registro da empresa o usa."""
-    _local(req); cid = only(company_id); version = ensure_plan(cid)['version_id']
+    _local(req); cid = only(company_id); version = _plan_active_or_empty(cid)
     with _db() as db:
         _schema(db)
         if kind == 'balancete':

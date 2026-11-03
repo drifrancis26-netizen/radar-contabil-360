@@ -153,3 +153,10 @@ table.st.bp tr.final td{padding-top:10px}
 .sheet{min-width:0;overflow-x:auto}
 @media (max-width:640px){.sh-brand{flex-wrap:wrap}}
 @media (max-width:1100px){.d-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* v3.0.19 — modelo CPC 51 e revisão explícita */
+#cpcOptions{display:grid;gap:10px;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)}
+#cpcOptions[hidden],.map-review[hidden]{display:none}
+.map-review{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0;font-size:13px}
+.map td .btn{margin-top:6px}.map select{max-width:100%}
+.sh-model-note{font:10px/1.5 var(--sans,Arial,sans-serif);color:var(--muted);margin:20px 0;break-inside:avoid}

@@ -241,9 +241,20 @@ tr.sit-analise .cb-sit{border-color:var(--accent);color:var(--accent-ink)}
 .cb-ev:hover{text-decoration:underline}
 .cb-ev.ok{color:var(--pos)}
 .cb-usar{font-size:var(--fs-xs);padding:2px 0}
-.cb-obs{border:0;background:none;padding:0;color:var(--muted);font:inherit;font-size:var(--fs-xs);cursor:pointer;text-align:left;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb-obs{border:0;background:none;padding:0;color:var(--muted);font:inherit;font-size:var(--fs-xs);cursor:pointer;text-align:left;width:100%;max-width:360px;min-width:180px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 .cb-obs.tem{color:var(--ink-2)}
 .cb-obs:hover{color:var(--brand);text-decoration:underline}
 .cb-nada{padding:28px 12px!important;color:var(--muted);text-align:center}
 @media (max-width:760px){.cb-tab td:nth-child(4),.cb-tab th:nth-child(4){display:none}}
 .top-actions [hidden],.cb [hidden]{display:none!important}
+
+/* v3.0.19 — observação integral, sem reticências */
+.cb-obs-cell{width:25%;min-width:220px}.cb-obs:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
+.cb-obs-dialog{width:min(640px,calc(100vw - 32px));max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:26px;background:var(--surface);color:var(--ink)}
+.cb-obs-dialog::backdrop{background:rgba(20,30,40,.45)}
+.cb-obs-dialog h2{margin:0 0 10px}.cb-obs-dialog p{overflow-wrap:anywhere}
+.cb-obs-label{display:block;font-weight:600;margin:20px 0 8px}
+.cb-obs-dialog textarea{box-sizing:border-box;width:100%;min-height:180px;resize:vertical;border:1px solid var(--line-strong);border-radius:8px;padding:12px;font:inherit;line-height:1.6;color:var(--ink);background:var(--surface);white-space:pre-wrap}
+.cb-obs-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+#cbObsError{color:var(--neg)}
+@media(max-width:760px){.cb-obs-dialog{padding:18px}.cb-obs-cell{min-width:210px}}

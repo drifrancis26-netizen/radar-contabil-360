@@ -131,7 +131,9 @@ async def marcar(company_id: str, req: Request):
         raise HTTPException(422, 'Situação inválida')
     if not contas or len(contas) > 2000 or not all(re.fullmatch(r'[0-9A-Za-z.\-]{1,30}', c) for c in contas):
         raise HTTPException(422, 'Conta inválida')
-    obs = str(o.get('obs') or '').strip()[:500]
+    obs = str(o.get('obs') or '').strip()
+    if len(obs) > 500:
+        raise HTTPException(422, 'A observação deve ter até 500 caracteres. O texto não foi salvo nem cortado.')
     quem, agora = _quem(req), datetime.now(timezone.utc).isoformat(timespec='seconds')
     with _db() as db:
         _schema(db)
@@ -145,3 +147,65 @@ async def marcar(company_id: str, req: Request):
         # voltar a "pendente" sem observação = sem marcação
         db.execute("DELETE FROM contas_balancete_v301 WHERE company_id=? AND fim=? AND situacao='pendente' AND obs=''", (cid, fim))
     return {'ok': True, 'contas': len(contas), 'situacao': situacao, 'por': quem, 'em': agora}
+
+
+@router.get('/company/{company_id}/contas-balancete.xlsx')
+def exportar_excel(company_id: str, req: Request, balancete: str = '', grupo: str = 'patr',
+                   situacao: str = '', q: str = '', com_saldo: bool = True):
+    """Exporta exatamente o recorte consultado, incluindo observações completas."""
+    import io
+    import unicodedata
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from fastapi.responses import StreamingResponse
+    if grupo not in ('patr', 'todas') or (situacao and situacao not in SITUACOES):
+        raise HTTPException(422, 'Filtro de contas inválido')
+    data = listar(company_id, req, balancete)
+    if not data.get('base'):
+        raise HTTPException(409, 'Importe um balancete antes de exportar')
+    if balancete and data['base']['id'] != balancete:
+        raise HTTPException(422, 'Balancete não pertence à empresa selecionada')
+    def normalizar(s):
+        return ''.join(c for c in unicodedata.normalize('NFD', str(s).lower()) if not unicodedata.combining(c))
+    termos = normalizar(q).split()
+    rows = [c for c in data['contas']
+            if (grupo == 'todas' or re.match(r'^[12](\.|$)', c['classificacao']))
+            and (not situacao or c['situacao'] == situacao)
+            and (not com_saldo or any(Decimal(c[k]) != 0 for k in ('saldo', 'debito', 'credito')))
+            and all(t in normalizar(' '.join(str(c.get(k) or '') for k in ('classificacao', 'codigo', 'descricao', 'obs'))) for t in termos)]
+    nomes = {'pendente':'Pendente', 'analise':'Em análise', 'conciliada':'Conciliada', 'nao_aplica':'Não se aplica'}
+    with _db() as db:
+        cnpj, nome = company_record(db, only(company_id))
+    # Textos vindos de documentos/anotações nunca viram fórmulas do Excel.
+    def texto(v):
+        s = str(v or '')
+        return "'" + s if s.lstrip().startswith(('=', '+', '-', '@')) else s
+    wb = Workbook(); ws = wb.active; ws.title = 'Contas do balancete'
+    ws.append(['CONTAS DO BALANCETE'])
+    ws.append([texto(nome), texto(cnpj)])
+    ws.append(['Período', data['base']['start'] + ' a ' + data['base']['end']])
+    ws.append(['Filtros', ('Patrimoniais' if grupo == 'patr' else 'Todas as contas') + ' | ' + nomes.get(situacao, 'Todas as situações') + ' | ' + ('Só com saldo ou movimento' if com_saldo else 'Inclui contas sem movimento')])
+    ws.append(['Busca', texto(q), 'Contas exportadas', len(rows)])
+    ws.append(['Código', 'Classificação', 'Conta', 'Saldo final (R$)', 'Evidência', 'Situação', 'Observação completa', 'Alterado por', 'Data/hora da alteração (UTC)'])
+    for c in rows:
+        ws.append([texto(c['codigo']), texto(c['classificacao']), texto(c['descricao']), float(Decimal(c['saldo'])),
+                   texto((c.get('evidencia') or {}).get('texto')), nomes[c['situacao']], texto(c['obs']), texto(c['por']), texto(c['em'])])
+        n = ws.max_row
+        ws.cell(n, 4).number_format = '#,##0.00;[Red](#,##0.00)'
+        for cell in ws[n]: cell.alignment = Alignment(vertical='top', wrap_text=True)
+        ws.row_dimensions[n].height = min(300, max(32, 15 * (len(c['obs']) // 65 + c['obs'].count('\n') + 2)))
+    for cell in ws[6]:
+        cell.font = Font(color='FFFFFF', bold=True)
+        cell.fill = PatternFill('solid', fgColor='103C46')
+        cell.alignment = Alignment(wrap_text=True, vertical='center')
+    for col, width in zip('ABCDEFGHI', [16, 22, 42, 20, 48, 20, 75, 28, 29]): ws.column_dimensions[col].width = width
+    ws.row_dimensions[6].height = 32
+    ws.freeze_panes = 'D7'; ws.auto_filter.ref = f'A6:I{max(6, ws.max_row)}'
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.orientation = 'landscape'; ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 0
+    ws.print_title_rows = '1:6'
+    out = io.BytesIO(); wb.save(out); out.seek(0)
+    filename = 'Contas_balancete_' + only(company_id) + '_' + data['base']['end'].replace('/', '') + '.xlsx'
+    return StreamingResponse(out, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                             headers={'Content-Disposition': f'attachment; filename="{filename}"'})

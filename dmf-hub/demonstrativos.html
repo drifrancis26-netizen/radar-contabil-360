@@ -32,6 +32,12 @@
       <article class="sheet" id="sheet" aria-label="Demonstração do Resultado do Exercício"></article>
       <aside class="side" aria-label="Opções">
         <section class="s-box">
+          <label class="fld dre-only">Modelo da DRE<select id="selModelo"><option value="classico">Atual · CPC 26 / Lei 6.404</option><option value="cpc51">Novo · CPC 51</option></select></label>
+          <div id="cpcOptions" hidden>
+            <label class="fld">Perfil de apresentação<select id="selPerfil"><option value="geral">Geral · três subtotais do item 69</option><option value="item73">Exceção do item 73 · financiamento a clientes</option></select></label>
+            <p class="muted small">CPC 51: aplicação da CVM a exercícios iniciados a partir de 2027. Revise as categorias conforme a atividade principal. O perfil do item 73 só se aplica à política do item 65(a)(ii).</p>
+            <a class="small" href="https://conteudo.cvm.gov.br/legislacao/resolucoes/resol237.html" target="_blank" rel="noopener">Consultar a norma</a>
+          </div>
           <label class="fld">Balancete do período<select id="selBase"></select></label>
           <label class="fld">Comparar com<select id="selComp"></select><small class="comp-hint" id="compHint"></small></label>
           <label class="fld bp-only" hidden>Detalhe<select id="selNivel"><option value="2">Grupos (circulante, não circulante, PL)</option><option value="3" selected>Subgrupos</option><option value="4">Contas sintéticas</option><option value="5">Até as analíticas</option></select></label>
@@ -67,16 +73,27 @@
   <form method="dialog">
     <h2 id="balT">Balancetes</h2>
     <p class="muted">Importe o Balancete do período que a DRE vai demonstrar: um mês, um trimestre, o semestre, o ano ou qualquer intervalo. Gere o Balancete <b>sem o encerramento</b> das contas de resultado.</p>
-    <label class="drop" id="balDrop"><input type="file" accept=".pdf,.xlsx,.csv" id="balFile"><b>Importar Balancete</b><span>PDF da Domínio, XLSX ou CSV</span><em id="balStatus"></em></label>
+    <label class="drop" id="balDrop"><input type="file" accept=".pdf,.xlsx,.csv" id="balFile"><b>Importar Balancete</b><span>PDF Domínio ou SoulMV, XLSX ou CSV</span><em id="balStatus"></em></label>
     <ul class="rep-list" id="balList"></ul>
     <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
   </form>
 </dialog>
 
+<dialog id="dlgSoulMV" class="dialog wide" aria-labelledby="soulT">
+  <h2 id="soulT">Validar Balancete SOULMV</h2>
+  <p class="muted">O arquivo não informa CNPJ. Confira o nome e a competência detectados e digite o CNPJ da empresa selecionada para aprovar o vínculo. Nenhum dado é salvo antes da confirmação.</p>
+  <div id="soulResumo" style="white-space:pre-line;margin:12px 0;line-height:1.65"></div>
+  <label class="fld">CNPJ da empresa cadastrada<input id="soulCnpj" type="text" inputmode="numeric" placeholder="Digite o CNPJ para confirmar" autocomplete="off"></label>
+  <label style="display:flex;gap:10px;align-items:start;margin:12px 0"><input id="soulEscopo" type="checkbox"><span>Confirmo que o Balancete pertence à empresa selecionada e reconheço o escopo consolidado informado no relatório.</span></label>
+  <p id="soulAviso" role="status" style="color:#9D3C17;white-space:pre-wrap"></p>
+  <div class="dialog-actions"><button id="soulCancelar" type="button" class="btn ghost">Cancelar</button><button id="soulSalvar" type="button" class="btn primary">Confirmar e importar</button></div>
+</dialog>
+
 <dialog id="dlgMap" class="dialog wide" aria-labelledby="mapT">
   <form method="dialog">
     <h2 id="mapT">Classificação das contas na DRE</h2>
-    <p class="muted small">Contas com movimento no período escolhido. As marcadas "alterada" seguem a sua escolha; as demais, a regra pela hierarquia do plano.</p>
+    <p class="muted small" id="mapHelp">Contas com movimento no período escolhido. As marcadas "alterada" seguem a sua escolha; as demais, a regra pela hierarquia do plano.</p>
+    <div class="map-review" id="mapReview" hidden><span id="mapPending"></span><button type="button" class="btn ghost" id="confirmSuggestions">Confirmar sugestões exibidas</button></div>
     <input type="search" id="mapQ" class="map-q" placeholder="Buscar conta, código ou classificação">
     <div class="map-wrap"><table class="map"><thead><tr><th>Conta</th><th class="r">Valor</th><th>Linha da DRE</th></tr></thead><tbody id="mapRows"></tbody></table></div>
     <div class="dialog-actions"><button value="close" class="btn primary">Concluir</button></div>
