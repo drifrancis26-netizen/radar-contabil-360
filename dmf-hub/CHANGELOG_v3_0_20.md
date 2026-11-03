@@ -49,3 +49,12 @@ e esses arquivos não estão no Git.
   movimento; uma parte por conta de pagamento e mês, pelo mesmo lote do Extrato Analítico; caixa/dinheiro fica de fora;
   estorno negativo muda de lado com aviso; prova pelo líquido de Despesa/Receitas.
 - Suíte: 588 passaram, 29 pulados, 0 falhas.
+
+## v3.0.27 — Provisões do SPED Fiscal (`sped_provisao_v327.py`, tela `/provisao`)
+- Para fiscal feito em outra unidade: notas de ENTRADA do SPED Fiscal (C100/C190, C500/C590, D100/D190) viram provisões
+  (débito na conta do CFOP × crédito no fornecedor), no TXT de importação da Domínio (mesmo gerador validado da Conciliação).
+- Provas: 0000/9999, contagem do 9900, soma dos CFOPs = valor de cada documento; CNPJ do SPED = empresa aberta.
+- Regra por CFOP guardada por empresa (provisionar ou não lançar; conta de débito e, opcional, crédito); fornecedor por conta única
+  ou por CNPJ; ICMS/IPI recuperáveis separados (opcional); data de entrada ou emissão. CFOP sem regra ou conta não analítica bloqueia.
+- Canceladas/denegadas/inutilizadas e saídas ficam de fora. Excel de conferência e trilha de auditoria na exportação.
+- Suíte: 594 passaram, 29 pulados, 0 falhas.

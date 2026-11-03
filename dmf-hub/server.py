@@ -517,7 +517,13 @@ async def radar_page():
 
 # v1.2 — Demonstrativos contábeis (DRE a partir do Balancete) e gestão dos relatórios importados.
 from demonstrativos_v1 import router as demonstrativos_router
+from sped_provisao_v327 import router as sped_provisao_router
+app.include_router(sped_provisao_router)
 app.include_router(demonstrativos_router)
+
+@app.get("/provisao")
+async def provisao_page():
+    return FileResponse(ROOT/"provisao.html",media_type="text/html")
 
 @app.get("/demonstrativos")
 async def demonstrativos_page():

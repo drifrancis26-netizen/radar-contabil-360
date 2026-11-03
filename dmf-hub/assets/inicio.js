@@ -159,7 +159,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (u) state('fiscal', `<span class="dot ${div ? 'wait' : 'ok'}"></span>${div ? `<b>${plur(div, 'grupo', 'grupos')} com diferença</b>` : '<b>Tudo conciliado</b>'} · última conferência em ${esc(br(String(u.em || '').slice(0, 10)))}`);
       else state('fiscal', fx.homologado ? '<span class="dot wait"></span>Importar Resumo por Acumulador e Comparativo' : '<span class="dot"></span>Regras desta empresa ainda não configuradas');
     });
-    ['tConc', 'tRazao', 'tRadar', 'tDemo', 'tFiscal', 'tApur'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
+    ['tConc', 'tRazao', 'tRadar', 'tDemo', 'tProv', 'tFiscal', 'tApur'].forEach(id => { const a = $(id); if (a) a.href = a.getAttribute('href').split('?')[0] + q; });
     const rz = (razao && razao.contas) || [];
     if (rz.length) {
       const it = rz.reduce((s, c) => s + c.lancamentos, 0), ok = rz.reduce((s, c) => s + c.conciliados, 0);

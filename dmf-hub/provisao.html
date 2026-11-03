@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Provisões do SPED Fiscal · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/provisao.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="provisao"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Provisões do SPED Fiscal</h1>
+    <select id="selArq" aria-label="SPED importado"></select>
+    <div class="top-actions">
+      <label class="btn ghost">Importar SPED (.txt)<input type="file" id="fSped" accept=".txt" hidden></label>
+      <a class="btn ghost" id="btnXlsx" href="#" hidden>Excel de conferência</a>
+      <button type="button" class="btn primary" id="btnTxt" hidden>Gerar TXT da Domínio</button>
+    </div>
+  </header>
+  <main class="pv">
+    <section class="pv-box" id="vazio">
+      <h2>Notas de entrada do SPED viram provisões na contabilidade</h2>
+      <p>Para quando o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal.
+        Importe o SPED Fiscal (EFD ICMS/IPI, arquivo <b>.txt</b> transmitido, não o recibo .REC). Cada nota de entrada
+        vira débito na conta do CFOP (estoque, despesa, imobilizado...) e crédito no fornecedor.</p>
+      <p class="muted">O arquivo é conferido inteiro (contagem do bloco 9 e soma dos CFOPs de cada nota). O CNPJ precisa ser o da
+        empresa aberta. Notas canceladas, denegadas e saídas ficam de fora. Nada é lançado sem a sua regra por CFOP.</p>
+    </section>
+    <div id="corpo" hidden>
+      <section class="pv-box" id="cab"></section>
+      <section class="pv-box">
+        <h2>Configuração da empresa <span class="muted">(fica guardada)</span></h2>
+        <div class="pv-grid">
+          <label class="fld">Conta de fornecedores (crédito)<input id="cForn" list="contas" placeholder="Código ou nome da conta"></label>
+          <label class="fld">Data do lançamento<select id="cData"><option value="entrada">Data de entrada</option><option value="emissao">Data de emissão</option></select></label>
+          <label class="chk"><input type="checkbox" id="cSep"> Separar ICMS/IPI recuperáveis em conta própria</label>
+          <label class="fld sep">ICMS a recuperar<input id="cIcms" list="contas"></label>
+          <label class="fld sep">IPI a recuperar<input id="cIpi" list="contas"></label>
+        </div>
+        <details id="porForn"><summary>Conta de fornecedor por CNPJ (opcional: vazio usa a conta acima)</summary><div id="tForn"></div></details>
+      </section>
+      <section class="pv-box">
+        <h2>Regra por CFOP</h2>
+        <p class="muted">A sugestão é só orientação: escolha a ação e a conta. Crédito vazio = conta de fornecedores.</p>
+        <div class="tbl-wrap"><table class="tbl" id="tCfop"></table></div>
+        <div class="bar"><button type="button" class="btn primary" id="btnSalvar">Salvar regras e conferir</button><span id="salvo" class="muted"></span></div>
+      </section>
+      <section class="pv-box" id="previa"></section>
+    </div>
+  </main>
+</div>
+<datalist id="contas"></datalist>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/provisao.js"></script>
+</body>
+</html>
