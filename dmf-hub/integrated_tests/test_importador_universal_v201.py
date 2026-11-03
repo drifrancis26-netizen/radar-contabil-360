@@ -180,8 +180,11 @@ def test_bateria_84_casos(tmp_path):
     spec.loader.exec_module(aval)
     import math
     aval.math = math
-    (BATERIA / 'RELATORIOS').mkdir(exist_ok=True)
+    # v3.0.20: o relatório vai para a pasta temporária; antes cada execução regravava o arquivo versionado
+    # tests/fixtures_universais/RELATORIOS/resultado_avaliacao.json (o gabarito continua lido da bateria)
+    aval.BASE = tmp_path
+    (tmp_path / 'RELATORIOS').mkdir(exist_ok=True)
     codigo = aval.evaluate(str(saida))
-    rel = json.loads((BATERIA / 'RELATORIOS' / 'resultado_avaliacao.json').read_text(encoding='utf-8'))['resumo']
+    rel = json.loads((tmp_path / 'RELATORIOS' / 'resultado_avaliacao.json').read_text(encoding='utf-8'))['resumo']
     assert rel['falhas_criticas'] == 0, rel
     assert rel['aprovados'] == 84 and codigo == 0, rel
