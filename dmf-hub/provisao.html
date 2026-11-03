@@ -17,44 +17,34 @@
 <div class="page">
   <header class="topline">
     <h1 class="tl">Provisões do SPED Fiscal</h1>
-    <select id="selArq" aria-label="SPED importado"></select>
+    <select id="selArq" aria-label="SPED importado" hidden></select>
     <div class="top-actions">
       <label class="btn ghost">Importar SPED (.txt)<input type="file" id="fSped" accept=".txt" hidden></label>
       <a class="btn ghost" id="btnXlsx" href="#" hidden>Excel de conferência</a>
-      <button type="button" class="btn primary" id="btnTxt" hidden>Gerar TXT da Domínio</button>
+      <button type="button" class="btn primary" id="btnTxt" hidden disabled>Gerar TXT da Domínio</button>
     </div>
   </header>
-  <main class="pv">
-    <section class="pv-box" id="vazio">
-      <h2>Notas de entrada do SPED viram provisões na contabilidade</h2>
-      <p>Para quando o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal.
-        Importe o SPED Fiscal (EFD ICMS/IPI, arquivo <b>.txt</b> transmitido, não o recibo .REC). Cada nota de entrada
-        vira débito na conta do CFOP (estoque, despesa, imobilizado...) e crédito no fornecedor.</p>
-      <p class="muted">O arquivo é conferido inteiro (contagem do bloco 9 e soma dos CFOPs de cada nota). O CNPJ precisa ser o da
-        empresa aberta. Notas canceladas, denegadas e saídas ficam de fora. Nada é lançado sem a sua regra por CFOP.</p>
-    </section>
-    <div id="corpo" hidden>
-      <section class="pv-box" id="cab"></section>
-      <section class="pv-box">
-        <h2>Configuração da empresa <span class="muted">(fica guardada)</span></h2>
-        <div class="pv-grid">
-          <label class="fld">Conta de fornecedores (crédito)<input id="cForn" list="contas" placeholder="Código ou nome da conta"></label>
-          <label class="fld">Data do lançamento<select id="cData"><option value="entrada">Data de entrada</option><option value="emissao">Data de emissão</option></select></label>
-          <label class="chk"><input type="checkbox" id="cSep"> Separar ICMS/IPI recuperáveis em conta própria</label>
-          <label class="fld sep">ICMS a recuperar<input id="cIcms" list="contas"></label>
-          <label class="fld sep">IPI a recuperar<input id="cIpi" list="contas"></label>
-        </div>
-        <details id="porForn"><summary>Conta de fornecedor por CNPJ (opcional: vazio usa a conta acima)</summary><div id="tForn"></div></details>
-      </section>
-      <section class="pv-box">
-        <h2>Regra por CFOP</h2>
-        <p class="muted">A sugestão é só orientação: escolha a ação e a conta. Crédito vazio = conta de fornecedores.</p>
-        <div class="tbl-wrap"><table class="tbl" id="tCfop"></table></div>
-        <div class="bar"><button type="button" class="btn primary" id="btnSalvar">Salvar regras e conferir</button><span id="salvo" class="muted"></span></div>
-      </section>
-      <section class="pv-box" id="previa"></section>
-    </div>
-  </main>
+
+  <section class="pv-vazio" id="vazio">
+    <h2>Entradas, saídas e ICMS do SPED viram lançamentos na contabilidade</h2>
+    <p>Para quando o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal.
+      Importe o SPED Fiscal (EFD ICMS/IPI, o arquivo <b>.txt</b> transmitido, não o recibo .REC).</p>
+    <ul>
+      <li><b>Entradas</b>: débito na conta do CFOP (estoque, despesa, imobilizado) × crédito no fornecedor.</li>
+      <li><b>Saídas</b>: débito no cliente/caixa × crédito na conta do CFOP (receita, devolução).</li>
+      <li><b>ICMS</b>: ICMS destacado nas saídas e ajustes da apuração, conferidos com o ICMS a recolher.</li>
+    </ul>
+    <p class="muted">O arquivo é conferido inteiro e o CNPJ precisa ser o da empresa aberta. Nada é lançado sem a sua regra por CFOP.</p>
+  </section>
+
+  <div class="pv-kpis" id="kpis" hidden></div>
+
+  <div class="pv-work" id="work" hidden>
+    <nav class="pv-lista" id="lista" aria-label="CFOPs"></nav>
+    <section class="pv-det" id="det" aria-live="polite"></section>
+  </div>
+
+  <footer class="pv-foot" id="foot" hidden></footer>
 </div>
 <datalist id="contas"></datalist>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

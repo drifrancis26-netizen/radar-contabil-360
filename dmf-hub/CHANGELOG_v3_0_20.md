@@ -58,3 +58,13 @@ e esses arquivos não estão no Git.
   ou por CNPJ; ICMS/IPI recuperáveis separados (opcional); data de entrada ou emissão. CFOP sem regra ou conta não analítica bloqueia.
 - Canceladas/denegadas/inutilizadas e saídas ficam de fora. Excel de conferência e trilha de auditoria na exportação.
 - Suíte: 594 passaram, 29 pulados, 0 falhas.
+
+## v3.0.28 — Provisões do SPED: entradas, saídas e ICMS; tela no formato do Conciliador
+- Saídas também (débito no cliente/caixa × crédito na conta do CFOP); devolução de compra no fornecedor; 5929 sugerido "não lançar".
+- ICMS: destacado nas saídas (ICMS s/ vendas × ICMS a recolher) e cada ajuste do E111; conferido com o E110 (dez/25 e jan/26 da
+  Rancho do Cupim: lançado = a recolher). Créditos de entrada/saldo credor: aviso (compensação não gerada).
+- Por CFOP: documento a documento, agrupado por dia ou no mês; histórico por natureza (ex.: "VENDA DE MERCADORIA DO DIA 01/12/2025
+  CONF. 210 NFC-E (258371 A 258580) - CONSUMIDOR FINAL - CFOP 5102"), editável com {doc} {participante} {periodo} {cfop} {competencia}.
+- Exceção por documento (outras contas ou não lançar), lançado sozinho fora do agrupamento.
+- Tela: lista de CFOPs à esquerda (Entradas, Saídas, Apuração) com situação; à direita a regra, os documentos e os lançamentos.
+- Suíte: 597 passaram, 29 pulados, 0 falhas.

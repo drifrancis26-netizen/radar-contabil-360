@@ -1,19 +1,21 @@
-"""v3.0.27 — Provisões do SPED Fiscal (EFD ICMS/IPI) para a contabilidade.
+"""v3.0.27/v3.0.28 — Provisões do SPED Fiscal (EFD ICMS/IPI) para a contabilidade.
 
-Caso: o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal. Esta
-ferramenta lê as notas de ENTRADA do SPED e gera a provisão: débito na conta do CFOP (estoque, despesa,
-imobilizado...) e crédito no fornecedor. Saída no TXT de importação da Domínio (export_dominio_txt).
+Caso: o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal. Esta ferramenta
+lê o SPED e gera os lançamentos no TXT de importação da Domínio (export_dominio_txt):
+- ENTRADAS: débito na conta do CFOP (estoque, despesa, imobilizado...) × crédito no participante (fornecedor);
+- SAÍDAS: débito no participante (clientes/caixa) × crédito na conta do CFOP (receita, devolução...);
+- ICMS: o ICMS destacado nas saídas (ICMS s/ vendas × ICMS a recolher) e os ajustes da apuração (E111),
+  conferidos com o E110 (ICMS a recolher).
+Cada CFOP tem regra (provisionar/não lançar, contas, agrupamento por nota/dia/mês, histórico) e cada documento
+pode ter exceção (outras contas ou não lançar).
 
-Regras de segurança:
-- O arquivo é conferido inteiro: 0000 e 9999, contagem do 9900 por registro e, em cada nota, a soma dos
-  CFOPs (C190/D190/C590 VL_OPR) igual ao valor do documento. Qualquer divergência bloqueia.
-- O CNPJ do SPED tem de ser o da empresa aberta.
-- CFOP sem regra definida pelo usuário bloqueia o TXT (nada vai para conta genérica).
-- Nota cancelada, denegada ou inutilizada fica de fora; saída não é provisionada.
-- Sugestões por CFOP são só texto de ajuda: a conta é sempre escolhida pelo usuário.
+Segurança: o arquivo é conferido inteiro (0000/9999, contagem do 9900, soma dos CFOPs = valor de cada documento);
+CNPJ do SPED = empresa aberta; CFOP sem regra ou conta não analítica bloqueia o TXT; canceladas/denegadas fora.
+Sugestões por CFOP são só ajuda: a conta é sempre escolhida pelo usuário.
 """
 from __future__ import annotations
 
+import calendar
 import hashlib
 import io
 import json
@@ -28,6 +30,8 @@ from fastapi.responses import Response
 
 Z = Decimal('0')
 SIT_FORA = {'02': 'cancelada', '03': 'cancelada (extemporâneo)', '04': 'denegada', '05': 'numeração inutilizada'}
+MODELO = {'55': 'NF-E', '65': 'NFC-E', '57': 'CT-E', '67': 'CT-E OS', '06': 'NF ENERGIA', '21': 'NF COMUNICACAO',
+          '22': 'NF TELECOMUNICACAO', '01': 'NF', '1B': 'NF AVULSA', '59': 'CF-E SAT', '2D': 'CUPOM FISCAL', '63': 'BP-E'}
 
 
 def _v(s) -> Decimal:
@@ -45,7 +49,19 @@ def _br(v: Decimal) -> str:
     return ('-' if v < 0 else '') + s
 
 
+def _dbr(iso: str) -> str:
+    return f'{iso[8:10]}/{iso[5:7]}/{iso[0:4]}' if iso else ''
+
+
+def nota_id(n: dict) -> str:
+    return n['chave'] or f'{n["registro"]}|{n["cnpj"]}|{n["modelo"]}|{n["serie"]}|{n["numero"]}'
+
+
 # ====================================================================== leitura e provas
+
+E110_CAMPOS = ('tot_debitos', 'aj_debitos', 'tot_aj_debitos', 'estornos_cred', 'tot_creditos', 'aj_creditos', 'tot_aj_creditos',
+               'estornos_deb', 'sld_credor_ant', 'sld_apurado', 'tot_ded', 'icms_recolher', 'sld_credor_transportar', 'deb_esp')
+
 
 def ler(raw: bytes) -> dict:
     try:
@@ -60,17 +76,20 @@ def ler(raw: bytes) -> dict:
         if not (l.startswith('|') and l.endswith('|')):
             if regs and regs[-1][1][0] == '9999':
                 break                                   # assinatura digital depois do 9999
+            if not regs:
+                raise ValueError('Arquivo não é o SPED Fiscal (.txt com registros |0000|...). O recibo de transmissão (.REC) '
+                                 'não traz as notas: importe o .txt.')
             raise ValueError(f'Linha {n} fora do formato do SPED; nada foi importado.')
         r = l.split('|')[1:-1]
         regs.append((n, r))
         if r[0] == '9999':
             break
     if not regs or regs[0][1][0] != '0000' or regs[-1][1][0] != '9999':
-        raise ValueError('Arquivo não é um SPED Fiscal completo (falta 0000 ou 9999); nada foi importado.')
+        raise ValueError('Arquivo não é um SPED Fiscal completo (falta 0000 ou 9999); nada foi importado. '
+                         'O recibo de transmissão (.REC) não serve: importe o .txt.')
     r0 = regs[0][1]
     if len(r0) < 9 or not re.fullmatch(r'\d{14}', r0[6] or ''):
         raise ValueError('Registro 0000 sem CNPJ: este leitor é do SPED Fiscal (EFD ICMS/IPI) de pessoa jurídica.')
-    # contagem do bloco 9 (prova de arquivo inteiro)
     cont = {}
     for _, r in regs:
         cont[r[0]] = cont.get(r[0], 0) + 1
@@ -84,7 +103,8 @@ def ler(raw: bytes) -> dict:
     for _, r in regs:
         if r[0] == '0150':
             part[r[1]] = {'nome': r[2], 'cnpj': r[4] if len(r) > 4 else '', 'cpf': r[5] if len(r) > 5 else ''}
-    notas, fora, saidas, div = [], [], 0, []
+    notas, fora, div = [], [], []
+    e110, e111, e116 = None, [], []
     atual = None
 
     def fecha():
@@ -96,6 +116,7 @@ def ler(raw: bytes) -> dict:
                        f'documento {_br(atual["valor"])}')
         notas.append(atual)
 
+    # registro pai: (filho, i_modelo, i_numero, i_emissao, i_entrada, i_valor, {i_filho: imposto})
     PAI = {'C100': ('C190', 4, 7, 9, 10, 11, {6: 'icms', 8: 'icms_st', 10: 'ipi'}),
            'C500': ('C590', 4, 9, 10, 11, 12, {6: 'icms', 8: 'icms_st'}),
            'D100': ('D190', 4, 8, 10, 11, 14, {6: 'icms'})}
@@ -106,18 +127,18 @@ def ler(raw: bytes) -> dict:
             fecha(); atual = None
             f_reg, i_mod, i_num, i_emi, i_ent, i_val, imp = PAI[reg]
             filho = (f_reg, imp)
-            if r[1] != '0':
-                saidas += 1
-                continue
             p = part.get(r[3], {})
-            doc = {'registro': reg, 'linha': n, 'modelo': r[i_mod], 'situacao': r[5], 'serie': r[6], 'numero': r[i_num],
-                   'chave': r[8] if reg == 'C100' else (r[9] if reg == 'D100' else ''), 'emissao': _iso(r[i_emi]),
-                   'entrada': _iso(r[i_ent]) or _iso(r[i_emi]), 'valor': _v(r[i_val]), 'emissao_propria': r[2] == '0',
-                   'cod_part': r[3], 'fornecedor': p.get('nome', ''), 'cnpj': p.get('cnpj') or p.get('cpf') or '', 'cfops': []}
+            sai = r[1] == '1'
+            doc = {'registro': reg, 'linha': n, 'op': 'S' if sai else 'E', 'modelo': r[i_mod], 'situacao': r[5], 'serie': r[6],
+                   'numero': r[i_num], 'chave': r[8] if reg == 'C100' else (r[9] if reg == 'D100' else ''),
+                   'emissao': _iso(r[i_emi]), 'valor': _v(r[i_val]) if len(r) > i_val else Z, 'emissao_propria': r[2] == '0',
+                   'cod_part': r[3], 'participante': p.get('nome', '') or ('CONSUMIDOR FINAL' if sai else ''),
+                   'cnpj': p.get('cnpj') or p.get('cpf') or '', 'cfops': []}
+            doc['data'] = doc['emissao'] if sai else (_iso(r[i_ent]) or doc['emissao'])
             if r[5] in SIT_FORA:
                 fora.append({**doc, 'motivo': SIT_FORA[r[5]]})
                 continue
-            if not doc['fornecedor'] and r[3]:
+            if r[3] and not p:
                 div.append(f'{reg} nº {doc["numero"]}: participante {r[3]} sem cadastro 0150')
             atual = doc
         elif filho and reg == filho[0] and atual is not None:
@@ -127,128 +148,317 @@ def ler(raw: bytes) -> dict:
             atual['cfops'].append(c)
         elif reg.endswith('990') and reg[0] in 'CD':
             fecha(); atual = None; filho = None
+        elif reg == 'E110':
+            e110 = {k: _v(r[i + 1]) if len(r) > i + 1 else Z for i, k in enumerate(E110_CAMPOS)}
+        elif reg == 'E111':
+            e111.append({'codigo': r[1], 'descricao': r[2], 'valor': _v(r[3]), 'linha': n})
+        elif reg == 'E116':
+            e116.append({'codigo': r[1], 'valor': _v(r[2]), 'vencimento': _iso(r[3]), 'receita': r[4] if len(r) > 4 else ''})
     fecha()
     if div:
         raise ValueError('SPED não conferiu; nada foi importado. ' + ' | '.join(div[:4]) + (f' | e mais {len(div) - 4}' if len(div) > 4 else ''))
-    return {'cnpj': r0[6], 'nome': r0[5], 'uf': r0[8], 'inicio': _iso(r0[3]), 'fim': _iso(r0[4]), 'notas': notas,
-            'fora': fora, 'saidas': saidas, 'linhas': len(regs), 'hash': hashlib.sha256(raw).hexdigest()}
+    lido = {'cnpj': r0[6], 'nome': r0[5], 'uf': r0[8], 'inicio': _iso(r0[3]), 'fim': _iso(r0[4]), 'notas': notas, 'fora': fora,
+            'e110': e110, 'e111': e111, 'e116': e116, 'linhas': len(regs), 'hash': hashlib.sha256(raw).hexdigest()}
+    return lido
 
 
-# ====================================================================== sugestões por CFOP (só texto de ajuda)
+# ====================================================================== natureza do CFOP (sugestão e histórico)
 
-_SUG = [
-    (('101', '102', '111', '113', '116', '117', '118', '120', '121', '122', '401', '403', '651', '652'),
-     'provisionar', 'Compra de mercadoria/insumo: estoque (ou custo) × fornecedor'),
-    (('653',), 'provisionar', 'Combustível/lubrificante para consumo: despesa × fornecedor'),
-    (('551', '406'), 'provisionar', 'Ativo imobilizado × fornecedor'),
-    (('556', '407'), 'provisionar', 'Uso e consumo: despesa × fornecedor'),
-    (('933', '124', '125', '126'), 'provisionar', 'Serviço/industrialização por encomenda: despesa ou custo × fornecedor'),
-    (('251', '252', '253', '254', '255', '256', '257'), 'provisionar', 'Energia elétrica: despesa × fornecedor'),
-    (('301', '302', '303', '304', '305', '306'), 'provisionar', 'Comunicação: despesa × fornecedor'),
-    (('351', '352', '353', '354', '355', '356', '360'), 'provisionar', 'Frete/transporte: custo ou despesa × fornecedor'),
-    (('201', '202', '203', '204', '410', '411', '553', '660', '661', '662'), 'provisionar',
-     'Devolução de venda: devoluções (redutora da receita) × cliente ou fornecedor'),
-    (('908', '909'), 'ignorar', 'Comodato: não há valor a pagar'),
-    (('910', '911'), 'ignorar', 'Bonificação/brinde/amostra: sem valor a pagar (ou receita de bonificação, se a política mandar)'),
-    (('912', '913', '914', '915', '916', '920', '921', '923', '924', '925'),
-     'ignorar', 'Remessa/retorno (demonstração, conserto, vasilhame, consignação): sem valor a pagar'),
-    (('151', '152', '153', '154', '408', '409', '552', '557', '659'), 'ignorar', 'Transferência entre estabelecimentos: sem fornecedor'),
-    (('949',), 'decidir', 'Outras entradas: decida caso a caso'),
+_NAT_E = [
+    ('compra', 'Compra de mercadoria/insumo', 'provisionar',
+     ('101', '102', '111', '113', '116', '117', '118', '120', '121', '122', '401', '403', '651', '652')),
+    ('combustivel', 'Combustível/lubrificante para consumo', 'provisionar', ('653',)),
+    ('imobilizado', 'Ativo imobilizado', 'provisionar', ('551', '406')),
+    ('uso', 'Uso e consumo', 'provisionar', ('556', '407')),
+    ('servico', 'Serviço/industrialização tomada', 'provisionar', ('933', '124', '125', '126')),
+    ('energia', 'Energia elétrica', 'provisionar', ('251', '252', '253', '254', '255', '256', '257')),
+    ('comunicacao', 'Comunicação', 'provisionar', ('301', '302', '303', '304', '305', '306')),
+    ('frete', 'Frete/transporte', 'provisionar', ('351', '352', '353', '354', '355', '356', '360')),
+    ('dev_venda', 'Devolução de venda', 'provisionar', ('201', '202', '203', '204', '410', '411', '553', '660', '661', '662')),
+    ('comodato', 'Comodato (sem valor a pagar)', 'ignorar', ('908', '909')),
+    ('bonificacao', 'Bonificação/brinde/amostra (sem valor a pagar)', 'ignorar', ('910', '911')),
+    ('remessa', 'Remessa/retorno (sem valor a pagar)', 'ignorar', ('912', '913', '914', '915', '916', '920', '921', '923', '924', '925')),
+    ('transferencia', 'Transferência entre estabelecimentos', 'ignorar', ('151', '152', '153', '154', '408', '409', '552', '557', '659')),
 ]
+_NAT_S = [
+    ('venda', 'Venda de mercadoria/produção', 'provisionar',
+     ('101', '102', '103', '104', '105', '106', '109', '110', '111', '112', '113', '114', '115', '116', '117', '118', '119', '120',
+      '122', '123', '124', '125', '401', '402', '403', '405', '651', '652', '653', '654', '655', '656', '667', '933')),
+    ('dev_compra', 'Devolução de compra', 'provisionar',
+     ('201', '202', '208', '209', '210', '410', '411', '412', '413', '553', '555', '556', '660', '661', '662')),
+    ('cupom', 'NF de venda já registrada no cupom/NFC-e (não duplicar a receita)', 'ignorar', ('929',)),
+    ('comodato', 'Comodato', 'ignorar', ('908', '909')),
+    ('bonificacao', 'Bonificação/brinde/amostra', 'ignorar', ('910', '911')),
+    ('remessa', 'Remessa/retorno', 'ignorar', ('912', '913', '914', '915', '916', '920', '921', '923', '924', '925')),
+    ('transferencia', 'Transferência entre estabelecimentos', 'ignorar', ('151', '152', '155', '156', '408', '409', '552', '557', '659')),
+]
+_HIST = {
+    'compra': 'COMPRA DE MERCADORIA', 'combustivel': 'AQUISICAO DE COMBUSTIVEL', 'imobilizado': 'AQUISICAO DE ATIVO IMOBILIZADO',
+    'uso': 'AQUISICAO DE MATERIAL DE USO E CONSUMO', 'servico': 'SERVICO TOMADO', 'energia': 'CONSUMO DE ENERGIA ELETRICA',
+    'comunicacao': 'SERVICO DE COMUNICACAO', 'frete': 'SERVICO DE FRETE', 'dev_venda': 'DEVOLUCAO DE VENDA',
+    'venda': 'VENDA DE MERCADORIA', 'dev_compra': 'DEVOLUCAO DE COMPRA', 'cupom': 'VENDA ACOBERTADA POR CUPOM',
+    'comodato': 'ENTRADA EM COMODATO', 'bonificacao': 'BONIFICACAO RECEBIDA', 'remessa': 'REMESSA/RETORNO',
+    'transferencia': 'TRANSFERENCIA', 'outros': 'OPERACAO',
+}
 
 
-def sugestao(cfop: str) -> dict:
-    fim = cfop[1:]
-    for finais, acao, texto in _SUG:
-        if fim in finais:
-            return {'acao': acao, 'texto': texto}
-    return {'acao': 'decidir', 'texto': 'CFOP sem sugestão: defina a conta'}
+def natureza(cfop: str) -> dict:
+    sai = cfop[:1] in '567'
+    for chave, rotulo, acao, finais in (_NAT_S if sai else _NAT_E):
+        if cfop[1:] in finais:
+            break
+    else:
+        chave, rotulo, acao = 'outros', 'Outras operações: decida caso a caso', 'decidir'
+    if chave == 'bonificacao' and sai:
+        h = 'BONIFICACAO CONCEDIDA'
+    elif chave == 'comodato' and sai:
+        h = 'SAIDA EM COMODATO'
+    else:
+        h = _HIST[chave]
+    # lado do participante: em entrada vai no crédito; em saída, no débito
+    papel = 'cliente' if chave in ('venda', 'dev_venda') else 'fornecedor'
+    return {'chave': chave, 'rotulo': rotulo, 'acao': acao, 'op': 'S' if sai else 'E', 'papel': papel,
+            'historico': h + ' {periodo} CONF. {doc} {participante}'}
 
 
-# ====================================================================== provisões
+# ====================================================================== motor de lançamentos
 
-def provisoes(lido: dict, regras: dict, cfg: dict, plano: dict | None = None) -> dict:
-    """Lançamentos (uma partida por nota e CFOP; impostos recuperáveis em partida separada) e pendências."""
-    pend, lancs, ignorados = OrderedDict(), [], []
-    plano = plano or {}
-    analitica = lambda c: bool(c) and (not plano or (c in plano and plano[c].get('analytical')))
-    separar = bool(cfg.get('separar_impostos'))
-    forn_unica = (cfg.get('conta_fornecedor') or '').strip()
-    por_cnpj = cfg.get('fornecedores') or {}
-    usa_emissao = cfg.get('data') == 'emissao'
+def _competencia(iso):
+    return f'{iso[5:7]}/{iso[0:4]}'
 
-    def p(chave, msg):
-        pend.setdefault(chave, msg)
 
+def _num_doc(x):
+    try:
+        return int(re.sub(r'\D', '', x) or 0)
+    except ValueError:
+        return 0
+
+
+def _hist(modelo: str, docs: list, cfop: str, agrupar: str, data: str, lido: dict) -> str:
+    rot = OrderedDict.fromkeys(MODELO.get(d['modelo'], 'DOC') for d in docs)
+    tipo = ' / '.join(rot)
+    if len(docs) == 1:
+        d = docs[0]
+        doc = f'{tipo} {d["numero"]}' + (f' SERIE {d["serie"]}' if d['serie'] and d['serie'] not in ('0', '000') else '')
+    else:
+        nums = sorted(_num_doc(d['numero']) for d in docs)
+        doc = f'{len(docs)} {tipo} ({nums[0]} A {nums[-1]})'
+    parts = list(OrderedDict.fromkeys(d['participante'] for d in docs))
+    participante = ('- ' + parts[0]) if len(parts) == 1 and parts[0] else ('- DIVERSOS' if parts else '')
+    periodo = '' if agrupar == 'nota' else (f'DO DIA {_dbr(data)}' if agrupar == 'dia' else f'REF. {_competencia(lido["fim"])}')
+    h = modelo.replace('{doc}', doc).replace('{participante}', participante).replace('{periodo}', periodo)
+    h = h.replace('{cfop}', cfop).replace('{competencia}', _competencia(lido['fim'])).replace('{data}', _dbr(data))
+    if len(docs) > 1 and cfop not in h:
+        h += f' - CFOP {cfop}'
+    return re.sub(r'\s+', ' ', h).strip()
+
+
+def _itens(lido):
+    """Uma linha por documento e CFOP (o mesmo CFOP em mais de um C190, por CST, vira uma só)."""
     for n in lido['notas']:
-        data = n['emissao'] if usa_emissao else n['entrada']
-        forn = (por_cnpj.get(n['cnpj']) or forn_unica).strip()
-        juntos = OrderedDict()                          # mesmo CFOP em mais de um C190 (CST diferente) = um lançamento
+        juntos = OrderedDict()
         for c in n['cfops']:
             j = juntos.setdefault(c['cfop'], {'cfop': c['cfop'], 'valor': Z, 'icms': Z, 'icms_st': Z, 'ipi': Z})
             for k in ('valor', 'icms', 'icms_st', 'ipi'):
                 j[k] += c.get(k, Z)
         for c in juntos.values():
-            rg = regras.get(c['cfop']) or {}
-            acao = rg.get('acao')
-            if acao == 'ignorar':
-                ignorados.append({'nota': n, 'cfop': c})
-                continue
-            if acao != 'provisionar':
-                p('cfop:' + c['cfop'], f'CFOP {c["cfop"]}: defina a regra (provisionar ou não lançar).')
-                continue
-            deb = (rg.get('debito') or '').strip()
-            cred = (rg.get('credito') or '').strip() or forn
-            if not analitica(deb):
-                p('deb:' + c['cfop'], f'CFOP {c["cfop"]}: conta de débito {deb or "(vazia)"} não é analítica no plano da empresa.')
-                continue
-            if not analitica(cred):
-                p('cred:' + (rg.get('credito') or n['cnpj'] or 'forn'),
-                  f'Conta de crédito {cred or "(vazia)"} para {n["fornecedor"] or "o fornecedor"} não é analítica no plano.'
-                  if cred else 'Informe a conta de fornecedores (única ou por CNPJ).')
-                continue
-            hist = f'NF {n["numero"]}' + (f' SERIE {n["serie"]}' if n['serie'] else '') + f' {n["fornecedor"]} CFOP {c["cfop"]}'
-            imp = []
-            if separar and rg.get('recupera_icms') and c.get('icms'):
-                imp.append(('conta_icms', c['icms'], 'ICMS'))
-            if separar and rg.get('recupera_ipi') and c.get('ipi'):
-                imp.append(('conta_ipi', c['ipi'], 'IPI'))
-            liquido = c['valor'] - sum((x[1] for x in imp), Z)
-            base = {'date': data, 'credit': cred, 'nota': n['numero'], 'serie': n['serie'], 'fornecedor': n['fornecedor'],
-                    'cnpj': n['cnpj'], 'cfop': c['cfop'], 'chave': n['chave'], 'linha_sped': n['linha']}
-            if liquido:
-                lancs.append({**base, 'debit': deb, 'value': liquido, 'history': hist, 'tipo': 'valor'})
-            for k, v, nome in imp:
-                conta = (cfg.get(k) or '').strip()
-                if not analitica(conta):
-                    p(k, f'Informe a conta de {nome} a recuperar (analítica).')
-                    continue
-                lancs.append({**base, 'debit': conta, 'value': v, 'history': f'{nome} S/ ' + hist, 'tipo': nome})
-    total_notas = sum((c['valor'] for n in lido['notas'] for c in n['cfops']), Z)
-    total_ign = sum((x['cfop']['valor'] for x in ignorados), Z)
-    total_lanc = sum((l['value'] for l in lancs), Z)
-    return {'lancamentos': lancs, 'pendencias': list(pend.values()), 'ignorados': ignorados,
-            'totais': {'notas': total_notas, 'ignorado': total_ign, 'provisionado': total_lanc,
-                       'confere': not pend and total_lanc + total_ign == total_notas}}
+            yield n, c
 
 
-def resumo(lido: dict, regras: dict) -> dict:
+def provisoes(lido: dict, regras: dict, cfg: dict, plano: dict | None = None, excecoes: dict | None = None) -> dict:
+    plano = plano or {}
+    excecoes = excecoes or {}
+    analitica = lambda c: bool(c) and (not plano or (c in plano and plano[c].get('analytical')))
+    pend, avisos = OrderedDict(), []
+    part_map = {**(cfg.get('fornecedores') or {}), **(cfg.get('participantes') or {})}
+    separar = bool(cfg.get('separar_impostos'))
+    icms_saidas = bool(cfg.get('lancar_icms_saidas'))
+    usa_emissao = cfg.get('data') == 'emissao'
+    fim = lido['fim']
+    tot = {'E': {'notas': Z, 'ignorado': Z, 'provisionado': Z}, 'S': {'notas': Z, 'ignorado': Z, 'provisionado': Z}}
+    grupos = OrderedDict()
+    ignorados = []
+
+    def p(chave, msg):
+        pend.setdefault(chave, msg)
+
+    def conta_part(n, nat):
+        if n['cnpj'] and part_map.get(n['cnpj']):
+            return part_map[n['cnpj']].strip()
+        return (cfg.get('conta_clientes') if nat['papel'] == 'cliente' else cfg.get('conta_fornecedor') or '').strip()
+
+    def junta(chave, lanc, doc):
+        g = grupos.get(chave)
+        if g is None:
+            grupos[chave] = g = {**lanc, 'value': Z, 'docs': []}
+        g['value'] += lanc['value']
+        g['docs'].append(doc)
+
+    for n, c in _itens(lido):
+        cfop = c['cfop']
+        nat = natureza(cfop)
+        op = nat['op']
+        tot[op]['notas'] += c['valor']
+        rg = dict(regras.get(cfop) or {})
+        ex = excecoes.get((nota_id(n), cfop))
+        individual = bool(ex)
+        if ex:
+            rg = {**rg, **{k: v for k, v in ex.items() if v not in (None, '')}}
+        acao = rg.get('acao')
+        agrupar = 'nota' if individual else (rg.get('agrupar') or 'nota')
+        data = (n['emissao'] if usa_emissao else n['data']) if agrupar != 'mes' else fim
+        periodo = nota_id(n) if agrupar == 'nota' else (data if agrupar == 'dia' else 'mes')
+        doc = {'numero': n['numero'], 'serie': n['serie'], 'modelo': n['modelo'], 'participante': n['participante'],
+               'cnpj': n['cnpj'], 'chave': n['chave'], 'linha': n['linha'], 'id': nota_id(n), 'data': n['data']}
+        # ICMS destacado na saída: entra na apuração qualquer que seja a regra da receita
+        if op == 'S' and icms_saidas and c['icms']:
+            d_ic, c_ic = (cfg.get('conta_icms_vendas') or '').strip(), (cfg.get('conta_icms_recolher') or '').strip()
+            if not (analitica(d_ic) and analitica(c_ic)):
+                p('icms', 'Informe as contas de ICMS s/ vendas e ICMS a recolher (analíticas) em "ICMS da apuração".')
+            else:
+                ag_ic = 'mes' if agrupar == 'mes' else agrupar
+                junta(('ICMS', cfop, periodo, d_ic, c_ic),
+                      {'date': data, 'debit': d_ic, 'credit': c_ic, 'cfop': cfop, 'tipo': 'ICMS', 'op': op, 'agrupar': ag_ic,
+                       'modelo_hist': 'ICMS S/ VENDAS {periodo} CONF. {doc}', 'value': c['icms']}, doc)
+        if acao == 'ignorar':
+            tot[op]['ignorado'] += c['valor']
+            ignorados.append({'doc': doc, 'cfop': cfop, 'valor': c['valor']})
+            continue
+        if acao != 'provisionar':
+            p('cfop:' + cfop, f'CFOP {cfop}: defina a regra (provisionar ou não lançar).')
+            continue
+        conta_cfop = (rg.get('debito') if op == 'E' else rg.get('credito')) or ''
+        conta_outro = (rg.get('credito') if op == 'E' else rg.get('debito')) or conta_part(n, nat)
+        conta_cfop, conta_outro = conta_cfop.strip(), conta_outro.strip()
+        if not analitica(conta_cfop):
+            p('conta:' + cfop, f'CFOP {cfop}: conta {"de débito" if op == "E" else "de crédito"} '
+                               f'{conta_cfop or "(vazia)"} não é analítica no plano da empresa.')
+            continue
+        if not analitica(conta_outro):
+            p('part:' + (n['cnpj'] or nat['papel']) if conta_outro else 'padrao:' + nat['papel'],
+              f'Conta de {nat["papel"]} {conta_outro} ({n["participante"]}) não é analítica no plano.' if conta_outro
+              else f'Informe a conta padrão de {"clientes" if nat["papel"] == "cliente" else "fornecedores"} (Contas padrão).')
+            continue
+        deb, cred = (conta_cfop, conta_outro) if op == 'E' else (conta_outro, conta_cfop)
+        imp = []
+        if op == 'E' and separar and rg.get('recupera_icms') and c['icms']:
+            imp.append(('conta_icms', c['icms'], 'ICMS'))
+        if op == 'E' and separar and rg.get('recupera_ipi') and c['ipi']:
+            imp.append(('conta_ipi', c['ipi'], 'IPI'))
+        liquido = c['valor'] - sum((x[1] for x in imp), Z)
+        modelo = (rg.get('historico') or '').strip() or nat['historico']
+        tot[op]['provisionado'] += c['valor']
+        if liquido:
+            junta(('V', cfop, periodo, deb, cred), {'date': data, 'debit': deb, 'credit': cred, 'cfop': cfop, 'tipo': 'valor', 'op': op,
+                                                    'agrupar': agrupar, 'modelo_hist': modelo, 'value': liquido}, doc)
+        for k, v, nome in imp:
+            conta = (cfg.get(k) or '').strip()
+            if not analitica(conta):
+                p(k, f'Informe a conta de {nome} a recuperar (analítica) em Contas padrão.')
+                continue
+            junta((nome, cfop, periodo, conta, cred), {'date': data, 'debit': conta, 'credit': cred, 'cfop': cfop, 'tipo': nome, 'op': op,
+                                                      'agrupar': agrupar, 'modelo_hist': f'{nome} A RECUPERAR S/ ' + modelo, 'value': v}, doc)
+    lancs = []
+    for g in grupos.values():
+        docs = g.pop('docs')
+        g['history'] = _hist(g.pop('modelo_hist'), docs, g['cfop'], g['agrupar'], g['date'], lido)
+        g['docs'] = [d['id'] for d in docs]
+        g['qtd_docs'] = len(docs)
+        if len(docs) == 1:
+            d = docs[0]
+            g.update(nota=d['numero'], serie=d['serie'], participante=d['participante'], cnpj=d['cnpj'], chave=d['chave'], linha_sped=d['linha'])
+        else:
+            g.update(nota='', serie='', participante='DIVERSOS', cnpj='', chave='', linha_sped='')
+        lancs.append(g)
+    lancs.sort(key=lambda l: (l['date'], l['op'], l['cfop'], l['tipo'] != 'valor'))
+    # ---- ajustes da apuração (E111) e conferência do ICMS com o E110
+    icms = {'destacado_saidas': sum((c['icms'] for n, c in _itens(lido) if natureza(c['cfop'])['op'] == 'S'), Z)}
+    e110 = lido.get('e110')
+    if e110:
+        icms['e110_debitos'] = e110['tot_debitos']
+        icms['e110_recolher'] = e110['icms_recolher']
+        if icms['destacado_saidas'] != e110['tot_debitos']:
+            avisos.append(f'ICMS destacado nas saídas lidas ({_br(icms["destacado_saidas"])}) difere do total de débitos do E110 '
+                          f'({_br(e110["tot_debitos"])}): há documentos de saída em registros que esta ferramenta não lê.')
+    if icms_saidas and e110:
+        d_ic, c_ic = (cfg.get('conta_icms_vendas') or '').strip(), (cfg.get('conta_icms_recolher') or '').strip()
+        contra = (cfg.get('conta_icms_ajustes') or '').strip() or d_ic
+        liquido = sum((l['value'] for l in lancs if l['tipo'] == 'ICMS'), Z)
+        for a in lido['e111']:
+            util = a['codigo'][3:4] if len(a['codigo']) >= 4 else ''
+            if a['codigo'][2:3] not in ('0', ''):
+                avisos.append(f'Ajuste {a["codigo"]} não é do ICMS próprio: não lançado.')
+                continue
+            aumenta = util in ('0', '1', '5')
+            if util not in ('0', '1', '2', '3', '4', '5') or not a['valor']:
+                continue
+            if not (analitica(d_ic) and analitica(c_ic) and analitica(contra)):
+                p('icms', 'Informe as contas de ICMS s/ vendas e ICMS a recolher (analíticas) em "ICMS da apuração".')
+                break
+            deb, cred = (contra, c_ic) if aumenta else (c_ic, contra)
+            desc = re.sub(r'\s+', ' ', a['descricao'] or 'AJUSTE').strip().upper()
+            lancs.append({'date': fim, 'debit': deb, 'credit': cred, 'cfop': '', 'tipo': 'AJUSTE ICMS', 'op': 'A', 'agrupar': 'mes',
+                          'value': a['valor'], 'history': f'{desc} - AJUSTE DA APURACAO DO ICMS REF. {_competencia(fim)} ({a["codigo"]})',
+                          'docs': [], 'qtd_docs': 0, 'nota': '', 'serie': '', 'participante': '', 'cnpj': '', 'chave': '',
+                          'linha_sped': a['linha']})
+            liquido += a['valor'] if aumenta else -a['valor']
+        icms['lancado_liquido'] = liquido
+        extras = e110['aj_debitos'] or e110['aj_creditos'] or e110['tot_creditos'] or e110['sld_credor_ant'] or e110['tot_ded']
+        if extras:
+            avisos.append('A apuração tem créditos de entrada, saldo credor anterior, deduções ou ajustes por documento (C197): '
+                          'a compensação não é gerada aqui; lance-a na contabilidade.')
+        elif liquido != e110['icms_recolher'] and not pend:
+            avisos.append(f'ICMS lançado ({_br(liquido)}) difere do ICMS a recolher do E110 ({_br(e110["icms_recolher"])}).')
+    total = {op: {**t, 'confere': t['provisionado'] + t['ignorado'] == t['notas']} for op, t in tot.items()}
+    return {'lancamentos': lancs, 'pendencias': list(pend.values()), 'avisos': avisos, 'ignorados': ignorados,
+            'totais': {'entradas': total['E'], 'saidas': total['S'], 'icms': icms, 'lancado': sum((l['value'] for l in lancs), Z),
+                       'confere': not pend and total['E']['confere'] and total['S']['confere']}}
+
+
+def resumo(lido: dict, regras: dict, excecoes: dict | None = None) -> dict:
+    excecoes = excecoes or {}
     por = OrderedDict()
-    for n in lido['notas']:
-        for c in n['cfops']:
-            x = por.setdefault(c['cfop'], {'cfop': c['cfop'], 'notas': 0, 'valor': Z, 'icms': Z, 'ipi': Z})
-            x['notas'] += 1; x['valor'] += c['valor']; x['icms'] += c.get('icms', Z); x['ipi'] += c.get('ipi', Z)
-    cfops = [{**x, 'valor': _br(x['valor']), 'icms': _br(x['icms']), 'ipi': _br(x['ipi']), 'sugestao': sugestao(k),
-              'regra': regras.get(k)} for k, x in sorted(por.items())]
+    for n, c in _itens(lido):
+        x = por.setdefault(c['cfop'], {'cfop': c['cfop'], 'docs': 0, 'valor': Z, 'icms': Z, 'ipi': Z, 'excecoes': 0})
+        x['docs'] += 1; x['valor'] += c['valor']; x['icms'] += c['icms']; x['ipi'] += c['ipi']
+        if (nota_id(n), c['cfop']) in excecoes:
+            x['excecoes'] += 1
+    cfops = []
+    for k, x in sorted(por.items()):
+        nat = natureza(k)
+        rg = regras.get(k)
+        cfops.append({**x, 'valor': _br(x['valor']), 'icms': _br(x['icms']), 'ipi': _br(x['ipi']), 'natureza': nat, 'regra': rg,
+                      'estado': (rg or {}).get('acao') or 'pendente'})
     forn = OrderedDict()
     for n in lido['notas']:
-        f = forn.setdefault(n['cnpj'] or n['cod_part'], {'cnpj': n['cnpj'], 'nome': n['fornecedor'], 'notas': 0, 'valor': Z})
-        f['notas'] += 1; f['valor'] += n['valor']
+        if not n['cnpj']:
+            continue
+        f = forn.setdefault(n['cnpj'], {'cnpj': n['cnpj'], 'nome': n['participante'], 'docs': 0, 'valor': Z, 'op': set()})
+        f['docs'] += 1; f['valor'] += n['valor']; f['op'].add(n['op'])
+    soma = lambda op: sum((n['valor'] for n in lido['notas'] if n['op'] == op), Z)
+    e110 = lido.get('e110')
     return {'empresa': lido['nome'], 'cnpj': lido['cnpj'], 'inicio': lido['inicio'], 'fim': lido['fim'],
-            'notas': len(lido['notas']), 'total': _br(sum((n['valor'] for n in lido['notas']), Z)), 'saidas': lido['saidas'],
-            'fora': [{'numero': n['numero'], 'fornecedor': n['fornecedor'], 'motivo': n['motivo']} for n in lido['fora']],
-            'cfops': cfops, 'fornecedores': [{**f, 'valor': _br(f['valor'])} for f in sorted(forn.values(), key=lambda f: -f['valor'])],
+            'entradas': {'docs': sum(1 for n in lido['notas'] if n['op'] == 'E'), 'total': _br(soma('E'))},
+            'saidas': {'docs': sum(1 for n in lido['notas'] if n['op'] == 'S'), 'total': _br(soma('S'))},
+            'fora': [{'numero': n['numero'], 'participante': n['participante'], 'motivo': n['motivo'], 'op': n['op']} for n in lido['fora']],
+            'cfops': cfops,
+            'participantes': [{**f, 'valor': _br(f['valor']), 'op': ''.join(sorted(f['op']))} for f in sorted(forn.values(), key=lambda f: -f['valor'])],
+            'apuracao': ({k: _br(v) for k, v in e110.items()} if e110 else None),
+            'ajustes': [{'codigo': a['codigo'], 'descricao': a['descricao'], 'valor': _br(a['valor'])} for a in lido['e111']],
+            'obrigacoes': [{'valor': _br(o['valor']), 'vencimento': o['vencimento'], 'receita': o['receita']} for o in lido['e116']],
             'hash': lido['hash']}
+
+
+def documentos_do_cfop(lido, cfop, excecoes):
+    out = []
+    for n, c in _itens(lido):
+        if c['cfop'] != cfop:
+            continue
+        ex = excecoes.get((nota_id(n), cfop))
+        out.append({'id': nota_id(n), 'data': n['data'], 'emissao': n['emissao'], 'modelo': MODELO.get(n['modelo'], n['modelo']),
+                    'numero': n['numero'], 'serie': n['serie'], 'participante': n['participante'], 'cnpj': n['cnpj'],
+                    'valor': _br(c['valor']), 'icms': _br(c['icms']), 'ipi': _br(c['ipi']), 'excecao': ex, 'linha': n['linha']})
+    return out
 
 
 # ====================================================================== Excel de conferência
@@ -258,27 +468,33 @@ def excel(lido: dict, prov: dict, plano: dict) -> bytes:
     from openpyxl.styles import Font
     wb = openpyxl.Workbook()
     ws = wb.active; ws.title = 'Lançamentos'
-    ws.append(['Data', 'Débito', 'Conta débito', 'Crédito', 'Conta crédito', 'Valor', 'Histórico', 'NF', 'Série', 'Fornecedor',
-               'CNPJ', 'CFOP', 'Chave', 'Linha do SPED'])
+    ws.append(['Data', 'Débito', 'Conta débito', 'Crédito', 'Conta crédito', 'Valor', 'Histórico', 'Tipo', 'CFOP', 'Documentos',
+               'Participante', 'CNPJ', 'Chave', 'Linha do SPED'])
+    nome = lambda c: plano.get(c, {}).get('description', '')
     for l in prov['lancamentos']:
-        ws.append([l['date'], l['debit'], plano.get(l['debit'], {}).get('description', ''), l['credit'],
-                   plano.get(l['credit'], {}).get('description', ''), float(l['value']), l['history'], l['nota'], l['serie'],
-                   l['fornecedor'], l['cnpj'], l['cfop'], l['chave'], l['linha_sped']])
-    ws2 = wb.create_sheet('Notas do SPED')
-    ws2.append(['Linha', 'Registro', 'Modelo', 'Número', 'Série', 'Emissão', 'Entrada', 'Fornecedor', 'CNPJ', 'CFOP', 'Valor CFOP',
-                'ICMS', 'IPI', 'Valor do documento', 'Chave'])
-    for n in lido['notas']:
-        for c in n['cfops']:
-            ws2.append([n['linha'], n['registro'], n['modelo'], n['numero'], n['serie'], n['emissao'], n['entrada'], n['fornecedor'],
-                        n['cnpj'], c['cfop'], float(c['valor']), float(c.get('icms', Z)), float(c.get('ipi', Z)), float(n['valor']), n['chave']])
+        ws.append([l['date'], l['debit'], nome(l['debit']), l['credit'], nome(l['credit']), float(l['value']), l['history'], l['tipo'],
+                   l['cfop'], l['qtd_docs'], l['participante'], l['cnpj'], l['chave'], l['linha_sped']])
+    ws2 = wb.create_sheet('Documentos do SPED')
+    ws2.append(['Linha', 'Operação', 'Registro', 'Modelo', 'Número', 'Série', 'Emissão', 'Data usada', 'Participante', 'CNPJ', 'CFOP',
+                'Valor CFOP', 'ICMS', 'IPI', 'Valor do documento', 'Chave'])
+    for n, c in _itens(lido):
+        ws2.append([n['linha'], 'Saída' if n['op'] == 'S' else 'Entrada', n['registro'], n['modelo'], n['numero'], n['serie'], n['emissao'],
+                    n['data'], n['participante'], n['cnpj'], c['cfop'], float(c['valor']), float(c['icms']), float(c['ipi']),
+                    float(n['valor']), n['chave']])
     ws3 = wb.create_sheet('Conferência')
     t = prov['totais']
-    for a, b in (('Notas de entrada (soma dos CFOPs)', t['notas']), ('Não lançado (CFOP marcado para não lançar)', t['ignorado']),
-                 ('Provisionado', t['provisionado'])):
-        ws3.append([a, float(b)])
-    ws3.append(['Confere (provisionado + não lançado = notas)', 'SIM' if t['confere'] else 'NÃO'])
+    for op, rot in (('entradas', 'Entradas'), ('saidas', 'Saídas')):
+        x = t[op]
+        ws3.append([f'{rot}: documentos (soma dos CFOPs)', float(x['notas'])])
+        ws3.append([f'{rot}: não lançado', float(x['ignorado'])])
+        ws3.append([f'{rot}: provisionado', float(x['provisionado'])])
+        ws3.append([f'{rot}: confere', 'SIM' if x['confere'] else 'NÃO'])
+    for k, v in t['icms'].items():
+        ws3.append([f'ICMS · {k}', float(v)])
     for p in prov['pendencias']:
         ws3.append(['Pendência', p])
+    for a in prov['avisos']:
+        ws3.append(['Aviso', a])
     for w in (ws, ws2, ws3):
         for c in w[1]:
             c.font = Font(bold=True)
@@ -289,6 +505,9 @@ def excel(lido: dict, prov: dict, plano: dict) -> bytes:
 # ====================================================================== API
 
 router = APIRouter(prefix='/api/v22')
+CFG_PADRAO = {'conta_fornecedor': '', 'conta_clientes': '', 'fornecedores': {}, 'participantes': {}, 'separar_impostos': False,
+              'conta_icms': '', 'conta_ipi': '', 'data': 'entrada', 'lancar_icms_saidas': False, 'conta_icms_vendas': '',
+              'conta_icms_recolher': '', 'conta_icms_ajustes': ''}
 
 
 def _agora():
@@ -303,16 +522,21 @@ def _tabelas(db):
                'inicio TEXT, fim TEXT, notas INTEGER, total TEXT, em TEXT NOT NULL, PRIMARY KEY(company_id,sha))')
     db.execute('CREATE TABLE IF NOT EXISTS sped_prov_audit_v327 (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, sha TEXT NOT NULL, '
                'acao TEXT NOT NULL, detalhe_json TEXT NOT NULL, em TEXT NOT NULL)')
+    db.execute('CREATE TABLE IF NOT EXISTS sped_prov_excecoes_v328 (company_id TEXT NOT NULL, nota TEXT NOT NULL, cfop TEXT NOT NULL, '
+               'excecao_json TEXT NOT NULL, em TEXT NOT NULL, PRIMARY KEY(company_id,nota,cfop))')
 
 
 def _regras(db, cid):
     return {c: json.loads(j) for c, j in db.execute('SELECT cfop,regra_json FROM sped_prov_regras_v327 WHERE company_id=?', (cid,))}
 
 
+def _excecoes(db, cid):
+    return {(n, c): json.loads(j) for n, c, j in db.execute('SELECT nota,cfop,excecao_json FROM sped_prov_excecoes_v328 WHERE company_id=?', (cid,))}
+
+
 def _cfg(db, cid):
     r = db.execute('SELECT cfg_json FROM sped_prov_cfg_v327 WHERE company_id=?', (cid,)).fetchone()
-    return {'conta_fornecedor': '', 'fornecedores': {}, 'separar_impostos': False, 'conta_icms': '', 'conta_ipi': '', 'data': 'entrada',
-            **(json.loads(r[0]) if r else {})}
+    return {**CFG_PADRAO, **(json.loads(r[0]) if r else {})}
 
 
 def _pasta(cid):
@@ -322,21 +546,32 @@ def _pasta(cid):
     return p
 
 
+_CACHE = OrderedDict()
+
+
 def _carregar(cid, sha):
     if not re.fullmatch(r'[0-9a-f]{64}', sha):
         raise HTTPException(422, 'Arquivo inválido')
     f = _pasta(cid) / (sha + '.txt')
     if not f.exists():
         raise HTTPException(404, 'SPED não encontrado nesta empresa')
-    return ler(f.read_bytes())
+    k = (cid, sha)
+    if k not in _CACHE:
+        _CACHE[k] = ler(f.read_bytes())
+        while len(_CACHE) > 3:
+            _CACHE.popitem(last=False)
+    return _CACHE[k]
 
 
 def _contexto(req, company_id, gravar=False):
     from hub_api import _db, _local
     from hub_setup import only, company_record
     _local(req, gravar)
-    cid = only(company_id)
-    return cid, _db, company_record
+    return only(company_id), _db, company_record
+
+
+def _conta(v):
+    return str(v or '').strip()[:20]
 
 
 @router.post('/company/{company_id}/sped-provisao/ler')
@@ -356,11 +591,12 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
         if lido['cnpj'] != cnpj_emp:
             raise HTTPException(409, f'O SPED é do CNPJ {lido["cnpj"]} ({lido["nome"]}) e a empresa aberta é {cnpj_emp}: nada foi importado.')
         (_pasta(cid) / (lido['hash'] + '.txt')).write_bytes(raw)
-        tot = _br(sum((n['valor'] for n in lido['notas']), Z))
+        ent = [n for n in lido['notas'] if n['op'] == 'E']
+        tot = _br(sum((n['valor'] for n in ent), Z))
         db.execute('INSERT OR REPLACE INTO sped_prov_arquivos_v327 VALUES (?,?,?,?,?,?,?,?)',
                    (cid, lido['hash'], (file.filename or 'sped.txt')[:200], lido['inicio'], lido['fim'], len(lido['notas']), tot, _agora()))
-        regras = _regras(db, cid)
-    return resumo(lido, regras)
+        _CACHE[(cid, lido['hash'])] = lido
+        return resumo(lido, _regras(db, cid), _excecoes(db, cid))
 
 
 @router.get('/company/{company_id}/sped-provisao')
@@ -383,7 +619,7 @@ def rota_resumo(company_id: str, sha: str, req: Request):
     lido = _carregar(cid, sha)
     with _db() as db:
         _tabelas(db)
-        return resumo(lido, _regras(db, cid))
+        return resumo(lido, _regras(db, cid), _excecoes(db, cid))
 
 
 @router.post('/company/{company_id}/sped-provisao/regras')
@@ -393,25 +629,51 @@ async def rota_regras(company_id: str, req: Request):
     with _db() as db:
         _tabelas(db)
         for cfop, rg in (obj.get('regras') or {}).items():
-            if not re.fullmatch(r'[1-3]\d{3}', str(cfop)):
-                raise HTTPException(422, f'CFOP de entrada inválido: {cfop}')
+            if not re.fullmatch(r'[1-35-7]\d{3}', str(cfop)):
+                raise HTTPException(422, f'CFOP inválido: {cfop}')
             if rg is None:
                 db.execute('DELETE FROM sped_prov_regras_v327 WHERE company_id=? AND cfop=?', (cid, cfop))
                 continue
             if rg.get('acao') not in ('provisionar', 'ignorar'):
                 raise HTTPException(422, f'CFOP {cfop}: ação deve ser provisionar ou não lançar')
-            limpo = {'acao': rg['acao'], 'debito': str(rg.get('debito') or '').strip()[:20],
-                     'credito': str(rg.get('credito') or '').strip()[:20],
+            limpo = {'acao': rg['acao'], 'debito': _conta(rg.get('debito')), 'credito': _conta(rg.get('credito')),
+                     'agrupar': rg.get('agrupar') if rg.get('agrupar') in ('nota', 'dia', 'mes') else 'nota',
+                     'historico': re.sub(r'\s+', ' ', str(rg.get('historico') or '')).strip()[:300],
                      'recupera_icms': bool(rg.get('recupera_icms')), 'recupera_ipi': bool(rg.get('recupera_ipi'))}
             db.execute('INSERT OR REPLACE INTO sped_prov_regras_v327 VALUES (?,?,?,?)', (cid, cfop, json.dumps(limpo), _agora()))
         if 'cfg' in obj:
-            c = obj['cfg'] or {}
-            forn = {re.sub(r'\D', '', k): str(v).strip()[:20] for k, v in (c.get('fornecedores') or {}).items() if str(v).strip()}
-            cfg = {'conta_fornecedor': str(c.get('conta_fornecedor') or '').strip()[:20], 'fornecedores': forn,
-                   'separar_impostos': bool(c.get('separar_impostos')), 'conta_icms': str(c.get('conta_icms') or '').strip()[:20],
-                   'conta_ipi': str(c.get('conta_ipi') or '').strip()[:20], 'data': 'emissao' if c.get('data') == 'emissao' else 'entrada'}
+            c = {**_cfg(db, cid), **(obj['cfg'] or {})}
+            mapa = lambda m: {re.sub(r'\D', '', k): _conta(v) for k, v in (m or {}).items() if _conta(v)}
+            cfg = {'conta_fornecedor': _conta(c.get('conta_fornecedor')), 'conta_clientes': _conta(c.get('conta_clientes')),
+                   'fornecedores': {}, 'participantes': {**mapa(c.get('fornecedores')), **mapa(c.get('participantes'))},
+                   'separar_impostos': bool(c.get('separar_impostos')), 'conta_icms': _conta(c.get('conta_icms')),
+                   'conta_ipi': _conta(c.get('conta_ipi')), 'data': 'emissao' if c.get('data') == 'emissao' else 'entrada',
+                   'lancar_icms_saidas': bool(c.get('lancar_icms_saidas')), 'conta_icms_vendas': _conta(c.get('conta_icms_vendas')),
+                   'conta_icms_recolher': _conta(c.get('conta_icms_recolher')), 'conta_icms_ajustes': _conta(c.get('conta_icms_ajustes'))}
             db.execute('INSERT OR REPLACE INTO sped_prov_cfg_v327 VALUES (?,?,?)', (cid, json.dumps(cfg), _agora()))
         return {'regras': _regras(db, cid), 'cfg': _cfg(db, cid)}
+
+
+@router.post('/company/{company_id}/sped-provisao/excecao')
+async def rota_excecao(company_id: str, req: Request):
+    """Exceção de um documento num CFOP: outras contas ou não lançar. Lançado sozinho (fora do agrupamento)."""
+    cid, _db, _ = _contexto(req, company_id, True)
+    obj = await req.json()
+    nota, cfop = str(obj.get('nota') or '')[:120], str(obj.get('cfop') or '')
+    if not nota or not re.fullmatch(r'[1-35-7]\d{3}', cfop):
+        raise HTTPException(422, 'Documento ou CFOP inválido')
+    with _db() as db:
+        _tabelas(db)
+        acao = obj.get('acao')
+        if acao in (None, ''):
+            db.execute('DELETE FROM sped_prov_excecoes_v328 WHERE company_id=? AND nota=? AND cfop=?', (cid, nota, cfop))
+        elif acao in ('provisionar', 'ignorar'):
+            ex = {'acao': acao, 'debito': _conta(obj.get('debito')), 'credito': _conta(obj.get('credito')),
+                  'historico': re.sub(r'\s+', ' ', str(obj.get('historico') or '')).strip()[:300]}
+            db.execute('INSERT OR REPLACE INTO sped_prov_excecoes_v328 VALUES (?,?,?,?,?)', (cid, nota, cfop, json.dumps(ex), _agora()))
+        else:
+            raise HTTPException(422, 'Ação deve ser provisionar ou não lançar')
+        return {'ok': True}
 
 
 def _prov(cid, sha, _db):
@@ -420,29 +682,53 @@ def _prov(cid, sha, _db):
     with _db() as db:
         _tabelas(db)
         plano = _plan(db, cid)
-        prov = provisoes(lido, _regras(db, cid), _cfg(db, cid), plano)
-    return lido, prov, plano
+        ex = _excecoes(db, cid)
+        prov = provisoes(lido, _regras(db, cid), _cfg(db, cid), plano, ex)
+    return lido, prov, plano, ex
+
+
+def _fmt_lanc(l, plano):
+    return {**{k: v for k, v in l.items() if k != 'docs'}, 'value': _br(l['value']),
+            'debit_name': plano.get(l['debit'], {}).get('description', ''), 'credit_name': plano.get(l['credit'], {}).get('description', '')}
+
+
+def _fmt_tot(t):
+    f = lambda d: {k: (_br(v) if isinstance(v, Decimal) else v) for k, v in d.items()}
+    return {'entradas': f(t['entradas']), 'saidas': f(t['saidas']), 'icms': f(t['icms']), 'lancado': _br(t['lancado']), 'confere': t['confere']}
 
 
 @router.get('/company/{company_id}/sped-provisao/{sha}/previa')
 def rota_previa(company_id: str, sha: str, req: Request):
     cid, _db, _ = _contexto(req, company_id)
-    lido, prov, plano = _prov(cid, sha, _db)
+    lido, prov, plano, _ = _prov(cid, sha, _db)
+    pend = list(prov['pendencias'])
     if not plano:
-        prov['pendencias'].insert(0, 'Importe o plano de contas da empresa antes de gerar as provisões.')
-    t = prov['totais']
-    return {'pendencias': prov['pendencias'], 'confere': t['confere'] and bool(plano),
-            'totais': {k: (_br(v) if isinstance(v, Decimal) else v) for k, v in t.items()},
-            'lancamentos': [{**{k: v for k, v in l.items()}, 'value': _br(l['value']),
-                             'debit_name': plano.get(l['debit'], {}).get('description', ''),
-                             'credit_name': plano.get(l['credit'], {}).get('description', '')} for l in prov['lancamentos'][:500]],
-            'quantidade': len(prov['lancamentos'])}
+        pend.insert(0, 'Importe o plano de contas da empresa antes de gerar as provisões.')
+    return {'pendencias': pend, 'avisos': prov['avisos'], 'confere': prov['totais']['confere'] and bool(plano),
+            'totais': _fmt_tot(prov['totais']), 'quantidade': len(prov['lancamentos']),
+            'por_tipo': {t: sum(1 for l in prov['lancamentos'] if l['tipo'] == t) for t in OrderedDict.fromkeys(l['tipo'] for l in prov['lancamentos'])}}
+
+
+@router.get('/company/{company_id}/sped-provisao/{sha}/cfop/{cfop}')
+def rota_cfop(company_id: str, sha: str, cfop: str, req: Request):
+    """Documentos do CFOP e os lançamentos que ele gera (como no Conciliador: clicou, vê embaixo)."""
+    cid, _db, _ = _contexto(req, company_id)
+    if not re.fullmatch(r'[1-35-7]\d{3}|ICMS', cfop):
+        raise HTTPException(422, 'CFOP inválido')
+    lido, prov, plano, ex = _prov(cid, sha, _db)
+    if cfop == 'ICMS':
+        ls = [l for l in prov['lancamentos'] if l['tipo'] in ('ICMS', 'AJUSTE ICMS')]
+        return {'documentos': [], 'lancamentos': [_fmt_lanc(l, plano) for l in ls[:1000]], 'total_lancamentos': len(ls)}
+    ls = [l for l in prov['lancamentos'] if l['cfop'] == cfop]
+    docs = documentos_do_cfop(lido, cfop, ex)
+    return {'documentos': docs[:2000], 'total_documentos': len(docs), 'lancamentos': [_fmt_lanc(l, plano) for l in ls[:1000]],
+            'total_lancamentos': len(ls), 'valor_lancado': _br(sum((l['value'] for l in ls), Z))}
 
 
 @router.get('/company/{company_id}/sped-provisao/{sha}/conferencia.xlsx')
 def rota_xlsx(company_id: str, sha: str, req: Request):
     cid, _db, _ = _contexto(req, company_id)
-    lido, prov, plano = _prov(cid, sha, _db)
+    lido, prov, plano, _ = _prov(cid, sha, _db)
     nome = f'provisoes_sped_{lido["inicio"][:7]}.xlsx'
     return Response(excel(lido, prov, plano), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                     headers={'Content-Disposition': f'attachment; filename="{nome}"'})
@@ -451,7 +737,7 @@ def rota_xlsx(company_id: str, sha: str, req: Request):
 @router.get('/company/{company_id}/sped-provisao/{sha}/dominio.txt')
 def rota_txt(company_id: str, sha: str, req: Request, usuario: str = ''):
     cid, _db, company_record = _contexto(req, company_id)
-    lido, prov, plano = _prov(cid, sha, _db)
+    lido, prov, plano, _ = _prov(cid, sha, _db)
     if not plano:
         raise HTTPException(409, 'Importe o plano de contas da empresa antes de gerar as provisões.')
     if not prov['totais']['confere']:
@@ -481,7 +767,7 @@ def rota_txt(company_id: str, sha: str, req: Request, usuario: str = ''):
         _tabelas(db)
         _, quem = _chave_usuario(req)
         db.execute('INSERT INTO sped_prov_audit_v327 VALUES (?,?,?,?,?,?)', (secrets.token_urlsafe(12), cid, sha, 'EXPORTADO_DOMINIO', json.dumps(
-            {'lancamentos': info['lancamentos'], 'total': _br(prov['totais']['provisionado']), 'usuario_dominio': cfg['usuario'], 'por': quem}), _agora()))
+            {'lancamentos': info['lancamentos'], 'total': _br(prov['totais']['lancado']), 'usuario_dominio': cfg['usuario'], 'por': quem}), _agora()))
     return Response(body, media_type='text/plain; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="provisoes_sped_{lido["inicio"][:7]}_dominio.txt"',
                              'X-DMF-Lancamentos': str(info['lancamentos'])})
