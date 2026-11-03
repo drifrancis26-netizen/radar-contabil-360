@@ -258,3 +258,11 @@ tr.sit-analise .cb-sit{border-color:var(--accent);color:var(--accent-ink)}
 .cb-obs-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 #cbObsError{color:var(--neg)}
 @media(max-width:760px){.cb-obs-dialog{padding:18px}.cb-obs-cell{min-width:210px}}
+
+/* v3.0.20: cruzamento entre contas */
+.cruz-filtro{display:flex;gap:8px;align-items:flex-end;margin:6px 0}
+.cruz-filtro .fld{flex:1}
+table.sug.cruz th:nth-child(4){width:118px}
+table.sug.cruz td small.conta{display:block;color:var(--brand-ink);font-weight:600;-webkit-line-clamp:1}
+.cruz-esp{margin-top:8px;font-size:var(--fs-xs)}
+.cruz-esp ul{max-height:22vh;overflow:auto;margin:6px 0 0;padding-left:18px}

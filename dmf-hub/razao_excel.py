@@ -35,7 +35,8 @@ DATA = 'DD/MM/YYYY'
 ANTERIOR = 'Saldo anterior ao período'
 FAIXAS = [(0, 30, 'Até 30 dias'), (31, 60, '31 a 60 dias'), (61, 90, '61 a 90 dias'), (91, 180, '91 a 180 dias'),
           (181, 365, '181 a 365 dias'), (366, 100000, 'Mais de 1 ano')]
-TIPOS = {'automatica': 'Automática', 'sugestao': 'Sugestão aceita', 'combinacao': 'Combinação', 'manual': 'Manual'}
+TIPOS = {'automatica': 'Automática', 'sugestao': 'Sugestão aceita', 'combinacao': 'Combinação', 'manual': 'Manual',
+         'nota': 'Pela nota', 'saldo_anterior': 'Saldo anterior', 'entre_contas': 'Entre contas (reclassificar na Domínio)'}
 MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
 fino = Side(style='thin', color=LINHA)
@@ -187,12 +188,14 @@ def gerar(empresa, cnpj, c, itens, ativas, resumo, notas=None, revisao=None, pes
     r_c = r; r = par(r, 'Créditos em aberto', f'=SUM({GA})')
     r_sa = r; r = par(r, 'Saldo em aberto', f'=B{r_d}-B{r_c}', bold=True, fill=AMARELO)
     r_dj = r; r = par(r, 'Diferenças justificadas em conciliações', Decimal(resumo['diferencas_justificadas']), nota='conciliações feitas com diferença e justificativa')
+    # v3.0.20: conciliado com lançamento de outra conta (ex.: pagamento no Adiantamento × nota no fornecedor)
+    r_ec = r; r = par(r, 'Conciliado com outras contas', Decimal(resumo.get('entre_contas') or 0), nota='reclassificar na Domínio (ver aba Conciliações)')
     r_chk = r
     res.cell(r, 1, 'Confere com o saldo final do Razão?').font = f(10, True)
-    k = res.cell(r, 2, f'=IF(ROUND(B{r_sa}+B{r_dj}-B{r_final},2)=0,"Sim","Não – diferença de "&TEXT(B{r_sa}+B{r_dj}-B{r_final},"#,##0.00"))')
+    k = res.cell(r, 2, f'=IF(ROUND(B{r_sa}+B{r_dj}+B{r_ec}-B{r_final},2)=0,"Sim","Não – diferença de "&TEXT(B{r_sa}+B{r_dj}+B{r_ec}-B{r_final},"#,##0.00"))')
     k.font = f(10, True); k.alignment = Alignment(horizontal='right')
     res.conditional_formatting.add(f'B{r_chk}', CellIsRule(operator='equal', formula=['"Sim"'], font=Font(name=FONTE, bold=True, color=VERDE)))
-    res.cell(r, 3, 'saldo em aberto + diferenças justificadas = saldo final').font = f(8.5, color=CINZA, italic=True)
+    res.cell(r, 3, 'saldo em aberto + diferenças justificadas + conciliado com outras contas = saldo final').font = f(8.5, color=CINZA, italic=True)
     r += 2
 
     # idade do saldo

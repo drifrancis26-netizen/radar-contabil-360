@@ -585,6 +585,8 @@ from ferramentas_v301 import router as _ferramentas_router   # v3.0.1: ferrament
 app.include_router(_ferramentas_router)
 from contas_balancete_v301 import router as _contas_bal_router   # v3.0.1: contas do balancete conciliadas no mês
 app.include_router(_contas_bal_router)
+from razao_cruzamento_v320 import router as _razao_cruz_router   # v3.0.20: Razão — cruzamento entre contas
+app.include_router(_razao_cruz_router)
 
 
 @app.get('/entrar')

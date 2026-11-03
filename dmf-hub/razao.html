@@ -20,6 +20,7 @@
     <label class="acc-pick" id="accWrap" hidden><span class="sr-only">Conta</span><select id="selConta"></select></label>
     <div class="top-actions">
       <button type="button" class="btn ghost" id="btnImport">Importar Razão</button>
+      <button type="button" class="btn ghost" id="btnCruz" hidden title="Achar a mesma nota em outra conta importada (ex.: pagamento lançado no Adiantamento × nota na conta do fornecedor)">Cruzar contas</button>
       <a class="btn ghost" id="btnXlsx" href="#" hidden title="Composição do saldo em aberto">Excel em aberto</a>
       <button type="button" class="btn ghost" id="btnMore" hidden aria-haspopup="menu" aria-expanded="false">Mais</button>
       <div class="menu" id="menuMore" role="menu" hidden>
@@ -35,7 +36,7 @@
   <main class="rz">
     <section id="empty" class="rz-empty" hidden>
       <h2>Débitos de um lado, créditos do outro</h2>
-      <p>Importe o <b>Razão em PDF</b> de uma conta exportado da Domínio — clientes, fornecedores, adiantamentos, uma conta transitória. O Saldovera separa débitos e créditos, concilia sozinho o que tem <b>mesma data e mesmo valor</b> sem nenhuma dúvida, sugere os pares de mesmo valor em datas próximas e deixa você juntar vários lançamentos de um lado com um ou vários do outro — por exemplo, dois recebimentos de R$ 1.000,00 e R$ 500,00 contra a venda de R$ 1.500,00.</p>
+      <p>Importe o <b>Razão em PDF ou Excel</b> de uma conta exportado da Domínio — clientes, fornecedores, adiantamentos, uma conta transitória. O Saldovera separa débitos e créditos, concilia sozinho o que tem <b>mesma data e mesmo valor</b> sem nenhuma dúvida, sugere os pares de mesmo valor em datas próximas e deixa você juntar vários lançamentos de um lado com um ou vários do outro — por exemplo, dois recebimentos de R$ 1.000,00 e R$ 500,00 contra a venda de R$ 1.500,00.</p>
       <ol class="how">
         <li>Na Domínio: <b>Relatórios › Contabilidade › Razão</b>, escolha uma conta e o período, e salve em PDF. Não marque “Omitir coluna Saldo Exercício”: é com ela que a leitura é conferida.</li>
         <li>Importe aqui. A leitura confere cada lançamento com o saldo do relatório; se não fechar, nada é gravado.</li>
@@ -107,8 +108,8 @@
 <dialog id="dlgImport" class="dialog" aria-labelledby="impT">
   <form method="dialog">
     <h2 id="impT">Importar Razão</h2>
-    <p class="muted small">PDF do Razão da Domínio, de uma ou mais contas. Reimportar a mesma conta com um período maior mantém tudo o que já foi conciliado.</p>
-    <label class="drop" id="drop"><input type="file" accept=".pdf" id="file"><b>Escolher o PDF</b><span>A leitura confere o saldo linha a linha; arquivos grandes levam até um minuto.</span><em id="impStatus"></em></label>
+    <p class="muted small">Razão da Domínio em PDF ou Excel (.xls/.xlsx), de uma ou mais contas. Pode escolher vários arquivos de uma vez (ex.: Fornecedores e Adiantamento a Fornecedores). Reimportar a mesma conta com um período maior mantém tudo o que já foi conciliado.</p>
+    <label class="drop" id="drop"><input type="file" accept=".pdf,.xls,.xlsx" id="file" multiple><b>Escolher os arquivos</b><span>A leitura confere o saldo linha a linha; arquivos grandes levam até um minuto.</span><em id="impStatus"></em></label>
     <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
   </form>
 </dialog>
@@ -129,6 +130,19 @@
     <div class="sug-tools"><label class="tg"><input type="checkbox" id="sugAll"> Marcar todas</label><span class="muted small" id="sugSel"></span></div>
     <div class="sug-wrap"><table class="sug"><thead><tr><th></th><th>Débito</th><th>Crédito</th><th class="r">Valor</th><th class="r">Dias</th></tr></thead><tbody id="sugRows"></tbody></table></div>
     <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button><button type="button" class="btn brand" id="sugOk">Conciliar marcadas</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgCruz" class="dialog wide" aria-labelledby="cruzT">
+  <form method="dialog">
+    <h2 id="cruzT">Cruzar com outras contas</h2>
+    <p class="muted small">Mesma nota em aberto em outra conta importada, do lado oposto, do mesmo fornecedor e com a mesma soma. Exemplo: pagamento lançado no Adiantamento × nota provisionada na conta do fornecedor. Aceito, o par fica conciliado <b>nas duas contas</b> como “entre contas” e marcado para reclassificar na Domínio. Nada é lançado.</p>
+    <div class="cruz-filtro"><label class="fld">Só com estas contas <small class="muted">(códigos separados por vírgula; vazio = todas as importadas)</small><input id="cruzCom" inputmode="numeric" placeholder="Ex.: 1630, 1631"></label><button type="button" class="btn ghost" id="cruzBusca">Procurar</button></div>
+    <p class="small" id="cruzResumo"></p>
+    <div class="sug-tools"><label class="tg"><input type="checkbox" id="cruzAll"> Marcar todas</label><span class="muted small" id="cruzSel"></span></div>
+    <div class="sug-wrap"><table class="sug cruz"><thead><tr><th></th><th>Nesta conta</th><th>Na outra conta</th><th class="r">Valor</th></tr></thead><tbody id="cruzRows"></tbody></table></div>
+    <details class="cruz-esp" id="cruzEsp" hidden><summary id="cruzEspT"></summary><ul id="cruzEspList"></ul></details>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button><button type="button" class="btn brand" id="cruzOk">Conciliar marcadas</button></div>
   </form>
 </dialog>
 
