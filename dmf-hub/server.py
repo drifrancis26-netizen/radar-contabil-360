@@ -121,6 +121,12 @@ async def safety(request:Request,call_next):
             return JSONResponse({'detail':'Crie sua senha antes de continuar.'},status_code=403)
         from fastapi.responses import RedirectResponse
         return RedirectResponse('/entrar?trocar=1',status_code=303,headers={'Cache-Control':'no-store'})
+    if _u and _u.get('configurar_2fa') and request.url.path not in _CT.SO_COM_2FA_PENDENTE:
+        # v3.0.20: administrador (ou todos, conforme SALDOVERA_2FA) configura a verificação em duas etapas antes de ver dados
+        if request.url.path.startswith('/api/'):
+            return JSONResponse({'detail':'Ative a verificação em duas etapas para continuar.'},status_code=403)
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse('/entrar?duas_etapas=1',status_code=303,headers={'Cache-Control':'no-store'})
     if servidor and not _SV.livre(request.url.path) and not _u:
         # nada de dados contábeis, telas ou APIs sem login: página → tela Entrar; API → 401
         if request.url.path.startswith('/api/'):
@@ -585,6 +591,14 @@ from ferramentas_v301 import router as _ferramentas_router   # v3.0.1: ferrament
 app.include_router(_ferramentas_router)
 from contas_balancete_v301 import router as _contas_bal_router   # v3.0.1: contas do balancete conciliadas no mês
 app.include_router(_contas_bal_router)
+import conta_v320 as _CT                                          # v3.0.20: convite, nova senha e duas etapas
+app.include_router(_CT.router)
+@app.get('/ativar')
+async def ativar_page():
+    return FileResponse(ROOT/'entrar.html',media_type='text/html')
+@app.get('/redefinir')
+async def redefinir_page():
+    return FileResponse(ROOT/'entrar.html',media_type='text/html')
 from razao_cruzamento_v320 import router as _razao_cruz_router   # v3.0.20: Razão — cruzamento entre contas
 app.include_router(_razao_cruz_router)
 

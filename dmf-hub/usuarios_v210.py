@@ -30,7 +30,9 @@ MIN_SENHA = 10
 TENTATIVAS, BLOQUEIO = 5, 15 * 60
 _FALHAS: dict[str, list] = {}
 _LOCK = RLock()
-LIVRES = ('/entrar', '/api/auth/entrar', '/api/health', '/favicon.ico')
+LIVRES = ('/entrar', '/api/auth/entrar', '/api/health', '/favicon.ico',
+          # v3.0.20: convite, nova senha e segunda etapa do login (conta_v320) acontecem antes de haver sessão
+          '/ativar', '/redefinir', '/api/auth/token', '/api/auth/ativar', '/api/auth/esqueci', '/api/auth/redefinir', '/api/auth/codigo')
 # com senha provisória, só dá para criar a própria senha (ou sair) antes de ver qualquer dado
 SO_COM_SENHA_PROVISORIA = ('/api/bootstrap', '/api/auth/senha', '/api/auth/sair', '/api/auth/eu')
 
@@ -107,7 +109,8 @@ def _registrar(db, email, ip, evento):
     db.execute('INSERT INTO acessos_v210 VALUES (?,?,?,?)', (_agora(), email, ip, evento))
 
 
-def criar_usuario(db, email, nome, senha, papel='membro', trocar_senha=False):
+def criar_usuario(db, email, nome, senha, papel='membro', trocar_senha=False, pendente=False):
+    """pendente=True (v3.0.20): convite — sem senha ('!' nunca confere); a pessoa cria a senha pelo link do e-mail."""
     _schema(db)
     email = (email or '').strip().lower()
     nome = re.sub(r'\s+', ' ', nome or '').strip()[:120]
@@ -115,14 +118,15 @@ def criar_usuario(db, email, nome, senha, papel='membro', trocar_senha=False):
         raise ValueError('E-mail inválido.')
     if len(nome) < 2:
         raise ValueError('Informe o nome.')
-    erro = senha_valida(senha, email, nome)
+    erro = '' if pendente else senha_valida(senha, email, nome)
     if erro:
         raise ValueError(erro)
     if papel not in ('admin', 'membro'):
         raise ValueError('Papel inválido.')
     uid = secrets.token_urlsafe(12)
     try:
-        db.execute('INSERT INTO usuarios_v210 VALUES (?,?,?,?,?,1,?,NULL,?)', (uid, email, nome, hash_senha(senha), papel, _agora(), int(trocar_senha)))
+        db.execute('INSERT INTO usuarios_v210(id,email,nome,senha,papel,ativo,criado_em,ultimo_acesso,trocar_senha) VALUES (?,?,?,?,?,1,?,NULL,?)',
+                   (uid, email, nome, '!' if pendente else hash_senha(senha), papel, _agora(), 0 if pendente else int(trocar_senha)))
     except sqlite3.IntegrityError as e:
         raise ValueError('Já existe um usuário com esse e-mail.') from e
     return uid
@@ -239,17 +243,9 @@ async def entrar(req: Request):
             _registrar(db, email, ip, 'senha_errada' if r else 'email_desconhecido')
             raise HTTPException(401, 'E-mail ou senha incorretos.')
         _acertou(chaves)
-        db.execute('UPDATE usuarios_v210 SET ultimo_acesso=? WHERE id=?', (_agora(), r[0]))
-        _registrar(db, email, ip, 'entrou')
-        u = _usuario(db, r[0])
-    sid, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-    sess, lock = _sessoes()
-    with lock:
-        sess.pop(req.cookies.get('dmf_session', ''), None)          # nunca reaproveita um cookie anterior
-        sess[sid] = {'csrf': csrf, 'updated': time.monotonic(), 'criada': time.monotonic(), 'usuario': u}
-    resp = JSONResponse({'ok': True, 'nome': u['nome'], 'trocar_senha': bool(u['trocar_senha'])})
-    cookie(resp, sid)
-    return resp
+        # v3.0.20: com duas etapas, a senha certa só abre o pedido do código; sessão nova nunca reaproveita cookie
+        import conta_v320
+        return conta_v320.depois_da_senha(db, req, r[0])
 
 
 @router.post('/api/auth/sair')
@@ -278,7 +274,8 @@ def eu(req: Request):
     u = usuario_da_sessao(req)
     if not u:
         raise HTTPException(401, 'Entre com seu usuário.')
-    return {'modo': 'servidor', 'nome': u['nome'], 'email': u['email'], 'papel': u['papel'], 'trocar_senha': bool(u['trocar_senha'])}
+    return {'modo': 'servidor', 'nome': u['nome'], 'email': u['email'], 'papel': u['papel'], 'trocar_senha': bool(u['trocar_senha']),
+            'configurar_2fa': bool(u.get('configurar_2fa'))}
 
 
 @router.post('/api/auth/senha')
@@ -312,25 +309,34 @@ async def trocar_senha(req: Request):
 @router.get('/api/v21/usuarios')
 def listar(req: Request):
     exige(req, admin=True)
+    import conta_v320
     with _db() as db:
-        _schema(db)
-        rows = db.execute('SELECT id,email,nome,papel,ativo,criado_em,ultimo_acesso FROM usuarios_v210 ORDER BY ativo DESC, nome').fetchall()
+        conta_v320.schema(db)
+        rows = db.execute("SELECT id,email,nome,papel,ativo,criado_em,ultimo_acesso,senha='!' AND email_verificado_em IS NULL,"
+                          "totp_ativo,email_verificado_em IS NOT NULL FROM usuarios_v210 ORDER BY ativo DESC, nome").fetchall()
         acessos = db.execute('SELECT em,email,ip,evento FROM acessos_v210 ORDER BY em DESC LIMIT 60').fetchall()
-    return {'usuarios': [dict(zip(('id', 'email', 'nome', 'papel', 'ativo', 'criado_em', 'ultimo_acesso'), r)) for r in rows],
-            'acessos': [dict(zip(('em', 'email', 'ip', 'evento'), r)) for r in acessos]}
+    return {'usuarios': [dict(zip(('id', 'email', 'nome', 'papel', 'ativo', 'criado_em', 'ultimo_acesso', 'pendente', 'dois_fatores',
+                                   'email_verificado'), (*r[:7], bool(r[7]), bool(r[8]), bool(r[9])))) for r in rows],
+            'acessos': [dict(zip(('em', 'email', 'ip', 'evento'), r)) for r in acessos],
+            'politica_2fa': conta_v320.politica(), 'email_configurado': bool(conta_v320.smtp() or conta_v320._transporte)}
 
 
 @router.post('/api/v21/usuarios')
 async def criar(req: Request):
     adm = exige(req, admin=True)
     obj = await req.json()
+    import conta_v320
+    convite = not obj.get('senha')            # v3.0.20: padrão é convite por e-mail (a pessoa cria a própria senha)
     with _db() as db:
+        conta_v320.schema(db)
         try:
-            uid = criar_usuario(db, obj.get('email'), obj.get('nome'), str(obj.get('senha') or ''), obj.get('papel') or 'membro', trocar_senha=True)
+            uid = criar_usuario(db, obj.get('email'), obj.get('nome'), str(obj.get('senha') or ''), obj.get('papel') or 'membro',
+                                trocar_senha=True, pendente=convite)
         except ValueError as e:
             raise HTTPException(422, str(e))
-        _registrar(db, str(obj.get('email') or '').lower(), _ip(req), f'criado por {adm["email"]}')
-    return {'ok': True, 'id': uid}
+        _registrar(db, str(obj.get('email') or '').lower(), _ip(req), f'criado por {adm["email"]}' + (' (convite)' if convite else ''))
+        extra = conta_v320.convidar(db, req, uid, adm['email']) if convite else {}
+    return {'ok': True, 'id': uid, **extra}
 
 
 @router.post('/api/v21/usuarios/{uid}')
