@@ -111,7 +111,20 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   async function loadContas() {
     const box = $('contas');
     const banks = (S.detail && S.detail.banks) || [];
-    if (banks.length < 2) { box.hidden = true; return; }
+    // v3.0.23: botão sempre à vista no topo (empresa com plano e pelo menos uma conta bancária)
+    const podeLote = !!(S.detail && S.detail.plan && banks.length);
+    $('btnLote').hidden = !podeLote;
+    if (!$('topFiles').dataset.on) { $('topFiles').dataset.on = '1'; $('topFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); }; }
+    if (banks.length < 2) {
+      // v3.0.23: com uma conta só não há "Contas do mês", mas importar vários arquivos de uma vez (ex.: relatório do
+      // financeiro com várias contas, extratos de vários meses) continua precisando do botão: fica sempre à vista
+      if (!banks.length || !(S.detail && S.detail.plan)) { box.hidden = true; return; }
+      box.innerHTML = `<header class="ct-head"><div><h2>Importar vários arquivos</h2><p class="small muted">Extratos e relatórios financeiros de várias contas ou meses de uma vez, inclusive relatório do financeiro com várias contas. Também dá para arrastar os arquivos para qualquer ponto da tela.</p></div>
+        <div class="ct-tools"><label class="btn primary small">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx" hidden></label></div></header>`;
+      box.hidden = false;
+      $('ctFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); };
+      return;
+    }
     let j; try { j = await api('/api/v18/company/' + enc(S.cid) + '/contas' + (S.ctMes ? '?mes=' + enc(S.ctMes) : '')); } catch (e) { box.hidden = true; return; }
     S.ctMes = j.mes; S.ct = { lista: j.contas, res: {} };
     const meses = j.meses.length > 1 ? `<label class="picker small"><span>Mês</span><select id="ctMes">${j.meses.map(m => `<option value="${m}" ${m === j.mes ? 'selected' : ''}>${esc(monthName(m + '-01').replace(/^de /, ''))}</option>`).join('')}</select></label>` : `<span class="muted small">${esc(monthName((j.mes || '') + '-01').replace(/^de /, ''))}</span>`;
