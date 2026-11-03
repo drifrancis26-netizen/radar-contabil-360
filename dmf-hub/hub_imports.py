@@ -233,6 +233,9 @@ def parse_finance_pdf(data, filename):
     _pags=_rap if _rap else _pdf_text(data);first=_pags[:1]
     from imports_correcao_v3016 import is_raffinato, raffinato
     if first and is_raffinato(first[0]):return raffinato(data)
+    import financeiro_v326 as _F               # v3.0.26: Contas a pagar por plano de contas (analítico), pagos
+    if first and _F.eh_contas_pagar(first[0]):
+        return _F.resultado_contas_pagar(_F.ler_contas_pagar(data,[t for t in _pdf_text(data)]))
     if first and _SC.eh_relatorio(first[0]):
         lido=_SC.ler(data,_pags)
         ps=_SC.partes(lido)
@@ -311,6 +314,8 @@ def parse_finance(data,filename):
         return parse_finance_pdf(data,filename)
     # v2.0.1: leitor universal primeiro (colunas pelo conteúdo, cancelados fora, totais conferidos);
     # o leitor antigo continua para os layouts que só ele conhece
+    import financeiro_v326 as _F               # v3.0.26: Movimentações XLSX com Conta de Pagamento (várias contas)
+    if _F.eh_movimentacoes(data):return _F.processar_mov(data)
     from importador_universal import ler_arquivo_tabular
     try:return ler_arquivo_tabular(data,filename,'finance')
     except RevisaoNecessaria as rev:
@@ -392,6 +397,9 @@ def identify_document(raw,filename):
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
     if ext in ('.ofx','.qfx'):return {'kind':'bank','name':'Extrato bancário OFX','confidence':'ESTRUTURADO'}
+    import financeiro_v326 as _F
+    if ext=='.xlsx' and _F.eh_movimentacoes(raw):
+        return {'kind':'finance','name':'Movimentações (várias contas de pagamento)','confidence':'CABEÇALHO','multi_contas':True}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
     # v1.9.4: só as 2 primeiras páginas (antes lia o PDF inteiro só para olhar o cabeçalho)
     try:
@@ -402,6 +410,7 @@ def identify_document(raw,filename):
     if is_bradesco_unificado(text):return {'kind':'bank','name':'Extrato Unificado Bradesco PJ','confidence':'CABEÇALHO'}
     if is_raffinato(text):return {'kind':'finance','name':'Raffinato Conta Financeira Analítico','confidence':'CABEÇALHO'}
     import sistema_controle_v320 as _SC
+    if _F.eh_contas_pagar(text):return {'kind':'finance','name':'Contas a pagar por plano de contas (pagos)','confidence':'CABEÇALHO'}
     if _SC.eh_relatorio(text):return {'kind':'finance','name':'Extrato Bancário · Analítico (várias contas)','confidence':'CABEÇALHO','multi_contas':True}
     from bank_adapters import is_itau_lancamentos
     if is_itau_lancamentos(text):return {'kind':'bank','name':'Extrato Itaú PDF','confidence':'CABEÇALHO'}

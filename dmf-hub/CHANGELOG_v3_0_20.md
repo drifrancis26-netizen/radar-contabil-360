@@ -39,3 +39,13 @@ Base: branch `melhoria/v300-plataforma` (equivalente à base v3.0.18 local) + pa
 Instalação no Windows, servidor online e impressão do PDF da DRE não foram testados. Os leitores Bradesco Unificado e Raffinato foram
 validados só nos layouts testados. O cruzamento entre contas foi conferido em Razões reais de um cliente (base temporária),
 e esses arquivos não estão no Git.
+
+## v3.0.26 — relatórios financeiros de base (`financeiro_v326.py`)
+- **Contas a pagar por plano de contas (analítico), PDF, situação pago**: um pagamento por título/parcela (valor bruto + ajuste),
+  mesmo que o título esteja rateado em vários planos. Prova: soma de cada plano = total impresso e total geral; tolera só o
+  arredondamento do rateio (até 1 centavo por linha rateada, avisado). Relatório sem "Situação: pago" é recusado. Pagos com
+  cartão e em dinheiro são avisados (não aparecem título a título no banco).
+- **Movimentações XLSX com "Conta de Pagamento"**: linhas rateadas por centro de custo do mesmo documento/data/conta viram um
+  movimento; uma parte por conta de pagamento e mês, pelo mesmo lote do Extrato Analítico; caixa/dinheiro fica de fora;
+  estorno negativo muda de lado com aviso; prova pelo líquido de Despesa/Receitas.
+- Suíte: 588 passaram, 29 pulados, 0 falhas.
