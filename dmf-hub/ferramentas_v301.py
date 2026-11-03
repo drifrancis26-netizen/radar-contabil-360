@@ -6,6 +6,8 @@
   APIs usadas por mais de uma tela (ex.: agentes usados dentro da Conciliação) continuam abertas.
 - Modo local (Windows, sem login): nada muda.
 - A tabela já guarda o escopo ('usuario'); 'escritorio' fica pronto para quando houver vários escritórios.
+- v3.0.20: o Controle de documentos mostra a carteira inteira do escritório (todas as empresas, equipes e cobranças),
+  por isso vem DESLIGADO para membro (PADRAO_DESLIGADA) e só abre quando o administrador liga na tela Usuários.
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ FERRAMENTAS = [
     ('calendario', 'Calendário', ('/calendario',), (r'^/api/v20/calendario',)),
 ]
 CHAVES = [f[0] for f in FERRAMENTAS]
+PADRAO_DESLIGADA = {'controle'}     # v3.0.20: só com liberação explícita do administrador
 _PAGINAS = {p: k for k, _, ps, _ in FERRAMENTAS for p in ps}
 _APIS = [(re.compile(rx), k) for k, _, _, rxs in FERRAMENTAS for rx in rxs]
 
@@ -51,13 +54,19 @@ def ferramenta_do_caminho(path: str) -> str:
     return next((k for rx, k in _APIS if rx.match(path)), '')
 
 
+def _desligadas(db, uid) -> set:
+    """Desligadas pelo administrador + as que vêm desligadas e ainda não foram ligadas para este usuário."""
+    _schema(db)
+    gravadas = {r[0]: r[1] for r in db.execute("SELECT ferramenta,ativo FROM ferramentas_v301 WHERE escopo='usuario' AND alvo=?", (uid,))}
+    return {k for k, a in gravadas.items() if not a} | {k for k in PADRAO_DESLIGADA if not gravadas.get(k)}
+
+
 def bloqueadas(u) -> set:
     """Ferramentas desligadas para este usuário (vazio para administrador e modo local)."""
     if not u or u.get('papel') == 'admin':
         return set()
     with _db() as db:
-        _schema(db)
-        return {r[0] for r in db.execute("SELECT ferramenta FROM ferramentas_v301 WHERE escopo='usuario' AND alvo=? AND ativo=0", (u['id'],))}
+        return _desligadas(db, u['id'])
 
 
 def checar(request: Request, u):
@@ -89,9 +98,10 @@ def do_usuario(uid: str, req: Request):
         alvo = SV._usuario(db, uid)
         if not alvo:
             raise HTTPException(404, 'Usuário não encontrado.')
-        off = {r[0] for r in db.execute("SELECT ferramenta FROM ferramentas_v301 WHERE escopo='usuario' AND alvo=? AND ativo=0", (uid,))}
+        off = set() if alvo['papel'] == 'admin' else _desligadas(db, uid)
     return {'usuario': {'id': alvo['id'], 'nome': alvo['nome'], 'papel': alvo['papel']},
-            'ferramentas': [{'chave': k, 'nome': n, 'liberada': k not in off} for k, n, _, _ in FERRAMENTAS]}
+            'ferramentas': [{'chave': k, 'nome': n, 'liberada': k not in off, 'padrao_desligada': k in PADRAO_DESLIGADA}
+                            for k, n, _, _ in FERRAMENTAS]}
 
 
 @router.post('/api/v21/usuarios/{uid}/ferramentas')

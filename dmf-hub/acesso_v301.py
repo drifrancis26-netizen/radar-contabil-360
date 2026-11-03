@@ -8,6 +8,10 @@
 - Rotas com dados de todas as empresas juntas (backup geral, chamadas de IA, arquivamento antigo) e excluir empresa
   ficam só para administrador. Listas (Empresas, andamento, calendário) são filtradas.
 - Modo local (Windows, sem login): nada muda.
+
+v3.0.20 (padrão seguro, trazido da branch v301): rota global (sem empresa no endereço) só abre para membro se estiver
+na lista GLOBAIS_MEMBRO; qualquer outra — inclusive rota nova que ninguém classificou — é só do administrador. A
+biblioteca de arquivos (/api/v2/library/<empresa>) passa pela mesma checagem de empresa.
 """
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter()
 _CID = re.compile(r'/company/([A-Za-z0-9_-]{1,100})(?=/|$)')
+_BIBLIOTECA = re.compile(r'^/api/v2/library/([A-Za-z0-9_-]{1,100})(?=/|$)')   # v3.0.20: arquivos da empresa
 NAO_SAO_EMPRESA = {'upsert'}
 CHAVES_QUERY = ('c', 'cid', 'company_id', 'empresa')
 SO_ADMIN = (re.compile(r'^/api/v5/backup$'), re.compile(r'^/api/v19/ia/chamadas$'), re.compile(r'^/api/v2/archive$'),
@@ -27,6 +32,40 @@ SO_ADMIN = (re.compile(r'^/api/v5/backup$'), re.compile(r'^/api/v19/ia/chamadas$
 # rotas que recebem a empresa no corpo JSON
 CORPO = {'/api/v3/company', '/api/v4/company/upsert', '/api/v20/calendario/marca'}
 CRIAM = {'/api/v3/company', '/api/v4/company/upsert'}
+
+# v3.0.20: rotas globais (sem empresa no endereço) que um membro da equipe pode usar. O resto é do administrador.
+# Listas devolvem só o que o membro enxerga (filtradas no próprio endpoint); Controle de documentos e Calendário
+# ainda passam pela liberação da ferramenta (ferramentas_v301).
+_G, _P, _GP = ('GET', 'HEAD'), ('POST',), ('GET', 'HEAD', 'POST')
+GLOBAIS_MEMBRO = [(m, re.compile(rx)) for m, rx in (
+    (_GP + ('PUT', 'PATCH', 'DELETE'), r'^/api/auth/'),
+    (_G, r'^/api/bootstrap$'), (_G, r'^/api/health$'),
+    (_G, r'^/api/v4/companies$'), (_G, r'^/api/v13/companies$'),                    # filtradas
+    (_P, r'^/api/v3/company$'), (_P, r'^/api/v4/company/upsert$'),                  # cadastro (CRIAM)
+    (_G, r'^/api/v4/cnpj/\d{14}$'),                                                 # consulta pública
+    (_G, r'^/api/v16/carteira$'),                                                   # andamento, filtrado
+    (_G, r'^/api/v21/minhas-ferramentas$'),
+    (_GP, r'^/api/v11/meu-usuario-dominio$'),                                       # dado do próprio usuário
+    (_P, r'^/api/v2/parse$'),                                                       # lê o arquivo, não grava
+    (_G, r'^/api/v2/download/[^/]+$'),                                              # exige ?company_id= (checado)
+    (_G, r'^/api/v2/sieg/status$'),
+    (_G, r'^/api/v19/layouts$'), (_P, r'^/api/v19/agentes/layout/salvar$'),         # ensinar layout faz parte do trabalho
+    (_G, r'^/api/v19/ia/config$'),                                                  # só a configuração pública
+    (_G, r'^/api/v20/escritorio$'), (_G, r'^/api/v20/escritorio/logo$'),            # marca nos demonstrativos
+    (_G, r'^/api/v20/ecd/lacunas$'),                                                # texto fixo
+    (_G, r'^/api/v20/calendario$'), (_P, r'^/api/v20/calendario/marca$'),           # filtrado / empresa no corpo
+    # Controle de documentos: o trabalho do mês (a ferramenta vem desligada para membro; o administrador libera)
+    (_G, r'^/api/v20/controle$'), (_G, r'^/api/v20/controle/(painel|ano|equipes|modelo)$'),
+    (_G, r'^/api/v20/controle/(empresa|mensagem)/[^/]+$'),
+    (_P, r'^/api/v20/controle/(status|cobranca|empresa|itens|itens/sugerir|anexo)$'),
+    (_GP, r'^/api/v20/controle/anexo/[^/]+(/item|/excluir)?$'),
+    # Radar antigo (/workspace): relatórios em memória presos à sessão de quem enviou
+    (_G, r'^/api/demo$'), (_P, r'^/api/(dominio/)?(inspect|reconcile)$'), (_G, r'^/api/export/[^/]+$'),
+)]
+
+
+def rota_global_do_membro(metodo: str, path: str) -> bool:
+    return any(metodo in ms and rx.match(path) for ms, rx in GLOBAIS_MEMBRO)
 
 
 def _db():
@@ -68,8 +107,16 @@ def liberar(db, uid, cid, origem):
     db.execute('INSERT OR IGNORE INTO acesso_empresas_v301 VALUES (?,?,?,?)', (uid, cid, origem, _agora()))
 
 
+def _ids_do_caminho(path: str) -> set:
+    ids = {m for m in _CID.findall(path) if m not in NAO_SAO_EMPRESA}
+    m = _BIBLIOTECA.match(path)
+    if m:
+        ids.add(m.group(1))
+    return ids
+
+
 def _ids_da_requisicao(request: Request, corpo: bytes | None) -> set:
-    ids = {m for m in _CID.findall(request.url.path) if m not in NAO_SAO_EMPRESA}
+    ids = _ids_do_caminho(request.url.path)
     q = parse_qs(request.url.query)
     for k in CHAVES_QUERY:
         ids.update(v for v in q.get(k, []) if v)
@@ -95,6 +142,9 @@ async def checar(request: Request, u: dict):
     corpo = await request.body() if (request.method == 'POST' and path in CORPO) else None
     ids = _ids_da_requisicao(request, corpo)
     if not ids:
+        # v3.0.20: rota global só abre se estiver na lista do membro (padrão seguro)
+        if path.startswith('/api/') and not rota_global_do_membro(request.method, path):
+            return JSONResponse({'detail': 'Só um administrador pode fazer isso.'}, status_code=403), None
         return None, None
     p = permitidas(u)
     fora = ids - p
@@ -144,7 +194,13 @@ async def definir_empresas(uid: str, req: Request):
     import usuarios_v210 as SV
     adm = SV.exige(req, admin=True)
     o = await req.json()
-    pedidas = {str(x) for x in (o.get('empresas') or [])}
+    lista = o.get('empresas') if isinstance(o, dict) else None
+    # v3.0.20: lista de textos, sem repetição (da v301); antes um texto solto era lido letra por letra
+    if not isinstance(lista, list) or len(lista) > 10000 or not all(isinstance(x, str) for x in lista):
+        raise HTTPException(422, 'Informe uma lista de empresas.')
+    if len(lista) != len(set(lista)):
+        raise HTTPException(422, 'Empresas repetidas.')
+    pedidas = set(lista)
     with _db() as db:
         _schema(db)
         alvo = SV._usuario(db, uid)

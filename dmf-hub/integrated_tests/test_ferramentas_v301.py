@@ -21,8 +21,10 @@ def test_admin_desliga_razao_e_vero_para_um_membro(srv):
     assert bia.post('/api/v3/company', json={'company_id': B, 'cnpj': B[-14:], 'name': 'EMPRESA B LTDA'}, headers=hb).status_code == 200
     uid = _uid(adm, 'bia@dmf.com.br')
     lista = adm.get(f'/api/v21/usuarios/{uid}/ferramentas').json()['ferramentas']
-    assert all(f['liberada'] for f in lista) and {f['chave'] for f in lista} >= {'conciliar', 'razao', 'vero', 'controle'}
-    assert bia.get('/api/v21/minhas-ferramentas').json() == {'bloqueadas': []}
+    # v3.0.20: tudo liberado, menos o Controle de documentos (carteira do escritório), que vem desligado para membro
+    assert all(f['liberada'] for f in lista if f['chave'] != 'controle') and {f['chave'] for f in lista} >= {'conciliar', 'razao', 'vero', 'controle'}
+    assert next(f for f in lista if f['chave'] == 'controle')['liberada'] is False
+    assert bia.get('/api/v21/minhas-ferramentas').json() == {'bloqueadas': ['controle']}
     # membro não mexe nas próprias ferramentas
     assert bia.post(f'/api/v21/usuarios/{uid}/ferramentas', json={'liberadas': FE.CHAVES}, headers=hb).status_code == 403
     todas = [k for k in FE.CHAVES if k not in ('razao', 'vero')]
