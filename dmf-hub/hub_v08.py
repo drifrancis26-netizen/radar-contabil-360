@@ -227,7 +227,7 @@ async def sources_save(company_id:str,kind:str,req:Request):
         # v3.0.20: relatório com várias contas → grava UMA parte (conta e mês), já provada pelo leitor
         parte=str(form.get('parte') or '')
         if kind=='finance' and result.get('metadata',{}).get('multi_contas'):
-            if not parte:raise HTTPException(409,'Este relatório traz várias contas: importe pelo "Importar vários" e escolha a conta de cada uma')
+            if not parte:raise HTTPException(409,'Este relatório traz várias contas: importe por Conciliação › "Importar arquivos do mês" (ou solte o arquivo na tela) e escolha a conta de cada uma')
             escolhida=(result.get('partes') or {}).get(parte)
             if not escolhida:raise HTTPException(404,'Conta/mês não encontrado neste relatório')
             resumo_p=next((p for p in result['metadata'].get('partes') or [] if p['parte']==parte),{})

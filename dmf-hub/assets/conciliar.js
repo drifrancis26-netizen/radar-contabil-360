@@ -708,6 +708,12 @@ ${DARF_ATIVO ? `
       if (kind === 'bank') { f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('action', 'preview');
         const r = await api(C() + '/upload', { method: 'POST', body: f }); meta = r.metadata || {}; count = (r.rows || []).length; sha = r.sha256; meta._link = !!r.requires_bank_link; }
       else { const r = await api('/api/v7/company/' + enc(S.cid) + '/finance/inspect', { method: 'POST', body: f });
+        if (r.metadata && r.metadata.multi_contas) {
+          // v3.0.20: relatório com várias contas não cabe no quadro de uma conta: vai para a importação em lote
+          S.busy[kind] = false; renderSummary(kind);
+          toast('Este relatório traz várias contas: abrindo a importação de vários arquivos para você escolher a conta de cada uma.');
+          return importarLote([file]);
+        }
         if (!r.valid) { const e = new Error(r.reason || 'Leitura não homologada para este arquivo.'); if (r.codigo) { e.codigo = r.codigo; e.pode_ensinar = !!r.pode_ensinar; e.titulo = r.titulo; } throw e; }
         meta = r.metadata || {}; count = r.rows_count || 0; }
       renderPreview(kind, file, meta, count, sha);

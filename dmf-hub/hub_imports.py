@@ -237,7 +237,7 @@ def parse_finance_pdf(data, filename):
             'source':'SISTEMA_CONTROLE_EXTRATO_ANALITICO','format':'PDF - Extrato Bancário · Analítico (várias contas)',
             'multi_contas':True,'partes':_SC.resumo_partes(lido),'start':lido['periodo'][0],'end':lido['periodo'][1],'cnpj':'',
             'count':sum(len(p['itens']) for p in ps),'hash':lido['hash'],
-            'warnings':[f'Relatório com {len(lido["secoes"])} contas: importe pelo "Importar vários" da Conciliação, uma conta por vez.']}}
+            'warnings':[f'Relatório com {len(lido["secoes"])} contas: importe por Conciliação › "Importar arquivos do mês" (ou solte o arquivo na tela).']}}
     if first and 'Extrato de Movimentação Financeira' in first[0] and 'GERENTE MAX' in first[0].upper():
         return parse_gerente_max(data)
     from mv_extrato_v301 import e_extrato_mv, ler_extrato_mv      # v3.0.1: financeiro do MV (SOULMV Controle Bancário)
