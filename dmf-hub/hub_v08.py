@@ -37,13 +37,14 @@ def parse_pdf_plan(raw):
             f"{c} (página {', '.join(str(r[4]) for r in items if r[0]==c)})" for c in rep[:5])+'. Corrija na Domínio e exporte o plano de novo.')
     from hub_setup import normalize_plan
     out=normalize_plan([(a,b,c,'SINTETICA' if t=='S' else 'ANALITICA') for a,b,c,t,p in items],'PDF Domínio validado')
-    cnpj=CNPJ.search('\n'.join(pages[:2]))
+    from imports_correcao_v3016 import plan_cnpj
+    cnpj=plan_cnpj(pages)
     aviso='Verifique completude, contas analíticas e versão antes de aprovar.'
     dup=[c for c,n in Counter(r[1] for r in items).items() if n>1]
     if dup:
         aviso+=' Classificação repetida na Domínio (mantidas as contas, o Saldovera usa o código reduzido): '+'; '.join(
             f"{c} em " + ' e '.join(f'{r[0]} {r[2]}' for r in items if r[1]==c) for c in dup[:5])+'. Vale corrigir na Domínio.'
-    return {'rows':out,'metadata':{'count':len(out),'cnpj':cnpj.group() if cnpj else '', 'scope':'PLANO DE CONTAS · PDF DOMÍNIO','warning':aviso,
+    return {'rows':out,'metadata':{'count':len(out),'cnpj':cnpj, 'scope':'PLANO DE CONTAS · PDF DOMÍNIO','warning':aviso,
             'classificacoes_repetidas':dup,'hash':hashlib.sha256(raw).hexdigest(),'analytics':sum(x['analytical'] for x in out)}}
 
 def payroll_pdf(raw):

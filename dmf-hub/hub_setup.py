@@ -51,6 +51,13 @@ def only(id):
     if not SAFE_ID.fullmatch(str(id)): raise HTTPException(422,'Empresa inválida')
     return str(id)
 
+def check_plan_company(metadata, registered):
+    # Normalize both sides: company records may contain a formatted CNPJ.
+    detected=re.sub(r'\D','',str(metadata.get('cnpj') or ''))
+    expected=re.sub(r'\D','',str(registered or ''))
+    if detected and detected != expected:
+        raise HTTPException(409, f'CNPJ do Plano de Contas não corresponde à empresa. No arquivo: {metadata.get("cnpj")}. No cadastro: {registered}. Nada foi importado.')
+
 def company_record(db,company_id):
     rec=db.execute('SELECT cnpj,name FROM companies WHERE company_id=?',(company_id,)).fetchone()
     if not rec:raise HTTPException(404,'Empresa ainda não registrada no servidor local')
@@ -270,8 +277,7 @@ async def plan_inspect(company_id:str,req:Request):
         form,up,data=await multipart(req)
         with _db() as db:make_tables(db);cnpj,name=company_record(db,id)
         parsed=await _rtp(parse_plan,data,up.filename)
-        detected=re.sub(r'\D','',parsed['metadata']['cnpj'])
-        if detected and detected!=cnpj:raise HTTPException(409,'CNPJ do Plano de Contas não corresponde à empresa')
+        check_plan_company(parsed['metadata'],cnpj)
         return {'metadata':parsed['metadata'],'preview':parsed['rows']}
     except ValueError as e:raise HTTPException(422,str(e)) from e
     finally:
@@ -286,8 +292,7 @@ async def plan_save(company_id:str,req:Request):
         parsed=await _rtp(parse_plan,data,up.filename)
         with _db() as db:
             make_tables(db);cnpj,name=company_record(db,id)
-            detected=re.sub(r'\D','',parsed['metadata']['cnpj'])
-            if detected and detected!=cnpj:raise HTTPException(409,'CNPJ do Plano não corresponde ao cadastro')
+            check_plan_company(parsed['metadata'],cnpj)
             vhash=parsed['metadata']['hash'];existing=db.execute('SELECT id FROM plan_versions WHERE company_id=? AND hash=?',(id,vhash)).fetchone()
             if existing:return {'saved':True,'duplicate':True,'version_id':existing[0]}
             v=secrets.token_urlsafe(13)
@@ -330,6 +335,8 @@ async def scoped_upload(company_id:str,req:Request):
             from ensinar_v202 import http_erro
             raise http_erro(ex) from ex
         meta=parsed['metadata']
+        if kind=='balancete' and meta.get('source_system')=='SOULMV':
+            raise HTTPException(409, 'Balancete SOULMV: use Demonstrativos > Balancetes para conferir a prévia, confirmar o CNPJ e gerar a DRE. Nada foi gravado.')
         bank_id=str(form.get('bank_id') or '')
         with _db() as db:
             make_tables(db);cnpj,name=company_record(db,id)

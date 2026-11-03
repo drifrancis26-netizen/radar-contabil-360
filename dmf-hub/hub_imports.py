@@ -134,7 +134,9 @@ def _pdf_text(raw):
     return pages
 
 def parse_bank_pdf(raw):
+    from imports_correcao_v3016 import is_bradesco_unificado, bradesco_unificado
     pages=_pdf_text(raw);txt='\n'.join(pages)
+    if is_bradesco_unificado(pages[0]):return bradesco_unificado(raw)
     from bank_adapters import is_itau_lancamentos
     if is_itau_lancamentos(txt):
         from bank_adapters import itau_lancamentos
@@ -201,6 +203,8 @@ def parse_bank_pdf(raw):
 
 def parse_balancete_pdf(raw):
     pages=_pdf_text(raw); txt='\n'.join(pages)
+    from balancete_soulmv_v302 import eh_balancete_soulmv, parse_balancete_soulmv
+    if eh_balancete_soulmv(pages):return parse_balancete_soulmv(raw)
     if 'BALANCETE' not in txt.upper():raise ValueError('PDF não contém cabeçalho de Balancete')
     # O layout do Balancete PDF pode variar muito; não inferir colunas pela ordem de texto.
     raise ValueError('Balancete PDF identificado, mas layout ainda não homologado: exporte este Balancete em Excel ou envie PDF para validação do leitor.')
@@ -210,6 +214,8 @@ def parse_finance_pdf(data, filename):
     # Nunca roteie este relatório financeiro como extrato bancário de origem.
     from finance_gerente_max import parse_gerente_max
     first=_pdf_text(data)[:1]
+    from imports_correcao_v3016 import is_raffinato, raffinato
+    if first and is_raffinato(first[0]):return raffinato(data)
     if first and 'Extrato de Movimentação Financeira' in first[0] and 'GERENTE MAX' in first[0].upper():
         return parse_gerente_max(data)
     from mv_extrato_v301 import e_extrato_mv, ler_extrato_mv      # v3.0.1: financeiro do MV (SOULMV Controle Bancário)
@@ -367,6 +373,9 @@ def identify_document(raw,filename):
         with pdfplumber.open(io.BytesIO(raw)) as pdf:
             text=' '.join((p.extract_text(layout=False) or '') for p in pdf.pages[:2]).upper()
     except Exception as e:raise abrir_erro(e,'PDF') from e
+    from imports_correcao_v3016 import is_bradesco_unificado, is_raffinato
+    if is_bradesco_unificado(text):return {'kind':'bank','name':'Extrato Unificado Bradesco PJ','confidence':'CABEÇALHO'}
+    if is_raffinato(text):return {'kind':'finance','name':'Raffinato Conta Financeira Analítico','confidence':'CABEÇALHO'}
     from bank_adapters import is_itau_lancamentos
     if is_itau_lancamentos(text):return {'kind':'bank','name':'Extrato Itaú PDF','confidence':'CABEÇALHO'}
     from bank_adapters import is_bradesco_extrato
@@ -384,7 +393,8 @@ def identify_document(raw,filename):
     if 'RELAÇÃO GERAL DOS LÍQUIDOS' in text or 'RELACAO GERAL DOS LIQUIDOS' in text:return {'kind':'payroll','name':'Líquidos da folha PDF','confidence':'CABEÇALHO'}
     if 'COMPARATIVO DE MOVIMENTO' in text:return {'kind':'movement','name':'Comparativo de Movimento Domínio','confidence':'CABEÇALHO'}
     if 'RESUMO POR ACUMULADOR' in text:return {'kind':'fiscal','name':'Resumo por Acumulador Domínio','confidence':'CABEÇALHO'}
-    if 'BALANCETE' in text:return {'kind':'balancete','name':'Balancete Domínio','confidence':'CABEÇALHO'}
+    if 'BALANCETE' in text:
+        return {'kind':'balancete','name':'Balancete SOULMV' if 'SOULMV' in text and 'SISTEMA DE CONTABILIDADE' in text else 'Balancete (formato não confirmado)','confidence':'CABEÇALHO'}
     if 'PLANO DE CONTAS' in text:return {'kind':'plan','name':'Plano de Contas Domínio','confidence':'CABEÇALHO'}
     if any(x in text for x in ('CONTAS A PAGAR','CONTAS A RECEBER','RELATÓRIO FINANCEIRO','RELATORIO FINANCEIRO','PAGAMENTOS EFETUADOS','TÍTULOS PAGOS','TITULOS PAGOS','RECEBIMENTOS EFETUADOS','MOVIMENTAÇÃO FINANCEIRA','MOVIMENTACAO FINANCEIRA')):
         return {'kind':'finance','name':'Relatório financeiro PDF','confidence':'CABEÇALHO'}
