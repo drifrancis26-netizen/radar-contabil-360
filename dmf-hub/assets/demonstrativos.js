@@ -210,7 +210,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   /* ---------- conferência e avisos ---------- */
   function renderCheck() {
     const d = S.d, ck = d.check, items = [];
-    if (d.mapping_pending_count) items.push(`<div class="ck warn"><i>!</i><span><b>Revisão CPC 51.</b> ${d.mapping_pending_count} conta(s) aguardam confirmação. Abra Revisar classificação; a soma contábil foi preservada.</span></div>`);
+    if (d.mapping_pending_count) items.push(`<div class="ck warn"><i>!</i><span><b>Revisão CPC 51.</b> ${plur(d.mapping_pending_count, 'conta aguarda', 'contas aguardam')} confirmação. Abra Revisar classificação; a soma contábil foi preservada.</span></div>`);
     if (!(d.data_complete ?? d.complete)) items.push(`<div class="ck bad"><i>!</i><span><b>Incompleta.</b> Sem receitas ou sem custos e despesas no período, a DRE não fecha. Excel e impressão ficam bloqueados.</span></div>`);
     else items.push(ck.ok ? `<div class="ck"><i>✓</i><span><b>Confere com o Balancete.</b> O resultado da DRE (${acc(ck.by_accounts)}) é igual ao saldo do período dos grupos de resultado ${esc(ck.groups.join(' e '))}.</span></div>`
       : `<div class="ck bad"><i>!</i><span><b>Não confere com o Balancete.</b> DRE ${acc(ck.by_accounts)}; grupos de resultado ${acc(ck.by_groups)}. Alguma conta analítica não foi lida: revise o Balancete importado.</span></div>`);

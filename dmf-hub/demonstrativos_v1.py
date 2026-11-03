@@ -668,7 +668,13 @@ def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = 
     if not d.get('statement'):
         raise HTTPException(409, 'Importe um Balancete para montar a DRE')
     if not d.get('complete'):
-        raise HTTPException(409, 'DRE não liberada: revise a cobertura do balancete, a conferência dos totais e as classificações CPC 51 pendentes. Nada foi exportado.')
+        # v3.0.19.1: a mensagem diz o motivo real do bloqueio (dados do balancete ou revisão CPC 51 pendente)
+        if not d.get('data_complete', False):
+            raise HTTPException(409, 'DRE incompleta: o Balancete não traz receitas e custos/despesas do período ou os '
+                                     'totais não conferem. Nada foi exportado.')
+        pend = int(d.get('mapping_pending_count') or 0)
+        raise HTTPException(409, f'DRE CPC 51 não liberada: {pend} {"conta aguarda" if pend == 1 else "contas aguardam"} '
+                                 'confirmação em Revisar classificação. Nada foi exportado.')
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.worksheet.table import Table, TableStyleInfo
