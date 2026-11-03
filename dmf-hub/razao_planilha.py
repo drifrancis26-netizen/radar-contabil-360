@@ -85,6 +85,22 @@ def _data_br(v):
     return t if _DATA.match(t) else ''
 
 
+_MOJIBAKE = re.compile('[\u00c2\u00c3][\u0080-\u00bf]')
+
+
+def texto_limpo(t: str) -> str:
+    """Acentuação quebrada do Excel da Domínio ("tÃ\u00adtulo" → "título"): só os pares UTF-8 lidos como Latin-1 são
+    trocados; o resto do texto (inclusive acento certo) fica igual. O arquivo original continua guardado como veio."""
+    if not t or not _MOJIBAKE.search(t):
+        return t
+    def um(m):
+        try:
+            return m.group().encode('latin-1').decode('utf-8')
+        except UnicodeError:
+            return m.group()
+    return _MOJIBAKE.sub(um, t)
+
+
 def _inteiro_txt(v):
     if v is None or v == '':
         return ''
@@ -124,7 +140,7 @@ def ler_grade(linhas: list[list]) -> dict:
             partes = ' '.join(resto).split()
             if len(partes) >= 2 and partes[0].isdigit():
                 codigo, classif = partes[0], partes[1]
-                nome = ' '.join(resto)[len(codigo):].strip()[len(classif):].strip()
+                nome = texto_limpo(' '.join(resto)[len(codigo):].strip()[len(classif):].strip())
                 if not conta or conta['codigo'] != codigo:
                     conta = {'codigo': codigo, 'classificacao': classif, 'nome': nome, 'saldo_anterior': Z,
                              'lancamentos': [], 'totais': None}
@@ -144,7 +160,7 @@ def ler_grade(linhas: list[list]) -> dict:
         d = _data_br(r[col['data']] if col['data'] < len(r) else None)
         if d:
             g = lambda k: (r[col[k]] if k in col and col[k] < len(r) else None)
-            e = {'data': d, 'numero': _inteiro_txt(g('numero')), 'historico': re.sub(r'\s{2,}', ' ', str(g('historico') or '')).strip(),
+            e = {'data': d, 'numero': _inteiro_txt(g('numero')), 'historico': texto_limpo(re.sub(r'\s{2,}', ' ', str(g('historico') or '')).strip()),
                  'contrapartida': _inteiro_txt(g('cpart')), 'filial': _inteiro_txt(g('filial')),
                  'debito': _dec(g('debito'), avisos, f'Linha {n}') or Z, 'credito': _dec(g('credito'), avisos, f'Linha {n}') or Z,
                  'saldo': _dec(g('saldo'), avisos, f'Linha {n}') if 'saldo' in col else None,
@@ -156,7 +172,7 @@ def ler_grade(linhas: list[list]) -> dict:
                 avisos.append(f"Linha {n} ({d} nº {e['numero']}): valor fora das colunas de Débito/Crédito/Saldo.")
             conta['lancamentos'].append(e); ultimo = e
         elif ultimo is not None and not any(isinstance(v, (int, float)) and not isinstance(v, bool) for _, v in cel):
-            ultimo['historico'] = (ultimo['historico'] + ' ' + ' '.join(txt)).strip()   # histórico em mais de uma linha
+            ultimo['historico'] = texto_limpo((ultimo['historico'] + ' ' + ' '.join(txt)).strip())   # histórico em mais de uma linha
         elif any(isinstance(v, (int, float)) and not isinstance(v, bool) for _, v in cel):
             avisos.append(f'Linha {n}: linha com valor não entendida ({" ".join(txt)[:80]}).')
     for c in contas:

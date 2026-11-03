@@ -2,7 +2,7 @@
 main.rz{max-width:1560px;padding-top:28px;padding-bottom:140px}
 .small{font-size:var(--fs-sm)}
 .acc-pick{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.acc-q input{height:36px;width:260px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);padding:0 10px;font-size:var(--fs-sm)}
+.acc-q input{height:36px;width:220px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);padding:0 10px;font-size:var(--fs-sm)}
 .acc-n{white-space:nowrap}
 .acc-pick select{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);background-color:var(--surface);padding:0 32px 0 10px;font-size:var(--fs-sm);font-weight:500;max-width:360px}
 .top-actions{position:relative}

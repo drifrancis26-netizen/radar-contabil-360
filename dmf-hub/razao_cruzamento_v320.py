@@ -57,10 +57,19 @@ _VAZIAS = RZ._SUFIXOS | {'FORNECEDOR', 'FORNECEDORES', 'DIVERSOS', 'ADIANTAMENTO
                          'MATERIAL', 'CONSTRUCAO', 'BRASIL', 'BAHIA', 'SALVADOR', 'NORDESTE', 'ATRAVES', 'ABATIMENTO', 'ME'}
 
 
-def _nome(t) -> set:
-    return {w for w in _PALAVRA.findall(RZ._sem_acento(t or '').upper()) if w not in _VAZIAS and not w.isdigit()}
+from functools import lru_cache
 
 
+@lru_cache(maxsize=200_000)
+def _nome_cache(t: str) -> frozenset:
+    return frozenset(w for w in _PALAVRA.findall(RZ._sem_acento(t).upper()) if w not in _VAZIAS and not w.isdigit())
+
+
+def _nome(t) -> frozenset:
+    return _nome_cache(t or '')
+
+
+@lru_cache(maxsize=500_000)
 def _parecida(a: str, b: str) -> bool:
     """Mesma palavra ou abreviação dela (MAD × MADEIRAS, FERR × FERRAGENS, AGROINDUSTRIA × AGROINDUSTRIAL)."""
     if a == b:
@@ -69,8 +78,9 @@ def _parecida(a: str, b: str) -> bool:
     return len(curto) >= 3 and longo.startswith(curto) and not curto.isdigit()
 
 
-def _comum(ra: set, rb: set) -> set:
-    return {a for a in ra if any(_parecida(a, b) for b in rb)}
+def _comum(ra, rb) -> set:
+    rb = rb if isinstance(rb, frozenset) else frozenset(rb)
+    return {a for a in ra if a in rb or any(_parecida(a, b) for b in rb)}
 
 
 RARAS: set = set()          # palavras longas que aparecem no nome de no máximo 2 contas (preenchido em sugerir)
@@ -186,12 +196,12 @@ def sugerir(conta_a: dict, itens_a: list, ocup_a: set, outras: list, nomes_conhe
     for x in abertos_a:
         if x['k'] in usados_a or x['k'] in serve:
             continue
-        if any(tn and _mesmo_fornecedor(tn, x['historico'], '') for _, tn in conhecidos):
-            continue                                     # o histórico nomeia um fornecedor conhecido
         cands = [(n, cb, y) for n in notas_de[x['k']] if n not in dentro for cb, y in candidatos(x, n)
                  if y['valor'] == x['valor'] and (cb, y['k']) not in usados_b]
         if len({(cb, y['k']) for _, cb, y in cands}) != 1:
             continue
+        if any(tn and _mesmo_fornecedor(tn, x['historico'], '') for _, tn in conhecidos):
+            continue                                     # o histórico nomeia um fornecedor conhecido
         n, cb, y = cands[0]
         usados_a.add(x['k']); usados_b.add((cb, y['k'])); fracas += 1
         sugestoes.append({'nota': n, 'valor': x['valor'], 'a': [x], 'conta_b': cb, 'nome_b': nomes_b[cb][1], 'b': [y],

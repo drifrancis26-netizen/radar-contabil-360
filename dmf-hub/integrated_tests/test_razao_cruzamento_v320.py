@@ -298,3 +298,9 @@ def test_adiantamento_com_abatimento_sem_prefixo_nf_fica_dentro_da_conta():
         ('31/05/2025', '2', 'Abatimento de adiantamento 196517 de CREATIVE COPIAS LTDA - Título 5248/1.', None, '320.44')])
     b = _conta('1447', 'CREATIVE COPIAS LTDA - FILIAL ES', [('30/05/2025', '10', 'VLR REF NF 196517 CREATIVE COPIAS LTDA', None, '320.44')])
     assert X.sugerir(a, a['itens'], set(), [b])['sugestoes'] == []
+
+
+def test_acentuacao_quebrada_do_excel_da_dominio_e_corrigida_so_onde_quebrou():
+    assert RP.texto_limpo('Pagamento do tÃ­tulo 4211/1 - DEVOLUÇÃO') == 'Pagamento do título 4211/1 - DEVOLUÇÃO'
+    assert RP.texto_limpo('atravÃ©s de NFPE 1') == 'através de NFPE 1'
+    assert RP.texto_limpo('SÃO PAULO · ÇÃO') == 'SÃO PAULO · ÇÃO'

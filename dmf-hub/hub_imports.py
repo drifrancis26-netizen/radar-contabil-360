@@ -124,11 +124,24 @@ def parse_balancete_xlsx(raw:bytes):
             'warnings':['Este Balancete cobre o período inteiro: saldo anterior não é mês anterior. A regra MoM somente será aplicada quando houver dois fechamentos mensais.',
                         'Balancete consolidado: se os lançamentos contábeis forem centralizados na matriz, esta é a base esperada da empresa; não rateie por filial e valide o escopo fiscal separadamente.'] if 'CONSOLIDADO' in scope else []}}
 
+_TEXTO_PDF=None
 def _pdf_text(raw):
+    # v3.0.20: o mesmo PDF é lido por mais de um passo (identificar, despachar, ler); guarda o texto dos últimos 4
+    import hashlib as _hl
+    from collections import OrderedDict as _OD
+    global _TEXTO_PDF
+    if _TEXTO_PDF is None:_TEXTO_PDF=_OD()
+    chave=_hl.sha256(raw).hexdigest()
+    with _CACHE_LOCK:
+        if chave in _TEXTO_PDF:
+            _TEXTO_PDF.move_to_end(chave);return list(_TEXTO_PDF[chave])
     try:
         with pdfplumber.open(io.BytesIO(raw)) as pdf:
             pages=[p.extract_text(layout=False) or '' for p in pdf.pages]
     except Exception as e:raise abrir_erro(e,'PDF') from e
+    with _CACHE_LOCK:
+        _TEXTO_PDF[chave]=list(pages)
+        while len(_TEXTO_PDF)>4:_TEXTO_PDF.popitem(last=False)
     txt='\n'.join(pages)
     if len(txt.strip())<70:raise RevisaoNecessaria('PDF sem texto extraível (imagem digitalizada): requer OCR supervisionado, não habilitado. Nada foi importado.')
     return pages
