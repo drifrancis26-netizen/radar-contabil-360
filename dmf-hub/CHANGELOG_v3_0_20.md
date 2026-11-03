@@ -68,3 +68,9 @@ e esses arquivos não estão no Git.
 - Exceção por documento (outras contas ou não lançar), lançado sozinho fora do agrupamento.
 - Tela: lista de CFOPs à esquerda (Entradas, Saídas, Apuração) com situação; à direita a regra, os documentos e os lançamentos.
 - Suíte: 597 passaram, 29 pulados, 0 falhas.
+
+## v3.0.29 — SPED com IPI contado duas vezes no C190
+- Documento cujo C190 soma o valor do documento + IPI (diferença exatamente igual ao IPI) é aceito com aviso, usando o valor do documento.
+  Qualquer outra diferença continua bloqueando o arquivo. Caso real: NF 781779 (devolução de compra, CFOP 5411) de 05/2026.
+- Aviso aparece no rodapé da tela e no Excel de conferência.
+- Suíte: 598 passaram, 29 pulados, 0 falhas.

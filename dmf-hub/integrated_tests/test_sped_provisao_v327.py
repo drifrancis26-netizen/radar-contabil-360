@@ -8,7 +8,7 @@ from test_v109_motor import client  # noqa: F401
 CNPJ = '11222333000181'
 
 
-def sped(cnpj=CNPJ, valor_nf='300,00', estraga_9900=False):
+def sped(cnpj=CNPJ, valor_nf='300,00', estraga_9900=False, ipi_duplo=False):
     corpo = [
         ['0000', '019', '0', '01122025', '31122025', 'EMPRESA TESTE LTDA', cnpj, '', 'BA', '123', '2919207', '', '', 'A', '1'],
         ['0001', '0'],
@@ -23,7 +23,7 @@ def sped(cnpj=CNPJ, valor_nf='300,00', estraga_9900=False):
         ['C100', '0', '1', 'F1', '55', '02', '1', '102', 'CHAVE102', '01122025', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''],
         ['C100', '1', '0', '', '65', '00', '1', '900', 'CHAVE900', '05122025', '05122025', '80,00', '0', '0', '0', '80,00',
          '9', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0', '0'],
-        ['C190', '000', '5102', '0', '80,00', '0', '8,00', '0', '0', '0', '0', ''],
+        ['C190', '000', '5102', '0', '84,00' if ipi_duplo else '80,00', '0', '8,00', '0', '0', '0', '4,00' if ipi_duplo else '0', ''],
         ['C990', '0'],
         ['D001', '0'],
         ['D100', '0', '1', 'F2', '57', '00', '1', '', '55', 'CTE55', '10122025', '11122025', '0', '', '40,00', '0', '0', '40,00',
@@ -60,6 +60,16 @@ def test_le_entradas_saidas_e_apuracao():
 def test_arquivo_que_nao_confere_bloqueia(kw, msg):
     with pytest.raises(ValueError, match=msg):
         S.ler(sped(**kw))
+
+
+def test_ipi_contado_duas_vezes_no_c190_e_aceito_com_aviso():
+    l = S.ler(sped(ipi_duplo=True))
+    n = [x for x in l['notas'] if x['numero'] == '900'][0]
+    assert n['cfops'][0]['valor'] == S.Decimal('80.00') and 'IPI' in l['avisos'][0]
+    p = S.provisoes(l, REGRAS, CFG, PLANO)
+    assert p['totais']['saidas']['notas'] == S.Decimal('80.00') and any('IPI' in a for a in p['avisos'])
+    with pytest.raises(ValueError, match='CFOPs somam'):      # diferença que não é o IPI continua bloqueando
+        S.ler(sped(ipi_duplo=True, valor_nf='301,00'))
 
 
 def test_recibo_rec_recusado():

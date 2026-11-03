@@ -107,10 +107,21 @@ def ler(raw: bytes) -> dict:
     e110, e111, e116 = None, [], []
     atual = None
 
+    avs = []
+
     def fecha():
         if atual is None:
             return
         soma = sum((c['valor'] for c in atual['cfops']), Z)
+        ipi_c = sum((c.get('ipi', Z) for c in atual['cfops']), Z)
+        if atual['cfops'] and soma != atual['valor'] and ipi_c and soma - ipi_c == atual['valor']:
+            # prova: tirando o IPI de cada linha, os CFOPs fecham exatamente com o documento (IPI contado 2x no C190)
+            for c in atual['cfops']:
+                c['valor'] -= c.get('ipi', Z)
+            avs.append(f'{"Saída" if atual["op"] == "S" else "Entrada"} nº {atual["numero"]} (linha {atual["linha"]}): o C190 soma {_br(soma)} '
+                       f'e o documento {_br(atual["valor"])}; a diferença é exatamente o IPI ({_br(ipi_c)}), contado duas vezes no C190. '
+                       'Usado o valor do documento.')
+            soma = atual['valor']
         if not atual['cfops'] or soma != atual['valor']:
             div.append(f'{atual["registro"]} nº {atual["numero"]} (linha {atual["linha"]}): CFOPs somam {_br(soma)}, '
                        f'documento {_br(atual["valor"])}')
@@ -158,7 +169,7 @@ def ler(raw: bytes) -> dict:
     if div:
         raise ValueError('SPED não conferiu; nada foi importado. ' + ' | '.join(div[:4]) + (f' | e mais {len(div) - 4}' if len(div) > 4 else ''))
     lido = {'cnpj': r0[6], 'nome': r0[5], 'uf': r0[8], 'inicio': _iso(r0[3]), 'fim': _iso(r0[4]), 'notas': notas, 'fora': fora,
-            'e110': e110, 'e111': e111, 'e116': e116, 'linhas': len(regs), 'hash': hashlib.sha256(raw).hexdigest()}
+            'e110': e110, 'e111': e111, 'e116': e116, 'avisos': avs, 'linhas': len(regs), 'hash': hashlib.sha256(raw).hexdigest()}
     return lido
 
 
@@ -273,6 +284,7 @@ def provisoes(lido: dict, regras: dict, cfg: dict, plano: dict | None = None, ex
     part_map = {**(cfg.get('fornecedores') or {}), **(cfg.get('participantes') or {})}
     separar = bool(cfg.get('separar_impostos'))
     icms_saidas = bool(cfg.get('lancar_icms_saidas'))
+    avisos.extend(lido.get('avisos') or [])
     usa_emissao = cfg.get('data') == 'emissao'
     fim = lido['fim']
     tot = {'E': {'notas': Z, 'ignorado': Z, 'provisionado': Z}, 'S': {'notas': Z, 'ignorado': Z, 'provisionado': Z}}

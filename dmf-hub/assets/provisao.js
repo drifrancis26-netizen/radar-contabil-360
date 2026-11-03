@@ -97,9 +97,9 @@
     const ic = t.icms.lancado_liquido !== undefined ? ` · ICMS <b>${esc(t.icms.lancado_liquido)}</b> de ${esc(t.icms.e110_recolher)} ${ok(t.icms.lancado_liquido === t.icms.e110_recolher)}` : '';
     $('foot').innerHTML = `<span>Entradas <b>${esc(t.entradas.provisionado)}</b> + não lançado ${esc(t.entradas.ignorado)} = ${esc(t.entradas.notas)} ${ok(t.entradas.confere)}</span>
       <span>Saídas <b>${esc(t.saidas.provisionado)}</b> + não lançado ${esc(t.saidas.ignorado)} = ${esc(t.saidas.notas)} ${ok(t.saidas.confere)}</span><span>${ic}</span>
-      <span class="sp">${p.pendencias.length ? `<button type="button" class="lnk" id="vPend">${plur(p.pendencias.length, 'pendência', 'pendências')}</button>` : `<b>${plur(p.quantidade, 'lançamento', 'lançamentos')}</b> prontos`}</span>`;
+      <span class="sp">${p.pendencias.length ? `<button type="button" class="lnk" id="vPend">${plur(p.pendencias.length, 'pendência', 'pendências')}</button>` : `<b>${plur(p.quantidade, 'lançamento', 'lançamentos')}</b> prontos`}${p.avisos.length ? ` · <button type="button" class="lnk" id="vAv">${plur(p.avisos.length, 'aviso', 'avisos')}</button>` : ''}</span>`;
     $('btnTxt').disabled = !p.confere;
-    const v = $('vPend'); if (v) v.addEventListener('click', () => { S.sel = 'pend'; lista(); detalhe(); });
+    for (const id of ['vPend', 'vAv']) { const v = $(id); if (v) v.addEventListener('click', () => { S.sel = 'pend'; lista(); detalhe(); }); }
   }
 
   function avisos() {
