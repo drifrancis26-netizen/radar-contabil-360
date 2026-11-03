@@ -80,6 +80,18 @@ def balance_pdf(raw,plan):
        'complete':complete,'rejected_count':len(rejected),'unmapped_count':sum(not r['plan_match'] for r in rows),
        'warning':'Saldo anterior é o início do intervalo informado, não o mês anterior. Contas ausentes do plano permanecem visíveis e pendentes.'}}
 
+# v3.0.25: "Lucros ou prejuízos acumulados" é título MISTO do Patrimônio Líquido: a natureza é credora (lucros). Só
+# "(-) Prejuízos acumulados" (ou prejuízo isolado) é redutora do PL. Antes, qualquer nível acima com "PREJUÍZOS
+# ACUMULADOS" no nome invertia a natureza e a conta Lucros Acumulados, credora, aparecia como "conta virada".
+_REDUTORA_EXPLICITA=re.compile(r'\(-\)|REDUTORA|DEPRECIA[ÇC].*ACUMUL|AMORTIZA[ÇC].*ACUMUL',re.I)
+_PREJUIZO_ACUM=re.compile(r'PREJU[IÍ]ZOS? ACUMUL',re.I)
+def eh_redutora(descricao):
+    d=descricao or ''
+    return bool(_REDUTORA_EXPLICITA.search(d) or (_PREJUIZO_ACUM.search(d) and not re.search(r'LUCRO',d,re.I)))
+def eh_prejuizo_misto(descricao):
+    d=descricao or ''
+    return bool(_PREJUIZO_ACUM.search(d) and re.search(r'LUCRO',d,re.I))
+
 def analyze(rows,plan):
     accounts={p['code']:p for p in plan};alerts=[]
     def alert(r,rule,detail,severity='ATENÇÃO'):
@@ -92,13 +104,17 @@ def analyze(rows,plan):
         r['analitica']='SIM' if p['analytical'] else 'NAO'
         # Contra nature inherited from approved parent descriptions, not only leaf name.
         parents=[v['description'] for k,v in classes.items() if cls==k or cls.startswith(k+'.')]
-        contra=any(re.search(r'\(-\)|REDUTORA|DEPRECIA[ÇC].*ACUMUL|AMORTIZA[ÇC].*ACUMUL|PREJU[IÍ]ZOS ACUMUL',s,re.I) for s in parents)
+        contra=any(eh_redutora(s) for s in parents)
+        misto=any(eh_prejuizo_misto(s) for s in parents)
         normal='D' if cls.split('.')[0] in ('1','4','5') else 'C' if cls.split('.')[0] in ('2','3') else None
         if contra and normal:normal='C' if normal=='D' else 'D'
         r['natureza_esperada']=normal or 'Não mapeada';r['redutora']='SIM' if contra else 'NAO'
         val=dec(r['saldo_atual'])
         if p['analytical']:
-            if val and normal and ((val>0)!=(normal=='D')):alert(r,'NATUREZA_INVERTIDA',f'Saldo incompatível com natureza {normal}; verificar Razão e exceções.','REVISAR')
+            if val and normal and ((val>0)!=(normal=='D')):
+                if misto and not contra and normal=='C':
+                    alert(r,'PREJUIZO_ACUMULADO','Saldo devedor em conta de lucros ou prejuízos acumulados: indica prejuízo acumulado, situação possível no Patrimônio Líquido; confirmar com o Razão e a apuração do resultado.','INFORMATIVO')
+                else:alert(r,'NATUREZA_INVERTIDA',f'Saldo incompatível com natureza {normal}; verificar Razão e exceções.','REVISAR')
             if dec(r.get('debito','0'))==0 and dec(r.get('credito','0'))==0 and val:alert(r,'SEM_MOVIMENTO','Saldo mantido sem débitos/créditos no intervalo; verificar composição.','INFORMATIVO')
         else:
             children=[x for x in rows if x['classificacao'].rsplit('.',1)[0]==cls and x['classificacao']!=cls]

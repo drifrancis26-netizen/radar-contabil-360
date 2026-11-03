@@ -458,7 +458,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
 
   /* ---------------- pontos para revisar ---------------- */
-  const RULE = { NATUREZA_INVERTIDA: 'Saldo com natureza invertida', SEM_MOVIMENTO: 'Saldo parado no período', COMPOSICAO_SINTETICA: 'Soma das contas não confere', CONCENTRACAO_GRUPO: 'Concentração no grupo', CONTA_FORA_PLANO: 'Conta fora do plano do Saldovera', VARIACAO: 'Variação forte no mês' };
+  const RULE = { NATUREZA_INVERTIDA: 'Saldo com natureza invertida', PREJUIZO_ACUMULADO: 'Prejuízo acumulado (saldo devedor)', SEM_MOVIMENTO: 'Saldo parado no período', COMPOSICAO_SINTETICA: 'Soma das contas não confere', CONCENTRACAO_GRUPO: 'Concentração no grupo', CONTA_FORA_PLANO: 'Conta fora do plano do Saldovera', VARIACAO: 'Variação forte no mês' };
   function renderAlerts() {
     const el = $('cAlerts'), b = B(), ck = S.data.check, list = [];
     if (C() && S.idx > 0) for (const l of C().lines) {
@@ -467,7 +467,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (p && a !== null && Math.abs(a - p) >= 50000 && Math.abs((a - p) / p) >= 0.5)
         list.push({ code: l.code, rule: 'VARIACAO', title: l.desc, text: `${mName(cur())}: ${short(a)} contra ${short(p)} em ${mName(prevP())} (${(a > p ? '+' : MINUS) + pct(Math.abs((a - p) / p), 0)}).`, warn: true });
     }
-    const ORDEM = ['NATUREZA_INVERTIDA', 'VARIACAO', 'COMPOSICAO_SINTETICA', 'CONCENTRACAO_GRUPO', 'SEM_MOVIMENTO', 'CONTA_FORA_PLANO'];
+    const ORDEM = ['NATUREZA_INVERTIDA', 'PREJUIZO_ACUMULADO', 'VARIACAO', 'COMPOSICAO_SINTETICA', 'CONCENTRACAO_GRUPO', 'SEM_MOVIMENTO', 'CONTA_FORA_PLANO'];
     for (const a of (b ? b.alerts : [])) list.push({ code: a.code, rule: a.rule, title: a.description, text: a.details, warn: a.severity !== 'INFORMATIVO' });
     list.sort((p, q) => ORDEM.indexOf(p.rule) - ORDEM.indexOf(q.rule));
     const head = ck ? (ck.status === 'OK' ? `<div class="check-ok"><span>✓</span><span><b>Comparativo e Balancete conferem.</b> ${ck.items.map(i => `${esc(i.label)}: ${esc(money(N(i.comparativo)))} nos dois relatórios.`).join(' ')}</span></div>`
