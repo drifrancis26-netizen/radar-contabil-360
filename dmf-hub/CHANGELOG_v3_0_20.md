@@ -105,3 +105,16 @@ e esses arquivos não estão no Git.
 - Troca de empresa sem sair da tela (clique no nome da empresa ou Ctrl+K), recentes de outras empresas no Ctrl+K,
   sino de prazos do Calendário (atrasados e próximos 7 dias) e painel de atalhos do teclado.
 - Suíte: 613 passaram, 29 pulados, 0 falhas.
+
+## v3.0.33 — leitor universal: .xls, "xls" em HTML e bateria de leitura
+- Extrato e financeiro em .xls (Excel 97-2003) e em "xls" que é página HTML (exportação comum de bancos e ERPs) passam a ser lidos:
+  convertidos só por dentro para planilha com as mesmas células (`planilha_conversao_v333.py`); XLSX com senha continua com a
+  mensagem de arquivo protegido. Botões de importação aceitam .xls/.htm/.html.
+- Bateria permanente (`test_leitura_universal_v333.py`): o mesmo extrato em 25 formatos (CSV ; , tab, D/C, sinal no fim,
+  parênteses, R$, ano com 2 dígitos, latin-1, BOM, cabeçalho e saldos no meio, aspas, XLSX numérico/texto/cabeçalho, XLS,
+  HTML, OFX SGML/XML/vírgula, PDF com D/C e com crédito/débito) + 3 financeiros + recusa de relatório só com vencimento +
+  arquivos com erro barrados (saldo que não fecha, 31/09, valor sem centavos).
+- Fechamento da Conciliação: saldo final do extrato vindo do saldo da última linha conferida; líquido do financeiro do leitor
+  universal; explicação da diferença sem "0,00".
+- Mensagem do movimento pendente diz o nome da pessoa do financeiro e o que fazer.
+- Suíte: 646 passaram, 29 pulados, 0 falhas.

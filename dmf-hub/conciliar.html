@@ -21,7 +21,7 @@
   <div class="pickers">
     <label class="picker" hidden><span>Empresa</span><select id="company"></select></label>
     <label class="picker"><span>Conta</span><select id="bankAccount"></select></label>
-    <label class="btn ghost small" id="btnLote" hidden title="Vários extratos e financeiros de uma vez, de várias contas ou meses, inclusive relatório do financeiro com várias contas. Também dá para arrastar os arquivos para a tela.">Importar vários arquivos<input type="file" id="topFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx" hidden></label>
+    <label class="btn ghost small" id="btnLote" hidden title="Vários extratos e financeiros de uma vez, de várias contas ou meses, inclusive relatório do financeiro com várias contas. Também dá para arrastar os arquivos para a tela.">Importar vários arquivos<input type="file" id="topFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html" hidden></label>
     <button type="button" class="btn ghost small" id="btnCfg" aria-controls="setup" hidden>Configuração</button>
   </div>
 </header>
@@ -68,7 +68,7 @@
       </header>
       <div class="slot-body" data-role="body"></div>
       <label class="drop" data-role="drop">
-        <input type="file" accept=".pdf,.ofx,.csv,.txt,.xlsx" data-role="file">
+        <input type="file" accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html" data-role="file">
         <span class="drop-main">Importar extrato</span>
         <span class="drop-sub">Solte o PDF/OFX aqui ou clique para escolher</span>
       </label>
@@ -81,7 +81,7 @@
       </header>
       <div class="slot-body" data-role="body"></div>
       <label class="drop" data-role="drop">
-        <input type="file" accept=".pdf,.csv,.txt,.xlsx" data-role="file">
+        <input type="file" accept=".pdf,.csv,.txt,.xlsx,.xls,.htm,.html" data-role="file">
         <span class="drop-main">Importar financeiro</span>
         <span class="drop-sub">Gerente MAX em PDF, CSV ou XLSX</span>
       </label>

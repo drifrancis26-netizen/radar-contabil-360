@@ -275,8 +275,11 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                         decide(m['conta'], 'MEMORIA', 'MEDIA' if vezes >= 2 else 'BAIXA',
                                f'Memória: histórico igual aprovado com esta conta {plur(vezes, "vez", "vezes")}, a última em {m.get("ultima") or "outro extrato"}.')
                     else:
+                        pessoa = next((f.get('pessoa') for f in fins if f.get('pessoa')), '')
                         sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins
-                                         else 'Pessoa não consta nas notas da Domínio e nenhuma regra se aplica.')
+                                         else (f'O financeiro diz "{pessoa}", mas essa pessoa não consta nas notas da Domínio. ' if pessoa
+                                               else 'Pessoa não consta nas notas da Domínio. ')
+                                         + 'Importe as notas de entrada/saída do mês, cadastre a pessoa ou crie uma regra.')
         sug['lines'] = _linhas(sug, c, conta_banco)
         saida.append(sug)
     return saida

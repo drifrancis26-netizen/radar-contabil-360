@@ -120,7 +120,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       // financeiro com várias contas, extratos de vários meses) continua precisando do botão: fica sempre à vista
       if (!banks.length || !(S.detail && S.detail.plan)) { box.hidden = true; return; }
       box.innerHTML = `<header class="ct-head"><div><h2>Importar vários arquivos</h2><p class="small muted">Extratos e relatórios financeiros de várias contas ou meses de uma vez, inclusive relatório do financeiro com várias contas. Também dá para arrastar os arquivos para qualquer ponto da tela.</p></div>
-        <div class="ct-tools"><label class="btn primary small">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx" hidden></label></div></header>`;
+        <div class="ct-tools"><label class="btn primary small">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html" hidden></label></div></header>`;
       box.hidden = false;
       $('ctFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); };
       return;
@@ -129,7 +129,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     S.ctMes = j.mes; S.ct = { lista: j.contas, res: {} };
     const meses = j.meses.length > 1 ? `<label class="picker small"><span>Mês</span><select id="ctMes">${j.meses.map(m => `<option value="${m}" ${m === j.mes ? 'selected' : ''}>${esc(monthName(m + '-01').replace(/^de /, ''))}</option>`).join('')}</select></label>` : `<span class="muted small">${esc(monthName((j.mes || '') + '-01').replace(/^de /, ''))}</span>`;
     box.innerHTML = `<header class="ct-head"><div><h2>Contas do mês</h2><p class="small muted" id="ctResumo">Conferindo ${j.contas.length} contas…</p></div>
-        <div class="ct-tools">${meses}<label class="btn ghost small" title="Extratos e financeiros de várias contas e meses de uma vez, inclusive relatório do financeiro com várias contas">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
+        <div class="ct-tools">${meses}<label class="btn ghost small" title="Extratos e financeiros de várias contas e meses de uma vez, inclusive relatório do financeiro com várias contas">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
       <div class="ct-grid" id="ctGrid" ${S.ctFechado ? 'hidden' : ''}>${j.contas.map(cardConta).join('')}</div>`;
     box.hidden = false;
     $('ctToggle').onclick = () => { S.ctFechado = !S.ctFechado; $('ctGrid').hidden = S.ctFechado; $('ctToggle').textContent = S.ctFechado ? 'Mostrar' : 'Recolher'; $('ctToggle').setAttribute('aria-expanded', String(!S.ctFechado)); };
@@ -748,7 +748,7 @@ ${DARF_ATIVO ? `
     }
   }
   function renderPreview(kind, file, meta, count, sha) {
-    const net = kind === 'bank' ? meta.netMovement : meta.liquido_movimento;
+    const net = kind === 'bank' ? meta.netMovement : (meta.liquido_movimento ?? meta.netMovement);
     const period = meta.start && meta.end ? `${dateFull(meta.start)} a ${dateFull(meta.end)}` : '—';
     const who = [meta.company_detected, meta.bank, meta.account || meta.account_printed].filter(Boolean).join(' · ');
     const warns = (meta.warnings || []).filter(w => !/^Identificador GMX|^Gerente MAX: movimenta/.test(w));
@@ -1009,7 +1009,7 @@ ${DARF_ATIVO ? `
     if (r.virtual) { renderClosingSF(); return; }
     const bsrc = (r.sources.banks || []).find(x => x.id === r.bank_upload_id) || {}, fsrc = (r.sources.financial || []).find(x => x.id === r.finance_source_id) || {};
     const bm = bsrc.metadata || {}, fm = fsrc.metadata || {};
-    const nb = toNum(bm.netMovement), nf = toNum(fm.liquido_movimento);
+    const nb = toNum(bm.netMovement), nf = toNum(fm.liquido_movimento ?? fm.netMovement);
     $('closingTitle').textContent = 'Fechamento ' + monthName(bm.start || fm.start);
     $('closingPeriod').textContent = `Extrato ${dateFull(bm.start)} a ${dateFull(bm.end)} · financeiro ${dateFull(fm.start)} a ${dateFull(fm.end)}`;
     const semComum = bm.start && fm.start && !overlap(bm, fm);
@@ -1041,7 +1041,8 @@ ${DARF_ATIVO ? `
       const resid = (r.residual || []).reduce((n, x) => n + cents(x.diferenca), 0);
       const pend = d.onlyBank.reduce((n, x) => n + cents(x.amount), 0) - d.onlyFin.reduce((n, x) => n + cents(x.amount), 0);
       note.textContent = dc === 0 ? 'Banco e financeiro fecham no período.'
-        : resid + pend === dc ? `Explicada: ${money(resid / 100)} em diferenças já sugeridas no confronto (centavos, tarifas, sinal ou digitação)` + (pend ? ` e ${money(pend / 100)} em pendências do confronto.` : '.')
+        : resid + pend === dc ? (resid ? `Explicada: ${money(resid / 100)} em diferenças já sugeridas no confronto (centavos, tarifas, sinal ou digitação)` + (pend ? ` e ${money(pend / 100)} em pendências do confronto.` : '.')
+          : `Explicada pelos movimentos que estão só no banco ou só no financeiro (pendências do confronto): ${money(pend / 100)}.`)
         : 'Não é explicada só por centavos e pendências: confira saldo inicial e movimentos fora do período.';
     }
     renderMeter(r, d);

@@ -334,12 +334,19 @@ def montar(tipo, itens, meta, ctrl, avisos, formato):
     if tipo == 'finance' and not any(it.get('doc') for it in itens):
         avisos.append('Relatório sem número de documento: a conciliação usa data, valor e nome, sempre com aprovação humana.')
     sf = ctrl.get('saldo_final')
+    # v3.0.33: saldo conferido linha a linha → o saldo da última linha é o saldo final (para o fechamento com o Balancete)
+    if sf is None and itens and all(it.get('saldo') is not None for it in itens):
+        sf = itens[-1]['saldo']
     meta = dict(meta)
     meta.update(count=len(rows), start=rows[0]['data'], end=rows[-1]['data'], netMovement=_br(cred - deb),
                 format=formato, source='IMPORTADOR_UNIVERSAL', warnings=avisos,
                 saldo_anterior=_br(si) if si is not None else None)
     if tipo == 'bank':
         meta['saldo_final'] = {'data': rows[-1]['data'], 'valor': _br(sf)} if sf is not None else None
+    # v3.0.33: os mesmos nomes dos outros leitores (a tela de Conciliação lê liquido_movimento no financeiro)
+    meta.setdefault('total_creditos', _br(cred)); meta.setdefault('total_debitos', _br(deb))
+    if tipo == 'finance':
+        meta.setdefault('liquido_movimento', _br(cred - deb))
     return {'kind': tipo, 'rows': rows, 'metadata': meta}
 
 

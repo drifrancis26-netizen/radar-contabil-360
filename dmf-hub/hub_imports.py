@@ -499,12 +499,18 @@ def parse_bank_ofx(raw:bytes):
 def _process_sem_cache(raw,filename,kind):
     if len(raw)>MAX_BYTES:raise ValueError('Arquivo ultrapassa 15 MB')
     ext=PurePath(filename).suffix.lower()
+    # v3.0.33: .xls (Excel 97-2003) e "xls" que é HTML viram planilha .xlsx só por dentro (mesmas células)
+    import planilha_conversao_v333 as _PC
+    if _PC.eh_ole(raw,filename) or (not raw.lstrip().startswith(b'%PDF-') and b'<OFX' not in raw[:4096].upper() and _PC.eh_html(raw)):
+        try:conv=_PC.para_xlsx(raw,filename)
+        except ValueError as e:raise ValueError(f'Planilha .xls não pôde ser lida: {e}') from e
+        if conv:raw,ext,filename=conv,'.xlsx',str(PurePath(str(filename or 'arquivo')).with_suffix('.xlsx'))
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
     if ext in ('.ofx','.qfx') and kind=='bank':return parse_bank_ofx(raw)
     if ext not in ('.pdf','.csv','.xlsx','.txt'):
-        raise ValueError('Formato aceito: PDF nativo, OFX, CSV, TXT ou XLSX')
+        raise ValueError('Formato aceito: PDF nativo, OFX, CSV, TXT, XLSX ou XLS')
     if ext=='.txt' and kind not in ('bank','finance'):
         raise ValueError('TXT só é aceito como extrato bancário ou relatório financeiro')
     if ext=='.pdf':
