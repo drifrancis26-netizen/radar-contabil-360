@@ -125,5 +125,122 @@ window.SV_AJUDA = {
         { nome: 'Anotar', sel: 'button.ann', quando: 'em lançamento em aberto (passe o mouse no valor)', texto: 'Situação (aguardando o cliente, em análise, ajustar na Domínio, justificado) e uma observação. Sai no Excel em aberto.' }
       ] }
     ]
+  },
+  provisao: {
+    titulo: 'Provisões do SPED Fiscal',
+    serve: 'Para quando o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal: lê o **SPED Fiscal (.txt)** e gera os lançamentos de **entradas, saídas e ICMS** no TXT da Domínio.',
+    passos: [
+      'Clique em **Importar SPED (.txt)**. O recibo **.REC** não serve: ele não traz as notas.',
+      'Abra **Contas padrão**: conta de fornecedores, conta de clientes/caixa e a data das entradas (entrada ou emissão).',
+      'Clique em cada CFOP da lista: **Provisionar** (com a conta) ou **Não lançar**, e como lançar: documento a documento, por dia ou no mês.',
+      'Em **ICMS**, informe ICMS s/ vendas e ICMS a recolher para lançar o ICMS das saídas e os ajustes da apuração.',
+      'Quando o rodapé mostrar tudo conferido, clique em **Gerar TXT da Domínio**.'
+    ],
+    regras: [
+      'O arquivo é conferido inteiro e cada nota precisa fechar com a soma dos CFOPs; se não fechar, nada é importado.',
+      'O CNPJ do SPED precisa ser o da empresa aberta.',
+      'Nada é lançado sem a sua regra: CFOP sem regra ou conta inexistente no plano trava o TXT.',
+      'Período fechado na Domínio recusa o lançamento: confira a data antes de importar.'
+    ],
+    secoes: [
+      { titulo: 'Tela', itens: [
+        { nome: 'SPED importado', sel: '#selArq', quando: 'com mais de um SPED importado', texto: 'Troca entre os meses já importados desta empresa.' },
+        { nome: 'Lista de CFOPs', sel: '#lista', quando: 'depois de importar um SPED', texto: 'Entradas, saídas e ICMS, com a situação de cada um: **Provisionar**, **Não lançar** ou **Definir regra**.' },
+        { nome: 'Regra, documentos e lançamentos', sel: '#det', quando: 'depois de importar um SPED', texto: 'A regra do CFOP escolhido e, embaixo, os documentos e os lançamentos. **Ajustar** num documento lança só ele com outras contas, ou não o lança.' },
+        { nome: 'Rodapé de conferência', sel: '#foot', quando: 'depois de importar um SPED', texto: 'Provisionado + não lançado = total das notas, e o ICMS lançado contra o ICMS a recolher.' },
+        { nome: 'Excel de conferência', sel: '#btnXlsx', quando: 'depois de importar um SPED', texto: 'Todos os lançamentos, os documentos do SPED e a conferência.' }
+      ] }
+    ]
+  },
+
+  radar: {
+    titulo: 'Radar 360',
+    serve: 'Lê o **Balancete** da empresa e mostra a DRE mês a mês, variações, patrimônio e índices financeiros, prontos para apresentar ao cliente.',
+    passos: [
+      'Importe o Balancete da Domínio (PDF) do período.',
+      'Veja os alertas de cada conta e a evolução mês a mês.',
+      'Use os índices e os gráficos na conversa com o cliente.'
+    ],
+    regras: [
+      'O Balancete é a fonte dos saldos: o Radar não altera nada na contabilidade.',
+      'Alerta é ponto para revisar, não prova de erro. Contas redutoras e lucros/prejuízos acumulados têm tratamento próprio.'
+    ]
+  },
+
+  demonstrativos: {
+    titulo: 'Demonstrativos contábeis',
+    serve: 'Monta a **DRE** e o **Balanço Patrimonial** a partir do Balancete escolhido (mês, trimestre ou ano), com análise vertical e horizontal, pronta para assinar.',
+    passos: [
+      'Escolha o Balancete em **Balancetes**.',
+      'Escolha o modelo da DRE (atual ou CPC 51) e o nível de detalhe.',
+      'Confira em que linha cada conta caiu e reclassifique se precisar.',
+      'Clique em **Imprimir ou salvar PDF**, ou baixe o **Excel**.'
+    ],
+    regras: ['Os valores vêm do Balancete importado; a reclassificação muda só a apresentação, não a contabilidade.']
+  },
+
+  apuracao: {
+    titulo: 'Apuração IRPJ e CSLL',
+    serve: 'Estimativa do **Lucro Real** pelo resultado do período: adições, exclusões, compensação de prejuízo, adicional do IR e a memória de cálculo.',
+    passos: [
+      'Escolha o período e a forma de apuração (trimestral ou anual com estimativas).',
+      'Informe adições, exclusões, compensação e deduções.',
+      'Confira a memória de cálculo e o valor estimado.'
+    ],
+    regras: ['É uma estimativa para revisão: não substitui o LALUR/ECF entregues.']
+  },
+
+  fiscal: {
+    titulo: 'Fiscal × Contábil',
+    serve: 'Confronta o **resumo por acumulador** do fiscal com o **Comparativo de Movimento** da contabilidade e mostra onde os totais do período não batem.',
+    passos: [
+      'Importe o resumo fiscal e o Comparativo de Movimento do mesmo período.',
+      'Veja as diferenças por acumulador e por conta.',
+      'Investigue cada diferença na Domínio.'
+    ],
+    regras: ['A conferência é por total do período; diferença é ponto para investigar, não erro certo.']
+  },
+
+  ecd: {
+    titulo: 'Auditoria da ECD',
+    serve: 'Lê o **TXT da ECD** exportado pela Domínio e confere as regras do leiaute antes do programa da Receita, cruzando com o Balancete e os extratos já importados.',
+    passos: [
+      'Exporte a ECD da Domínio e importe o TXT aqui.',
+      'Veja os **erros** (o arquivo viola uma regra), os **alertas** (ponto que costuma virar problema) e o que **não foi verificado**.',
+      'Corrija na Domínio e audite de novo.'
+    ],
+    regras: ['Nada é alterado no arquivo. Passar aqui não dispensa a validação oficial no PGE.']
+  },
+
+  calendario: {
+    titulo: 'Calendário contábil',
+    serve: 'Prazos de declarações e recolhimentos federais de cada empresa, calculados por regra (dia útil, feriados nacionais) e conforme o regime.',
+    passos: [
+      'Confira as obrigações de cada empresa e competência.',
+      'Marque **entregue** ou **não se aplica**.',
+      'Cadastre as obrigações estaduais e municipais, que variam por local.'
+    ],
+    regras: ['As datas seguem a legislação federal; prorrogações publicadas depois precisam ser ajustadas na competência.']
+  },
+
+  controle: {
+    titulo: 'Controle de documentos',
+    serve: 'Mostra, por competência, quem mandou a documentação do mês, quem mandou só parte e o que exatamente falta (cada banco, cada aplicação, cada financeiro), para cobrar o cliente.',
+    passos: [
+      'Cadastre as empresas da carteira e os documentos esperados de cada uma.',
+      'Marque a situação de cada documento no mês: pendente, parcial, recebido, conferido ou não se aplica.',
+      'Use a lista de pendências para cobrar os clientes.'
+    ]
+  },
+
+  agentes: {
+    titulo: 'Agentes',
+    serve: 'Ajudantes do Saldovera: classificar o que ficou sem contrapartida, revisar antes de exportar, investigar diferenças, escrever a mensagem ao cliente e o parecer do Radar.',
+    passos: [
+      'Escolha se a inteligência artificial fica ligada e qual provedor usar.',
+      'Ligue ou desligue a mascote Vero em **Mostrar mascote**.'
+    ],
+    regras: ['Sugestão de IA sempre passa pela sua aprovação. A revisão e a investigação de diferenças funcionam também sem IA.']
   }
+
 };

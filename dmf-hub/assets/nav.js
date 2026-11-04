@@ -16,7 +16,7 @@
   const q = c => '?c=' + encodeURIComponent(c);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const TOOLS = [['painel', 'Painel', '/empresa'], ['conciliar', 'Conciliação', '/conciliar'], ['radar', 'Radar 360', '/radar'],
-                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['apuracao', 'Apuração', '/apuracao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
+                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['apuracao', 'Apuração', '/apuracao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['provisao', 'Provisões SPED', '/provisao'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
   // cada aba fica presa à própria empresa: o endereço sempre leva ?c= (outra aba aberta com outra
   // empresa muda o "último usado", mas nunca a empresa desta aba)
   if (cid && !home && params.get('c') !== cid) { params.set('c', cid); params.delete('empresa'); history.replaceState(null, '', location.pathname + '?' + params + location.hash); }
@@ -33,6 +33,9 @@
   if (!window.SVConta) { window.SVConta = 1;
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/conta.css'; document.head.appendChild(l);
     const sc = document.createElement('script'); sc.src = '/assets/conta.js'; sc.defer = true; document.head.appendChild(sc); }
+  // v3.0.30: a Vero voa e dorme no modo escuro (vero_voo.js)
+  if (!window.SVVooCarregando) { window.SVVooCarregando = 1;
+    const v = document.createElement('script'); v.src = '/assets/vero_voo.js'; v.defer = true; document.head.appendChild(v); }
   if (!el) return;
   const active = el.dataset.active;
   // v3.0.1: "?" ajuda de tela (conteúdo em ajuda_conteudo.js; telas sem conteúdo não mostram o botão)

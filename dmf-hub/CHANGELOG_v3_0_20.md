@@ -74,3 +74,12 @@ e esses arquivos não estão no Git.
   Qualquer outra diferença continua bloqueando o arquivo. Caso real: NF 781779 (devolução de compra, CFOP 5411) de 05/2026.
 - Aviso aparece no rodapé da tela e no Excel de conferência.
 - Suíte: 598 passaram, 29 pulados, 0 falhas.
+
+## v3.0.30 — Vero no modo escuro, ajuda nas telas, atualizador
+- Vero (`assets/vero_voo.js`): ao ligar o modo escuro, entra voando, pousa num galho no canto (acima de rodapés fixos) e dorme;
+  clique acorda, ela fala uma frase e volta a dormir; no modo claro sai voando. Respeita "Mostrar mascote" e "reduzir movimento".
+- Provisões do SPED na barra superior; tela de Provisões com as cores do tema (modo escuro).
+- Ajuda "?" em mais 9 telas (Provisões, Radar, Demonstrativos, Apuração, Fiscal × Contábil, ECD, Calendário, Controle, Agentes).
+- `ATUALIZAR_SALDOVERA.bat`: procura o `Saldovera_ATUAL.zip`, guarda a versão atual em `_anterior` e copia a nova, mantendo o
+  `.venv` e os dados. Não testado no Windows ainda.
+- Suíte: 598 passaram, 29 pulados, 0 falhas.
