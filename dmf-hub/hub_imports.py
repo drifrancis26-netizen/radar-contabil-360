@@ -149,6 +149,11 @@ def _pdf_text(raw,primeiras=None):
     return pages
 
 def parse_bank_pdf(raw):
+    # v3.0.31 (outra conversa): CAIXA (Extrato por período) e SAFRA (Extrato de Movimentação) têm leitor próprio, com texto
+    # pelo pypdfium2 (o Safra de 120 páginas levava ~15 s só no pdfplumber e caía no leitor universal).
+    import bancos_v3031 as _B31
+    _lido=_B31.ler(raw)
+    if _lido is not None:return _lido
     from imports_correcao_v3016 import is_bradesco_unificado, bradesco_unificado
     pages=_pdf_text(raw);txt='\n'.join(pages)
     if is_bradesco_unificado(pages[0]):return bradesco_unificado(raw)
@@ -401,6 +406,10 @@ def identify_document(raw,filename):
     if ext=='.xlsx' and _F.eh_movimentacoes(raw):
         return {'kind':'finance','name':'Movimentações (várias contas de pagamento)','confidence':'CABEÇALHO','multi_contas':True}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
+    import bancos_v3031 as _B31                       # v3.0.31: CAIXA e SAFRA
+    try:_id=_B31.identificar(raw)
+    except Exception:_id=None
+    if _id:return _id
     # v1.9.4: só as 2 primeiras páginas (antes lia o PDF inteiro só para olhar o cabeçalho)
     try:
         with pdfplumber.open(io.BytesIO(raw)) as pdf:

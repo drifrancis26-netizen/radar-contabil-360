@@ -28,6 +28,30 @@ def titular_confere(impresso, cadastrado):
         return 'CORTADO'
     return None
 
+def titular_abreviado(impresso, cadastrado):
+    """v3.0.31: nome abreviado pelo banco (CAIXA): mesmas palavras e na mesma ordem; uma palavra pode virar a inicial
+    ("R" = RANCHO) e a última pode vir cortada ("LTD" = LTDA). Exige ao menos 4 palavras inteiras iguais."""
+    a = [w for w in re.split(r'\s+', name_key_words(impresso)) if w]
+    b = [w for w in re.split(r'\s+', name_key_words(cadastrado)) if w]
+    if len(a) != len(b) or len(a) < 4:
+        return False
+    inteiras = 0
+    for i, (x, y) in enumerate(zip(a, b)):
+        if x == y:
+            inteiras += 1
+        elif len(x) == 1 and y.startswith(x):
+            continue
+        elif i == len(a) - 1 and len(x) >= 2 and y.startswith(x):
+            continue
+        else:
+            return False
+    return inteiras >= 4
+
+
+def name_key_words(value):
+    return re.sub(r'[^A-Z0-9 ]', '', unicodedata.normalize('NFKD', str(value or '').upper()).encode('ascii', 'ignore').decode())
+
+
 def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     """Validate bank, account and legal owner; never mistake empty registration for a bad PDF.
 
@@ -40,6 +64,10 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     if not from_account:
         raise ValueError('Extrato sem identificação confiável da conta bancária')
     statement_key = account_key(from_account)
+    # v3.0.31: CAIXA imprime agência | operação | conta; o cadastro pode ter a conta com a operação na frente (1292...)
+    if saved_account and meta.get('bank') == 'CAIXA' and meta.get('operacao') and \
+            account_key(saved_account) == (digits(meta['operacao']) + digits(from_account)).lstrip('0'):
+        statement_key = account_key(saved_account)
     # v1.9.5: OFX do Itaú traz ACCTID = agência + conta ("8885" + "997869")
     if saved_account and meta.get('bank') == 'OFX' and bank[2] and statement_key == (digits(bank[2]) + digits(saved_account)).lstrip('0'):
         statement_key = account_key(saved_account)
@@ -56,7 +84,8 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     if not registered_compe and meta.get('bank') and meta['bank'] != 'OFX':
         bank_name = name_key(str(bank[0]))
         pdf_bank = name_key(str(meta['bank']))
-        known = {'SANTANDER': ('SANTANDER',), 'BANCODOBRASIL': ('BANCODOBRASIL', 'BB'), 'ITAU': ('ITAU',), 'BRADESCO': ('BRADESCO',)}
+        known = {'SANTANDER': ('SANTANDER',), 'BANCODOBRASIL': ('BANCODOBRASIL', 'BB'), 'ITAU': ('ITAU',), 'BRADESCO': ('BRADESCO',),
+                 'CAIXA': ('CAIXA', 'CEF'), 'SAFRA': ('SAFRA',)}   # v3.0.31
         candidates = known.get(pdf_bank, (pdf_bank,))
         if not any(k in bank_name for k in candidates):
             raise ValueError('Nome da instituição bancária diferente do extrato; selecione outra conta')
@@ -73,10 +102,18 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
             holder = 'CNPJ_FILIAL'
     elif meta.get('company_detected'):
         conf = titular_confere(meta['company_detected'], name)
+        if not conf and meta.get('nome_abreviado_pelo_banco') and linked and meta.get('branch') and bank[2] \
+                and titular_abreviado(meta['company_detected'], name):
+            conf = 'ABREVIADO'                # v3.0.31: CAIXA abrevia ("R DO CUPIM"); só vale com agência e conta cadastradas iguais
         if not conf:
             raise ValueError('Titular do extrato diferente da razão social cadastrada')
         if conf == 'CORTADO':
             holder = 'NOME_CORTADO_PELO_BANCO'
+        if conf == 'ABREVIADO':
+            holder = 'NOME_ABREVIADO_PELO_BANCO'
+        # v3.0.31: SAFRA imprime a raiz do CNPJ: se vier, precisa ser a da empresa
+        if meta.get('cnpj_raiz') and digits(meta['cnpj_raiz'])[-8:] != digits(cnpj)[:8]:
+            raise ValueError('Raiz do CNPJ do extrato diferente da empresa')
     elif linked and ((re.search(r'-[\dXx]$', from_account) and meta.get('branch') and bank[2])
                      or (meta.get('bank') == 'OFX' and len(digits(from_account).lstrip('0')) >= 6)):
         # v1.9.5: o extrato do Bradesco não imprime titular; agência + conta com dígito iguais às da conta

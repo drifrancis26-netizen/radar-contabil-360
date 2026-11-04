@@ -156,3 +156,7 @@ e esses arquivos não estão no Git.
 
 ## v3.0.40 — aprovar muitos lançamentos de uma vez sem esperar
 - "Usar a mesma conta em N lançamentos parecidos" com 1490 tarifas recalculava a conciliação 7 vezes (3 lotes de 500 no servidor + 2 recargas na tela). Agora o servidor aceita até 5000 por pedido (um recálculo) e a tela recarrega uma vez só.
+
+## v3.0.41 — extratos Safra e Caixa (leitor da outra conversa) e aplicação automática no fechamento
+- Integrado o leitor `bancos_v3031.py` (feito em outra conversa sobre a v3.0.29, lá v3.0.31): Safra "Extrato de Movimentação" (saldos de cada dia provados: conta corrente do dia = anterior + lançamentos; total = conta + aplicação automática) e Caixa "Extrato por período" (saldo linha a linha). `bank_adapters.py` (titular abreviado da Caixa, raiz do CNPJ do Safra) trazido inteiro (não tinha mudado desde a v3.0.29); ganchos do `hub_imports.py` aplicados à mão.
+- Modo só financeiro: quando conta corrente + aplicação automática do extrato (mesma conta, mesmo dia) fecha com o financeiro, o mês fecha, com a explicação de que a aplicação fica em aplicação financeira na contabilidade.

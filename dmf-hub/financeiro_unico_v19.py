@@ -215,6 +215,21 @@ def saldo_inicial(db, cid, meta, fin_meta, fin_rows, codigo):
 
 # ------------------------------------------------------------------ conferência
 
+def _aplicacao_automatica(db, cid, meta, data_saldo):
+    """Saldo da aplicação automática no extrato real da mesma conta que termina na data do saldo (ou None)."""
+    data_saldo = str(data_saldo or '')[:10]
+    achado = None
+    for m_json, quando in db.execute("SELECT metadata_json,imported_at FROM uploads WHERE company_id=? AND kind='bank'", (cid,)):
+        m = json.loads(m_json or '{}')
+        if eh_virtual(m) or m.get('bank_id') != meta.get('bank_id') or m.get('saldo_aplicacao_final') in (None, ''):
+            continue
+        sf = m.get('saldo_final') or {}
+        fim = str((sf.get('data') if isinstance(sf, dict) else '') or m.get('end') or '')[:10]
+        if fim == data_saldo and (not achado or quando > achado[1]):
+            achado = (_num(m['saldo_aplicacao_final']), quando)
+    return achado[0] if achado else None
+
+
 def conferencia(db, cid, upload_id):
     from hub_motor_v109 import _schema as _ms  # noqa: F401  (garante as tabelas do motor)
     up = db.execute("SELECT filename,metadata_json FROM uploads WHERE company_id=? AND id=? AND kind='bank'", (cid, upload_id)).fetchone()
@@ -246,6 +261,17 @@ def conferencia(db, cid, upload_id):
         return out
     esperado = ini + mov
     dif = banco - esperado
+    # v3.0.41: banco com aplicação automática (Safra: SALDO APLIC AUTOMATICA). O financeiro costuma tratar conta e
+    #   aplicação como uma conta só; se conta corrente + aplicação do mesmo dia fecha com o financeiro, o mês fecha.
+    aplic = _aplicacao_automatica(db, cid, meta, out['data_saldo_banco']) if abs(dif) >= TOL else None
+    if aplic is not None and abs(banco + aplic - esperado) < TOL:
+        out.update(saldo_esperado=_s(esperado), diferenca=_s(Z), status='ok', aplicacao_automatica=_s(aplic),
+                   saldo_conta_corrente=_s(banco), saldo_banco=_s(banco + aplic),
+                   detalhe=(f'Conta corrente R$ {_m(banco)} + aplicação automática R$ {_m(aplic)} = R$ {_m(banco + aplic)} em '
+                            f'{_br(out["data_saldo_banco"])}, igual ao saldo do financeiro (R$ {_m(ini)} + R$ {_m(mov)}). O financeiro trata a '
+                            f'aplicação automática como parte do banco: na contabilidade, R$ {_m(aplic)} fica em aplicação financeira '
+                            '(reclassifique no fechamento) e os rendimentos da aplicação entram pelo extrato.'))
+        return out
     out.update(saldo_esperado=_s(esperado), diferenca=_s(dif),
                status='ok' if abs(dif) < TOL else 'centavos' if abs(dif) < Decimal('1.00') else 'divergente')
     if out['status'] == 'centavos':
