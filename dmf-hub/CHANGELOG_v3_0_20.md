@@ -143,3 +143,7 @@ e esses arquivos não estão no Git.
 ## v3.0.37 — Controladoria hospitalar integrada
 - Ferramenta "Hospital" (feita em outra conversa sobre a v3.0.29, lá chamada v3.0.30) trazida para esta linha: `hospital_v330.py`, `hospital.html`, `assets/hospital.js`, `assets/hospital.css`; `server.py` inclui o módulo e `nav.js` mostra a aba só quando o servidor libera (empresa CNPJ 56.228.293/0001-13, administrador). Pacotes lidos de `%USERPROFILE%\OneDrive - DMF\Documents\HCRSF` (ou `SALDOVERA_HOSPITAL_PASTA`).
 - Teste de fumaça: rotas sobem com o resto da aplicação e a empresa comum não vê a aba.
+
+## v3.0.38 — pessoa do financeiro Raffinato e a própria empresa como pessoa
+- O motor só lia a pessoa do financeiro no campo `pessoa`; o Raffinato traz a pessoa do título em `favorecido`. Agora vale também — o fornecedor do título (ex.: SOST IND COMERCIO DE ALIMENTOS EIRELI) é cruzado com as notas/SPED.
+- Título lançado no financeiro com a própria empresa como pessoa (ex.: RANCHO DO CUPIM LAURO DE FREITAS em PIX para terceiros) não vira nome do movimento, nem histórico, nem chave de agrupamento: cada PIX agrupa pelo próprio favorecido do banco.

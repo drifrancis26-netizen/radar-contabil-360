@@ -185,6 +185,8 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         fil.setdefault((d, c), []).append((digits(fc), fn))
     regras_n = [dict(r, _p=norm(r.get('pattern'))) for r in regras if norm(r.get('pattern'))]
     empresa_cnpj = (empresa or {}).get('cnpj') or ''
+    _nome_emp = (empresa or {}).get('name') or ''
+    _propria = lambda n: bool(_nome_emp) and mesmo_nome(n, _nome_emp)
     # 1ª palavra significativa da razão social, sem espaços ("SCAGRO" casa "SC AGRO" e "SCAGRO INDUSTRIAL LTD")
     marca = next((w for w in norm((empresa or {}).get('name') or '').split() if w not in GENERICAS and len(w) >= 4), '')
 
@@ -194,15 +196,18 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         data = str(mov.get('data', ''))[:10]
         desc = mov.get('descricao', '')
         fins = [financeiro[j] for j in vinculos.get(i, []) if 0 <= j < len(financeiro)]
-        pessoas = [f.get('pessoa', '') for f in fins if f.get('pessoa')]
+        # v3.0.38: financeiros que trazem a pessoa do título em 'favorecido' (Raffinato) também valem; a própria
+        #   empresa como pessoa do título não identifica ninguém (fica fora do nome e do agrupamento)
+        pessoas_todas = [f.get('pessoa') or f.get('favorecido') or '' for f in fins]
+        pessoas = [x for x in pessoas_todas if x and not _propria(x)]
         # v1.9.3: extratos que trazem a razão social em coluna própria (Itaú) usam esse nome
         nome_banco = str(mov.get('favorecido') or '').strip() or nome_do_extrato(desc)
         doc_mov = digits(mov.get('cnpj_cpf'))
-        texto = norm(' '.join([desc] + pessoas + [f.get('descricao', '') for f in fins]))
+        texto = norm(' '.join([desc] + [x for x in pessoas_todas if x] + [f.get('descricao', '') for f in fins]))
         nomes = pessoas + [nome_banco] + [x for x in (nome_do_historico(desc),) if x and x != nome_banco]
         sug = {'bank_row': i, 'date': data, 'amount': str(Decimal(c) / 100), 'description': desc,
                'finance_rows': vinculos.get(i, []), 'party': (pessoas[0] if pessoas else nome_banco)[:80],
-               'history': _historico(desc, fins), 'fin_description': (fins[0].get('descricao', '') if fins else '')[:160],
+               'history': _historico(desc, fins, _propria), 'fin_description': (fins[0].get('descricao', '') if fins and not _propria(fins[0].get('descricao', '')) else '')[:160],
                'contra': '', 'layer': 'PENDENTE', 'confidence': '',
                'reason': '', 'status': 'PENDENTE'}
 
@@ -310,10 +315,11 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
     return saida
 
 
-def _historico(desc, fins):
+def _historico(desc, fins, propria=None):
     if len(fins) == 1:
         f = fins[0]
-        h = ' - '.join(x for x in (f.get('pessoa', ''), f.get('descricao', '')) if x)
+        partes = [x for x in (f.get('pessoa', ''), f.get('descricao', '')) if x and not (propria and propria(x))]
+        h = ' - '.join(partes) or desc
     elif fins:
         pes = sorted({f.get('pessoa', '') for f in fins if f.get('pessoa')})
         h = f'{desc} ({len(fins)} lançamentos do financeiro' + (': ' + ', '.join(pes) if pes else '') + ')'
