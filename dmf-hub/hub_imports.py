@@ -407,6 +407,8 @@ def identify_document(raw,filename):
             text=' '.join((p.extract_text(layout=False) or '') for p in pdf.pages[:2]).upper()
     except Exception as e:raise abrir_erro(e,'PDF') from e
     from imports_correcao_v3016 import is_bradesco_unificado, is_raffinato
+    from diario_titulos_v339 import eh_diario      # v3.0.39: complementa históricos; não é movimento financeiro
+    if eh_diario(text):return {'kind':'diario_titulos','name':'Diário de Títulos (complementa os históricos)','confidence':'CABEÇALHO'}
     if is_bradesco_unificado(text):return {'kind':'bank','name':'Extrato Unificado Bradesco PJ','confidence':'CABEÇALHO'}
     import sistema_controle_v320 as _SC
     if is_raffinato(text):

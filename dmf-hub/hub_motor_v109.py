@@ -582,6 +582,12 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
     braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
     fraw = json.loads(db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()[0])
+    # v3.0.39: Diário de Títulos importado complementa o histórico (Observação/competência) pelo Nº do título
+    try:
+        from diario_titulos_v339 import indice, complementar
+        _diario_n = complementar(fraw, indice(db, cid))
+    except Exception:
+        _diario_n = 0
     ajinfo = {}
     if virtual:
         # v1.9.5: com o extrato importado para conferir, o arquivo da Domínio fecha com o banco
@@ -689,7 +695,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 'so_no_banco': ajinfo.get('so_banco', 0), 'fora_do_banco': len(ajinfo.get('fora', ()))}, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
-            'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
+            'diario_titulos': _diario_n, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
             'params_ok': bool(params.get('saved')), 'params': params}, plan
 
 

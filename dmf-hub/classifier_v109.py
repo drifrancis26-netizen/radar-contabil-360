@@ -207,7 +207,7 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         nomes = pessoas + [nome_banco] + [x for x in (nome_do_historico(desc),) if x and x != nome_banco]
         sug = {'bank_row': i, 'date': data, 'amount': str(Decimal(c) / 100), 'description': desc,
                'finance_rows': vinculos.get(i, []), 'party': (pessoas[0] if pessoas else nome_banco)[:80],
-               'history': _historico(desc, fins, _propria), 'fin_description': (fins[0].get('descricao', '') if fins and not _propria(fins[0].get('descricao', '')) else '')[:160],
+               'history': _historico(desc, fins, _propria), 'fin_description': (fins[0].get('complemento') or (fins[0].get('descricao', '') if not _propria(fins[0].get('descricao', '')) else '') if fins else '')[:160],
                'contra': '', 'layer': 'PENDENTE', 'confidence': '',
                'reason': '', 'status': 'PENDENTE'}
 
@@ -319,10 +319,16 @@ def _historico(desc, fins, propria=None):
     if len(fins) == 1:
         f = fins[0]
         partes = [x for x in (f.get('pessoa', ''), f.get('descricao', '')) if x and not (propria and propria(x))]
+        partes = list(dict.fromkeys(partes))
+        if f.get('complemento'):             # v3.0.39: Observação do Diário de Títulos (FÉRIAS, RESCISÃO...)
+            partes.append(f['complemento'] + (f' COMP {f["competencia"]}' if f.get('competencia') else ''))
         h = ' - '.join(partes) or desc
     elif fins:
         pes = sorted({f.get('pessoa', '') for f in fins if f.get('pessoa')})
+        comp = sorted({f['complemento'] for f in fins if f.get('complemento')})
         h = f'{desc} ({len(fins)} lançamentos do financeiro' + (': ' + ', '.join(pes) if pes else '') + ')'
+        if comp:
+            h = f'{desc} - ' + ' / '.join(comp) + f' ({len(fins)} títulos)'
     else:
         h = desc
     return re.sub(r'\s+', ' ', h).strip()[:250]

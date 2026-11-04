@@ -658,3 +658,5 @@ async def ecd_page():
 
 from hospital_v330 import router as _hospital_router   # v3.0.30 (hospital): controladoria hospitalar (só administrador, só na empresa do hospital)
 app.include_router(_hospital_router)
+from diario_titulos_v339 import router as _diario_router   # v3.0.39: Diário de Títulos (complementa históricos)
+app.include_router(_diario_router)

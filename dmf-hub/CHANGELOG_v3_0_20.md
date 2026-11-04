@@ -147,3 +147,9 @@ e esses arquivos não estão no Git.
 ## v3.0.38 — pessoa do financeiro Raffinato e a própria empresa como pessoa
 - O motor só lia a pessoa do financeiro no campo `pessoa`; o Raffinato traz a pessoa do título em `favorecido`. Agora vale também — o fornecedor do título (ex.: SOST IND COMERCIO DE ALIMENTOS EIRELI) é cruzado com as notas/SPED.
 - Título lançado no financeiro com a própria empresa como pessoa (ex.: RANCHO DO CUPIM LAURO DE FREITAS em PIX para terceiros) não vira nome do movimento, nem histórico, nem chave de agrupamento: cada PIX agrupa pelo próprio favorecido do banco.
+
+## v3.0.39 — Diário de Títulos (Raffinato) complementa os históricos
+- Novo leitor `diario_titulos_v339.py` para o "Relatório Diário de Títulos · Pagos". Campos separados pela ordem de desenho (o PDF sobrepõe colunas). Prova: soma do Pago de cada dia = "Total do Dia … Baixas" e soma geral = "Total Geral"; divergência bloqueia. Pago em branco usa valor + multa − desconto, com aviso. CNPJ diferente da empresa é recusado.
+- Guardado por empresa (`diario_titulos_v339`). O motor junta pelo Nº do título (o mesmo "Nº Título" da Conta Financeira) e acrescenta a Observação e a competência ao histórico ("JAMIRIS DA CRUZ LIMA - FÉRIAS 30 DIAS COMP 01/2026"; título da própria empresa → "FOLHA SALARIAL", "RESCISÃO-JOSÉ", "FGTS RESCISÓRIO"). Lançamentos sem contrapartida passam a agrupar pela natureza da Observação. Nenhum valor ou data muda; nada é lançado a partir do Diário.
+- Conciliação: soltar o PDF (sozinho ou no "Importar vários arquivos") guarda o Diário e refaz as sugestões.
+- Rancho do Cupim Lauro 01/2026: 619 títulos, total 1.271.508,19 conferido; todas as saídas da Conta Financeira com título casam (as que sobram são transferências entre contas).

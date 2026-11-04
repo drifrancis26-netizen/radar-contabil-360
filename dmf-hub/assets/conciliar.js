@@ -1719,6 +1719,7 @@ ${DARF_ATIVO ? `
         kind = r.kind; nome = r.name || '';
         if (r.multi_contas) return importarLote(files);   // v3.0.20: relatório com várias contas vai sempre pelo lote
       } catch (err) { avisos.push(`${file.name}: ${err.message}`); continue; }
+      if (kind === 'diario_titulos') { salvarDiario(file); continue; }   // v3.0.39: só complementa os históricos
       const dest = { bank: 'bank', finance: 'finance', notas: 'fiscal' }[kind];
       if (!dest && !kind && /\.(csv|xlsx)$/i.test(file.name)) { abrir.push([null, file]); continue; }
       if (!dest) {
@@ -1738,6 +1739,15 @@ ${DARF_ATIVO ? `
       if (primeiro) { alvo.scrollIntoView({ behavior: 'smooth', block: 'center' }); primeiro = false; }
       (dest === 'fiscal' ? previewFiscal : preview)(dest, file);
     }
+  }
+  // v3.0.39: Diário de Títulos do Raffinato: guarda e refaz as sugestões com a Observação de cada título no histórico
+  async function salvarDiario(file) {
+    try {
+      const f = new FormData(); f.append('file', file);
+      const r = await api('/api/v339/company/' + enc(S.cid) + '/diario-titulos', { method: 'POST', body: f });
+      toast(`Diário de Títulos guardado: ${r.titulos} títulos (${r.com_observacao} com observação), total ${r.total} conferido. Os históricos passam a trazer a observação de cada título.`);
+      if (S.motor) autoRun();
+    } catch (err) { toast(`${file.name}: ${err.message}`, true); }
   }
   /* ---------------- v1.9.6 — agentes da Conciliação ---------------- */
   const AG = () => '/api/v19/company/' + enc(S.cid) + '/agentes';
@@ -1849,6 +1859,9 @@ ${DARF_ATIVO ? `
     const worker = async () => { while (fila.length && !S.loteCancelado) { const i = fila.shift(), x = L[i];
       try { const f = new FormData(); f.append('file', x.file); x.r = await api('/api/v18/company/' + enc(S.cid) + '/lote/identificar', { method: 'POST', body: f }); x.bank = x.r.bank_id || ''; }
       catch (e) { x.r = { erro: e.message }; }
+      if (x.r && x.r.tipo === 'diario_titulos') {   // v3.0.39: guarda o Diário de Títulos à parte (não é movimento)
+        x.st = 'pronto'; x.usar = false; x.r.fora = 'Diário de Títulos: guardado para complementar os históricos'; salvarDiario(x.file); desenhar(); continue;
+      }
       if (x.r && x.r.multi_contas) {
         // v3.0.20: um PDF com várias contas (e meses) → uma linha por conta e mês; caixa e conta sem movimento ficam de fora
         x.expandido = true; x.st = 'pronto';
