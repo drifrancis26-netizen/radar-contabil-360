@@ -346,10 +346,18 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
 
   /* ---------------- DRE viva ---------------- */
-  function cellBg(v, mx) {
-    if (v === null || !mx) return '';
-    const a = Math.min(1, Math.abs(v) / mx) * 0.28;
-    return `background:rgba(${v < 0 ? '224,83,42' : '47,75,216'},${a.toFixed(3)})`;
+  /* v3.0.32: a cor diz se o mês foi melhor ou pior que a média da própria linha (verde = melhor para o resultado,
+     vermelho = pior); linha sem variação fica sem cor. Cores do tema (claro/escuro). bom: +1 = valor maior é melhor; 0 = neutro */
+  function cellBg(v, vals, bom) {
+    if (v === null) return '';
+    const xs = vals.filter(x => x !== null);
+    if (xs.length < 2) return '';
+    const m = xs.reduce((a, x) => a + x, 0) / xs.length, md = Math.max(...xs.map(x => Math.abs(x - m)));
+    if (!md || md < Math.abs(m) * 0.005) return '';
+    const a = Math.abs(v - m) / md;
+    if (a < 0.08) return '';
+    const cor = !bom ? 'var(--brand)' : (v - m) * bom > 0 ? 'var(--pos)' : 'var(--neg)';
+    return `background:color-mix(in srgb,${cor} ${(a * 26).toFixed(1)}%,transparent)`;
   }
   function renderDre() {
     const el = $('cDre'), ps = periods(), seg = $('dreDepth');
@@ -364,7 +372,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (S.depth === 'dre') {
       for (const l of C().dre) {
         const sg = l.sign < 0 ? -1 : 1, vals = ps.map(p => N(l.values[p])), mx = Math.max(...vals.map(v => Math.abs(v || 0)));
-        body += `<tr class="${l.kind === 'calc' ? 'calc' : 'row'}${l.key === 'resultado' ? ' total' : ''}" data-dre="${l.key}"><td>${esc(l.label)}</td>${vals.map((v, i) => `<td class="cell${i === S.idx ? ' sel' : ''}" data-i="${i}" style="${l.kind === 'calc' ? '' : cellBg(v, mx)}">${v === null ? '—' : esc(short(sg * v, false))}</td>`).join('')}<td class="tot">${esc(short(sg * N(l.total), false))}</td><td>${spark(vals, S.idx)}</td></tr>`;
+        body += `<tr class="${l.kind === 'calc' ? 'calc' : 'row'}${l.key === 'resultado' ? ' total' : ''}" data-dre="${l.key}"><td>${esc(l.label)}</td>${vals.map((v, i) => `<td class="cell${i === S.idx ? ' sel' : ''}" data-i="${i}" style="${l.kind === 'calc' ? '' : cellBg(v === null ? null : sg * v, vals.map(x => x === null ? null : sg * x), 1)}">${v === null ? '—' : esc(short(sg * v, false))}</td>`).join('')}<td class="tot">${esc(short(sg * N(l.total), false))}</td><td>${spark(vals, S.idx)}</td></tr>`;
       }
     } else {
       const hidden = cls => { const parts = cls.split('.'); for (let i = 1; i < parts.length; i++) if (!S.open.has(parts.slice(0, i).join('.'))) return true; return false; };
@@ -372,10 +380,12 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         if (l.level > 1 && hidden(l.cls)) continue;
         const vals = ps.map((p, i) => lineVal(l, i, 'mes')), mx = Math.max(...vals.map(v => Math.abs(v || 0))), tot = vals.reduce((s, v) => s + (v || 0), 0);
         const tw = l.leaf ? '' : `<button type="button" class="tw" data-tw="${esc(l.cls)}" aria-label="${S.open.has(l.cls) ? 'Recolher' : 'Abrir'}">${S.open.has(l.cls) ? '▾' : '▸'}</button>`;
-        body += `<tr class="row lvl-${Math.min(5, l.level)}${l.leaf ? '' : ' calc'}" data-code="${esc(l.code)}"><td>${tw}<span class="cls">${esc(l.cls)}</span>${esc(l.desc)}</td>${vals.map((v, i) => `<td class="cell${i === S.idx ? ' sel' : ''}" data-i="${i}" style="${l.leaf ? cellBg(v, mx) : ''}">${v === null ? '—' : esc(short(v, false))}</td>`).join('')}<td class="tot">${esc(short(tot, false))}</td><td>${spark(vals, S.idx)}</td></tr>`;
+        body += `<tr class="row lvl-${Math.min(5, l.level)}${l.leaf ? '' : ' calc'}" data-code="${esc(l.code)}"><td>${tw}<span class="cls">${esc(l.cls)}</span>${esc(l.desc)}</td>${vals.map((v, i) => `<td class="cell${i === S.idx ? ' sel' : ''}" data-i="${i}" style="${l.leaf ? cellBg(v, vals, 0) : ''}">${v === null ? '—' : esc(short(v, false))}</td>`).join('')}<td class="tot">${esc(short(tot, false))}</td><td>${spark(vals, S.idx)}</td></tr>`;
       }
     }
-    el.innerHTML = `<table class="dre">${head}<tbody>${body}</tbody></table>`;
+    el.innerHTML = `<table class="dre">${head}<tbody>${body}</tbody></table>` + (S.depth === 'dre'
+      ? '<p class="dre-leg"><i class="pos"></i>mês melhor que a média da linha <i class="neg"></i>pior que a média · linha sem variação fica sem cor</p>'
+      : '<p class="dre-leg"><i class="neu"></i>quanto mais forte, mais o mês se afasta da média da conta</p>');
     el.querySelectorAll('th[data-i]').forEach(th => th.onclick = () => setIdx(+th.dataset.i));
     el.querySelectorAll('[data-tw]').forEach(b => b.onclick = e => { e.stopPropagation(); const c = b.dataset.tw; S.open.has(c) ? S.open.delete(c) : S.open.add(c); renderDre(); });
     el.querySelectorAll('tr.row').forEach(tr => tr.onclick = e => {

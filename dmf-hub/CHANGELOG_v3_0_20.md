@@ -94,3 +94,14 @@ e esses arquivos não estão no Git.
 - Painel: "Continuar de onde parou" com as últimas telas usadas naquela empresa (neste computador).
 - Provisões do SPED: o cálculo fica guardado enquanto regras, contas e exceções não mudam (clique num CFOP: ~80 ms → ~20 ms).
 - Suíte: 598 passaram, 29 pulados, 0 falhas.
+
+## v3.0.32 — Conciliação mais certeira, Radar com mapa de calor que diz algo, recursos de ERP
+- Confronto extrato × financeiro (`reconciliation_proximos_v332.py`), só sugestão, candidato único dos dois lados:
+  data próxima (até 4 dias; 10 com o mesmo documento), nome no histórico (desfaz "ambíguo" de mesmo dia e valor),
+  tarifa/desconto (até 3% e R$ 30, com nome ou documento), sinal invertido e digitação (só aviso, não herdam a pessoa).
+  Bateria de 21 cenários de erro + falsos positivos + volume (3.000 × 3.000 em < 1 s). O motivo aparece no movimento.
+- Radar 360: mapa de calor da DRE pela média da linha (verde = mês melhor para o resultado, vermelho = pior; linha sem
+  variação sem cor), cores do tema, legenda. Aviso da ajuda não cobre mais os botões do topo.
+- Troca de empresa sem sair da tela (clique no nome da empresa ou Ctrl+K), recentes de outras empresas no Ctrl+K,
+  sino de prazos do Calendário (atrasados e próximos 7 dias) e painel de atalhos do teclado.
+- Suíte: 613 passaram, 29 pulados, 0 falhas.

@@ -6,7 +6,7 @@
    Nada aqui muda dados ou regras: é só apresentação. */
 (function () {
   'use strict';
-  if (window.SVUx) return; window.SVUx = 1;
+  if (window.SVUx) return; window.SVUx = {};
   // ---------------------------------------------------------------- barra de progresso
   const bar = document.createElement('div'); bar.id = 'svProg'; bar.setAttribute('aria-hidden', 'true');
   const pronto = () => document.body.appendChild(bar);
@@ -83,4 +83,50 @@
     if (/INPUT|TEXTAREA|SELECT/.test(tag) || (t && t.isContentEditable)) return;
     if (window.DMF && DMF.buscar) { e.preventDefault(); DMF.buscar(); }
   });
+  // ---------------------------------------------------------------- painel de atalhos do teclado
+  const ATALHOS = [['Ctrl', 'K'], ['/'], ['?'], ['F1'], ['Esc'], ['↑', '↓'], ['Enter']];
+  const DESC = ['Central de comandos e busca: ir para uma tela, trocar de empresa, procurar um valor',
+    'O mesmo, fora de campos de texto', 'Ajuda desta tela', 'Ajuda desta tela', 'Fechar janela, busca ou ajuda',
+    'Escolher na central de comandos', 'Abrir o que está escolhido'];
+  function atalhos() {
+    let d = document.getElementById('svAtalhos');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'svAtalhos'; d.className = 'sv-atalhos';
+      d.innerHTML = '<h2>Atalhos do teclado</h2><table>' + ATALHOS.map((k, i) => `<tr><td>${k.map(x => `<kbd>${x}</kbd>`).join(' ')}</td><td>${DESC[i]}</td></tr>`).join('') +
+        '</table><p>Na barra, clique no nome da empresa para trocar de empresa sem sair da tela.</p><form method="dialog"><button class="btn primary" autofocus>Fechar</button></form>';
+      d.addEventListener('click', e => { if (e.target === d) d.close(); });
+      document.body.appendChild(d);
+    }
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+  // ---------------------------------------------------------------- sino de prazos (Calendário) da empresa aberta
+  function sino() {
+    const find = document.getElementById('abFind');
+    if (!cid || !find || document.getElementById('abBell')) return;
+    fetch('/api/v20/calendario', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+      if (!j || !j.itens) return;
+      const hoje = j.hoje, lim = new Date(new Date(hoje + 'T12:00:00').getTime() + 7 * 864e5).toISOString().slice(0, 10);
+      const meus = j.itens.map(it => ({ ...it, e: (it.empresas || []).find(x => x.id === cid) }))
+        .filter(it => it.e && !it.e.status && it.data <= lim).sort((a, b) => a.data.localeCompare(b.data));
+      const atras = meus.filter(it => it.data < hoje).length;
+      const b = document.createElement('button'); b.type = 'button'; b.id = 'abBell'; b.className = 'ab-bell' + (atras ? ' atras' : '');
+      b.title = meus.length ? `Prazos pendentes: ${atras ? `${atras} atrasado(s)` : ''}${atras && meus.length > atras ? ' e ' : ''}${meus.length > atras ? `${meus.length - atras} nos próximos 7 dias` : ''}` : 'Sem prazos pendentes nos próximos 7 dias';
+      b.setAttribute('aria-label', b.title);
+      b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>' + (meus.length ? `<span class="ab-bell-n">${meus.length}</span>` : '');
+      find.parentNode.insertBefore(b, find);
+      const pn = document.createElement('div'); pn.className = 'sv-bell-pn'; pn.hidden = true; pn.setAttribute('role', 'dialog'); pn.setAttribute('aria-label', 'Prazos da empresa');
+      const br = iso => iso.split('-').reverse().join('/');
+      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      pn.innerHTML = '<div class="sv-bell-h">Prazos desta empresa <small>atrasados e próximos 7 dias</small></div>' + (meus.length ? meus.slice(0, 8).map(it =>
+        `<a class="sv-bell-i${it.data < hoje ? ' atras' : ''}" href="/calendario"><b>${esc(it.nome)}</b><span>${esc(it.rotulo_comp || it.competencia || '')}</span><em>${it.data < hoje ? 'atrasado · ' : it.data === hoje ? 'hoje · ' : ''}${br(it.data)}</em></a>`).join('')
+        : '<p class="sv-bell-v">Nada pendente nos próximos 7 dias.</p>') + '<a class="sv-bell-f" href="/calendario">Abrir o Calendário</a>';
+      document.body.appendChild(pn);
+      const pos = () => { const r = b.getBoundingClientRect(); pn.style.top = (r.bottom + 8) + 'px'; pn.style.right = Math.max(8, innerWidth - r.right - 8) + 'px'; };
+      b.addEventListener('click', e => { e.stopPropagation(); pos(); pn.hidden = !pn.hidden; });
+      document.addEventListener('click', e => { if (!pn.contains(e.target)) pn.hidden = true; });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') pn.hidden = true; });
+    }).catch(() => {});
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sino); else setTimeout(sino, 0);
+  window.SVUx = { atalhos };
 })();

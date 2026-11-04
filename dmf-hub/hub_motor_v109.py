@@ -510,6 +510,8 @@ def _links(r):
     for x in r.get('residual', []):
         if x.get('tipo') == 'LOTE_DO_DIA':      # dezenas de pessoas num débito: não vira "pessoa" do movimento
             continue
+        if x.get('vincula') is False:          # v3.0.32: sinal invertido / digitação são só aviso
+            continue
         if len(x['bank_rows']) == 1:
             links[x['bank_rows'][0]] += list(x['finance_rows'])
         else:   # N:M no mesmo dia: cada movimento do banco herda as pessoas do grupo
@@ -619,6 +621,14 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
     # v1.9.3 — movimento que é um lote do dia (SISPAG etc.): explica em vez de "sem par no financeiro"
+    # v3.0.32 — o porquê da sugestão do confronto aparece no movimento (data próxima, tarifa, sinal, digitação…)
+    ROT = {'DATA_PROXIMA': 'Data próxima no financeiro', 'NOME_NO_HISTORICO': 'Nome no histórico', 'DIFERENCA_TARIFA': 'Possível tarifa/desconto',
+           'SINAL_INVERTIDO': 'Sinal invertido no financeiro', 'DIGITACAO': 'Possível erro de digitação'}
+    for x in r.get('residual', []):
+        if x.get('tipo') in ROT:
+            for s in sugs:
+                if s['bank_row'] in x['bank_rows']:
+                    s['confronto'] = {'tipo': x['tipo'], 'rotulo': ROT[x['tipo']], 'texto': x.get('note', '')}
     for x in r.get('residual', []):
         if x.get('tipo') != 'LOTE_DO_DIA':
             continue

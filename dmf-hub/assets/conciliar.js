@@ -1041,7 +1041,7 @@ ${DARF_ATIVO ? `
       const resid = (r.residual || []).reduce((n, x) => n + cents(x.diferenca), 0);
       const pend = d.onlyBank.reduce((n, x) => n + cents(x.amount), 0) - d.onlyFin.reduce((n, x) => n + cents(x.amount), 0);
       note.textContent = dc === 0 ? 'Banco e financeiro fecham no período.'
-        : resid + pend === dc ? `Explicada: ${money(resid / 100)} em lançamentos do financeiro com centavos diferentes do banco` + (pend ? ` e ${money(pend / 100)} em pendências do confronto.` : '.')
+        : resid + pend === dc ? `Explicada: ${money(resid / 100)} em diferenças já sugeridas no confronto (centavos, tarifas, sinal ou digitação)` + (pend ? ` e ${money(pend / 100)} em pendências do confronto.` : '.')
         : 'Não é explicada só por centavos e pendências: confira saldo inicial e movimentos fora do período.';
     }
     renderMeter(r, d);
@@ -1339,6 +1339,7 @@ ${DARF_ATIVO ? `
   function marcasBanco(x) {
     const m = [];
     if (x.ajuste_banco) m.push(`<span class="mk adj" title="O financeiro dizia ${esc(money(x.ajuste_banco.financeiro))}; vai para a Domínio o valor do banco">Valor do banco (financeiro ${esc(money(x.ajuste_banco.financeiro))})</span>`);
+    if (x.confronto) m.push(`<span class="mk ${x.confronto.tipo === 'SINAL_INVERTIDO' || x.confronto.tipo === 'DIGITACAO' ? 'bad' : 'adj'}" title="${esc(x.confronto.texto)}">${esc(x.confronto.rotulo)}</span>`);
     if (x.origem === 'extrato') m.push('<span class="mk bank">Só no extrato</span>');
     if (x.fora_do_banco) m.push('<span class="mk bad">Não aparece no extrato</span>');
     if (x.alerta) m.push(`<span class="mk bad" title="${esc(x.alerta)}">Revisar aprovação</span>`);

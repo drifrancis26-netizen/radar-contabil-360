@@ -113,6 +113,23 @@ def _build(braw,fraw):
     from reconciliation_residual_v108 import sugerir_residuais
     g_bank={g['bank_row'] for g in groups};g_fin={i for g in groups for i in g.get('finance_rows',[])}
     residual=sugerir_residuais([x for x in only_bank if x['row'] not in g_bank],[x for x in only_fin if x['row'] not in g_fin],ambiguos=ambiguous)
+    # v3.0.32 — data próxima, nome no histórico, tarifa, sinal invertido, digitação (só sugestão, candidato único)
+    from reconciliation_proximos_v332 import sugerir as _proximos
+    r_b={b for x in residual for b in x['bank_rows']};r_f={f for x in residual for f in x['finance_rows']}
+    novos=_proximos(only_bank,only_fin,braw,fraw,ambiguos=ambiguous,usados_b=g_bank|r_b,usados_f=g_fin|r_f)
+    # par resolvido pelo nome sai do "lote do dia" (os dois lados perdem o mesmo valor: o lote continua fechando)
+    nb={b for x in novos if x['tipo']=='NOME_NO_HISTORICO' for b in x['bank_rows']};nf={f for x in novos if x['tipo']=='NOME_NO_HISTORICO' for f in x['finance_rows']}
+    if nb:
+        ajust=[]
+        for x in residual:
+            if x.get('tipo')=='LOTE_DO_DIA' and (nb&set(x['bank_rows']) or nf&set(x['finance_rows'])):
+                x=dict(x,bank_rows=[b for b in x['bank_rows'] if b not in nb],finance_rows=[f for f in x['finance_rows'] if f not in nf])
+                tb=sum(_cent(braw[b]['valor']) for b in x['bank_rows']);tf=sum(_cent(fraw[f]['valor']) for f in x['finance_rows'])
+                if not x['bank_rows'] or not x['finance_rows']:continue
+                x.update(bank_total=str(Decimal(tb)/100),finance_total=str(Decimal(tf)/100),diferenca=str(Decimal(tb-tf)/100))
+            ajust.append(x)
+        residual=ajust
+    residual=residual+novos
     for x in (strong,review):x.sort(key=lambda v:(v['date'],v['bank_row']),reverse=True)
     return {'strong':strong,'review':review,'ambiguous':ambiguous,'only_bank':only_bank,
             'only_finance':only_fin,'groups':groups,'residual':residual,'count_bank':len(braw),'count_finance':len(fraw)}

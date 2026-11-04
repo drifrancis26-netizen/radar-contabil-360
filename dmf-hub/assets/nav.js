@@ -128,26 +128,55 @@
     // v3.0.31: paleta de comandos — ir para uma ferramenta ou executar uma ação, sem sair do teclado
     const sem = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     const ICO = { ir: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+      emp: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M3 21h18"/></svg>',
+      rec: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
       acao: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>' };
     const comandos = () => {
       const off = window.SV_FERRAMENTAS_OFF || new Set();
       const ir = TOOLS.filter(([k]) => !off.has(k) && k !== active).map(([k, label, href]) => ({ tipo: 'ir', t: label, h: href + q(cid), extra: k }));
       const escuro = window.SVTheme && SVTheme.get() === 'dark';
       return ir.concat([
-        { tipo: 'acao', t: 'Trocar de empresa', h: '/', extra: 'empresas lista' },
+        { tipo: 'acao', t: 'Trocar de empresa', a: () => setTimeout(() => window.DMF.trocarEmpresa(), 0), extra: 'empresas lista mudar' },
+        { tipo: 'ir', t: 'Lista de empresas', h: '/', extra: 'empresas inicio carteira' },
         { tipo: 'acao', t: escuro ? 'Modo claro' : 'Modo escuro', a: () => { const b = document.getElementById('abTheme'); if (b) b.click(); }, extra: 'tema escuro claro noite' },
         { tipo: 'acao', t: 'Ajuda desta tela', a: () => { const b = document.getElementById('abAjuda'); if (b) b.click(); }, extra: 'ajuda duvida como usar', so: () => !!document.getElementById('abAjuda') },
+        { tipo: 'acao', t: 'Atalhos do teclado', a: () => { if (window.SVUx && SVUx.atalhos) SVUx.atalhos(); }, extra: 'teclado atalhos teclas' },
         { tipo: 'ir', t: 'Calendário de obrigações', h: '/calendario', extra: 'prazos obrigacoes' },
         { tipo: 'ir', t: 'Controle de documentos', h: '/controle', extra: 'documentos clientes cobrar', so: () => !off.has('controle') }
       ]).filter(c => !c.so || c.so());
     };
-    let cmds = [];
+    let cmds = [], modoEmp = false;
+    const NOME_TELA = Object.fromEntries(TOOLS.map(([k, l]) => [k, l]));
+    const recentes = () => { try { return JSON.parse(localStorage.getItem('sv.recentes') || '{}') || {}; } catch (_) { return {}; } };
+    const empresas = (v, todas) => {
+      const n = sem(v), dig = String(v || '').replace(/\D/g, '');
+      const rec = recentes(), quando = id => Math.max(0, ...((rec[id] || []).map(x => x.at)));
+      const lst = (window.DMF.empresas || []).filter(e => e.id !== cid && (todas ? !n || sem(e.name).includes(n) || (dig.length >= 3 && String(e.cnpj || '').includes(dig))
+        : (n.length >= 2 && sem(e.name).includes(n)) || (dig.length >= 3 && String(e.cnpj || '').includes(dig))));
+      lst.sort((a, b) => quando(b.id) - quando(a.id) || a.name.localeCompare(b.name));
+      return lst.slice(0, todas ? 40 : 5).map(e => ({ tipo: 'emp', t: e.name, h: location.pathname + '?c=' + encodeURIComponent(e.id) + (location.hash || ''),
+        sub: String(e.cnpj || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') }));
+    };
+    const outrasRecentes = () => {
+      const rec = recentes(), nomes = Object.fromEntries((window.DMF.empresas || []).map(e => [e.id, e.name]));
+      return Object.entries(rec).flatMap(([id, ls]) => (id === cid || !nomes[id]) ? [] : ls.map(x => ({ ...x, id })))
+        .filter(x => NOME_TELA[x.t]).sort((a, b) => b.at - a.at).slice(0, 3)
+        .map(x => ({ tipo: 'rec', t: `${NOME_TELA[x.t]} · ${nomes[x.id]}`, h: x.u }));
+    };
+    const linhaCmd = (c, i) => `<a class="svf-row svf-cmd" ${c.h ? `href="${esc(c.h)}"` : 'href="#"'} data-cmd="${i}"><span class="svf-ico">${ICO[c.tipo]}</span><span class="svf-t"><b>${esc(c.t)}</b>${c.sub ? `<small>${esc(c.sub)}</small>` : ''}</span><span class="svf-k">${c.tipo === 'emp' ? 'Trocar' : c.tipo === 'acao' ? 'Executar' : 'Abrir'}</span></a>`;
     const cmdHtml = v => {
       const n = sem(v);
-      cmds = comandos().filter(c => !n || sem(c.t + ' ' + (c.extra || '')).split(/\s+/).some(w => w.startsWith(n)) || sem(c.t).includes(n)).slice(0, n ? 6 : 12);
-      if (!cmds.length) return '';
-      return `<div class="svf-grp">${n ? 'Comandos' : 'Ir para ou fazer'}</div>` + cmds.map((c, i) =>
-        `<a class="svf-row svf-cmd" ${c.h ? `href="${esc(c.h)}"` : 'href="#"'} data-cmd="${i}"><span class="svf-ico">${ICO[c.tipo]}</span><span class="svf-t"><b>${esc(c.t)}</b></span><span class="svf-k">${c.tipo === 'ir' ? 'Abrir' : 'Executar'}</span></a>`).join('');
+      if (modoEmp) {
+        cmds = empresas(v, true);
+        return `<div class="svf-grp">Trocar de empresa · mesma tela</div>` + (cmds.length ? cmds.map(linhaCmd).join('') : '<p class="svf-hint">Nenhuma empresa encontrada.</p>');
+      }
+      const ferr = comandos().filter(c => !n || sem(c.t + ' ' + (c.extra || '')).split(/\s+/).some(w => w.startsWith(n)) || sem(c.t).includes(n)).slice(0, n ? 6 : 12);
+      const rec = n ? [] : outrasRecentes(), emp = n ? empresas(v, false) : [];
+      cmds = [...rec, ...ferr, ...emp];
+      let h = '', i = 0;
+      const bloco = (tit, ls) => { if (!ls.length) return; h += `<div class="svf-grp">${tit}</div>` + ls.map(c => linhaCmd(c, i++)).join(''); };
+      bloco('Recentes em outras empresas', rec); bloco(n ? 'Comandos' : 'Ir para ou fazer', ferr); bloco('Empresas', emp);
+      return h;
     };
     const link = r => {
       const base = q(cid);
@@ -170,6 +199,7 @@
     };
     const run = async () => {
       const v = inp.value.trim(), my = ++seq;
+      if (modoEmp) { list.innerHTML = cmdHtml(v); marcar(0); return; }
       if (v.length < 2) { last = null; chips.innerHTML = ''; list.innerHTML = cmdHtml(v) + DICA; marcar(0); return; }
       list.innerHTML = cmdHtml(v) + '<p class="svf-hint">Procurando nos dados…</p>'; marcar(0);
       const r = await fetch('/api/v16/company/' + encodeURIComponent(cid) + '/busca?q=' + encodeURIComponent(v), { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
@@ -188,7 +218,8 @@
       else if (e.key === 'Enter') { const ls = linhas(); if (sel >= 0 && ls[sel]) { e.preventDefault(); ls[sel].click(); } }
     });
     const open = () => { box.hidden = false; document.body.classList.add('svf-open'); if (!inp.value.trim()) { list.innerHTML = cmdHtml('') + DICA; marcar(0); } else run(); inp.focus(); inp.select(); };
-    const close = () => { box.hidden = true; document.body.classList.remove('svf-open'); };
+    const PH = inp.placeholder;
+    const close = () => { box.hidden = true; document.body.classList.remove('svf-open'); if (modoEmp) { modoEmp = false; inp.placeholder = PH; inp.value = ''; } };
     inp.addEventListener('input', () => { clearTimeout(tt); tt = setTimeout(run, 220); });
     chips.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) { filtro = b.dataset.f; paint(); } });
     box.addEventListener('mousedown', e => { if (e.target === box) close(); });
@@ -198,6 +229,7 @@
     });
     const fb = document.getElementById('abFind'); if (fb) fb.onclick = open;
     window.DMF.buscar = v => { open(); if (v) { inp.value = v; run(); } };
+    window.DMF.trocarEmpresa = () => { modoEmp = true; inp.value = ''; inp.placeholder = 'Nome ou CNPJ da empresa…'; chips.innerHTML = ''; box.hidden = false; document.body.classList.add('svf-open'); list.innerHTML = cmdHtml(''); marcar(0); inp.focus(); };
   }
 
   // a sessão (cookie) nasce no /api/bootstrap que a própria página chama; aberta direto num link, a
@@ -209,7 +241,11 @@
     if (!d) return;                                           // falha de rede/sessão: não expulsa da página
     const c = (d.companies || []).find(x => x.id === cid);
     if (!c) { location.replace('/'); return; }
-    window.DMF.companyName = c.name;
-    const co = document.getElementById('abCo'); if (co) { co.textContent = c.name; co.title = c.name; }
+    window.DMF.companyName = c.name; window.DMF.empresas = d.companies || [];
+    const co = document.getElementById('abCo');
+    if (co) { co.textContent = c.name; co.title = c.name + ' · clique para trocar de empresa';
+      if ((d.companies || []).length > 1) { co.classList.add('ab-co-troca'); co.setAttribute('role', 'button'); co.tabIndex = 0;
+        const t = () => window.DMF.trocarEmpresa && window.DMF.trocarEmpresa();
+        co.addEventListener('click', t); co.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(); } }); } }
   }).catch(() => {});
 })();
