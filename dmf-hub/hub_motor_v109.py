@@ -818,6 +818,20 @@ async def decision(company_id: str, req: Request):
     return await run_in_threadpool(_corpo)
 
 
+def nome_arquivo(empresa, banco, ini, fim):
+    """v3.0.43: EMPRESA_BANCO_COMPETENCIA (ex.: RANCHO_DO_CUPIM_LAURO_BRADESCO_01-2026). Só letras sem acento,
+    números e _ (vai no cabeçalho do download e no Windows)."""
+    import unicodedata
+    def limpo(t, max_pal):
+        t = unicodedata.normalize('NFKD', str(t or '')).encode('ascii', 'ignore').decode().upper()
+        pal = [w for w in re.findall(r'[A-Z0-9]+', t) if w not in ('LTDA', 'ME', 'EPP', 'EIRELI', 'SA', 'S', 'A')]
+        return '_'.join(pal[:max_pal])
+    emp = limpo(empresa, 5) or 'EMPRESA'
+    bco = limpo(str(banco or '').split('·')[0], 3) or 'BANCO'
+    m1, m2 = f'{ini[5:7]}-{ini[:4]}', f'{fim[5:7]}-{fim[:4]}'
+    return f'{emp}_{bco}_{m1 if m1 == m2 else m1 + "_a_" + m2}'
+
+
 MAX_PARTES = 30
 
 
@@ -945,7 +959,7 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
         raise HTTPException(409, f'{plur(len(alertas), "lançamento aprovado precisa", "lançamentos aprovados precisam")} de revisão antes de exportar. '
                                  f'Ex.: {_br(a["date"])} {a["amount"]}: {a["alerta"]}')
     aprovados.sort(key=lambda s: (s['date'], s['bank_row']))
-    base = f'lancamentos_{out["company"]["cnpj"]}_{aprovados[0]["date"]}_{aprovados[-1]["date"]}'
+    base = nome_arquivo(out['company']['name'], out['bank_name'], aprovados[0]['date'], aprovados[-1]['date'])
     if formato == 'csv':
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=';')
@@ -978,7 +992,7 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
                    'EXPORTADO_DOMINIO', json.dumps({'lancamentos': info['lancamentos'], 'usuario_dominio': cfg['usuario']}),
                    f'Arquivo da Domínio com usuário {cfg["usuario"]}', _now(), quem))
     return Response(body, media_type='text/plain; charset=utf-8',
-                    headers={'Content-Disposition': f'attachment; filename="{base}_dominio.txt"', 'X-DMF-Usuario-Dominio': cfg['usuario'],
+                    headers={'Content-Disposition': f'attachment; filename="{base}.txt"', 'X-DMF-Usuario-Dominio': cfg['usuario'],
                              'X-DMF-Lancamentos': str(info['lancamentos'])})
 
 
