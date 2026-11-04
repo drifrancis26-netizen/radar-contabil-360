@@ -262,3 +262,27 @@ a.svf-row.sel .svf-k{color:var(--brand-ink)}
 .sv-atalhos td{padding:7px 10px 7px 0;vertical-align:top;font-size:13.5px}.sv-atalhos td:first-child{white-space:nowrap}
 .sv-atalhos kbd{font:600 11.5px/1 var(--font);padding:3px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--surface-2)}
 .sv-atalhos p{font-size:13px;color:var(--muted)}.sv-atalhos form{text-align:right;margin-top:8px}
+
+/* ============ v3.0.34 — acabamento final (todas as telas) ============ */
+/* números alinhados em toda tabela e campo de valor: os centavos ficam um embaixo do outro */
+table,input[inputmode="decimal"],.v,.val,.valor,td.n,th.n{font-variant-numeric:tabular-nums lining-nums}
+textarea{font:inherit;color:inherit}
+/* títulos e parágrafos sem palavra órfã no fim da linha */
+h1,h2,h3,.tl{text-wrap:balance}
+p,li,.sub,.muted{text-wrap:pretty}
+a{text-underline-offset:.18em;text-decoration-thickness:from-font}
+button:disabled,.btn:disabled,.btn[aria-disabled="true"]{cursor:not-allowed}
+/* barras de rolagem finas, na cor do tema (bonitas no modo escuro) */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 22%,transparent) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 20%,transparent);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ink) 34%,transparent);background-clip:padding-box;border:2px solid transparent}
+/* janelas (dialog) entram suaves e o fundo desfoca em todas as telas */
+dialog[open]{animation:svDlg .2s cubic-bezier(.2,.8,.2,1)}
+dialog::backdrop{background:rgba(12,20,32,.42);backdrop-filter:blur(3px);animation:svFundo .2s ease}
+@keyframes svDlg{from{opacity:0;transform:translateY(8px) scale(.985)}}
+@keyframes svFundo{from{opacity:0}}
+/* campos: borda acende na cor da marca ao focar */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,select:focus,textarea:focus{border-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){dialog[open],dialog::backdrop{animation:none}}

@@ -42,6 +42,11 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
+def _vs(x):
+    """Valor de um saldo do metadado, venha como {'valor': ..} (leitores de banco) ou como texto (leitor universal)."""
+    return x.get('valor') if isinstance(x, dict) else (x if x not in ('',) else None)
+
+
 def _num(v):
     """Decimal de '1.234,56' / '-10,00' / 12.5; None se vazio. ValueError se inválido."""
     if v is None or str(v).strip() == '':
@@ -145,7 +150,7 @@ def movimentos_do_virtual(db, cid, meta, braw, fin_rows):
                        'referencia': f'extrato:{uid}:{idx_b[i]}', 'origem': 'extrato'})
     return linhas, {'extrato_id': uid, 'extrato_nome': m.get('filename') or '', 'ajustes': ajustes, 'fora': fora,
                     'base': base, 'so_banco': len(so_banco),
-                    'saldo_anterior': (m.get('saldo_anterior') or {}).get('valor'), 'saldo_final': (m.get('saldo_final') or {}).get('valor')}
+                    'saldo_anterior': _vs(m.get('saldo_anterior')), 'saldo_final': _vs(m.get('saldo_final'))}
 
 
 def _carregar_financeiro(db, cid, fid):
@@ -306,11 +311,11 @@ def _o_que_falta(db, cid, meta, fin_rows, saldo_ini=None, dif=None, periodo_impr
             out['extrato_parcial'] = (f'O extrato importado cobre {_br(str(m.get("start"))[:10])} a {_br(str(m.get("end"))[:10])}; '
                                       f'a conferência linha a linha vale só para {_br(a)} a {_br(b)}. Importe o extrato do período inteiro.')
         # saldo de abertura: o do extrato × o usado na conferência
-        sa = m.get('saldo_anterior') or {}
+        sa = _vs(m.get('saldo_anterior'))
         dif_ini = None
-        if saldo_ini is not None and sa.get('valor') not in (None, '') and str(m.get('start') or '')[:10] <= ini:
-            dif_ini = _num(sa['valor']) - saldo_ini
-            out.update(saldo_inicial_banco=_s(_num(sa['valor'])), diferenca_saldo_inicial=_s(dif_ini))
+        if saldo_ini is not None and sa not in (None, '') and str(m.get('start') or '')[:10] <= ini:
+            dif_ini = _num(sa) - saldo_ini
+            out.update(saldo_inicial_banco=_s(_num(sa)), diferenca_saldo_inicial=_s(dif_ini))
         if dif is not None and 'extrato_parcial' not in out:
             partes = []
             if dif_ini:

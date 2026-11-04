@@ -194,11 +194,11 @@
 <dialog id="sfDialog" class="dialog" aria-labelledby="sfTitle">
   <form method="dialog" id="sfForm">
     <h2 id="sfTitle">Usar só o financeiro</h2>
-    <p class="muted small">Os movimentos vêm do relatório financeiro, que já traz a pessoa e a descrição. Para provar que ele fecha com o banco, o Saldovera confere: <b>saldo inicial + movimento do financeiro = saldo final no banco</b>. Nada é aprovado sozinho.</p>
+    <p class="muted small">Os movimentos vêm do relatório financeiro, que já traz a pessoa e a descrição. Se você informar o saldo final do banco, o Saldovera confere: <b>saldo inicial + movimento do financeiro = saldo final no banco</b>. Sem o saldo, os lançamentos saem do mesmo jeito, só sem essa conferência. Nada é aprovado sozinho.</p>
     <p class="small" id="sfFin"></p>
     <div class="grid2">
-      <label class="field">Saldo final no banco (R$)<input id="sfSaldo" inputmode="decimal" autocomplete="off" required placeholder="0,00"></label>
-      <label class="field">Na data<input id="sfData" type="date" required></label>
+      <label class="field"><span class="lbl">Saldo final no banco (R$) <span class="opt">opcional</span></span><input id="sfSaldo" inputmode="decimal" autocomplete="off" placeholder="Em branco: sem conferência de saldo"></label>
+      <label class="field">Na data<input id="sfData" type="date"></label>
       <label class="field span"><span class="lbl">Saldo inicial da conta (R$) <span class="opt">opcional</span></span><input id="sfIni" inputmode="decimal" autocomplete="off" placeholder="Em branco: usa o Balancete do mês anterior"><small>Informe só se não houver Balancete do mês anterior importado.</small></label>
     </div>
     <p id="sfErr" class="err small" hidden></p>

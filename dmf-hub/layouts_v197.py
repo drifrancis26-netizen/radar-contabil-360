@@ -624,7 +624,7 @@ def _resumo(lido):
     m = lido['metadata']
     return {'tipo': lido['kind'], 'movimentos': len(lido['rows']), 'inicio': m.get('start'), 'fim': m.get('end'),
             'conta': m.get('account'), 'agencia': m.get('branch'), 'banco': m.get('bank'), 'prova': m.get('prova'),
-            'saldo_inicial': (m.get('saldo_anterior') or {}).get('valor'), 'saldo_final': (m.get('saldo_final') or {}).get('valor'),
+            'saldo_inicial': (lambda x: x.get('valor') if isinstance(x, dict) else x)(m.get('saldo_anterior')), 'saldo_final': (lambda x: x.get('valor') if isinstance(x, dict) else x)(m.get('saldo_final')),
             'avisos': m.get('warnings', []), 'amostra': lido['rows'][:12]}
 
 

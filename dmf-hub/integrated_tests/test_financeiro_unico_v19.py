@@ -234,3 +234,19 @@ def test_sem_extrato_do_periodo_inteiro_nada_muda(client):
     j = t.get(LANC + vid).json()
     assert len(j['items']) == 1 and not j['conferido_com_extrato']
     assert j['fechamento']['diferenca_com_tudo_aprovado'] == '-79.96'
+
+
+def test_v3034_saldo_do_banco_e_opcional_e_pode_ser_apagado(client):
+    """v3.0.34: saldo do banco opcional no modo só financeiro; informado e depois apagado, volta a 'sem dado' sem travar."""
+    t, h = client
+    assert _criar(t, h, saldo_final={'valor': '1.100,00', 'data': '2026-07-31'}).status_code == 200
+    r = _criar(t, h, saldo_final={'valor': '', 'data': ''})
+    assert r.status_code == 200
+    c = r.json()['conferencia']
+    assert c['status'] == 'sem_dado' and c['saldo_banco'] is None
+
+
+def test_v3034_saldo_do_leitor_universal_em_texto_nao_derruba_o_modo_so_financeiro():
+    """O leitor universal entrega saldo_anterior como texto; os outros leitores como {'valor': ...}. Os dois valem."""
+    from financeiro_unico_v19 import _vs
+    assert _vs('1000,00') == '1000,00' and _vs({'valor': '1000,00', 'data': '2026-01-01'}) == '1000,00' and _vs(None) is None

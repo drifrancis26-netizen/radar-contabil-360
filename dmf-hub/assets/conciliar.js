@@ -883,14 +883,14 @@ ${DARF_ATIVO ? `
       if (e.submitter && e.submitter.value === 'cancel') return;
       e.preventDefault();
       const saldo = $('sfSaldo').value.trim();
-      if (toNum(saldo) === null) { $('sfErr').textContent = 'Informe o saldo final do banco, por exemplo 12.345,67.'; $('sfErr').hidden = false; return; }
+      if (saldo && toNum(saldo) === null) { $('sfErr').textContent = 'O saldo final precisa ser um valor, por exemplo 12.345,67 (ou deixe em branco).'; $('sfErr').hidden = false; return; }
       const ini = $('sfIni').value.trim();
       if (ini && toNum(ini) === null) { $('sfErr').textContent = 'O saldo inicial precisa ser um valor, por exemplo 10.000,00.'; $('sfErr').hidden = false; return; }
       $('sfOk').disabled = true;
       try {
-        const r = await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico', { method: 'POST', json: { finance_source_id: fin.id, saldo_final: { valor: saldo, data: $('sfData').value }, saldo_inicial: ini } });
+        const r = await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico', { method: 'POST', json: { finance_source_id: fin.id, saldo_final: { valor: saldo, data: saldo ? $('sfData').value : '' }, saldo_inicial: ini } });
         d.close('ok'); await refreshSources({ bank: r.upload_id, finance: fin.id });
-        toast('Modo só financeiro ativado para este mês. Nada foi aprovado.'); autoRun();
+        toast(saldo ? 'Modo só financeiro ativado para este mês. Nada foi aprovado.' : 'Modo só financeiro ativado sem saldo do banco: os lançamentos saem, sem a conferência de saldo. Nada foi aprovado.'); autoRun();
       } catch (x) { $('sfErr').textContent = x.message; $('sfErr').hidden = false; }
       finally { $('sfOk').disabled = false; }
     };
