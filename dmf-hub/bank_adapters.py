@@ -29,23 +29,26 @@ def titular_confere(impresso, cadastrado):
     return None
 
 def titular_abreviado(impresso, cadastrado):
-    """v3.0.31: nome abreviado pelo banco (CAIXA): mesmas palavras e na mesma ordem; uma palavra pode virar a inicial
-    ("R" = RANCHO) e a última pode vir cortada ("LTD" = LTDA). Exige ao menos 4 palavras inteiras iguais."""
-    a = [w for w in re.split(r'\s+', name_key_words(impresso)) if w]
-    b = [w for w in re.split(r'\s+', name_key_words(cadastrado)) if w]
-    if len(a) != len(b) or len(a) < 4:
+    """v3.0.38: nome abreviado pelo banco (CAIXA imprime "RESTAURANTE R DO CUPIM LAURO LTD").
+    Cada palavra impressa precisa casar, NA ORDEM, com uma palavra da razão social: igual, a inicial ("R" = RANCHO)
+    ou o começo da palavra com ao menos 2 letras ("LTD" = LTDA). O banco pode omitir palavras ("DE FREITAS").
+    Exige: a 1ª palavra igual, ao menos 4 palavras inteiras iguais e a última impressa casando com a última da razão
+    social (LTDA, ME, EIRELI, S/A...). Só é usado junto com agência e conta conferidas."""
+    a = [w for w in name_key_words(impresso).split() if w]
+    b = [w for w in name_key_words(cadastrado).split() if w]
+    if len(a) < 4 or not b or a[0] != b[0] or len(a) > len(b):
         return False
-    inteiras = 0
-    for i, (x, y) in enumerate(zip(a, b)):
-        if x == y:
-            inteiras += 1
-        elif len(x) == 1 and y.startswith(x):
-            continue
-        elif i == len(a) - 1 and len(x) >= 2 and y.startswith(x):
-            continue
+    j = 0; inteiras = 0; ultimo = -1
+    for x in a:
+        while j < len(b):
+            y = b[j]; j += 1
+            if x == y:
+                inteiras += 1; ultimo = j - 1; break
+            if (len(x) == 1 and y.startswith(x)) or (len(x) >= 2 and y.startswith(x)):
+                ultimo = j - 1; break
         else:
             return False
-    return inteiras >= 4
+    return inteiras >= 4 and ultimo == len(b) - 1
 
 
 def name_key_words(value):
@@ -61,10 +64,15 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     """
     from_account = str(meta.get('account') or '').strip()
     saved_account = str(bank[3] or '').strip()
+    caixa_op = digits(meta.get('operacao')) if meta.get('bank') == 'CAIXA' else ''
+    # v3.0.38: na CAIXA, quem cadastrou só a operação (1292) no número da conta ainda não vinculou a conta: vale como
+    # conta sem número (prévia + confirmação explícita do vínculo), nunca como conta conferida
+    if caixa_op and saved_account and digits(saved_account).lstrip('0') == caixa_op.lstrip('0'):
+        saved_account = ''
     if not from_account:
         raise ValueError('Extrato sem identificação confiável da conta bancária')
     statement_key = account_key(from_account)
-    # v3.0.31: CAIXA imprime agência | operação | conta; o cadastro pode ter a conta com a operação na frente (1292...)
+    # v3.0.38: CAIXA imprime agência | operação | conta; o cadastro pode ter a conta com a operação na frente (1292...)
     if saved_account and meta.get('bank') == 'CAIXA' and meta.get('operacao') and \
             account_key(saved_account) == (digits(meta['operacao']) + digits(from_account)).lstrip('0'):
         statement_key = account_key(saved_account)
@@ -79,17 +87,28 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     compe = meta.get('compe') or meta.get('bank_id_ofx')
     registered_compe = digits(bank[1])
     if compe and registered_compe and digits(compe).zfill(3) != registered_compe.zfill(3):
-        raise ValueError('Banco do extrato diferente do banco da conta cadastrada')
+        # v3.0.38: o campo COMPE só aceita 3 dígitos; na CAIXA é comum digitar ali a agência (3462 → "346").
+        # Só vale se a conta cadastrada for da CAIXA e o "COMPE" for exatamente o começo da agência do extrato;
+        # o vínculo confirmado na prévia grava o COMPE certo (104) e a agência.
+        compe_e_agencia = bool(caixa_op and meta.get('branch') and any(k in name_key(str(bank[0])) for k in ('CAIXA', 'CEF'))
+                               and len(registered_compe) == 3 and digits(meta['branch']).startswith(registered_compe))
+        if not compe_e_agencia:
+            raise ValueError(f'Banco do extrato diferente do banco da conta cadastrada (extrato: {meta.get("bank") or ""} {digits(compe).zfill(3)}; '
+                             f'cadastro: {bank[0]} {registered_compe}). Confira o COMPE da conta em Configuração › Contas bancárias.')
     # When COMPE was omitted, explicitly compare the institution's recognizable name.
     if not registered_compe and meta.get('bank') and meta['bank'] != 'OFX':
         bank_name = name_key(str(bank[0]))
         pdf_bank = name_key(str(meta['bank']))
         known = {'SANTANDER': ('SANTANDER',), 'BANCODOBRASIL': ('BANCODOBRASIL', 'BB'), 'ITAU': ('ITAU',), 'BRADESCO': ('BRADESCO',),
-                 'CAIXA': ('CAIXA', 'CEF'), 'SAFRA': ('SAFRA',)}   # v3.0.31
+                 'CAIXA': ('CAIXA', 'CEF'), 'SAFRA': ('SAFRA',)}   # v3.0.38
         candidates = known.get(pdf_bank, (pdf_bank,))
         if not any(k in bank_name for k in candidates):
             raise ValueError('Nome da instituição bancária diferente do extrato; selecione outra conta')
-    if meta.get('branch') and bank[2] and account_key(meta['branch']) != account_key(bank[2]):
+    agencia_ok = bool(meta.get('branch') and bank[2] and account_key(meta['branch']) == account_key(bank[2]))
+    # v3.0.38: CAIXA imprime "agência | operação | conta"; operação digitada no campo agência também identifica
+    if not agencia_ok and caixa_op and bank[2] and digits(bank[2]).lstrip('0') == caixa_op.lstrip('0'):
+        agencia_ok = True
+    if meta.get('branch') and bank[2] and not agencia_ok:
         raise ValueError('Agência do extrato diferente da conta cadastrada')
     linked = bool(saved_account)
     holder = 'CNPJ' if meta.get('cnpj') else 'NOME_EXATO'
@@ -102,16 +121,20 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
             holder = 'CNPJ_FILIAL'
     elif meta.get('company_detected'):
         conf = titular_confere(meta['company_detected'], name)
-        if not conf and meta.get('nome_abreviado_pelo_banco') and linked and meta.get('branch') and bank[2] \
-                and titular_abreviado(meta['company_detected'], name):
-            conf = 'ABREVIADO'                # v3.0.31: CAIXA abrevia ("R DO CUPIM"); só vale com agência e conta cadastradas iguais
+        if not conf and meta.get('nome_abreviado_pelo_banco') and titular_abreviado(meta['company_detected'], name) \
+                and ((agencia_ok and (linked or allow_unlinked))
+                     or (allow_unlinked and not linked and not str(bank[2] or '').strip())):
+            # v3.0.38: CAIXA abrevia ("R DO CUPIM"); só vale com a agência (ou operação) cadastrada igual e a conta
+            # igual, ou na prévia/vínculo explícito de conta ainda sem número e sem agência (o operador confirma
+            # agência e número do extrato, que ficam gravados; a importação seguinte já exige os dois iguais)
+            conf = 'ABREVIADO'
         if not conf:
             raise ValueError('Titular do extrato diferente da razão social cadastrada')
         if conf == 'CORTADO':
             holder = 'NOME_CORTADO_PELO_BANCO'
         if conf == 'ABREVIADO':
             holder = 'NOME_ABREVIADO_PELO_BANCO'
-        # v3.0.31: SAFRA imprime a raiz do CNPJ: se vier, precisa ser a da empresa
+        # v3.0.38: SAFRA imprime a raiz do CNPJ: se vier, precisa ser a da empresa
         if meta.get('cnpj_raiz') and digits(meta['cnpj_raiz'])[-8:] != digits(cnpj)[:8]:
             raise ValueError('Raiz do CNPJ do extrato diferente da empresa')
     elif linked and ((re.search(r'-[\dXx]$', from_account) and meta.get('branch') and bank[2])

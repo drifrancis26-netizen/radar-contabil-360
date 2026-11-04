@@ -248,7 +248,10 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
             _meta_agrees(m,cnpj,name,'bank')
             current=db.execute('SELECT name,compe,branch,account_number FROM bank_accounts WHERE id=? AND company_id=?',(bank_id,cid)).fetchone()
             if not current:raise HTTPException(404,'Conta bancária não encontrada nesta empresa')
-            if str(current[3] or '').strip():
+            from bank_adapters import digits as _dg
+            _op=_dg(m.get('operacao')) if m.get('bank')=='CAIXA' else ''
+            _so_op=bool(_op and _dg(current[3]).lstrip('0')==_op.lstrip('0'))   # v3.0.38: CAIXA com só a operação (1292) no número
+            if str(current[3] or '').strip() and not _so_op:
                 raise HTTPException(409,'Esta conta já tem número. Não é permitido sobrescrevê-la pelo extrato')
             from bank_adapters import validate_identity
             try:
@@ -256,12 +259,17 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
             except ValueError as ex:raise HTTPException(409,str(ex)) from ex
             account=str(m.get('account') or '').strip()
             branch=str(current[2] or m.get('branch') or '').strip()
+            if _op and m.get('branch') and (not str(current[2] or '').strip() or _dg(current[2]).lstrip('0')==_op.lstrip('0')):
+                branch=str(m.get('branch')).strip()      # v3.0.38: CAIXA — a agência do extrato substitui a operação digitada no campo agência
             compe=str(current[1] or m.get('compe') or '').strip()
+            if _op and m.get('compe') and m.get('branch') and _dg(m['branch']).startswith(_dg(current[1])) and len(_dg(current[1]))==3 \
+                    and _dg(current[1])!=_dg(m['compe']):
+                compe=str(m['compe'])          # v3.0.38: CAIXA — agência digitada no campo COMPE (3462 → "346") vira 104
             if not account or not re.fullmatch(r'[\d.\s/-]+',account):
                 raise HTTPException(422,'Número do extrato inválido ou ausente')
             try:
                 db.execute('UPDATE bank_accounts SET account_number=?,branch=?,compe=? WHERE id=? AND company_id=? AND account_number=?',
-                           (account,branch,compe,bank_id,cid,''))
+                           (account,branch,compe,bank_id,cid,str(current[3] or '') if _so_op else ''))
             except sqlite3.IntegrityError:
                 raise HTTPException(409,'Esta conta bancária já existe no cadastro da empresa')
         return {'linked':True,'account_number':account,'branch':branch,'compe':compe,
@@ -346,6 +354,9 @@ async def scoped_upload(company_id:str,req:Request):
                 if not b:raise HTTPException(409,'Selecione uma conta cadastrada na empresa ativa')
                 from bank_adapters import validate_identity
                 pending_link = not bool(str(b[3] or '').strip())
+                if not pending_link and meta.get('bank')=='CAIXA' and meta.get('operacao'):
+                    from bank_adapters import digits as _dg   # v3.0.38: só a operação (1292) no número = conta ainda não vinculada
+                    pending_link = _dg(b[3]).lstrip('0')==_dg(meta['operacao']).lstrip('0')
                 try:
                     meta['identity_validation']=validate_identity(meta,b,cnpj,name,allow_unlinked=(pending_link and str(form.get('action'))=='preview'))
                 except ValueError as ex:raise HTTPException(409,str(ex))

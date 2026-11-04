@@ -160,3 +160,7 @@ e esses arquivos não estão no Git.
 ## v3.0.41 — extratos Safra e Caixa (leitor da outra conversa) e aplicação automática no fechamento
 - Integrado o leitor `bancos_v3031.py` (feito em outra conversa sobre a v3.0.29, lá v3.0.31): Safra "Extrato de Movimentação" (saldos de cada dia provados: conta corrente do dia = anterior + lançamentos; total = conta + aplicação automática) e Caixa "Extrato por período" (saldo linha a linha). `bank_adapters.py` (titular abreviado da Caixa, raiz do CNPJ do Safra) trazido inteiro (não tinha mudado desde a v3.0.29); ganchos do `hub_imports.py` aplicados à mão.
 - Modo só financeiro: quando conta corrente + aplicação automática do extrato (mesma conta, mesmo dia) fecha com o financeiro, o mês fecha, com a explicação de que a aplicação fica em aplicação financeira na contabilidade.
+
+## v3.0.42 — Caixa da outra conversa (v3.0.38 de lá) e atualizador dentro do pacote
+- Trazidos inteiros da "Saldovera_v3.0.38" da outra conversa (feita sobre a v3.0.37 desta linha): `bank_adapters.py` (titular abreviado da Caixa casando palavra a palavra, na ordem), `hub_setup.py` (Caixa: operação 1292 no número da conta, agência no campo COMPE) e `hub_api.py`. Nenhum dos três tinha mudança desta linha desde a v3.0.37.
+- O pacote passa a levar `ATUALIZAR_SALDOVERA.bat` e `atualizar_saldovera.ps1` (antes ficavam de fora do zip).
