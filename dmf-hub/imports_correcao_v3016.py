@@ -162,7 +162,11 @@ def is_raffinato(t):
     return 'RAFFINATO' in t.upper() and 'EXTRATO CONTA FINANCEIRA - ANALÍTICO' in t.upper()
 
 def raffinato(raw):
-    groups = []; summary = {}; started = False
+    # v3.0.36: o relatório pode trazer várias contas (uma seção "<Banco> Saldo Anterior (R$) X" por conta, cada uma
+    #   com o seu resumo de 4 linhas). Cada seção é provada sozinha; com uma seção só, a saída é a de sempre.
+    secs = []; started = False
+    def nova(nome, saldo, pn):
+        secs.append({'nome': nome.strip(), 'opening': saldo, 'current': saldo, 'groups': [], 'summary': {}, 'pagina': pn})
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         first = pdf.pages[0].extract_text() or ''
         per = re.search(r'A partir de ('+D+r') até ('+D+')',first)
@@ -170,10 +174,11 @@ def raffinato(raw):
         initial = re.search(r'([^\n]+) Saldo Anterior \(R\$\) ('+MONEY+')',first)
         if not is_raffinato(first) or not per or not cnpj or not initial:
             raise ValueError('Raffinato: cabeçalho incompleto')
-        start,end = iso(per[1]),iso(per[2]); opening = current = money(initial[2])
+        start,end = iso(per[1]),iso(per[2]); nova(initial[1], money(initial[2]), 1)
         names = first.splitlines(); name = names[names.index(next(l for l in names if l.startswith('CNPJ:')))-1]
         main = re.compile(r'^(\d+)\s+('+D+r')\s+('+D+r')\b')
         title = re.compile(r'^Nº Título:\s*(.*?)\s+Vencimento:\s*('+D+r')\s+Valor:\s*('+MONEY+r')\s+Pessoa:\s*(.+)$')
+        cab = re.compile(r'(.+?) Saldo Anterior \(R\$\) ('+MONEY+')')
         for pn,page in enumerate(pdf.pages,1):
             for ws in lines(page):
                 t = text(ws)
@@ -182,21 +187,29 @@ def raffinato(raw):
                     edges = [('credit',a['Entrada']-15,a['Saída']-15),('debit',a['Saída']-15,a['Saldo']-5),('balance',a['Saldo']-5,page.width)]
                     started = True;continue
                 if not started or not t or t.startswith('Raffinato '):continue
+                sec = secs[-1]; summary = sec['summary']; groups = sec['groups']
+                hm = cab.fullmatch(t)
+                if hm:
+                    if len(summary) != 4:
+                        raise ValueError(f'Raffinato: a conta {sec["nome"]} terminou sem o resumo completo (página {pn})')
+                    nova(hm[1], money(hm[2]), pn); continue
                 sm = re.fullmatch(r'(Total de Entrada do Período|Total de Saída do Período|Saldo do Período|Saldo Acumulado):\s*R\$\s*('+MONEY+')',t)
                 if sm:
                     if sm[1] in summary:raise ValueError('Raffinato: resumo duplicado')
                     summary[sm[1]]=money(sm[2]);continue
                 m = main.match(t)
                 if m:
+                    if len(summary) == 4:
+                        raise ValueError(f'Raffinato: lançamento {m[1]} depois do resumo da conta {sec["nome"]}')
                     v = values(ws,edges); moves=[k for k in ('credit','debit') if k in v]
                     if len(moves)!=1 or 'balance' not in v or v[moves[0]]<0:
                         raise ValueError(f'Raffinato: colunas ambíguas no lançamento {m[1]}')
                     amount=v[moves[0]]*(1 if moves[0]=='credit' else -1)
-                    if current+amount!=v['balance']:
+                    if sec['current']+amount!=v['balance']:
                         raise ValueError(f'Raffinato: saldo acumulado não confere no lançamento {m[1]}')
-                    current=v['balance']
+                    sec['current']=v['balance']
                     desc=text([w for w in ws if 215<=w['x0']<edges[0][1]])
-                    groups.append({'id':m[1],'emissao':iso(m[2]),'data':iso(m[3]),'valor':amount,'saldo':current,'desc':desc,'pagina':pn,'titles':[]})
+                    groups.append({'id':m[1],'emissao':iso(m[2]),'data':iso(m[3]),'valor':amount,'saldo':sec['current'],'desc':desc,'pagina':pn,'titles':[]})
                     continue
                 m=title.match(t)
                 if m:
@@ -208,11 +221,22 @@ def raffinato(raw):
                 if groups:
                     if groups[-1]['titles']:groups[-1]['titles'][-1]['pessoa']+=' '+t
                     else:groups[-1]['desc']+=' '+t
-    if not groups or len(summary)!=4:raise ValueError('Raffinato: resumo final incompleto')
-    if len({g['id'] for g in groups})!=len(groups):raise ValueError('Raffinato: lançamento repetido')
-    credit=sum((g['valor'] for g in groups if g['valor']>0),Decimal(0));debit=-sum((g['valor'] for g in groups if g['valor']<0),Decimal(0))
-    if (credit,debit,credit-debit,current)!=(summary['Total de Entrada do Período'],summary['Total de Saída do Período'],summary['Saldo do Período'],summary['Saldo Acumulado']):
-        raise ValueError('Raffinato: totais das linhas não conferem com o resumo')
+    for sec in secs:
+        groups, summary, current = sec['groups'], sec['summary'], sec['current']
+        rot = f' (conta {sec["nome"]})' if len(secs) > 1 else ''
+        if len(summary)!=4 or (not groups and len(secs) == 1):raise ValueError('Raffinato: resumo final incompleto'+rot)
+        if len({g['id'] for g in groups})!=len(groups):raise ValueError('Raffinato: lançamento repetido'+rot)
+        credit=sum((g['valor'] for g in groups if g['valor']>0),Decimal(0));debit=-sum((g['valor'] for g in groups if g['valor']<0),Decimal(0))
+        if (credit,debit,credit-debit,current)!=(summary['Total de Entrada do Período'],summary['Total de Saída do Período'],summary['Saldo do Período'],summary['Saldo Acumulado']):
+            raise ValueError('Raffinato: totais das linhas não conferem com o resumo'+rot)
+        sec.update(credit=credit, debit=debit, rows=_raff_rows(groups))
+    if len(secs) > 1:
+        return _raff_multi(raw, secs, start, end, cnpj[1], name)
+    sec = secs[0]; rows = sec['rows']; groups = sec['groups']; credit, debit, current, opening = sec['credit'], sec['debit'], sec['current'], sec['opening']
+    return _raff_result(raw, rows, groups, start, end, cnpj[1], name, sec['nome'], opening, current, credit, debit)
+
+
+def _raff_rows(groups):
     rows=[]
     for g in groups:
         titles=g['titles']
@@ -225,9 +249,13 @@ def raffinato(raw):
                 'valor':br(t['valor']*(1 if g['valor']>0 else -1)), 'linha':len(rows)+1,'pagina':t['pagina'],
                 'lancamento_grupo':g['id'],'valor_grupo':br(g['valor']),'saldo_grupo':br(g['saldo']),
                 'referencia':f'RAFF-{g["id"]}-{ix}','observacao_grupo':g['desc']})
+    return rows
+
+
+def _raff_result(raw, rows, groups, start, end, cnpj, name, impresso, opening, current, credit, debit):
     outside=sum(not start<=r['data']<=end for r in rows)
     return {'kind':'finance','rows':rows,'metadata':{'source':'RAFFINATO_CONTA_FINANCEIRA','format':'PDF - Raffinato Analítico',
-        'cnpj':cnpj[1],'company_detected':name,'account':'','account_printed':initial[1],
+        'cnpj':cnpj,'company_detected':name,'account':'','account_printed':impresso,
         'start':min(r['data'] for r in rows),'end':max(r['data'] for r in rows),'periodo_impresso_inicio':start,'periodo_impresso_fim':end,
         'count':len(rows),'groups_count':len(groups),'saldo_anterior_impresso':br(opening),'saldo_atual_impresso':br(current),
         'saldo_final_impresso':br(current),'total_creditos':br(credit),'total_debitos':br(debit),'netMovement':br(credit-debit),
@@ -236,3 +264,39 @@ def raffinato(raw):
                     'Usada a Dt. Lancto como data do movimento; emissão e vencimento preservados. O relatório financeiro não comprova a baixa bancária.',
                     f'{outside} itens com Dt. Lancto fora do período impresso foram preservados. Não compare o saldo deste relatório diretamente com o fechamento bancário mensal sem revisar o corte.',
                     'O arquivo não informa agência/número bancário; confirme a conta selecionada.']}}
+
+
+def _raff_multi(raw, secs, start, end, cnpj, name):
+    """v3.0.36: várias contas no mesmo relatório → uma parte por conta (formato do lote de importação do v3.0.20)."""
+    import sistema_controle_v320 as SC
+    partes, resumo = {}, []
+    for i, sec in enumerate(secs, 1):
+        rows = sec['rows']
+        parte = f's{i}|{start[:7]}'
+        if rows:
+            r = _raff_result(raw, rows, sec['groups'], start, end, cnpj, name, sec['nome'], sec['opening'], sec['current'],
+                             sec['credit'], sec['debit'])
+        else:
+            r = {'kind': 'finance', 'rows': [], 'metadata': {'source': 'RAFFINATO_CONTA_FINANCEIRA', 'cnpj': cnpj, 'start': start,
+                 'end': end, 'saldo_anterior_impresso': br(sec['opening']), 'saldo_final_impresso': br(sec['current']), 'warnings': []}}
+        trans = sum(1 for g in sec['groups'] if re.search(r'transfer[êe]ncia|transferido', g['desc'], re.I))
+        m = r['metadata']
+        m.update(parte=parte, secao=sec['nome'], chave_secao=SC.chave_secao(sec['nome']), conta_relatorio=sec['nome'],
+                 bank_printed=sec['nome'], saldo_anterior=br(sec['opening']), kind_scope='CAIXA POR CONTA BANCARIA',
+                 transferencias_entre_contas=trans)
+        if trans:
+            m['warnings'] = list(m.get('warnings') or []) + [
+                f'{trans} transferência{"s" if trans > 1 else ""} entre contas da própria empresa: importe também as outras contas '
+                'deste relatório para o motor casar as duas pontas na conta transitória.']
+        partes[parte] = r
+        resumo.append({'parte': parte, 'secao': sec['nome'], 'chave_secao': SC.chave_secao(sec['nome']), 'conta': sec['nome'],
+                       'banco': sec['nome'], 'mes': start[:7], 'inicio': start, 'fim': end, 'caixa': False, 'sem_movimento': not rows,
+                       'saldo_inicial': br(sec['opening']), 'saldo_final': br(sec['current']), 'linhas': len(rows),
+                       'avisos': [], 'centavos': 0, 'conferido': True,
+                       'entradas': br(sec['credit']), 'saidas': br(sec['debit']), 'transferencias': trans})
+    return {'kind': 'finance', 'rows': [], 'partes': partes, 'metadata': {
+        'source': 'RAFFINATO_CONTA_FINANCEIRA', 'format': 'PDF - Raffinato Analítico (várias contas)', 'multi_contas': True,
+        'partes': resumo, 'start': start, 'end': end, 'cnpj': cnpj, 'company_detected': name,
+        'count': sum(p['linhas'] for p in resumo), 'hash': hashlib.sha256(raw).hexdigest(),
+        'warnings': [f'Relatório com {len(secs)} contas ({", ".join(s["nome"] for s in secs)}), cada uma conferida com o seu resumo: '
+                     'importe por Conciliação › "Importar arquivos do mês" (ou solte o arquivo na tela).']}}

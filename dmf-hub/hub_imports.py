@@ -408,7 +408,15 @@ def identify_document(raw,filename):
     except Exception as e:raise abrir_erro(e,'PDF') from e
     from imports_correcao_v3016 import is_bradesco_unificado, is_raffinato
     if is_bradesco_unificado(text):return {'kind':'bank','name':'Extrato Unificado Bradesco PJ','confidence':'CABEÇALHO'}
-    if is_raffinato(text):return {'kind':'finance','name':'Raffinato Conta Financeira Analítico','confidence':'CABEÇALHO'}
+    import sistema_controle_v320 as _SC
+    if is_raffinato(text):
+        # v3.0.36: várias seções "<Banco> Saldo Anterior (R$)" = várias contas → importação em lote
+        try:
+            _pg=_SC.paginas_rapidas(raw,(is_raffinato,)) or []
+            _n=sum(len(re.findall(r'Saldo Anterior \(R\$\)',t)) for t in _pg)
+        except Exception:_n=1
+        if _n>1:return {'kind':'finance','name':f'Raffinato Conta Financeira Analítico ({_n} contas)','confidence':'CABEÇALHO','multi_contas':True}
+        return {'kind':'finance','name':'Raffinato Conta Financeira Analítico','confidence':'CABEÇALHO'}
     import sistema_controle_v320 as _SC
     if _F.eh_contas_pagar(text):return {'kind':'finance','name':'Contas a pagar por plano de contas (pagos)','confidence':'CABEÇALHO'}
     if _SC.eh_relatorio(text):return {'kind':'finance','name':'Extrato Bancário · Analítico (várias contas)','confidence':'CABEÇALHO','multi_contas':True}

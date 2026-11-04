@@ -1140,6 +1140,8 @@ ${DARF_ATIVO ? `
     const fn = S.motor.fiscal_notes || {};
     const semNotas = !fn.clientes && !fn.fornecedores ? 'Nenhum relatório de notas da Domínio importado (passo 4).'
       : !fn.clientes ? 'Falta o relatório de Saídas da Domínio (clientes).' : !fn.fornecedores ? 'Falta o relatório de Entradas da Domínio (fornecedores).' : '';
+    const sp = fn.do_sped || {};
+    const doSped = sp.arquivos ? `Clientes e fornecedores também identificados pelo SPED das Provisões (${sp.arquivos} arquivo${sp.arquivos > 1 ? 's' : ''}: ${sp.clientes} nota${sp.clientes === 1 ? '' : 's'} de saída, ${sp.fornecedores} de entrada).` : '';
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
                 sug: ['Sugeridos a aprovar', x => x.status === 'SUGERIDO' && !isDone(x)], apr: ['Aprovados', isDone] };
     const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo));
@@ -1168,6 +1170,7 @@ ${DARF_ATIVO ? `
       ${semContra || respondidos ? `<div class="client-bar" title="O cliente descreve cada operação na planilha e você importa a resposta: a descrição aparece no lançamento e entra no histórico. A conta continua sendo sua."><div><b>${semContra ? `${plur(semContra, 'lançamento', 'lançamentos')} sem contrapartida:` : 'Respostas do cliente:'}</b> <span>peça a descrição ao cliente.${respondidos ? ` <b>${plur(respondidos, 'já respondido', 'já respondidos')}.</b>` : ''}</span></div>
         <div class="row-actions"><button type="button" class="btn ghost small" data-ag="mensagem" ${semContra ? '' : 'disabled'}>Mensagem ao cliente</button><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
+      ${doSped ? `<div class="hint-bar"><span>${esc(doSped)}</span></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
         <div class="nat-grid">${groups.slice(0, 9).map((g, i) => `<div class="nat"><div class="nat-txt"><b>${esc(g.key)}</b><small>${g.items.length} movimentos · ${money(g.total / 100)} · ${g.sign === '+' ? 'entradas' : 'saídas'}</small><small class="muted">ex.: ${esc(g.items[0].description)}</small></div>

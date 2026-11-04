@@ -133,3 +133,9 @@ e esses arquivos não estão no Git.
   recebe 304 sem baixar de novo); fontes e imagens da marca ficam 7 dias. Atualização muda o ETag: vale o arquivo novo na hora.
 - Compressão gzip só em `/assets` (JS, CSS, SVG; sem dado sigiloso). Trocar de tela baixava 350–600 KB; agora 36–107 KB.
 - Suíte: 648 passaram, 29 pulados, 0 falhas.
+
+## v3.0.36 — SPED ligado ao conciliador e Conta Financeira Raffinato com vários bancos
+- **SPED → conciliador:** o SPED importado em Provisões passa a identificar clientes e fornecedores no motor (participante 0150 das notas C100/D100), sem precisar do relatório de notas da Domínio. Só nome e número da nota entram; nenhum valor do SPED vira lançamento. Janela: SPEDs cujo período toca os 6 meses anteriores ao extrato até o fim dele. Consumidor final e a própria empresa ficam fora. O painel de lançamentos mostra quantas notas vieram do SPED.
+- **Nomes do Bradesco:** "Pagto Eletron Cobranca", "Transferencia Pix Des:", "Ted Dif.titul.cc H.bank Dest.", "Transf Cc Para Cc Pj" — o nome depois do texto fixo agora é usado para achar o participante (a chave da memória de aprovações não muda).
+- **Razão social abreviada pelo banco:** aceita quando a primeira palavra é distintiva (5+ letras, não genérica) e só UM participante começa com ela ("SEARA" → SEARA ALIMENTOS LTDA); havendo dois, fica pendente.
+- **Raffinato Conta Financeira com várias contas:** cada seção "<Banco> Saldo Anterior" vira uma parte do lote (como o Extrato Analítico do v3.0.20), provada sozinha: cadeia do saldo acumulado, os 4 totais do resumo e a soma dos títulos. Seção sem resumo ou com total divergente bloqueia o arquivo. Com uma conta só, a saída é a mesma de antes. A identificação já manda o arquivo para "Importar arquivos do mês".

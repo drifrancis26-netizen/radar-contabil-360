@@ -591,6 +591,13 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     clientes, fornecedores = [], []
     for tipo, blob in db.execute('SELECT tipo,notes_json FROM motor_fiscal_v109 WHERE company_id=?', (cid,)):
         (clientes if tipo == 'saidas' else fornecedores).extend(json.loads(blob))
+    # v3.0.36: SPED importado nas Provisões também identifica clientes e fornecedores (dispensa o relatório de notas)
+    try:
+        from sped_provisao_v327 import partes_do_sped
+        _sc, _sf, _sped_arqs = partes_do_sped(db, cid, bmeta.get('start'), bmeta.get('end'))
+        clientes.extend(_sc); fornecedores.extend(_sf)
+    except Exception:
+        _sc, _sf, _sped_arqs = [], [], 0
     # movimentos das OUTRAS contas da mesma empresa (transferência própria confirmada pelos dois lados)
     outros = []
     for uid, meta, rows in db.execute('''SELECT u.id,u.metadata_json,e.rows_json FROM uploads u JOIN extractions e
@@ -682,7 +689,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 'so_no_banco': ajinfo.get('so_banco', 0), 'fora_do_banco': len(ajinfo.get('fora', ()))}, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
-            'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores)},
+            'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
             'params_ok': bool(params.get('saved')), 'params': params}, plan
 
 

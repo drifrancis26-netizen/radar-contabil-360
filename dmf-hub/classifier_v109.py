@@ -30,6 +30,11 @@ GENERICAS = {'LTDA', 'EIRELI', 'ME', 'EPP', 'SA', 'S', 'A', 'DE', 'DA', 'DO', 'D
              'COMERCIO', 'INDUSTRIA', 'SERVICOS', 'TRANSPORTES', 'TRANSP', 'LTD'}
 
 
+_GENERICAS_INICIO = {'COMERCIAL', 'COMERCIO', 'DISTRIBUIDORA', 'DISTRIBUIDOR', 'INDUSTRIA', 'INDUSTRIAL', 'MERCADO', 'MERCADORIA',
+                     'ATACADAO', 'ATACADO', 'SUPERMERCADO', 'SERVICOS', 'EMPRESA', 'GRUPO', 'AUTO', 'POSTO', 'FARMACIA', 'PADARIA',
+                     'PANIFICADORA', 'RESTAURANTE', 'TRANSPORTES', 'TRANSPORTADORA', 'CONSTRUTORA', 'CENTRO', 'CASA', 'BANCO',
+                     'FUNDO', 'ASSOCIACAO', 'INSTITUTO', 'CLINICA', 'LOJA', 'LOJAS', 'MARIA', 'JOSE', 'ANTONIO', 'JOAO', 'CARLOS',
+                     'PAULO', 'PEDRO', 'FRANCISCO', 'LUCAS', 'MARCOS', 'BRASIL', 'BAHIA', 'NACIONAL', 'NORDESTE', 'SALVADOR', 'IMPORTADORA'}
 _NAO_ALNUM = re.compile(r'[^A-Z0-9 ]')
 _ESPACOS = re.compile(r'\s+')
 
@@ -61,6 +66,18 @@ def nome_do_extrato(desc):
     n = norm(desc)
     m = PREFIXOS.match(n)
     return n[m.end():].strip() if m else n
+
+
+# v3.0.36: históricos de banco que trazem o nome depois de um texto fixo (Bradesco e afins).
+#   Só alimenta a busca de cliente/fornecedor; a chave da memória continua a mesma.
+_COM_NOME = re.compile(r'^(?:PAGTO ELETRON(?:ICO)? COBRANCA|PAGAMENTO (?:DE )?(?:BOLETO|TITULO|COBRANCA)'
+                       r'|(?:TRANSFERENCIA PIX|PIX QR CODE (?:DINAMICO|ESTATICO)|PIX) (?:DES|REM)'
+                       r'|TED DIF TITUL CC H ?BANK DEST|TED D CC H ?BANK DEST|TRANSF CC PARA CC PJ|TRANSF CC PARA CC PF)\s+(.+?)(?:\s+\d{2}\s+\d{2})?$')
+
+
+def nome_do_historico(desc):
+    m = _COM_NOME.match(norm(desc))
+    return m.group(1).strip() if m and len(m.group(1).strip()) >= 3 else ''
 
 
 def chave_memoria(desc, positivo):
@@ -118,6 +135,14 @@ class Partes:
         for c in cands:
             if mesmo_nome(n, c):
                 return c
+        # v3.0.36: banco abrevia ou corta a razão social ('SEARA' x 'SEARA ALIMENTOS LTDA',
+        #   'TRIGAL IMPORTACAO E EXPORTACAO' x 'TRIGAL IMP. E EXP.'). Aceita só quando a primeira palavra é
+        #   distintiva (5+ letras, não genérica) e existe em UM único participante; senão, fica pendente.
+        t = (_tokens(n)[:1] or [''])[0]
+        if len(t) >= 5 and t.isalpha() and t not in _GENERICAS_INICIO:
+            unicos = {c for c in self._por_token.get(t, []) if (_tokens(c)[:1] or [''])[0] == t}
+            if len(unicos) == 1:
+                return unicos.pop()
         return None
 
 
@@ -174,7 +199,7 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         nome_banco = str(mov.get('favorecido') or '').strip() or nome_do_extrato(desc)
         doc_mov = digits(mov.get('cnpj_cpf'))
         texto = norm(' '.join([desc] + pessoas + [f.get('descricao', '') for f in fins]))
-        nomes = pessoas + [nome_banco]
+        nomes = pessoas + [nome_banco] + [x for x in (nome_do_historico(desc),) if x and x != nome_banco]
         sug = {'bank_row': i, 'date': data, 'amount': str(Decimal(c) / 100), 'description': desc,
                'finance_rows': vinculos.get(i, []), 'party': (pessoas[0] if pessoas else nome_banco)[:80],
                'history': _historico(desc, fins), 'fin_description': (fins[0].get('descricao', '') if fins else '')[:160],

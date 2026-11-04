@@ -797,3 +797,42 @@ def rota_txt(company_id: str, sha: str, req: Request, usuario: str = ''):
     return Response(body, media_type='text/plain; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="provisoes_sped_{lido["inicio"][:7]}_dominio.txt"',
                              'X-DMF-Lancamentos': str(info['lancamentos'])})
+
+
+# v3.0.36: o SPED já importado nas Provisões alimenta o conciliador com clientes e fornecedores.
+#   Só nome do participante e número da nota (o que Partes usa); nenhum valor do SPED vira lançamento aqui.
+def partes_do_sped(db, cid, inicio='', fim=''):
+    """Notas do SPED da empresa no formato de motor_fiscal_v109: (clientes, fornecedores, arquivos usados).
+    Usa os SPEDs cujo período toca a janela [inicio-6 meses, fim]; sem janela, todos."""
+    try:
+        arqs = db.execute('SELECT sha,inicio,fim FROM sped_prov_arquivos_v327 WHERE company_id=?', (cid,)).fetchall()
+    except Exception:
+        return [], [], 0
+    ini = str(inicio or '')[:10]
+    lim = ''
+    if len(ini) == 10:
+        a, m = int(ini[:4]), int(ini[5:7]) - 6
+        a, m = (a - 1, m + 12) if m < 1 else (a, m)
+        lim = f'{a:04d}-{m:02d}-01'
+    fim = str(fim or '')[:10]
+    cli, forn, usados = [], [], 0
+    for sha, a_ini, a_fim in arqs:
+        if lim and a_fim and str(a_fim) < lim:
+            continue
+        if fim and a_ini and str(a_ini) > fim:
+            continue
+        try:
+            lido = _carregar(cid, sha)
+        except Exception:
+            continue
+        usados += 1
+        proprio = re.sub(r'\D', '', lido.get('cnpj') or '')
+        for n in lido.get('notas') or []:
+            nome = str(n.get('participante') or '').strip()
+            if not nome or nome == 'CONSUMIDOR FINAL' or (proprio and re.sub(r'\D', '', n.get('cnpj') or '') == proprio):
+                continue
+            nota = {'data': n.get('data'), 'numero': n.get('numero'), 'serie': n.get('serie'), 'parte_nome': nome,
+                    'parte_codigo': n.get('cod_part'), 'valor': str(n.get('valor') or ''), 'valor_liquido': None,
+                    'cfop': ','.join(str(c.get('cfop', '')) for c in (n.get('cfops') or []))[:40], 'zerada': False, 'origem': 'SPED'}
+            (cli if n.get('op') == 'S' else forn).append(nota)
+    return cli, forn, usados
