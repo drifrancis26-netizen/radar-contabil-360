@@ -126,4 +126,4 @@ e esses arquivos não estão no Git.
   do servidor" na lista de lançamentos.
 - Acabamento: números alinhados em todas as tabelas e campos de valor, títulos sem palavra órfã, barras de rolagem finas na cor
   do tema, janelas que entram suaves com fundo desfocado, borda dos campos acende ao focar.
-- Suíte: 649 passaram, 29 pulados, 0 falhas.
+- Suíte: 648 passaram, 29 pulados, 0 falhas.
