@@ -7,7 +7,7 @@ is distinct from the v1 approved allocations and does not affect accounting.
 from __future__ import annotations
 from texto_pt import seguro
 import csv, hashlib, io, json, re, secrets, sqlite3
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 from datetime import datetime, timezone
 from decimal import Decimal
 from fastapi import APIRouter, Request, HTTPException
@@ -134,11 +134,25 @@ def _build(braw,fraw):
     return {'strong':strong,'review':review,'ambiguous':ambiguous,'only_bank':only_bank,
             'only_finance':only_fin,'groups':groups,'residual':residual,'count_bank':len(braw),'count_finance':len(fraw)}
 
+# v3.0.44: o confronto (_build) só depende das linhas do extrato e do financeiro, que não mudam ao aprovar.
+#   Com 3279 linhas (Safra) levava ~2 s por vez e cada aprovação refazia 2-3 vezes. Guarda os 8 últimos pelo
+#   hash das próprias linhas (qualquer mudança nelas gera outra chave) e devolve sempre uma cópia.
+_BUILD_CACHE=OrderedDict()
+def _build_memo(braw_json,fraw_json,braw,fraw):
+    import copy
+    k=hashlib.sha256((braw_json or '').encode('utf-8')+b'|'+(fraw_json or '').encode('utf-8')).hexdigest()
+    if k in _BUILD_CACHE:
+        _BUILD_CACHE.move_to_end(k);return copy.deepcopy(_BUILD_CACHE[k])
+    r=_build(braw,fraw)
+    _BUILD_CACHE[k]=copy.deepcopy(r)
+    while len(_BUILD_CACHE)>8:_BUILD_CACHE.popitem(last=False)
+    return r
+
 def _result(db,cid,bid,fid):
     _schema(db)
     b,f,fingerprint,sources=_load(db,cid,bid,fid)
     if not b:return {'ready':False,'sources':sources,'reason':'Selecione o extrato e o financeiro da mesma conta.'}
-    r=_build(b[1],f[1]);r['ready']=True;r['sources']=sources;r['bank_upload_id']=b[0][0];r['finance_source_id']=f[0][0];r['source_fingerprint']=fingerprint
+    r=_build_memo(b[0][4],f[0][4],b[1],f[1]);r['ready']=True;r['sources']=sources;r['bank_upload_id']=b[0][0];r['finance_source_id']=f[0][0];r['source_fingerprint']=fingerprint
     decisions=list(db.execute('''SELECT bank_row,finance_row,status,rationale,reviewed_at FROM review_decisions_v107
       WHERE company_id=? AND bank_upload_id=? AND finance_source_id=?''',(cid,b[0][0],f[0][0])))
     saved={(x[0],x[1]):{'status':x[2],'rationale':x[3],'reviewed_at':x[4]} for x in decisions}

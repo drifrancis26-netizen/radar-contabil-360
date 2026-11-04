@@ -167,3 +167,6 @@ e esses arquivos não estão no Git.
 
 ## v3.0.43 — nome do arquivo da Domínio
 - O TXT (e o CSV) exportado pela Conciliação passa a se chamar EMPRESA_BANCO_COMPETENCIA (ex.: RESTAURANTE_RANCHO_DO_CUPIM_LAURO_BRADESCO_01-2026.txt). Sem acento, sem LTDA/ME/EIRELI; período em dois meses vira 01-2026_a_02-2026.
+
+## v3.0.44 — aprovar no Safra (3279 linhas) sem esperar
+- Medido na base real do Rancho do Cupim Lauro: cada recálculo da Conciliação do Safra levava ~2,2 s (78% no confronto de sobras, `sugerir_residuais`), e uma aprovação fazia 3 recálculos. O confronto (`_build`) só depende das linhas do extrato e do financeiro — que não mudam ao aprovar — e agora fica guardado pelo hash das próprias linhas (8 últimos, sempre devolvido em cópia). Aprovar 1490 tarifas: 0,22 s; recarga da tela: 0,05 s + 0,29 s.
