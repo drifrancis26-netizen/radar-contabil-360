@@ -139,3 +139,7 @@ e esses arquivos não estão no Git.
 - **Nomes do Bradesco:** "Pagto Eletron Cobranca", "Transferencia Pix Des:", "Ted Dif.titul.cc H.bank Dest.", "Transf Cc Para Cc Pj" — o nome depois do texto fixo agora é usado para achar o participante (a chave da memória de aprovações não muda).
 - **Razão social abreviada pelo banco:** aceita quando a primeira palavra é distintiva (5+ letras, não genérica) e só UM participante começa com ela ("SEARA" → SEARA ALIMENTOS LTDA); havendo dois, fica pendente.
 - **Raffinato Conta Financeira com várias contas:** cada seção "<Banco> Saldo Anterior" vira uma parte do lote (como o Extrato Analítico do v3.0.20), provada sozinha: cadeia do saldo acumulado, os 4 totais do resumo e a soma dos títulos. Seção sem resumo ou com total divergente bloqueia o arquivo. Com uma conta só, a saída é a mesma de antes. A identificação já manda o arquivo para "Importar arquivos do mês".
+
+## v3.0.37 — Controladoria hospitalar integrada
+- Ferramenta "Hospital" (feita em outra conversa sobre a v3.0.29, lá chamada v3.0.30) trazida para esta linha: `hospital_v330.py`, `hospital.html`, `assets/hospital.js`, `assets/hospital.css`; `server.py` inclui o módulo e `nav.js` mostra a aba só quando o servidor libera (empresa CNPJ 56.228.293/0001-13, administrador). Pacotes lidos de `%USERPROFILE%\OneDrive - DMF\Documents\HCRSF` (ou `SALDOVERA_HOSPITAL_PASTA`).
+- Teste de fumaça: rotas sobem com o resto da aplicação e a empresa comum não vê a aba.

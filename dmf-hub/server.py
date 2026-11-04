@@ -654,3 +654,7 @@ async def controle_page():
 @app.get("/ecd")
 async def ecd_page():
     return FileResponse(ROOT/"ecd.html",media_type="text/html")
+
+
+from hospital_v330 import router as _hospital_router   # v3.0.30 (hospital): controladoria hospitalar (só administrador, só na empresa do hospital)
+app.include_router(_hospital_router)

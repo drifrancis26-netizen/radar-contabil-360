@@ -17,6 +17,8 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const TOOLS = [['painel', 'Painel', '/empresa'], ['conciliar', 'Conciliação', '/conciliar'], ['radar', 'Radar 360', '/radar'],
                  ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['apuracao', 'Apuração', '/apuracao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['provisao', 'Provisões SPED', '/provisao'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
+  // v3.0.30 (hospital): aba Hospital (controladoria hospitalar) só na empresa do hospital e só para administrador; o servidor confirma
+  if (el && el.dataset.active === 'hospital') TOOLS.splice(1, 0, ['hospital', 'Hospital', '/hospital']);
   // cada aba fica presa à própria empresa: o endereço sempre leva ?c= (outra aba aberta com outra
   // empresa muda o "último usado", mas nunca a empresa desta aba)
   if (cid && !home && params.get('c') !== cid) { params.set('c', cid); params.delete('empresa'); history.replaceState(null, '', location.pathname + '?' + params + location.hash); }
@@ -248,4 +250,13 @@
         const t = () => window.DMF.trocarEmpresa && window.DMF.trocarEmpresa();
         co.addEventListener('click', t); co.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(); } }); } }
   }).catch(() => {});
+  // v3.0.30 (hospital): pergunta ao servidor se esta empresa tem a controladoria hospitalar liberada para este usuário
+  if (!home && cid && active !== 'hospital') companies().then(() => fetch('/api/v330/hospital/ativo?c=' + encodeURIComponent(cid), { credentials: 'same-origin', cache: 'no-store' }))
+    .then(r => r && r.ok ? r.json() : null).then(j => {
+      if (!j || !j.ativo) return;
+      const nav = el.querySelector('.ab-tabs'); if (!nav || nav.querySelector('a[href^="/hospital"]')) return;
+      const a = document.createElement('a'); a.href = '/hospital' + q(cid); a.textContent = 'Hospital';
+      const p = nav.querySelector(':scope > a'); if (p) p.after(a); else nav.appendChild(a);
+      window.dispatchEvent(new Event('resize'));
+    }).catch(() => {});
 })();
