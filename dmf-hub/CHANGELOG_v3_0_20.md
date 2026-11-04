@@ -83,3 +83,14 @@ e esses arquivos não estão no Git.
 - `ATUALIZAR_SALDOVERA.bat`: procura o `Saldovera_ATUAL.zip`, guarda a versão atual em `_anterior` e copia a nova, mantendo o
   `.venv` e os dados. Não testado no Windows ainda.
 - Suíte: 598 passaram, 29 pulados, 0 falhas.
+
+## v3.0.31 — experiência de uso em todas as telas
+- Central de comandos no Ctrl+K (e na tecla "/"): ir para qualquer ferramenta, trocar de empresa, modo escuro, ajuda da tela,
+  além da busca de valores que já existia; setas e Enter.
+- Transição suave entre telas (View Transitions entre páginas; a barra superior fica parada), barra de progresso fina no topo
+  quando a tela busca dados, pré-carregamento da tela ao passar o mouse no link (só páginas, nunca downloads nem API).
+- Microinterações: retorno ao clicar nos botões, foco visível pelo teclado, seleção na cor da marca; tudo desliga com
+  "reduzir movimento".
+- Painel: "Continuar de onde parou" com as últimas telas usadas naquela empresa (neste computador).
+- Provisões do SPED: o cálculo fica guardado enquanto regras, contas e exceções não mudam (clique num CFOP: ~80 ms → ~20 ms).
+- Suíte: 598 passaram, 29 pulados, 0 falhas.

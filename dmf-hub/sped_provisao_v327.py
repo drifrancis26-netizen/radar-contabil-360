@@ -688,14 +688,28 @@ async def rota_excecao(company_id: str, req: Request):
         return {'ok': True}
 
 
+_PCACHE = OrderedDict()
+
+
 def _prov(cid, sha, _db):
+    """Provisões do SPED com as regras atuais. v3.0.31: o resultado fica guardado enquanto regras, contas padrão,
+    exceções e plano não mudam (a chave é o conteúdo deles), então clicar de um CFOP para outro não recalcula o mês."""
     from hub_motor_v109 import _plan
     lido = _carregar(cid, sha)
     with _db() as db:
         _tabelas(db)
         plano = _plan(db, cid)
         ex = _excecoes(db, cid)
-        prov = provisoes(lido, _regras(db, cid), _cfg(db, cid), plano, ex)
+        regras, cfg = _regras(db, cid), _cfg(db, cid)
+    chave = hashlib.sha256(json.dumps([cid, sha, regras, cfg, sorted([list(k), v] for k, v in ex.items()),
+                                       sorted((k, bool(v.get('analytical'))) for k, v in plano.items())],
+                                      sort_keys=True, default=str).encode()).hexdigest()
+    prov = _PCACHE.get(chave)
+    if prov is None:
+        prov = provisoes(lido, regras, cfg, plano, ex)
+        _PCACHE[chave] = prov
+        while len(_PCACHE) > 6:
+            _PCACHE.popitem(last=False)
     return lido, prov, plano, ex
 
 

@@ -202,3 +202,39 @@ table .btn.primary.small:hover{background:var(--surface-2);border-color:var(--mu
 /* v3.0.1: ferramenta desligada pelo administrador */
 .sem-vero .vera-btn,.sem-vero .vera{display:none!important}
 .sv-bloq{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:70;max-width:calc(100vw - 32px);padding:12px 18px;border-radius:var(--r-lg);background:var(--solid);color:var(--on-solid);box-shadow:var(--shadow-pop);font-size:var(--fs-sm)}
+
+/* ============ v3.0.31 — camada de experiência (todas as telas) ============ */
+/* transição entre telas: o conteúdo esmaece e sobe 6px; a barra superior fica parada */
+@view-transition{navigation:auto}
+.appbar{view-transition-name:sv-appbar}
+::view-transition-old(root){animation:svSai .16s ease both}
+::view-transition-new(root){animation:svEntra .24s cubic-bezier(.2,.8,.2,1) both}
+@keyframes svSai{to{opacity:0}}
+@keyframes svEntra{from{opacity:0;transform:translateY(6px)}}
+/* barra de progresso no topo */
+#svProg{position:fixed;left:0;top:0;right:0;height:2.5px;z-index:200;transform-origin:0 50%;transform:scaleX(0);pointer-events:none;
+  background:linear-gradient(90deg,var(--brand),var(--accent));box-shadow:0 0 8px color-mix(in srgb,var(--accent) 60%,transparent);opacity:0;transition:opacity .2s}
+#svProg.on{opacity:1}#svProg.done{transition:transform .2s ease,opacity .3s .1s;opacity:0}
+/* microinterações: retorno ao clicar, foco visível só pelo teclado, seleção na cor da marca */
+.btn,button.btn,.seg button,.tabs button,.item{transition:background-color .15s var(--ease),border-color .15s var(--ease),box-shadow .15s var(--ease),transform .08s ease}
+.btn:active:not(:disabled),.seg button:active,.tabs button:active{transform:translateY(1px) scale(.985)}
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+::selection{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+html{scroll-behavior:smooth}
+/* paleta de comandos (Ctrl+K) */
+.svf-grp{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 10px 4px}
+a.svf-row.svf-cmd{grid-template-columns:28px minmax(0,1fr) auto}
+.svf-ico{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;background:var(--surface-2);color:var(--brand-ink)}
+.svf-k{font-size:11.5px;color:var(--muted)}
+a.svf-row.sel{background:var(--brand-soft);outline:none}
+a.svf-row.sel .svf-k{color:var(--brand-ink)}
+@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none}#svProg{display:none}
+  .btn:active,.seg button:active,.tabs button:active{transform:none}html{scroll-behavior:auto}}
+.svf-q input:focus-visible{outline:none}
+.sv-recentes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px}
+.sv-recentes .sv-rec-t{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.sv-recentes a{display:inline-flex;align-items:baseline;gap:8px;padding:7px 12px;border:1px solid var(--line);border-radius:var(--r-pill,99px);background:var(--surface);color:var(--ink);text-decoration:none;font-size:13px;transition:border-color .15s,box-shadow .15s,transform .15s}
+.sv-recentes a:hover{border-color:var(--brand-line);box-shadow:var(--shadow-1);transform:translateY(-1px)}
+.sv-recentes small{color:var(--muted);font-size:11.5px}
+.sv-recentes .sv-rec-k{margin-left:auto;font-size:12px;color:var(--muted)}
+.sv-recentes kbd{font:600 11px/1 var(--font);padding:2px 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--surface-2)}
