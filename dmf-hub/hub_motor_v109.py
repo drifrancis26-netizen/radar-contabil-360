@@ -770,8 +770,9 @@ async def decision(company_id: str, req: Request):
         if action not in ('APROVAR', 'REJEITAR', 'REABRIR'):
             raise HTTPException(422, 'Ação inválida')
         items = obj.get('items')
-        if not isinstance(items, list) or not 1 <= len(items) <= 500:
-            raise HTTPException(422, 'Selecione de 1 a 500 movimentos')
+        # v3.0.40: até 5000 por vez — cada pedido recalcula as sugestões uma vez; lotes de 500 recalculavam várias
+        if not isinstance(items, list) or not 1 <= len(items) <= 5000:
+            raise HTTPException(422, 'Selecione de 1 a 5000 movimentos')
         if not all(isinstance(it, dict) for it in items):
             raise HTTPException(422, 'Movimento em formato inválido')
         # Justificativa opcional (pedido do usuário): a decisão continua sendo humana e auditada.

@@ -1455,7 +1455,7 @@ ${DARF_ATIVO ? `
   const byRow = r => S.motor.items.find(i => i.bank_row === r);
   function syncBtn() { renderPanel(); }
   async function decide(action, items) {
-    for (let i = 0; i < items.length; i += 500) await api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action, items: items.slice(i, i + 500) } });
+    for (let i = 0; i < items.length; i += 5000) await api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action, items: items.slice(i, i + 5000) } });
   }
   async function approve(items, quiet) {
     try {
@@ -1669,7 +1669,8 @@ ${DARF_ATIVO ? `
         });
         if (rows.length) await approve(rows, true);
         (rows.length ? toastUndo : toast)(`${rows.length ? plur(rows.length, 'lançamento aprovado', 'lançamentos aprovados') : 'Nenhum lançamento alterado'}${ruleOn ? ' e regra salva para os próximos meses' : ''}.`);
-        await reloadAll();
+        // v3.0.40: approve() já refez a conciliação; refazer de novo aqui dobrava a espera
+        if (rows.length) { await refreshConfig(); renderSetup(); } else await reloadAll();
       } catch (e) { toast(e.message, true); }
     };
   }

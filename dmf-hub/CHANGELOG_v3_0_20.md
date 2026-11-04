@@ -153,3 +153,6 @@ e esses arquivos não estão no Git.
 - Guardado por empresa (`diario_titulos_v339`). O motor junta pelo Nº do título (o mesmo "Nº Título" da Conta Financeira) e acrescenta a Observação e a competência ao histórico ("JAMIRIS DA CRUZ LIMA - FÉRIAS 30 DIAS COMP 01/2026"; título da própria empresa → "FOLHA SALARIAL", "RESCISÃO-JOSÉ", "FGTS RESCISÓRIO"). Lançamentos sem contrapartida passam a agrupar pela natureza da Observação. Nenhum valor ou data muda; nada é lançado a partir do Diário.
 - Conciliação: soltar o PDF (sozinho ou no "Importar vários arquivos") guarda o Diário e refaz as sugestões.
 - Rancho do Cupim Lauro 01/2026: 619 títulos, total 1.271.508,19 conferido; todas as saídas da Conta Financeira com título casam (as que sobram são transferências entre contas).
+
+## v3.0.40 — aprovar muitos lançamentos de uma vez sem esperar
+- "Usar a mesma conta em N lançamentos parecidos" com 1490 tarifas recalculava a conciliação 7 vezes (3 lotes de 500 no servidor + 2 recargas na tela). Agora o servidor aceita até 5000 por pedido (um recálculo) e a tela recarrega uma vez só.
