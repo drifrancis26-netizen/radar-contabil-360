@@ -127,3 +127,9 @@ e esses arquivos não estão no Git.
 - Acabamento: números alinhados em todas as tabelas e campos de valor, títulos sem palavra órfã, barras de rolagem finas na cor
   do tema, janelas que entram suaves com fundo desfocado, borda dos campos acende ao focar.
 - Suíte: 648 passaram, 29 pulados, 0 falhas.
+
+## v3.0.35 — desempenho: cache e compressão dos arquivos da aplicação
+- Dados e páginas continuam `no-store`. Código e estilos (`/assets`) passam a `private, no-cache` (o navegador confere o ETag e
+  recebe 304 sem baixar de novo); fontes e imagens da marca ficam 7 dias. Atualização muda o ETag: vale o arquivo novo na hora.
+- Compressão gzip só em `/assets` (JS, CSS, SVG; sem dado sigiloso). Trocar de tela baixava 350–600 KB; agora 36–107 KB.
+- Suíte: 648 passaram, 29 pulados, 0 falhas.

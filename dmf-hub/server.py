@@ -33,6 +33,18 @@ from engine import (MAX_UPLOAD_BYTES, ValidationError, read_table, list_sheets,
 
 ROOT=Path(__file__).resolve().parent
 app=FastAPI(title="Saldovera — API local", docs_url=None, redoc_url=None, openapi_url=None)
+
+# v3.0.35: compressão só dos arquivos da aplicação (/assets: JS, CSS, SVG), que não têm dado sigiloso; API fica sem
+# compressão. Reduz o que o modo online envia pela internet do escritório.
+from starlette.middleware.gzip import GZipMiddleware as _GZip
+class _GZipAssets:
+    def __init__(self, app):
+        self.app = app; self.gz = _GZip(app, minimum_size=1024)
+    async def __call__(self, scope, receive, send):
+        if scope.get('type') == 'http' and str(scope.get('path', '')).startswith('/assets/') and not str(scope.get('path', '')).startswith('/assets/fonts/'):
+            return await self.gz(scope, receive, send)
+        return await self.app(scope, receive, send)
+app.add_middleware(_GZipAssets)
 app.mount('/assets',StaticFiles(directory=ROOT/'assets'),name='assets')
 
 @app.on_event('startup')
@@ -154,8 +166,13 @@ async def safety(request:Request,call_next):
     if liberar_depois:
         import acesso_v301 as _AC
         _AC.depois(liberar_depois,_u,resp.status_code)
+    # v3.0.35: dados e páginas nunca ficam guardados; código/estilos são conferidos pelo ETag (304, sem baixar de novo);
+    # fontes e imagens da marca ficam 7 dias. Atualização muda o ETag: o navegador pega o arquivo novo na hora.
+    _p=request.url.path
+    cache=('public, max-age=604800' if _p.startswith(('/assets/fonts/','/assets/brand/')) else
+           'private, no-cache' if _p.startswith('/assets/') and resp.status_code in (200,304) else 'no-store')
     resp.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-                          'Cache-Control':'no-store','X-Frame-Options':'DENY',
+                          'Cache-Control':cache,'X-Frame-Options':'DENY',
                           'Cross-Origin-Resource-Policy':'same-origin'})
     if servidor:
         resp.headers['Strict-Transport-Security']='max-age=31536000'
