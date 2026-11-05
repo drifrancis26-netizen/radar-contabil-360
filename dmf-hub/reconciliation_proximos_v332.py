@@ -25,6 +25,10 @@ from decimal import Decimal
 
 JANELA_DIAS = 4
 JANELA_DOCUMENTO = 10
+# v3.0.48: valor alto, igual e único dos dois lados, no mesmo mês: até 15 dias (folha lançada no financeiro no fim do mês
+#   e paga antes no banco: FOL PAGTO 20/02 × FOLHA ADIANTAMENTO 28/02, R$ 30.655,18)
+JANELA_MESMO_MES = 15
+VALOR_MESMO_MES = 100000            # centavos (R$ 1.000,00)
 TARIFA_MAX_CENTAVOS = 3000
 TARIFA_MAX_PERC = Decimal('0.03')
 TIPOS_SEM_VINCULO = {'SINAL_INVERTIDO', 'DIGITACAO'}
@@ -128,7 +132,8 @@ def sugerir(only_bank, only_fin, braw, fraw, ambiguos=(), usados_b=(), usados_f=
                 continue
             dd = (b['d'] - f['d']).days
             mesmo_doc = bool(b['doc']) and b['doc'] == f['doc']
-            if dd and abs(dd) <= (JANELA_DOCUMENTO if mesmo_doc else JANELA_DIAS):
+            mesmo_mes = b['d'].month == f['d'].month and b['d'].year == f['d'].year and abs(b['c']) >= VALOR_MESMO_MES
+            if dd and abs(dd) <= (JANELA_DOCUMENTO if mesmo_doc else JANELA_MESMO_MES if mesmo_mes else JANELA_DIAS):
                 pares.append((b, f, dd, mesmo_doc))
     aplica('DATA_PROXIMA', pares, lambda b, f, dd, md: (
         f'Mesmo valor e sinal; o banco registrou {abs(dd)} {"dia" if abs(dd) == 1 else "dias"} {"depois" if dd > 0 else "antes"} do financeiro '

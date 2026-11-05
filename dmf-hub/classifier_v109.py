@@ -207,6 +207,7 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         nomes = pessoas + [nome_banco] + [x for x in (nome_do_historico(desc),) if x and x != nome_banco]
         sug = {'bank_row': i, 'date': data, 'amount': str(Decimal(c) / 100), 'description': desc,
                'finance_rows': vinculos.get(i, []), 'party': (pessoas[0] if pessoas else nome_banco)[:80],
+               'natureza': ' / '.join(dict.fromkeys(f['complemento'] for f in fins if f.get('complemento')))[:160],
                'history': _historico(desc, fins, _propria), 'fin_description': (fins[0].get('complemento') or (fins[0].get('descricao', '') if not _propria(fins[0].get('descricao', '')) else '') if fins else '')[:160],
                'contra': '', 'layer': 'PENDENTE', 'confidence': '',
                'reason': '', 'status': 'PENDENTE'}

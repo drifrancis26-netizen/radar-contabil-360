@@ -1193,7 +1193,7 @@ ${DARF_ATIVO ? `
     const doSped = sp.arquivos ? `Clientes e fornecedores também identificados pelo SPED das Provisões (${sp.arquivos} arquivo${sp.arquivos > 1 ? 's' : ''}: ${sp.clientes} nota${sp.clientes === 1 ? '' : 's'} de saída, ${sp.fornecedores} de entrada).` : '';
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
                 sug: ['Sugeridos a aprovar', x => x.status === 'SUGERIDO' && !isDone(x)], apr: ['Aprovados', isDone] };
-    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo));
+    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.natureza, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo));
     const appr = L.filter(isDone).length;
     const selectable = S.lfilter === 'apr' ? vis.filter(isDone) : vis.filter(x => !isDone(x));
     const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
@@ -1421,7 +1421,7 @@ ${DARF_ATIVO ? `
     return `<tr class="${done ? 'is-done' : ''}${S.kf === 'r:' + x.bank_row ? ' kf' : ''}" data-row="${x.bank_row}" data-kf="r:${x.bank_row}">
       <td class="sel">${(S.lfilter === 'apr') === done ? `<input type="checkbox" data-lpick="${x.bank_row}" ${S.lpicked.has(x.bank_row) ? 'checked' : ''} aria-label="Selecionar">` : ''}</td>
       <td class="d">${date(x.date)}</td>
-      <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.origem === 'extrato' ? ' · veio do extrato do banco' : x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${marcasBanco(x)}${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
+      <td class="desc">${esc(x.description)}${x.natureza ? `<span class="natureza" title="Observação do título no Diário de Títulos">${esc(x.natureza)}</span>` : ''}<small>${esc(x.party)}${x.origem === 'extrato' ? ' · veio do extrato do banco' : x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${marcasBanco(x)}${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td class="acc">${deb}</td><td class="acc">${cred}</td>
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
       <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span>${(t => `<small title="${esc(t)}">${esc(t)}</small>`)(manual ? (split ? `${x.lines.length} contas, todas contra o banco.` : x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</td>

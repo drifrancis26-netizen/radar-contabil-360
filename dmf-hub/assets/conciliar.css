@@ -651,3 +651,6 @@ table.mini td small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 .usr-op #usrMeu:focus{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
 .usr-aviso{margin-left:26px;color:var(--warn);font-size:var(--fs-xs)}
 .usr-op .check.small{margin-left:26px}
+/* v3.0.48: natureza do título (Diário de Títulos) ao lado do histórico do banco: FOLHA SALARIAL, RESCISÃO, FÉRIAS… */
+.natureza{display:inline-block;margin-left:8px;padding:1px 8px;vertical-align:1px;font-size:var(--fs-xs);font-weight:600;letter-spacing:.02em;
+  color:var(--info);background:var(--info-soft);border-radius:var(--r-sm);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

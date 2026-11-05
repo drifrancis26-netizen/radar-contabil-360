@@ -184,3 +184,8 @@ e esses arquivos não estão no Git.
 - Medido na base do Rancho do Cupim Lauro: no servidor cada passo leva milissegundos (aprovar 0,06 s, exportar 0,07 s); a espera no modo online era o volume sem compressão pela internet do escritório (~560 KB por aprovação no Bradesco, MB no Safra).
 - Respostas de dados das empresas (`/api/vN/company…`, `/api/vN/companies`) agora vão comprimidas: lançamentos 351→29 KB, confronto 207→20 KB, TXT da Domínio 318→11 KB. Nunca comprimidas: login, sessão, senha, usuários, acesso, online e IA (teste cobre a lista).
 - Depois de aprovar/reabrir, a tela baixa só os lançamentos (o confronto extrato × financeiro não muda); na recarga completa, confronto e lançamentos vão em paralelo. Conferido no navegador: aprovar 1 = decisão + lançamentos + checklist + cartão da conta, sem erro.
+
+## v3.0.48 — natureza da folha na linha do banco
+- Cada lançamento traz `natureza` (Observação do título no Diário de Títulos) e a tela mostra uma etiqueta ao lado do histórico do banco: "FOL PAGTO [RESCISÃO]", "[FOLHA SALARIAL]", "[FÉRIAS 30 DIAS]". A busca também acha pela natureza; os lançamentos sem contrapartida agrupam por ela.
+- Confronto: valor igual, único dos dois lados, a partir de R$ 1.000 e no mesmo mês casa com até 15 dias de distância (folha paga 20/02 e lançada no financeiro 28/02). Abaixo disso ou em meses diferentes, continua até 4 dias (10 com o mesmo documento).
+- Conferido na Caixa de 02/2026 do Rancho do Cupim Lauro: os 4 FOL PAGTO saem com RESCISÃO, FOLHA SALARIAL, FOLHA ADIANTAMENTO e FÉRIAS 30 DIAS.
