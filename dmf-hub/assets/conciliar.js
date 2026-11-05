@@ -936,7 +936,9 @@ ${DARF_ATIVO ? `
 
   /* ---------------- conciliação + lançamentos ---------------- */
   let runSeq = 0;
-  async function autoRun(keepTab) {
+  // v3.0.47: soMotor = depois de aprovar/reabrir, só os lançamentos mudam; o confronto extrato × financeiro e a conferência
+  //   de saldo são os mesmos e não são baixados de novo (no modo online isso era a maior parte da espera)
+  async function autoRun(keepTab, soMotor) {
     if (!S.sel.bank || !S.sel.finance) {
       hideResults(); $('empty').hidden = !S.cid || !(S.detail && S.detail.plan && (S.detail.banks || []).length);
       $('empty').textContent = !S.sel.bank && !S.sel.finance ? 'Importe o extrato e o relatório financeiro do mesmo mês para ver o fechamento e os lançamentos.'
@@ -951,13 +953,31 @@ ${DARF_ATIVO ? `
       if (v && v.finance_source_id && S.sel.finance !== v.finance_source_id) { S.sel.finance = v.finance_source_id; renderSaved('finance'); }
       const q = `bank_upload_id=${enc(S.sel.bank)}&finance_source_id=${enc(S.sel.finance)}`;
       let r, conf = null;
+      if (soMotor && S.review && S.q === q && S.cfg) {
+        let m = null, merr = '';
+        try { m = await api(M() + '/lancamentos?' + q); } catch (e) { merr = e.message; }
+        if (seq !== runSeq) return;
+        if (m) {
+          Object.assign(S, { motor: m, motorErr: merr });
+          S.lpicked.clear();
+          for (const it of m.items) for (const ln of it.lines || []) { if (ln.debit_name) S.accNames[ln.debit] = ln.debit_name; if (ln.credit_name) S.accNames[ln.credit] = ln.credit_name; }
+          renderClosing(); renderTabs(); renderPanel();
+          if (S.ct && S.ct.lista.some(c => c.bank_id === S.bankId)) {
+            const id = S.bankId; api('/api/v18/company/' + enc(S.cid) + '/contas/' + enc(id) + '/resumo?mes=' + enc(S.ctMes)).then(x => { S.ct.res[id] = x; preencherConta(id); resumoContas(); }).catch(() => {});
+          }
+          return;
+        }
+      }
       if (v) {   // sem confronto com banco: a prova é a conferência de saldo
         conf = await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico/' + enc(v.id));
         r = { virtual: true, bank_upload_id: v.id, finance_source_id: v.finance_source_id, count_bank: v.count, only_bank: [], only_finance: [], groups: [], residual: [], ambiguous: [],
               sources: { banks: [{ id: v.id, metadata: { start: v.start, end: v.end } }], financial: [] } };
-      } else r = await api(`/api/v10/company/${enc(S.cid)}/review?${q}`);
+      }
+      // v3.0.47: confronto e lançamentos em paralelo (antes um esperava o outro)
       let m = null, merr = '';
-      if (S.cfg) { try { m = await api(M() + '/lancamentos?' + q); } catch (e) { merr = e.message; } }
+      const pm = S.cfg ? api(M() + '/lancamentos?' + q).catch(e => { merr = e.message; return null; }) : Promise.resolve(null);
+      if (!v) r = await api(`/api/v10/company/${enc(S.cid)}/review?${q}`);
+      m = await pm;
       if (seq !== runSeq) return;
       Object.assign(S, { review: r, motor: m, motorErr: merr, q, conf });
       S.lpicked.clear();
@@ -1492,8 +1512,8 @@ ${DARF_ATIVO ? `
       S.undo = items.map(it => it.bank_row);
       if (!quiet) toastUndo(`${plur(items.length, 'lançamento aprovado', 'lançamentos aprovados')}.`);
       for (const it of items) delete S.draft[it.bank_row];
-      S.lpicked.clear(); S.editing = null; await autoRun(true); return true;
-    } catch (e) { toast(e.message, true); await autoRun(true); return false; }
+      S.lpicked.clear(); S.editing = null; await autoRun(true, true); return true;
+    } catch (e) { toast(e.message, true); await autoRun(true, true); return false; }
   }
   async function approveRows(rows) {
     const com = rows.filter(r => contaEfetiva(byRow(r))), sem = rows.length - com.length;

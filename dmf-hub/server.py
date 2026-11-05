@@ -37,11 +37,19 @@ app=FastAPI(title="Saldovera — API local", docs_url=None, redoc_url=None, open
 # v3.0.35: compressão só dos arquivos da aplicação (/assets: JS, CSS, SVG), que não têm dado sigiloso; API fica sem
 # compressão. Reduz o que o modo online envia pela internet do escritório.
 from starlette.middleware.gzip import GZipMiddleware as _GZip
+# v3.0.47: no modo online, cada aprovação baixava a Conciliação inteira sem compressão (~560 KB no Bradesco, MB no Safra)
+#   pela internet do escritório. As respostas de DADOS da lista abaixo também vão comprimidas (~12x menores). Nunca
+#   entram: login, senha, sessão, token, usuários e convites (só caminhos desta lista, nada fora dela).
+import re as _re_gz
+_GZ_API = _re_gz.compile(r'^/api/v\d+/(company|companies)(/|$)')     # dados das empresas (lançamentos, confronto, exportações, relatórios)
+def _api_de_dados(p):
+    return bool(_GZ_API.match(p)) and not _re_gz.search(r'login|senha|sess|token|usuario|convite|auth|entrar|csrf|online|acesso|/ia(/|$)', p)
 class _GZipAssets:
     def __init__(self, app):
         self.app = app; self.gz = _GZip(app, minimum_size=1024)
     async def __call__(self, scope, receive, send):
-        if scope.get('type') == 'http' and str(scope.get('path', '')).startswith('/assets/') and not str(scope.get('path', '')).startswith('/assets/fonts/'):
+        p = str(scope.get('path', ''))
+        if scope.get('type') == 'http' and ((p.startswith('/assets/') and not p.startswith('/assets/fonts/')) or _api_de_dados(p)):
             return await self.gz(scope, receive, send)
         return await self.app(scope, receive, send)
 app.add_middleware(_GZipAssets)

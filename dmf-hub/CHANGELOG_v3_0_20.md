@@ -179,3 +179,8 @@ e esses arquivos não estão no Git.
 
 ## v3.0.46 — Diário de Títulos solto no quadro do financeiro
 - Soltar (ou escolher) o Diário de Títulos no quadro do extrato/financeiro guardava o Diário e, ao mesmo tempo, tentava lê-lo como financeiro ("Layout ainda não conhecido"). O quadro agora identifica o arquivo primeiro e, sendo o Diário, só o guarda. O leitor de financeiro também recusa o Diário com mensagem clara.
+
+## v3.0.47 — modo online mais leve (aprovar, recarregar, gerar o arquivo da Domínio)
+- Medido na base do Rancho do Cupim Lauro: no servidor cada passo leva milissegundos (aprovar 0,06 s, exportar 0,07 s); a espera no modo online era o volume sem compressão pela internet do escritório (~560 KB por aprovação no Bradesco, MB no Safra).
+- Respostas de dados das empresas (`/api/vN/company…`, `/api/vN/companies`) agora vão comprimidas: lançamentos 351→29 KB, confronto 207→20 KB, TXT da Domínio 318→11 KB. Nunca comprimidas: login, sessão, senha, usuários, acesso, online e IA (teste cobre a lista).
+- Depois de aprovar/reabrir, a tela baixa só os lançamentos (o confronto extrato × financeiro não muda); na recarga completa, confronto e lançamentos vão em paralelo. Conferido no navegador: aprovar 1 = decisão + lançamentos + checklist + cartão da conta, sem erro.
