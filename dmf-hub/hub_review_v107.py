@@ -64,6 +64,20 @@ def _load(db,cid,bank_id,fin_id):
     bm=json.loads(b[3]);fm=json.loads(f[3]);
     if not bm.get('bank_id') or bm['bank_id']!=fm.get('bank_id'):
         raise HTTPException(409,'Extrato e financeiro devem pertencer à mesma conta bancária confirmada')
+    # v3.0.45: e ao mesmo mês. Dias em comum precisam cobrir ao menos metade do período mais curto; assim o financeiro
+    #   de janeiro (que vai até 02/02) nunca é conciliado com o extrato de fevereiro. O modo só financeiro é o próprio par.
+    if bm.get('finance_source_id')!=f[0] and bm.get('start') and fm.get('start'):
+        from datetime import date
+        def _d(v):
+            try:return date.fromisoformat(str(v)[:10])
+            except ValueError:return None
+        a0,a1,b0,b1=_d(bm.get('start')),_d(bm.get('end') or bm.get('start')),_d(fm.get('start')),_d(fm.get('end') or fm.get('start'))
+        if all((a0,a1,b0,b1)):
+            comum=(min(a1,b1)-max(a0,b0)).days+1
+            curto=min((a1-a0).days,(b1-b0).days)+1
+            if comum<=0 or comum*2<curto:
+                raise HTTPException(409,f'Extrato ({a0:%d/%m/%Y} a {a1:%d/%m/%Y}) e financeiro ({b0:%d/%m/%Y} a {b1:%d/%m/%Y}) '
+                                        'são de meses diferentes: importe o extrato do mesmo mês ou use o modo só financeiro.')
     raw=json.dumps([cid,b[0],b[2],f[0],f[2]],separators=(',',':'))
     fingerprint=hashlib.sha256(raw.encode('utf-8')).hexdigest()
     return (b,json.loads(b[4])),(f,json.loads(f[4])),fingerprint,sources

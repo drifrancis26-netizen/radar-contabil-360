@@ -45,9 +45,26 @@ def _fontes(db, cid):
     return out
 
 
+def mes_principal(inicio, fim):
+    """v3.0.45: o mês do arquivo é o que tem mais dias no período (financeiro de 02/01 a 13/02 é de janeiro).
+    Antes valia qualquer mês tocado, e o arquivo de janeiro aparecia também em fevereiro."""
+    from datetime import date, timedelta
+    try:
+        a = date.fromisoformat(str(inicio)[:10]); b = date.fromisoformat(str(fim or inicio)[:10])
+    except ValueError:
+        return str(inicio or '')[:7]
+    if b < a:
+        a, b = b, a
+    dias = {}
+    d = a
+    while d <= b and len(dias) < 400:
+        k = d.isoformat()[:7]; dias[k] = dias.get(k, 0) + 1; d += timedelta(days=1)
+    return max(sorted(dias), key=lambda k: dias[k]) if dias else str(inicio)[:7]
+
+
 def _do_mes(itens, mes):
-    """O mais recente cujo período começa no mês (ou o cobre)."""
-    cand = [x for x in itens if x['inicio'][:7] == mes or (x['inicio'][:7] <= mes <= x['fim'][:7] and x['inicio'])]
+    """O mais recente cujo mês principal é o mês pedido."""
+    cand = [x for x in itens if x['inicio'] and mes_principal(x['inicio'], x['fim']) == mes]
     return max(cand, key=lambda x: x['importado']) if cand else None
 
 
@@ -58,7 +75,7 @@ def contas(company_id: str, req: Request, mes: str = ''):
         make_tables(db); source_tables(db); company_record(db, cid)
         bancos = db.execute('SELECT id,name,compe,branch,account_number,dominio_code FROM bank_accounts WHERE company_id=? ORDER BY name', (cid,)).fetchall()
         f = _fontes(db, cid)
-    meses = sorted({x['inicio'][:7] for v in f.values() for k in ('extratos', 'financeiros') for x in v[k] if x['inicio']}, reverse=True)
+    meses = sorted({mes_principal(x['inicio'], x['fim']) for v in f.values() for k in ('extratos', 'financeiros') for x in v[k] if x['inicio']}, reverse=True)
     mes = mes if mes in meses else (meses[0] if meses else '')
     lista = []
     for bid, nome, compe, ag, conta, cod in bancos:
@@ -82,11 +99,13 @@ def resumo(company_id: str, bank_id: str, req: Request, mes: str = ''):
         if not db.execute('SELECT 1 FROM bank_accounts WHERE company_id=? AND id=?', (cid, bank_id)).fetchone():
             raise HTTPException(404, 'Conta bancária não encontrada nesta empresa')
         v = _fontes(db, cid).get(bank_id, {'extratos': [], 'virtuais': [], 'financeiros': []})
-        meses = sorted({x['inicio'][:7] for k in ('extratos', 'financeiros') for x in v[k] if x['inicio']}, reverse=True)
+        meses = sorted({mes_principal(x['inicio'], x['fim']) for k in ('extratos', 'financeiros') for x in v[k] if x['inicio']}, reverse=True)
         mes = mes or (meses[0] if meses else '')
         fin, ext = _do_mes(v['financeiros'], mes), _do_mes(v['extratos'], mes)
         virt = next((x for x in v['virtuais'] if fin and x.get('financeiro') == fin['id']), None)
         out = {'bank_id': bank_id, 'mes': mes, 'modo': 'vazio', 'conferencia': None, 'lancamentos': None}
+        # v3.0.45: a tela de baixo abre exatamente nestes arquivos (vazio = nada), nunca nos de outro mês
+        out['ids'] = {'bank_upload_id': (virt or ext or {}).get('id', ''), 'finance_source_id': (fin or {}).get('id', '')}
         if not fin and not ext:
             out['situacao'] = 'Nada importado neste mês.'
             return out

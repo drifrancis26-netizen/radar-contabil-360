@@ -178,7 +178,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   async function abrirConta(id) {
     const r = S.ct && S.ct.res[id];
     $('bankAccount').value = id;
-    await loadBank(id, r && r.ids ? { bank: r.ids.bank_upload_id, finance: r.ids.finance_source_id } : undefined);
+    await loadBank(id, r && r.ids ? { bank: r.ids.bank_upload_id, finance: r.ids.finance_source_id } : (r ? { bank: '', finance: '' } : undefined));
     const alvo = document.querySelector('.sources'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function marcarContaAtual() { document.querySelectorAll('.ct-card').forEach(el => el.classList.toggle('cur', el.dataset.ct === S.bankId)); }
@@ -592,6 +592,21 @@ ${DARF_ATIVO ? `
   const dias = iso => iso ? Date.parse(String(iso).slice(0, 10) + 'T00:00:00Z') / 864e5 : NaN;
   const overlap = (a, b) => a && b ? Math.max(0, Math.min(dias(a.end), dias(b.end)) - Math.max(dias(a.start), dias(b.start)) + 1) || 0 : 0;
   // v1.9.2 — "extrato" que na verdade é o próprio financeiro (modo só financeiro)
+  // v3.0.45: extrato e financeiro só formam par se forem do mesmo mês: os dias em comum cobrem ao menos metade do
+  //   período mais curto (o financeiro de janeiro que vai até 02/02 não casa com o de fevereiro)
+  const tam = x => dias(x.end) - dias(x.start) + 1;
+  const casa = (a, b) => { const o = overlap(a, b); return o > 0 && o * 2 >= Math.min(tam(a), tam(b)); };
+  const mesDe = x => x && x.start ? new Date(Date.parse(String(x.start).slice(0, 10) + 'T12:00:00Z') + 864e5 * Math.floor(tam(x) / 2)).toISOString().slice(0, 7) : '';
+  const mesNome = ym => ym ? ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+ym.slice(5) - 1] + '/' + ym.slice(0, 4) : '';
+  function pairBank() {
+    // escolheu o financeiro: o extrato tem de ser do mesmo mês (ou o modo só financeiro dele); sem isso, nada é mostrado
+    const f = S.sources.finance.find(x => x.id === S.sel.finance); if (!f) return;
+    const virt = S.sources.bank.find(b => b.origem === 'financeiro' && b.finance_source_id === f.id);
+    const cur = S.sources.bank.find(x => x.id === S.sel.bank);
+    const alvo = virt || (cur && cur.origem !== 'financeiro' && casa(cur, f) ? cur : null)
+      || S.sources.bank.filter(b => b.origem !== 'financeiro' && casa(b, f)).sort((p, q) => overlap(q, f) - overlap(p, f))[0];
+    S.sel.bank = alvo ? alvo.id : ''; renderSaved('bank');
+  }
   const virtual = () => { const b = S.sources.bank.find(x => x.id === S.sel.bank); return b && b.origem === 'financeiro' ? b : null; };
   function pairFinance() {
     // escolhe o financeiro que mais cobre o período do extrato escolhido (se o atual não cobre nada)
@@ -601,29 +616,31 @@ ${DARF_ATIVO ? `
       return;
     }
     const cur = S.sources.finance.find(x => x.id === S.sel.finance);
-    if (cur && overlap(b, cur) > 0) return;
-    const best = S.sources.finance.map(x => [overlap(b, x), x]).filter(([o]) => o > 0).sort((p, q) => q[0] - p[0])[0];
-    if (best) { S.sel.finance = best[1].id; renderSaved('finance'); }
+    if (cur && casa(b, cur)) return;
+    const best = S.sources.finance.map(x => [overlap(b, x), x]).filter(([o, x]) => casa(b, x)).sort((p, q) => q[0] - p[0])[0];
+    S.sel.finance = best ? best[1].id : ''; renderSaved('finance');      // v3.0.45: sem financeiro do mês, nada fica escolhido
   }
   async function refreshSources(prefer) {
     const all = (await api('/api/v9/company/' + enc(S.cid) + '/imports')).sources || {};
     for (const kind of ['bank', 'finance']) {
       S.sources[kind] = (all[kind] || []).filter(x => x.bank_id === S.bankId)
         .sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')) || String(b.created_at).localeCompare(String(a.created_at)));
-      const list = S.sources[kind], keep = prefer && prefer[kind] ? prefer[kind] : S.sel[kind];
-      S.sel[kind] = list.some(x => x.id === keep) ? keep : (list[0] ? list[0].id : '');
+      // v3.0.45: vindo de "Contas do mês", vale exatamente o arquivo do mês (vazio = nada escolhido)
+      const fixo = prefer && kind in prefer, list = S.sources[kind], keep = fixo ? prefer[kind] : S.sel[kind];
+      S.sel[kind] = list.some(x => x.id === keep) ? keep : (fixo ? '' : (list[0] ? list[0].id : ''));
       renderSaved(kind);
     }
     // ao abrir a tela (nada escolhido ainda): o extrato mais recente que tem financeiro do mesmo período
-    const primeira = !(prefer && (prefer.bank || prefer.finance)) && !S.paired;
+    const primeira = !prefer && !S.paired;
     if (primeira) {
       S.paired = true;
       // v1.9.5: conta em modo só financeiro abre nele (o extrato, se houver, é só para conferir)
       const par = S.sources.bank.find(b => b.origem === 'financeiro' && S.sources.finance.some(f => f.id === b.finance_source_id))
-        || S.sources.bank.find(b => S.sources.finance.some(f => overlap(b, f) > 0));
+        || S.sources.bank.find(b => S.sources.finance.some(f => casa(b, f)));
       if (par && par.id !== S.sel.bank) { S.sel.bank = par.id; renderSaved('bank'); }
     }
-    if (!(prefer && prefer.finance)) pairFinance();
+    if (!prefer || !('finance' in prefer)) pairFinance();
+    else if (!('bank' in prefer)) pairBank();          // importou um financeiro: o extrato tem de ser do mesmo mês
   }
   const shortName = f => { const s = String(f || '').replace(/^[0-9a-f]{8}-/, ''); return s.length > 34 ? s.slice(0, 31) + '…' : s; };
   const periodLabel = x => x.start && x.end ? `${dateFull(x.start)} a ${dateFull(x.end)}` : 'período não informado';
@@ -647,7 +664,7 @@ ${DARF_ATIVO ? `
   function wireSlot(kind) {
     const s = slot(kind), input = part(kind, 'file'), saved = part(kind, 'saved');
     const go = f => (kind === 'fiscal' ? previewFiscal : preview)(kind, f);
-    if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); if (kind === 'bank') pairFinance(); autoRun(); });
+    if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); if (kind === 'bank') pairFinance(); else pairBank(); autoRun(); });
     const del = part(kind, 'del'); if (del) del.addEventListener('click', () => excluirArquivo(kind));
     input.addEventListener('change', () => { if (input.files[0]) go(input.files[0]); input.value = ''; });
     s.addEventListener('dragover', e => { e.preventDefault(); if (!s.classList.contains('off')) s.classList.add('dragover'); });
@@ -912,7 +929,8 @@ ${DARF_ATIVO ? `
     if (!S.sel.bank || !S.sel.finance) {
       hideResults(); $('empty').hidden = !S.cid || !(S.detail && S.detail.plan && (S.detail.banks || []).length);
       $('empty').textContent = !S.sel.bank && !S.sel.finance ? 'Importe o extrato e o relatório financeiro do mesmo mês para ver o fechamento e os lançamentos.'
-        : !S.sel.bank ? 'Falta o extrato bancário desta conta.' : 'Falta o relatório financeiro desta conta.';
+        : !S.sel.bank ? `Falta o extrato bancário${mesDe(S.sources.finance.find(x => x.id === S.sel.finance)) ? ' de ' + mesNome(mesDe(S.sources.finance.find(x => x.id === S.sel.finance))) : ''} desta conta. Importe o extrato do mês ou use o modo só financeiro. Nada do mês anterior aparece aqui; só as regras e contas guardadas valem para o mês novo.`
+        : `Falta o relatório financeiro${mesDe(S.sources.bank.find(x => x.id === S.sel.bank)) ? ' de ' + mesNome(mesDe(S.sources.bank.find(x => x.id === S.sel.bank))) : ''} desta conta.`;
       return;
     }
     const seq = ++runSeq;

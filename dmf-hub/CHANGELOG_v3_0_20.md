@@ -170,3 +170,9 @@ e esses arquivos não estão no Git.
 
 ## v3.0.44 — aprovar no Safra (3279 linhas) sem esperar
 - Medido na base real do Rancho do Cupim Lauro: cada recálculo da Conciliação do Safra levava ~2,2 s (78% no confronto de sobras, `sugerir_residuais`), e uma aprovação fazia 3 recálculos. O confronto (`_build`) só depende das linhas do extrato e do financeiro — que não mudam ao aprovar — e agora fica guardado pelo hash das próprias linhas (8 últimos, sempre devolvido em cópia). Aprovar 1490 tarifas: 0,22 s; recarga da tela: 0,05 s + 0,29 s.
+
+## v3.0.45 — cada mês só com os arquivos dele
+- "Contas do mês": o mês de um arquivo passa a ser o que tem mais dias no período (financeiro de 02/01 a 13/02 é de janeiro). Antes valia qualquer mês tocado e o arquivo de janeiro aparecia em fevereiro.
+- Clicar numa conta abre a Conciliação exatamente nos arquivos daquele mês; sem extrato ou financeiro do mês, o quadro fica vazio (nada do mês anterior). Trocar o financeiro escolhe o extrato do mesmo mês ou nenhum.
+- Servidor: extrato e financeiro só conciliam se os dias em comum cobrem ao menos metade do período mais curto (o modo só financeiro é o próprio par). Regras e contas guardadas continuam valendo para todos os meses.
+- Validado na base do Rancho do Cupim Lauro: fevereiro mostra só os 4 financeiros de 02/2026, sem lançamentos; janeiro continua com os seus.
