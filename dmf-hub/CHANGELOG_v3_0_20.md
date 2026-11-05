@@ -176,3 +176,6 @@ e esses arquivos não estão no Git.
 - Clicar numa conta abre a Conciliação exatamente nos arquivos daquele mês; sem extrato ou financeiro do mês, o quadro fica vazio (nada do mês anterior). Trocar o financeiro escolhe o extrato do mesmo mês ou nenhum.
 - Servidor: extrato e financeiro só conciliam se os dias em comum cobrem ao menos metade do período mais curto (o modo só financeiro é o próprio par). Regras e contas guardadas continuam valendo para todos os meses.
 - Validado na base do Rancho do Cupim Lauro: fevereiro mostra só os 4 financeiros de 02/2026, sem lançamentos; janeiro continua com os seus.
+
+## v3.0.46 — Diário de Títulos solto no quadro do financeiro
+- Soltar (ou escolher) o Diário de Títulos no quadro do extrato/financeiro guardava o Diário e, ao mesmo tempo, tentava lê-lo como financeiro ("Layout ainda não conhecido"). O quadro agora identifica o arquivo primeiro e, sendo o Diário, só o guarda. O leitor de financeiro também recusa o Diário com mensagem clara.

@@ -238,6 +238,10 @@ def parse_finance_pdf(data, filename):
     _pags=_rap if _rap else _pdf_text(data);first=_pags[:1]
     from imports_correcao_v3016 import is_raffinato, raffinato
     if first and is_raffinato(first[0]):return raffinato(data)
+    from diario_titulos_v339 import eh_diario      # v3.0.45: Diário de Títulos não é financeiro
+    if first and eh_diario(first[0]):
+        raise ValueError('Este PDF é o Diário de Títulos: ele não é importado como financeiro. Solte-o na tela da Conciliação '
+                         '(fora dos quadros) para guardar e completar os históricos.')
     import financeiro_v326 as _F               # v3.0.26: Contas a pagar por plano de contas (analítico), pagos
     if first and _F.eh_contas_pagar(first[0]):
         return _F.resultado_contas_pagar(_F.ler_contas_pagar(data,[t for t in _pdf_text(data)]))

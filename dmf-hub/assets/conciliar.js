@@ -663,7 +663,18 @@ ${DARF_ATIVO ? `
   }
   function wireSlot(kind) {
     const s = slot(kind), input = part(kind, 'file'), saved = part(kind, 'saved');
-    const go = f => (kind === 'fiscal' ? previewFiscal : preview)(kind, f);
+    // v3.0.45: o Diário de Títulos solto (ou escolhido) no quadro do extrato/financeiro é guardado como complemento,
+    //   não lido como financeiro (antes dava "Layout ainda não conhecido")
+    const go = async f => {
+      if (kind !== 'fiscal' && /\.pdf$/i.test(f.name)) {
+        try {
+          const fd = new FormData(); fd.append('file', f);
+          const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: fd });
+          if (r.kind === 'diario_titulos') return salvarDiario(f);
+        } catch (_) { /* sem identificação: segue a leitura normal do quadro */ }
+      }
+      return (kind === 'fiscal' ? previewFiscal : preview)(kind, f);
+    };
     if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); if (kind === 'bank') pairFinance(); else pairBank(); autoRun(); });
     const del = part(kind, 'del'); if (del) del.addEventListener('click', () => excluirArquivo(kind));
     input.addEventListener('change', () => { if (input.files[0]) go(input.files[0]); input.value = ''; });
