@@ -35,6 +35,20 @@
         <g class="vv-fechados" stroke="${c.pupila}" stroke-width="3.6" fill="none" stroke-linecap="round"><path d="M${lx - 8} ${ey}q8 7 16 0"/><path d="M${rx - 8} ${ey}q8 7 16 0"/></g>
         <path d="M${lx - 11} ${ey - 14}q10-5 20 0M${rx - 9} ${ey - 14}q10-5 20 0" stroke="${c.sobr}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
         <path d="M56 60l4 8 4-8q-4-2-8 0z" fill="${c.bico}"/>
+        <g class="vv-contador">
+          <path d="M26 30 Q60 4 94 30 L98 36 Q60 20 22 36 Z" fill="#2E9E5B" opacity=".92"/>
+          <path d="M22 36 Q60 20 98 36" stroke="#1F6E40" stroke-width="2" fill="none"/>
+          <path d="M44 66 L60 74 L76 66 L72 62 L60 68 L48 62 Z" fill="#FFFFFF"/>
+          <path d="M57 72 L63 72 L66 78 L62 96 L60 99 L58 96 L54 78 Z" fill="#B23A3A"/>
+          <path d="M57 72 L63 72 L61.5 76 L58.5 76 Z" fill="#8C2B2B"/>
+          <rect x="68" y="80" width="11" height="12" rx="1.5" fill="#FFFFFF" stroke="#C9BFAE" stroke-width="1"/>
+          <rect x="70" y="74" width="2.2" height="9" fill="#2F6FB0"/><rect x="73.5" y="75" width="2.2" height="8" fill="#B23A3A"/><rect x="77" y="76" width="1.8" height="7" fill="#12242B"/>
+          <circle cx="${lx}" cy="${ey}" r="14" fill="rgba(255,255,255,.12)" stroke="#12242B" stroke-width="4.2"/>
+          <circle cx="${rx}" cy="${ey}" r="14" fill="rgba(255,255,255,.12)" stroke="#12242B" stroke-width="4.2"/>
+          <path d="M${lx + 14} ${ey - 2} Q60 ${ey - 8} ${rx - 14} ${ey - 2}" stroke="#12242B" stroke-width="4" fill="none"/>
+          <rect x="56.5" y="${ey - 9}" width="7" height="5" rx="1" fill="#FFFFFF" transform="rotate(-8 60 ${ey - 6})"/>
+          <path d="M${lx - 14} ${ey - 2} L${lx - 22} ${ey - 6} M${rx + 14} ${ey - 2} L${rx + 22} ${ey - 6}" stroke="#12242B" stroke-width="3.2" stroke-linecap="round"/>
+        </g>
       </g>
     </g>
     <g class="vv-z" fill="${c.olho}" font-family="Georgia,serif" font-weight="700"><text x="96" y="22" font-size="15">z</text><text x="108" y="8" font-size="19">z</text><text x="122" y="-6" font-size="23">z</text></g>
@@ -60,6 +74,12 @@
     #svVero .vv-fala{position:absolute;right:${W - 18}px;bottom:${H - 10}px;width:max-content;max-width:230px;padding:8px 12px;border-radius:12px 12px 2px 12px;
       background:#F7F1E6;color:#0A2A33;font:500 13px/1.35 system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35);opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;pointer-events:none}
     #svVero .vv-fala.on{opacity:1;transform:none}
+    #svVero .vv-contador{opacity:0;transition:opacity .3s}
+    #svVero.contador .vv-contador{opacity:1}
+    #svVero.contador .vv-fala{max-width:280px;font-size:14px;padding:10px 14px}
+    #svVero.contador .vv-fala b{display:block;font-size:15px;margin-bottom:2px}
+    #svVero.contador.saudando .vv-corpo{animation:vvAceno 1.3s ease-in-out 2;transform-origin:60px 110px}
+    @keyframes vvAceno{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg) translateY(-3px)}75%{transform:rotate(7deg)}}
     @keyframes vvBateE{from{transform:rotate(-38deg)}to{transform:rotate(26deg)}}
     @keyframes vvBateD{from{transform:rotate(38deg)}to{transform:rotate(-26deg)}}
     @keyframes vvRespira{0%,100%{transform:scale(1)}50%{transform:scale(1.025,.985)}}
@@ -120,8 +140,9 @@
     anim = requestAnimationFrame(passo);
   }
 
+  let emSaudacao = false;
   function pousar(comVoo) {
-    if (!ativo() || !escuro()) return;
+    if (!ativo() || !escuro() || emSaudacao) return;
     montar(); clearTimeout(timer);
     const alvo = poleiro();
     el.classList.add('on');
@@ -167,5 +188,30 @@
   setInterval(reposicionar, 2500);                     // rodapé fixo que aparece ou some depois
   const iniciar = () => { if (escuro()) setTimeout(() => pousar(false), 500); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
-  window.SVVoo = { pousar, partir, acordar, estado: () => estado };
+  // v3.0.49: saudação ao entrar. Veste a roupa de contador (viseira verde, óculos de aro grosso, gravata, caneta no bolso),
+  //   acorda (modo escuro) ou chega voando (modo claro), fala e depois volta a dormir ou vai embora. Devolve false se não puder
+  //   aparecer (mascote desligada ou tela estreita): quem chamou mostra outra coisa.
+  function saudar(titulo, frase, ms) {
+    if (!ativo() || window.innerWidth <= 760) return false;
+    montar(); clearTimeout(timer); cancelAnimationFrame(anim); emSaudacao = true;
+    const dur = ms || 5200, alvo = poleiro(), claro = !escuro();
+    const falar = () => {
+      el.className = 'on pousada acordada contador saudando'; estado = 'acordada'; por(alvo);
+      fala.innerHTML = ''; const b = document.createElement('b'); b.textContent = titulo; fala.append(b, document.createTextNode(frase)); fala.classList.add('on');
+      btn.setAttribute('aria-label', 'Vero, a coruja do Saldovera, de contadora: ' + titulo + ' ' + frase);
+      timer = setTimeout(() => {
+        fala.classList.remove('on'); el.classList.remove('contador', 'saudando'); emSaudacao = false;
+        if (claro || !escuro()) { setTimeout(partir, 300); return; }
+        el.classList.remove('acordada'); el.classList.add('dormindo'); estado = 'dormindo';
+        btn.setAttribute('aria-label', 'Vero, a coruja do Saldovera, dormindo. Clique para acordar.');
+      }, dur);
+    };
+    if (estado === 'dormindo' || estado === 'pousada' || estado === 'acordada' || reduz()) { el.classList.add('on'); falar(); return true; }
+    const w = window.innerWidth, h = window.innerHeight;
+    el.className = 'on voando contador'; estado = 'voando';
+    voar({ x: -W - 20, y: h * .3 }, { x: w * .35, y: h * .05 }, { x: w * .75, y: h * .5 }, alvo, 2200, falar);
+    return true;
+  }
+
+  window.SVVoo = { pousar, partir, acordar, saudar, estado: () => estado };
 })();

@@ -46,5 +46,13 @@
     const fechar = () => { clearTimeout(fim); el.classList.add('sai'); setTimeout(() => el.remove(), 380); };
     el.onclick = fechar; document.body.appendChild(el); fim = setTimeout(fechar, 5000);
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(mostrar, 350)); else setTimeout(mostrar, 350);
+  // v3.0.49: quem dá a saudação é a Vero de contadora (vero_voo.js); o cartão só aparece se ela não puder (mascote desligada,
+  //   tela estreita ou script ausente)
+  const titulo = `${oi}, ${quem}!`, texto = frase.charAt(0).toUpperCase() + frase.slice(1);
+  let tent = 0;
+  const tentar = () => {
+    if (window.SVVoo && window.SVVoo.saudar) { if (!window.SVVoo.saudar(titulo, texto)) mostrar(); return; }
+    if (++tent < 20) setTimeout(tentar, 150); else mostrar();
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(tentar, 500)); else setTimeout(tentar, 500);
 })();

@@ -161,6 +161,11 @@ def bradesco_unificado(raw):
 def is_raffinato(t):
     return 'RAFFINATO' in t.upper() and 'EXTRATO CONTA FINANCEIRA - ANALÍTICO' in t.upper()
 
+def _caixa_fisico(nome):
+    n = re.sub(r'\s+', ' ', str(nome or '')).upper()
+    return bool(re.search(r'\bCOFRE\b|CAIXA F[IÍ]SICO|^CAIXA$|CAIXA LOJA|CAIXA GERAL|CAIXA INTERNO', n)) and 'ECON' not in n
+
+
 def raffinato(raw):
     # v3.0.36: o relatório pode trazer várias contas (uma seção "<Banco> Saldo Anterior (R$) X" por conta, cada uma
     #   com o seu resumo de 4 linhas). Cada seção é provada sozinha; com uma seção só, a saída é a de sempre.
@@ -228,6 +233,13 @@ def raffinato(raw):
                     if groups[-1]['titles']:groups[-1]['titles'][-1]['pessoa']+=' '+t
                     else:groups[-1]['desc']+=' '+t
     for sec in secs:
+        # v3.0.51: caixa físico (Conta Cofre / Caixa, nunca Caixa Econômica) vai pela data de EMISSÃO: o fechamento de
+        #   caixa de 28/02 lançado em 02/03 é de fevereiro, e o mês fecha certinho pelo relatório
+        if _caixa_fisico(sec['nome']):
+            for g in sec['groups']:
+                g['lancto'] = g['data']; g['data'] = g['emissao']
+            sec['por_emissao'] = True
+    for sec in secs:
         groups, summary, current = sec['groups'], sec['summary'], sec['current']
         rot = f' (conta {sec["nome"]})' if len(secs) > 1 else ''
         if len(summary)!=4 or (not groups and len(secs) == 1):raise ValueError('Raffinato: resumo final incompleto'+rot)
@@ -239,7 +251,14 @@ def raffinato(raw):
     if len(secs) > 1:
         return _raff_multi(raw, secs, start, end, cnpj[1], name)
     sec = secs[0]; rows = sec['rows']; groups = sec['groups']; credit, debit, current, opening = sec['credit'], sec['debit'], sec['current'], sec['opening']
-    return _raff_result(raw, rows, groups, start, end, cnpj[1], name, sec['nome'], opening, current, credit, debit)
+    r = _raff_result(raw, rows, groups, start, end, cnpj[1], name, sec['nome'], opening, current, credit, debit)
+    if sec.get('por_emissao'):
+        r['metadata']['data_usada'] = 'emissao'
+        r['metadata'].setdefault('warnings', []).append('Caixa físico: lançamentos pela data de emissão (o fechamento do último dia, '
+                                                         'lançado no mês seguinte, fica no mês dele).')
+        ds = [x['data'] for x in r['rows']]
+        if ds: r['metadata']['start'], r['metadata']['end'] = max(start, min(ds)), max(ds)
+    return r
 
 
 def _raff_rows(groups):

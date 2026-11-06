@@ -198,3 +198,7 @@ e esses arquivos não estão no Git.
 ## v3.0.50 — Conta Financeira do caixa físico (Conta Cofre)
 - Leitor Raffinato: a continuação da Observação pode citar um valor ("Quebra de caixa no valor de R$ -0,02"); é aceita quando todo o texto fica antes da coluna Entrada e há lançamento aberto. Valor nas colunas de movimento/saldo continua bloqueando.
 - Conferido com a CONTA FINANCEIRA - COFRE 02.26 do Rancho do Cupim Lauro: 356 lançamentos, resumo conferido (29.623,41 → 37.201,91). Em uma cópia da base: conta "COFRE (CAIXA FÍSICO)" com código 5, modo só financeiro, transferências Safra/CEF ↔ Cofre na 1212.
+
+## v3.0.51 — caixa físico pela data de emissão; Vero de contadora na saudação
+- Conta Financeira Raffinato de caixa físico (Conta Cofre / Caixa, nunca Caixa Econômica): lançamentos pela data de EMISSÃO. Cofre 02/2026: 356 lançamentos todos em fevereiro (pela data de lançamento, 12 caíam em março). Bancos continuam pela data de lançamento.
+- Saudação ao entrar: quem fala é a Vero vestida de contadora (viseira verde, óculos de aro grosso, gravata, canetas no bolso). Modo escuro: acorda no galho, fala e volta a dormir. Modo claro: chega voando, fala e vai embora. Mascote desligada ou tela estreita: o cartão continua.

@@ -80,3 +80,12 @@ def test_valor_na_coluna_de_saldo_continua_bloqueando_v350():
             ('50,00', '0,00', '50,00', '150,00'))]
     with pytest.raises(ValueError):
         R.raffinato(_pdf(sec))
+
+
+def test_caixa_fisico_usa_data_de_emissao_v351():
+    import imports_correcao_v3016 as M
+    assert M._caixa_fisico('Conta Cofre') and M._caixa_fisico('CAIXA FÍSICO') and not M._caixa_fisico('CEF - CAIXA ECONOMICA FEDERAL')
+    sec = [('Conta Cofre', '100,00', [('1', '28/02/2026', 'Fechamento', '50,00', '', '150,00')], ('50,00', '0,00', '50,00', '150,00'))]
+    pdf = _pdf(sec)
+    r = R.raffinato(pdf)
+    assert r['metadata']['data_usada'] == 'emissao'
