@@ -21,6 +21,7 @@ from __future__ import annotations
 from texto_pt import plur
 import hashlib
 import json
+import re
 import secrets
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -73,13 +74,32 @@ def eh_virtual(meta):
 
 # ------------------------------------------------------------------ linhas
 
-def linhas_do_financeiro(rows):
+def texto_da_linha(r, empresa=''):
+    """v3.0.52: histórico da linha do modo só financeiro. A Observação do lançamento vem primeiro ("CEASA",
+    "TRANSPORTE PEDRO"); a pessoa do título entra depois, exceto quando é a própria empresa (Raffinato lança muito
+    título no nome da empresa, e o histórico virava só "RANCHO DO CUPIM LAURO DE FREITAS" sem dizer o que era)."""
+    from classifier_v109 import mesmo_nome
+    pessoa = str(r.get('pessoa') or r.get('favorecido') or '').strip()
+    desc = str(r.get('descricao') or '').strip()
+    obs = re.sub(r'\s+', ' ', str(r.get('observacao_grupo') or r.get('observacao') or '')).strip()
+    propria = lambda n: bool(empresa and n) and mesmo_nome(n, empresa)
+    if propria(pessoa):
+        pessoa = ''
+    if propria(desc) or (pessoa and desc.upper() == pessoa.upper()):
+        desc = ''
+    partes = []
+    for x in (obs, desc, pessoa):
+        if x and not any(x.upper() in p.upper() for p in partes):
+            partes.append(x)
+    return ' - '.join(partes)
+
+
+def linhas_do_financeiro(rows, empresa=''):
     """Financeiro -> linhas no formato do extrato. A linha i continua sendo a linha i do financeiro."""
     out = []
     for i, r in enumerate(rows):
         pessoa = str(r.get('pessoa') or '').strip()
-        desc = str(r.get('descricao') or '').strip()
-        texto = desc if (not pessoa or pessoa.upper() in desc.upper()) else f'{pessoa} - {desc}' if desc else pessoa
+        texto = texto_da_linha(r, empresa) or str(r.get('descricao') or '').strip()
         out.append({'data': str(r.get('data', ''))[:10], 'valor': r.get('valor'), 'descricao': texto or 'Sem descrição',
                     'favorecido': pessoa, 'documento': r.get('documento', ''), 'natureza': r.get('natureza', ''),
                     'estorno': r.get('estorno', 'NAO'), 'referencia': f'financeiro:{i}'})
@@ -383,7 +403,11 @@ async def criar_ou_atualizar(company_id: str, req: Request):
                 raise HTTPException(409, 'O financeiro não tem movimentos')
             datas = sorted(str(r.get('data', ''))[:10] for r in fin_rows if r.get('data'))
             inicio = str(fin_meta.get('start') or datas[0])[:10]; fim = str(fin_meta.get('end') or datas[-1])[:10]
-            linhas = linhas_do_financeiro(fin_rows)
+            try:
+                _emp = company_record(db, cid)[1]
+            except Exception:
+                _emp = ''
+            linhas = linhas_do_financeiro(fin_rows, _emp)
             sha = hashlib.sha256(f'financeiro:{cid}:{fid}'.encode()).hexdigest()
             antigo = db.execute("SELECT id,metadata_json FROM uploads WHERE company_id=? AND kind='bank' AND sha256=?", (cid, sha)).fetchone()
             meta_ant = json.loads(antigo[1]) if antigo else {}

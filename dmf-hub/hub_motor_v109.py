@@ -590,6 +590,17 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         _diario_n = 0
     ajinfo = {}
     if virtual:
+        # v3.0.52: históricos refeitos a cada vez (Observação primeiro, sem o nome da própria empresa); vale também para
+        #   modos só financeiro criados antes desta versão
+        try:
+            from financeiro_unico_v19 import texto_da_linha
+            from hub_setup import company_record as _cr
+            _emp = _cr(db, cid)[1]
+            for _i, _b in enumerate(braw):
+                if str(_b.get('referencia', '')).startswith('financeiro:') and _i < len(fraw):
+                    _b['descricao'] = texto_da_linha(fraw[_i], _emp) or _b.get('descricao', '')
+        except Exception:
+            pass
         # v1.9.5: com o extrato importado para conferir, o arquivo da Domínio fecha com o banco
         from financeiro_unico_v19 import movimentos_do_virtual
         braw, ajinfo = movimentos_do_virtual(db, cid, bmeta, braw, fraw)

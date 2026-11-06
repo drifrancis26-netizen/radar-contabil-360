@@ -202,3 +202,6 @@ e esses arquivos não estão no Git.
 ## v3.0.51 — caixa físico pela data de emissão; Vero de contadora na saudação
 - Conta Financeira Raffinato de caixa físico (Conta Cofre / Caixa, nunca Caixa Econômica): lançamentos pela data de EMISSÃO. Cofre 02/2026: 356 lançamentos todos em fevereiro (pela data de lançamento, 12 caíam em março). Bancos continuam pela data de lançamento.
 - Saudação ao entrar: quem fala é a Vero vestida de contadora (viseira verde, óculos de aro grosso, gravata, canetas no bolso). Modo escuro: acorda no galho, fala e volta a dormir. Modo claro: chega voando, fala e vai embora. Mascote desligada ou tela estreita: o cartão continua.
+
+## v3.0.52 — modo só financeiro com a Observação no histórico
+- A linha do modo só financeiro passa a ter a Observação do lançamento primeiro (Raffinato: "CEASA", "EXTRA RETAGUARDA", "TRANSPORTE PEDRO") e a pessoa do título depois, exceto quando é a própria empresa. Refeito a cada cálculo, então vale também para os modos só financeiro já criados. Cofre 01/2026 do Rancho do Cupim Lauro: de "RANCHO DO CUPIM LAURO DE FREITAS" em quase tudo para 95 naturezas distintas.
