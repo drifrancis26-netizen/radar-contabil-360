@@ -85,3 +85,17 @@ def test_csv_separado_por_virgula():
     assert rows[0][0] == 'Data' and len(rows[0]) == 10
     assert rows[1] == ['01/09/2026', '', '109', '16939,45', '', 'NF 8534 DMF SERVICOS LTDA', '225', '', '', '']
     assert b'"16939,45"' in raw and rows[3][1] == '339' and rows[3][8] == '36'
+
+
+def test_pis_cofins_na_conta_da_csrf_v355():
+    n = _n(imp='COFINS 3% 534,93\nPIS 0,65% 115,90\nISS - TERCEIROS 5% 240,72\n', liq='16.939,45')
+    ls, m = N.lancamentos(n, {'debito': '339', 'credito': '109'}, {'CSRF': '138', 'ISS': '24'})
+    assert not m and [l['conta'] for l in ls if l['lado'] == 'C'] == ['109', '138', '138', '24']
+    assert 'CSRF' in N.lancamentos(n, {'debito': '339', 'credito': '109'}, {'ISS': '24'})[1]
+
+
+def test_setor_escolhido_vira_centro_de_custo_v355():
+    n = _n()
+    ls, _ = N.lancamentos(n, {'debito': '339', 'credito': '109', 'setor': '9'}, {'ISS': '700'})
+    d = [l for l in ls if l['lado'] == 'D']
+    assert len(d) == 1 and d[0]['cc'] == '9' and d[0]['valor'] == n['total']

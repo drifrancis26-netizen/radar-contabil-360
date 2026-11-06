@@ -215,3 +215,8 @@ e esses arquivos não estão no Git.
 
 ## v3.0.54 — notas do MV em CSV
 - O arquivo das notas de entrada do MV sai em CSV separado por vírgula (cabeçalho do modelo, data dd/mm/aaaa, valor com vírgula decimal entre aspas, codificação Windows/ANSI). A planilha .xlsx continua disponível pela rota antiga.
+
+## v3.0.55 — Provisões no padrão visual; CSRF única; setor editável
+- Escolha de conta em Provisões (SPED e MV) com a lista do Saldovera (`assets/conta_pop.js`, mesmo desenho da Conciliação: número, nome, classificação, teclado), no lugar da lista nativa do navegador.
+- Retenções: PIS e COFINS retidos (Lei 10.833/2003, art. 30) entram na conta da CSRF; a tela pede só CSRF, IRRF, ISS e INSS. Cada imposto continua numa linha com o nome no histórico.
+- Setor (centro de custo) editável: por fornecedor (todas as notas) e por nota, escolhido na lista dos setores do relatório. Ordem: nota > fornecedor > MV. O MV continua visível embaixo.

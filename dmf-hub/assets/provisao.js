@@ -22,7 +22,7 @@
   const A = () => '/api/v22/company/' + enc(S.cid) + '/sped-provisao';
   const conta = code => (S.base?.contas || []).find(x => x.code === code);
   const nomeConta = code => { if (!code) return ''; const c = conta(code); return c ? c.description : '⚠ conta não encontrada no plano'; };
-  const campoConta = (id, rot, val, ph) => `<label class="fld">${rot}<input id="${id}" list="contas" value="${esc(val || '')}" placeholder="${esc(ph || 'Código ou nome')}" data-conta><span class="nm">${esc(nomeConta(val))}</span></label>`;
+  const campoConta = (id, rot, val, ph) => `<label class="fld">${rot}<input id="${id}" data-conta value="${esc(val || '')}" placeholder="${esc(ph || 'Código ou nome')}" data-conta><span class="nm">${esc(nomeConta(val))}</span></label>`;
   const seg = (id, opts, val) => `<div class="seg" id="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${v === val}">${t}</button>`).join('')}</div>`;
   const segVal = id => ($(id)?.querySelector('[aria-pressed="true"]') || {}).dataset?.v || '';
   function ligarSeg(root) {
@@ -132,7 +132,7 @@
       <div class="card"><h3>Conta por participante <span class="muted">opcional: vazio usa a conta padrão</span></h3>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Participante</th><th>CNPJ/CPF</th><th>Operação</th><th class="n">Docs</th><th class="n">Valor</th><th>Conta</th></tr></thead><tbody>
       ${r.participantes.map(f => `<tr><td>${esc(f.nome)}</td><td>${esc(cnpjFmt(f.cnpj))}</td><td>${f.op === 'E' ? 'Entrada' : f.op === 'S' ? 'Saída' : 'Ambas'}</td><td class="n">${f.docs}</td><td class="n">${esc(f.valor)}</td>
-        <td><input class="pcta" data-cnpj="${esc(f.cnpj)}" list="contas" value="${esc(parts[f.cnpj] || '')}"></td></tr>`).join('')}</tbody></table></div>
+        <td><input class="pcta" data-cnpj="${esc(f.cnpj)}" data-conta value="${esc(parts[f.cnpj] || '')}"></td></tr>`).join('')}</tbody></table></div>
       <div class="bar"><button type="button" class="btn ghost" id="sPart">Salvar contas por participante</button></div></div>`;
     ligarSeg(d);
     $('cSep').addEventListener('change', () => d.querySelectorAll('.sep').forEach(e => { e.hidden = !$('cSep').checked; }));

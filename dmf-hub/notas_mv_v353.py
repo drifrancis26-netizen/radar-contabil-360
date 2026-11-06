@@ -58,6 +58,12 @@ def _imposto(nome):
     return 'OUTROS'
 
 
+# PIS e COFINS retidos sobre serviço (Lei 10.833/2003, art. 30) são a mesma retenção da CSRF (PIS/COFINS/CSLL, 4,65%):
+# na contabilidade ficam na mesma conta a recolher. Na Domínio só se informam quatro contas: CSRF, IRRF, ISS e INSS.
+CONTA_DO_IMPOSTO = {'PIS': 'CSRF', 'COFINS': 'CSRF', 'CSRF': 'CSRF', 'IRRF': 'IRRF', 'ISS': 'ISS', 'INSS': 'INSS', 'OUTROS': 'OUTROS'}
+CAMPOS_IMPOSTO = ('CSRF', 'IRRF', 'ISS', 'INSS')
+
+
 _CAMPO = re.compile(r'(?<=[^\d])\s?(?=\d{1,4}-[A-ZÀ-Ü(])')
 
 
@@ -187,13 +193,15 @@ def lancamentos(n, regra, impostos_cfg):
         return None, 'Falta a conta do fornecedor'
     hist = historico(n)
     linhas = []
-    for r in n['rateio']:
+    rateio = [{'setor': regra['setor'], 'valor': n['total']}] if (regra or {}).get('setor') else n['rateio']   # setor escolhido: a nota inteira
+    for r in rateio:
         linhas.append({'lado': 'D', 'conta': deb, 'valor': r['valor'], 'cc': r['setor'], 'hist': hist})
     linhas.append({'lado': 'C', 'conta': cred, 'valor': n['liquido'], 'cc': '', 'hist': hist})
     for i in n['impostos']:
-        c = (impostos_cfg or {}).get(i['tipo'], '')
+        k = CONTA_DO_IMPOSTO.get(i['tipo'], 'OUTROS')
+        c = (impostos_cfg or {}).get(k, '')
         if not c:
-            return None, f'Falta a conta de {i["tipo"]} a recolher'
+            return None, f'Falta a conta de {k} a recolher' + (f' ({i["tipo"]} entra na CSRF)' if k != i['tipo'] else '')
         linhas.append({'lado': 'C', 'conta': c, 'valor': i['valor'], 'cc': '', 'hist': (f'{i["nome"]}' + ('' if 'RETID' in i['nome'].upper() else ' RETIDO') + f' - {hist}')[:200]})
     if n['devolucao']:
         for l in linhas:
@@ -256,6 +264,8 @@ def _tabelas(db):
                'em TEXT, PRIMARY KEY(company_id, fornecedor_cod))')
     db.execute('CREATE TABLE IF NOT EXISTS notas_mv_excecoes_v353 (company_id TEXT, chave TEXT, debito TEXT, em TEXT, PRIMARY KEY(company_id, chave))')
     db.execute('CREATE TABLE IF NOT EXISTS notas_mv_cfg_v353 (company_id TEXT PRIMARY KEY, impostos TEXT)')
+    db.execute('CREATE TABLE IF NOT EXISTS notas_mv_setor_v355 (company_id TEXT, escopo TEXT, chave TEXT, setor TEXT, em TEXT, '
+               'PRIMARY KEY(company_id, escopo, chave))')   # escopo 'forn' (todas as notas do fornecedor) ou 'nota'
     db.execute('CREATE TABLE IF NOT EXISTS notas_mv_exportados_v353 (company_id TEXT, chave TEXT, em TEXT, PRIMARY KEY(company_id, chave))')
 
 
@@ -290,6 +300,11 @@ def _estado(db, cid, sha):
     regras = {f: {'debito': d, 'credito': c} for f, d, c in db.execute(
         'SELECT fornecedor_cod,debito,credito FROM notas_mv_regras_v353 WHERE company_id=?', (cid,))}
     exc = dict(db.execute('SELECT chave,debito FROM notas_mv_excecoes_v353 WHERE company_id=?', (cid,)))
+    for esc_, ch, st in db.execute('SELECT escopo,chave,setor FROM notas_mv_setor_v355 WHERE company_id=?', (cid,)):
+        if esc_ == 'forn':
+            regras.setdefault(ch, {'debito': '', 'credito': ''})['setor'] = st
+        else:
+            exc['setor:' + ch] = st
     cfg = db.execute('SELECT impostos FROM notas_mv_cfg_v353 WHERE company_id=?', (cid,)).fetchone()
     imp = json.loads(cfg[0]) if cfg else {}
     exp = dict(db.execute('SELECT chave,em FROM notas_mv_exportados_v353 WHERE company_id=?', (cid,)))
@@ -300,6 +315,8 @@ def _regra_da_nota(n, regras, exc):
     r = dict(regras.get(n['fornecedor_cod']) or {})
     if exc.get(n['chave']):
         r['debito'] = exc[n['chave']]
+    if exc.get('setor:' + n['chave']):
+        r['setor'] = exc['setor:' + n['chave']]          # setor só desta nota vence o do fornecedor
     return r
 
 
@@ -318,7 +335,8 @@ def resumo(lido, notas, regras, exc, imp, exp, plano):
         n['_ok'], n['_motivo'] = bool(ls), motivo
         if not ls:
             f['revisar'] += 1
-    tipos_imp = sorted({i['tipo'] for n in notas for i in n['impostos']})
+    usados = {CONTA_DO_IMPOSTO.get(i['tipo'], 'OUTROS') for n in notas for i in n['impostos']}
+    tipos_imp = list(CAMPOS_IMPOSTO) + (['OUTROS'] if 'OUTROS' in usados else [])
     lista = sorted(forn.values(), key=lambda f: (-(f['revisar'] > 0), -f['total']))
     for f in lista:
         f['total'] = _br(f['total']); f['tipos'] = sorted(f['tipos'])
@@ -336,7 +354,7 @@ def _nota_json(n, exp, regras, exc, imp):
             'total': _br(n['total']), 'liquido': _br(n['liquido']), 'descricao': n['descricao'], 'devolucao': n['devolucao'],
             'impostos': [{'nome': i['nome'], 'tipo': i['tipo'], 'valor': _br(i['valor'])} for i in n['impostos']],
             'rateio': [{'setor': r['setor'], 'setor_nome': r['setor_nome'], 'valor': _br(r['valor'])} for r in n['rateio']],
-            'excecao': exc.get(n['chave'], ''), 'problemas': n['problemas'], 'avisos': n.get('avisos', []),
+            'excecao': exc.get(n['chave'], ''), 'setor_escolhido': exc.get('setor:' + n['chave'], ''), 'problemas': n['problemas'], 'avisos': n.get('avisos', []),
             'motivo': motivo, 'exportada': exp.get(n['chave'], ''), 'pagina': n['pagina'],
             'linhas': [{'lado': l['lado'], 'conta': l['conta'], 'valor': _br(l['valor']), 'cc': l['cc'], 'hist': l['hist']} for l in (ls or [])]}
 
@@ -411,8 +429,25 @@ def rota_fornecedor(company_id: str, sha: str, cod: str, req: Request):
         if m and m[1] in plano and plano[m[1]].get('analytical') and plano[m[1]]['description'][:12].upper() == m[2][:12].upper():
             sug.append({'code': m[1], 'description': plano[m[1]]['description']})
     return {'cod': cod, 'nome': ns[0]['fornecedor'], 'regra': regras.get(cod) or {}, 'natureza_mv': sorted({n['natureza_mv'] for n in ns}),
-            'sugestao_credito': sug[0] if len(sug) == 1 else None,
+            'sugestao_credito': sug[0] if len(sug) == 1 else None, 'setores': _setores(notas),
             'notas': [_nota_json(n, exp, regras, exc, imp) for n in ns]}
+
+
+def _setores(notas):
+    """Setores que aparecem no relatório (código → nome mais completo), para escolher outro setor."""
+    out = {}
+    for n in notas:
+        for r in n['rateio']:
+            if r['setor'] and len(r['setor_nome']) > len(out.get(r['setor'], '')):
+                out[r['setor']] = r['setor_nome']
+    return [{'code': k, 'nome': v} for k, v in sorted(out.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 0)]
+
+
+def _setor_ok(v):
+    v = str(v or '').strip()
+    if v and not re.fullmatch(r'\d{1,9}', v):
+        raise HTTPException(422, 'Setor: informe o código numérico do centro de custo')
+    return v
 
 
 def _conta_ok(db, cid, c):
@@ -437,6 +472,12 @@ async def rota_regra(company_id: str, req: Request):
     with _db() as db:
         _tabelas(db)
         deb, cre = _conta_ok(db, cid, o.get('debito')), _conta_ok(db, cid, o.get('credito'))
+        if 'setor' in o:
+            st = _setor_ok(o.get('setor'))
+            if st:
+                db.execute('INSERT OR REPLACE INTO notas_mv_setor_v355 VALUES (?,?,?,?,?)', (cid, 'forn', cod, st, _agora()))
+            else:
+                db.execute("DELETE FROM notas_mv_setor_v355 WHERE company_id=? AND escopo='forn' AND chave=?", (cid, cod))
         if not deb and not cre:
             db.execute('DELETE FROM notas_mv_regras_v353 WHERE company_id=? AND fornecedor_cod=?', (cid, cod))
         else:
@@ -451,6 +492,14 @@ async def rota_excecao(company_id: str, req: Request):
     ch = str(o.get('chave') or '')
     with _db() as db:
         _tabelas(db)
+        if 'setor' in o:
+            st = _setor_ok(o.get('setor'))
+            if st:
+                db.execute('INSERT OR REPLACE INTO notas_mv_setor_v355 VALUES (?,?,?,?,?)', (cid, 'nota', ch, st, _agora()))
+            else:
+                db.execute("DELETE FROM notas_mv_setor_v355 WHERE company_id=? AND escopo='nota' AND chave=?", (cid, ch))
+            if 'debito' not in o:
+                return {'saved': True}
         deb = _conta_ok(db, cid, o.get('debito'))
         if deb:
             db.execute('INSERT OR REPLACE INTO notas_mv_excecoes_v353 VALUES (?,?,?,?)', (cid, ch, deb, _agora()))
@@ -465,7 +514,7 @@ async def rota_impostos(company_id: str, req: Request):
     o = await req.json()
     with _db() as db:
         _tabelas(db)
-        imp = {k: _conta_ok(db, cid, v) for k, v in (o.get('impostos') or {}).items() if k in ('ISS', 'IRRF', 'CSRF', 'PIS', 'COFINS', 'INSS', 'OUTROS')}
+        imp = {k: _conta_ok(db, cid, v) for k, v in (o.get('impostos') or {}).items() if k in CAMPOS_IMPOSTO + ('OUTROS',)}
         db.execute('INSERT OR REPLACE INTO notas_mv_cfg_v353 VALUES (?,?)', (cid, json.dumps({k: v for k, v in imp.items() if v})))
     return {'saved': True}
 

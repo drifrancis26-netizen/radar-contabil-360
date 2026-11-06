@@ -20,9 +20,10 @@
   }
   const A = () => '/api/v22/company/' + enc(S.cid) + '/notas-mv';
   const nomeConta = c => { if (!c) return ''; const x = S.contas.find(k => k.code === c); return x ? x.description : '⚠ conta não encontrada no plano'; };
-  const campo = (id, rot, val, dica) => `<label class="fld">${rot}<input id="${id}" list="contas" value="${esc(val || '')}" placeholder="Código ou nome" data-conta><span class="nm">${esc(nomeConta(val) || dica || '')}</span></label>`;
+  const campo = (id, rot, val, dica) => `<label class="fld">${rot}<input id="${id}" data-conta value="${esc(val || '')}" placeholder="Código ou nome" data-conta><span class="nm">${esc(nomeConta(val) || dica || '')}</span></label>`;
   const ligarNomes = root => root.querySelectorAll('input[data-conta]').forEach(i => i.addEventListener('change', () => { const n = i.parentElement.querySelector('.nm'); if (n) n.textContent = nomeConta(i.value.trim()); }));
-  const IMP = { ISS: 'ISS retido a recolher', IRRF: 'IRRF retido a recolher', CSRF: 'CSRF (PIS/COFINS/CSLL) retido a recolher', PIS: 'PIS retido a recolher', COFINS: 'COFINS retido a recolher', INSS: 'INSS retido a recolher', OUTROS: 'Outras retenções' };
+  const setorOpts = (lst, val, vazio) => `<option value="">${esc(vazio)}</option>` + (lst || []).map(x => `<option value="${esc(x.code)}"${x.code === val ? ' selected' : ''}>${esc(x.code)} · ${esc(x.nome)}</option>`).join('');
+  const IMP = { CSRF: 'CSRF retida a recolher (PIS, COFINS e CSLL)', IRRF: 'IRRF retido a recolher', ISS: 'ISS retido a recolher', INSS: 'INSS retido a recolher', OUTROS: 'Outras retenções' };
 
   // ------------------------------------------------------------ modo (SPED x MV)
   function modo(m) {
@@ -85,7 +86,7 @@
   function detImp(d) {
     const r = S.res;
     const tipos = r.impostos_tipos.length ? r.impostos_tipos : [];
-    d.innerHTML = `<div class="card"><h2>Contas das retenções</h2><p class="sub">Impostos retidos nas notas deste relatório: crédito na conta a recolher (uma por imposto). Ficam guardadas para os próximos meses.</p>
+    d.innerHTML = `<div class="card"><h2>Contas das retenções</h2><p class="sub">Crédito dos impostos retidos nas notas. PIS e COFINS retidos entram na CSRF (mesma retenção, Lei 10.833/2003, art. 30). Ficam guardadas para os próximos meses.</p>
       ${tipos.length ? `<div class="form">${tipos.map(t => campo('imp' + t, IMP[t] || t, r.impostos[t])).join('')}</div>
       <div class="bar"><button type="button" class="btn primary" id="sImp">Salvar contas das retenções</button></div>` : '<p class="aviso">Nenhuma nota deste relatório tem retenção.</p>'}</div>`;
     ligarNomes(d);
@@ -100,15 +101,17 @@
     const ok = f.notas.filter(n => n.linhas.length).length;
     d.innerHTML = `<div class="card"><h2>${esc(f.nome)}</h2><p class="sub">Código ${esc(f.cod)} no MV · natureza no MV: ${esc(f.natureza_mv.join(' / ') || '—')} (só informativo: a conta do MV não é usada)</p>
       <div class="form">${campo('fDeb', 'Conta de débito (despesa, estoque, imobilizado…)', rg.debito, 'Vale para todas as notas deste fornecedor')}
-        ${campo('fCred', 'Conta do fornecedor na Domínio (crédito)', rg.credito, 'Crédito pelo valor líquido')}</div>
+        ${campo('fCred', 'Conta do fornecedor na Domínio (crédito)', rg.credito, 'Crédito pelo valor líquido')}
+        <label class="fld">Setor (centro de custo)<select id="fSetor">${setorOpts(f.setores, rg.setor, 'Do MV: cada nota com o seu setor')}</select><span class="nm">Escolha um setor para levar todas as notas deste fornecedor para ele.</span></label></div>
       ${f.sugestao_credito && f.sugestao_credito.code !== rg.credito ? `<p class="aviso">A natureza do MV tem o mesmo código de uma conta do plano: <b>${esc(f.sugestao_credito.code)} · ${esc(f.sugestao_credito.description)}</b>. <button type="button" class="lnk" id="usaSug">Usar como conta do fornecedor</button></p>` : ''}
       <div class="bar"><button type="button" class="btn primary" id="sForn">Salvar para este fornecedor</button><span class="muted">Guardado: nos próximos relatórios, as notas deste fornecedor já vêm classificadas.</span></div></div>
       <div class="card"><h3>Notas <span class="muted">${ok} de ${f.notas.length} prontas</span></h3>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Emissão</th><th>NF</th><th>Setor (centro de custo)</th><th class="n">Total</th><th class="n">Líquido</th><th>Retenções</th><th>Débito só desta nota</th><th>Situação</th></tr></thead><tbody>
       ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}</span></td>
-        <td>${n.rateio.map(r => `${esc(r.setor || '—')} ${esc(r.setor_nome)}${n.rateio.length > 1 ? ' · ' + esc(r.valor) : ''}`).join('<br>')}</td>
+        <td><select class="nset" data-ch="${esc(n.chave)}" aria-label="Setor desta nota">${setorOpts(f.setores, n.setor_escolhido, rg.setor ? 'Do fornecedor: ' + rg.setor : 'Do MV')}</select>
+          <span class="s">MV: ${n.rateio.map(r => `${esc(r.setor || '—')} ${esc(r.setor_nome)}${n.rateio.length > 1 ? ' · ' + esc(r.valor) : ''}`).join(' / ')}</span></td>
         <td class="n">${esc(n.total)}</td><td class="n">${esc(n.liquido)}</td><td>${n.impostos.map(i => `${esc(i.tipo)} ${esc(i.valor)}`).join('<br>') || '—'}</td>
-        <td><input class="exc" list="contas" data-ch="${esc(n.chave)}" value="${esc(n.excecao)}" placeholder="${esc(rg.debito || '')}" aria-label="Débito só desta nota"></td>
+        <td><input class="exc" data-conta data-ch="${esc(n.chave)}" value="${esc(n.excecao)}" placeholder="${esc(rg.debito || '')}" aria-label="Débito só desta nota"></td>
         <td>${n.linhas.length ? `<span class="ok">Pronta</span>${n.exportada ? '<span class="s">já foi para a Domínio</span>' : ''}` : `<span class="no">${esc(n.motivo)}</span>`}
           ${(n.avisos || []).map(a => `<span class="s">${esc(a)}</span>`).join('')}
           ${n.linhas.length ? `<button type="button" class="lnk" data-ver="${esc(n.chave)}">ver lançamento</button><ul class="mv-lin" hidden data-l="${esc(n.chave)}">${n.linhas.map(l => `<li><span>${l.lado}</span> ${esc(l.conta)} · ${esc(l.valor)}${l.cc ? ' · CC ' + esc(l.cc) : ''}</li>`).join('')}<li>${esc(n.linhas[0].hist)}</li></ul>` : ''}</td></tr>`).join('')}
@@ -116,7 +119,7 @@
     ligarNomes(d);
     const us = $('usaSug'); if (us) us.addEventListener('click', () => { $('fCred').value = f.sugestao_credito.code; $('fCred').dispatchEvent(new Event('change')); $('fCred').focus(); });
     $('sForn').addEventListener('click', async () => {
-      try { await api(A() + '/regra', { method: 'POST', json: { fornecedor_cod: f.cod, debito: $('fDeb').value.trim(), credito: $('fCred').value.trim() } });
+      try { await api(A() + '/regra', { method: 'POST', json: { fornecedor_cod: f.cod, debito: $('fDeb').value.trim(), credito: $('fCred').value.trim(), setor: $('fSetor').value } });
         toast('Contas do fornecedor salvas.'); await abrir(S.sha, true);
         const prox = S.res.fornecedores.find(x => x.revisar && x.cod !== f.cod && !(x.regra.debito && x.regra.credito));
         if (prox) { S.sel = prox.cod; lista(); detalhe(); toast(`Salvo. Próximo sem classificação: ${prox.nome}.`); }
@@ -126,7 +129,11 @@
       try { await api(A() + '/excecao', { method: 'POST', json: { chave: i.dataset.ch, debito: i.value.trim() } }); toast(i.value.trim() ? 'Débito desta nota salvo.' : 'Nota volta a usar a conta do fornecedor.'); await abrir(S.sha, true); }
       catch (e) { toast(e.message, true); }
     }));
-    d.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => { const u = d.querySelector(`[data-l="${CSS.escape(b.dataset.ver)}"]`); u.hidden = !u.hidden; }));
+    d.querySelectorAll('select.nset').forEach(sl => sl.addEventListener('change', async () => {
+      try { await api(A() + '/excecao', { method: 'POST', json: { chave: sl.dataset.ch, setor: sl.value } }); toast(sl.value ? `Setor ${sl.value} só nesta nota.` : 'Nota volta ao setor padrão.'); await abrir(S.sha, true); }
+      catch (e) { toast(e.message, true); }
+    }));
+        d.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => { const u = d.querySelector(`[data-l="${CSS.escape(b.dataset.ver)}"]`); u.hidden = !u.hidden; }));
   }
 
   // ------------------------------------------------------------ importar e gerar
