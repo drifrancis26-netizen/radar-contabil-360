@@ -668,3 +668,5 @@ from hospital_v330 import router as _hospital_router   # v3.0.30 (hospital): con
 app.include_router(_hospital_router)
 from diario_titulos_v339 import router as _diario_router   # v3.0.39: Diário de Títulos (complementa históricos)
 app.include_router(_diario_router)
+from notas_mv_v353 import router as _notas_mv_router   # v3.0.53: notas de entrada do SoulMV → planilha da Domínio
+app.include_router(_notas_mv_router)

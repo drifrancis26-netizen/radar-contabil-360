@@ -127,7 +127,7 @@ window.SV_AJUDA = {
     ]
   },
   provisao: {
-    titulo: 'Provisões do SPED Fiscal',
+    titulo: 'Provisões (SPED Fiscal e notas de entrada do MV)',
     serve: 'Para quando o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal: lê o **SPED Fiscal (.txt)** e gera os lançamentos de **entradas, saídas e ICMS** no TXT da Domínio.',
     passos: [
       'Clique em **Importar SPED (.txt)**. O recibo **.REC** não serve: ele não traz as notas.',

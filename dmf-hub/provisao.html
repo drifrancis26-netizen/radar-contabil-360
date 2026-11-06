@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Provisões do SPED Fiscal · Saldovera</title>
+<title>Provisões · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
 <meta name="color-scheme" content="light">
@@ -16,7 +16,8 @@
 <script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
 <div class="page">
   <header class="topline">
-    <h1 class="tl">Provisões do SPED Fiscal</h1>
+    <h1 class="tl">Provisões</h1>
+    <div class="seg pv-modo" id="pvModo" role="group" aria-label="Origem das notas"><button type="button" data-v="sped" aria-pressed="true">SPED Fiscal</button><button type="button" data-v="mv" aria-pressed="false">Notas de entrada (MV)</button></div>
     <select id="selArq" aria-label="SPED importado" hidden></select>
     <div class="top-actions">
       <label class="btn ghost">Importar SPED (.txt)<input type="file" id="fSped" accept=".txt" hidden></label>
@@ -46,8 +47,44 @@
 
   <footer class="pv-foot" id="foot" hidden></footer>
 </div>
+<section id="mvArea" hidden>
+  <div class="mv-top">
+    <select id="mvArq" aria-label="Relatório do MV importado" hidden></select>
+    <div class="top-actions">
+      <label class="btn ghost">Importar relatório do MV (.pdf)<input type="file" id="mvFile" accept=".pdf" hidden></label>
+      <button type="button" class="btn primary" id="mvGerar" hidden>Gerar planilha da Domínio</button>
+    </div>
+  </div>
+  <section class="pv-vazio" id="mvVazio">
+    <h2>Notas de entrada do SoulMV viram lançamentos na Domínio</h2>
+    <p>Importe o <b>Relatório de Nota de Entrada</b> do MV (PDF, uma nota por página). A conta contábil do MV é ignorada:
+      você classifica cada fornecedor aqui (conta de débito e conta do fornecedor) e o Saldovera guarda para os próximos meses.</p>
+    <ul>
+      <li><b>Débito</b> na conta que você escolher, pelo valor total, com o <b>setor do rateio</b> no centro de custo.</li>
+      <li><b>Crédito</b> na conta do fornecedor pelo líquido e nas contas de impostos retidos (ISS, IRRF, CSRF, PIS, COFINS, INSS).</li>
+      <li><b>Devolução</b> entra invertida. Data = emissão da nota. A planilha segue o modelo de importação da Domínio.</li>
+    </ul>
+    <p class="muted">Cada nota é conferida (total, líquido + retenções, rateio). Nota que não fecha fica para revisar e não vai para o arquivo.</p>
+  </section>
+  <div class="pv-kpis" id="mvKpis" hidden></div>
+  <div class="pv-work" id="mvWork" hidden>
+    <nav class="pv-lista" id="mvLista" aria-label="Fornecedores"></nav>
+    <section class="pv-det" id="mvDet" aria-live="polite"></section>
+  </div>
+</section>
+<dialog id="mvDlg" class="dialog" aria-labelledby="mvDlgT">
+  <form method="dialog" id="mvDlgF">
+    <h2 id="mvDlgT">Planilha da Domínio</h2>
+    <p class="small muted">Entram as notas com data de emissão no período. Nota que já foi para a Domínio não entra de novo.</p>
+    <div class="exp-datas"><label>De <input type="date" id="mvIni" required></label><label>até <input type="date" id="mvFim" required></label></div>
+    <label class="chk"><input type="checkbox" id="mvRep"> Gerar de novo tudo do período (só se excluiu a importação anterior na Domínio)</label>
+    <p id="mvDlgE" class="err small" hidden></p>
+    <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary">Gerar planilha</button></div>
+  </form>
+</dialog>
 <datalist id="contas"></datalist>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/provisao.js"></script>
+<script src="/assets/provisao_mv.js"></script>
 </body>
 </html>

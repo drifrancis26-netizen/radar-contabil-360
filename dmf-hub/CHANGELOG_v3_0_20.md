@@ -205,3 +205,10 @@ e esses arquivos não estão no Git.
 
 ## v3.0.52 — modo só financeiro com a Observação no histórico
 - A linha do modo só financeiro passa a ter a Observação do lançamento primeiro (Raffinato: "CEASA", "EXTRA RETAGUARDA", "TRANSPORTE PEDRO") e a pessoa do título depois, exceto quando é a própria empresa. Refeito a cada cálculo, então vale também para os modos só financeiro já criados. Cofre 01/2026 do Rancho do Cupim Lauro: de "RANCHO DO CUPIM LAURO DE FREITAS" em quase tudo para 95 naturezas distintas.
+
+## v3.0.53 — Provisões › Notas de entrada (MV)
+- Nova aba em Provisões: "Relatório de Nota de Entrada" do SoulMV (PDF, uma nota por página) vira a planilha de importação de lançamentos da Domínio (modelo do escritório: Data, Débito, Crédito, Valor, Cód. Histórico, Complemento, Inicia Lote, Matriz/Filial, Centro de Custo Débito/Crédito).
+- Conta contábil do MV ignorada. Classificação por fornecedor (débito e conta do fornecedor), guardada para os próximos meses; exceção de débito por nota; sugestão (um clique) quando o código da natureza do MV é uma conta do plano.
+- Setor do rateio = centro de custo (o MV junta as colunas do rateio sem espaço; o setor é o último campo "número-NOME"). Retenções (ISS, IRRF, CSRF, PIS, COFINS, INSS) a crédito em contas a recolher, uma por imposto. Devolução invertida. Data = emissão; período escolhido ao gerar e nota já exportada não vai de novo.
+- Provas por nota: original + acréscimo − desconto = total; líquido + retenções = total; rateio = total (rateio repetido do MV tratado). Nota que não fecha, repetida no relatório ou com conta não analítica fica para revisar.
+- Rede Longevus (524 notas, 07–11/2026): 523 prontas depois de classificar, 1 repetida no relatório; débitos = créditos = R$ 2.147.961,84.

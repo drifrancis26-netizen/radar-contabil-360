@@ -50,7 +50,7 @@
   document.addEventListener('focusin', e => { const a = e.target.closest && e.target.closest('a[href]'); if (a) prefetch(a); });
   // ---------------------------------------------------------------- continuar de onde parou (por empresa, neste computador)
   const NOMES = { conciliar: 'Conciliação', radar: 'Radar 360', razao: 'Razão', demonstrativos: 'Demonstrativos', apuracao: 'Apuração',
-    fiscal: 'Fiscal × Contábil', provisao: 'Provisões do SPED', ecd: 'ECD', agentes: 'Agentes' };
+    fiscal: 'Fiscal × Contábil', provisao: 'Provisões', ecd: 'ECD', agentes: 'Agentes' };
   const KEY = 'sv.recentes';
   const ler = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; } };
   const cid = new URLSearchParams(location.search).get('c') || '';
