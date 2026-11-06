@@ -194,3 +194,7 @@ e esses arquivos não estão no Git.
 - Exportar: escolhe o período (padrão: o mês com mais lançamentos do extrato). Extrato de 02/02 a 31/03 gera fevereiro (343) e, à parte, março (23). Cada lançamento exportado fica registrado por conta + data + valor + histórico do banco (`motor_exportados_v349`), então o mesmo movimento vindo em outro extrato (ex.: o de março que repete o fim de fevereiro) não vai de novo; "Gerar de novo tudo do período" refaz se a importação foi excluída na Domínio. Nome do arquivo pelo período.
 - Analista (Radar/Demonstrativos), sugestão da Emile: confere imobilizado e intangível no balancete — sem conta de depreciação/amortização, nada creditado no período (alerta) ou contas redutoras paradas (observar).
 - Saudação ao entrar: "Bom dia/Boa tarde/Boa noite, <nome>!" com frase curta, uma vez após o login (online) ou no primeiro acesso do dia (local). Some em 5 s, respeita "reduzir movimento".
+
+## v3.0.50 — Conta Financeira do caixa físico (Conta Cofre)
+- Leitor Raffinato: a continuação da Observação pode citar um valor ("Quebra de caixa no valor de R$ -0,02"); é aceita quando todo o texto fica antes da coluna Entrada e há lançamento aberto. Valor nas colunas de movimento/saldo continua bloqueando.
+- Conferido com a CONTA FINANCEIRA - COFRE 02.26 do Rancho do Cupim Lauro: 356 lançamentos, resumo conferido (29.623,41 → 37.201,91). Em uma cópia da base: conta "COFRE (CAIXA FÍSICO)" com código 5, modo só financeiro, transferências Safra/CEF ↔ Cofre na 1212.

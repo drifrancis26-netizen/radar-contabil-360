@@ -64,3 +64,19 @@ def test_resumo_errado_de_uma_conta_bloqueia():
     ruim = [SECOES[0], ('Safra', '10,00', SECOES[1][2], ('31,00', '0,00', '31,00', '40,00'))]
     with pytest.raises(ValueError, match='conta Safra'):
         R.raffinato(_pdf(ruim))
+
+
+def test_continuacao_da_observacao_com_valor_v350():
+    """Conta Cofre: 'Quebra de caixa no valor de R$ -0,02' na linha de baixo da Observação não é movimento."""
+    sec = [('Conta Cofre', '100,00', [('1', '05/01/2026', 'Fechamento de caixa', '50,00', '', '150,00'),
+                                      ('', '', 'Quebra de caixa R$ -0,02', '', '', '')],
+            ('50,00', '0,00', '50,00', '150,00'))]
+    r = R.raffinato(_pdf(sec))
+    assert len(r['rows']) == 1 and 'Quebra de caixa' in r['rows'][0]['observacao_grupo']
+
+
+def test_valor_na_coluna_de_saldo_continua_bloqueando_v350():
+    sec = [('Conta Cofre', '100,00', [('1', '05/01/2026', 'Fechamento', '50,00', '', '150,00'), ('', '', 'texto', '', '', '9,99')],
+            ('50,00', '0,00', '50,00', '150,00'))]
+    with pytest.raises(ValueError):
+        R.raffinato(_pdf(sec))

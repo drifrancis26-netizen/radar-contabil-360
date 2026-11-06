@@ -216,6 +216,12 @@ def raffinato(raw):
                     if not groups:raise ValueError('Raffinato: título sem lançamento')
                     groups[-1]['titles'].append({'documento':m[1],'vencimento':iso(m[2]),'valor':money(m[3]),'pessoa':m[4],'pagina':pn})
                     continue
+                # v3.0.50: continuação da Observação pode citar um valor ("Quebra de caixa no valor de R$ 0,02"); só é
+                #   aceita se TODO o texto está antes da coluna Entrada (não é valor de movimento) e há lançamento aberto
+                if groups and not t.startswith('Nº Título:') and ws and max(w['x1'] for w in ws) < edges[0][1]:
+                    if groups[-1]['titles']:groups[-1]['titles'][-1]['pessoa']+=' '+t
+                    else:groups[-1]['desc']+=' '+t
+                    continue
                 if re.search(MONEY,t) or t.startswith('Nº Título:'):
                     raise ValueError(f'Raffinato: linha monetária não interpretada na página {pn}: {t[:80]}')
                 if groups:
