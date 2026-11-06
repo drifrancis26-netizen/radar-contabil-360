@@ -74,3 +74,14 @@ def test_devolucao_invertida():
     ws = openpyxl.load_workbook(io.BytesIO(N.planilha([(n, ls)]))).active
     r = list(ws.iter_rows(min_row=2, values_only=True))[0]
     assert (r[1], r[2], r[9]) == (109, 339, 36) and N.historico(n).startswith('DEVOLUÇÃO NF 8534')
+
+
+def test_csv_separado_por_virgula():
+    import csv
+    n = _n()
+    ls, _ = N.lancamentos(n, {'debito': '339', 'credito': '109'}, {'ISS': '700'})
+    raw = N.planilha_csv([(n, ls)])
+    rows = list(csv.reader(io.StringIO(raw.decode('cp1252'))))
+    assert rows[0][0] == 'Data' and len(rows[0]) == 10
+    assert rows[1] == ['01/09/2026', '', '109', '16939,45', '', 'NF 8534 DMF SERVICOS LTDA', '225', '', '', '']
+    assert b'"16939,45"' in raw and rows[3][1] == '339' and rows[3][8] == '36'

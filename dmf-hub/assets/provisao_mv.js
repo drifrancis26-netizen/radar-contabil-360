@@ -149,13 +149,13 @@
     const ini = $('mvIni').value, fim = $('mvFim').value;
     if (!ini || !fim || fim < ini) { $('mvDlgE').textContent = 'Informe o período.'; $('mvDlgE').hidden = false; return; }
     try {
-      const r = await fetch(A() + '/' + S.sha + `/dominio.xlsx?inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}`, { credentials: 'same-origin', cache: 'no-store' });
+      const r = await fetch(A() + '/' + S.sha + `/dominio.csv?inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) { const b = await r.json().catch(() => ({})); $('mvDlgE').textContent = b.detail || 'Não foi possível gerar.'; $('mvDlgE').hidden = false; return; }
-      const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'notas.xlsx';
+      const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'notas.csv';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
       $('mvDlg').close();
       const ja = +r.headers.get('x-dmf-ja-exportados');
-      toast(`Planilha gerada: ${plur(r.headers.get('x-dmf-notas'), 'nota', 'notas')}, ${plur(r.headers.get('x-dmf-linhas'), 'linha', 'linhas')}.${ja ? ` ${plur(ja, 'nota que já tinha ido ficou fora', 'notas que já tinham ido ficaram fora')}.` : ''}`);
+      toast(`Arquivo CSV gerado: ${plur(r.headers.get('x-dmf-notas'), 'nota', 'notas')}, ${plur(r.headers.get('x-dmf-linhas'), 'linha', 'linhas')}.${ja ? ` ${plur(ja, 'nota que já tinha ido ficou fora', 'notas que já tinham ido ficaram fora')}.` : ''}`);
       await abrir(S.sha, true);
     } catch (e) { $('mvDlgE').textContent = e.message; $('mvDlgE').hidden = false; }
   });

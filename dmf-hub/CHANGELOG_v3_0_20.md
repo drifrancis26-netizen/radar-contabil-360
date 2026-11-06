@@ -212,3 +212,6 @@ e esses arquivos não estão no Git.
 - Setor do rateio = centro de custo (o MV junta as colunas do rateio sem espaço; o setor é o último campo "número-NOME"). Retenções (ISS, IRRF, CSRF, PIS, COFINS, INSS) a crédito em contas a recolher, uma por imposto. Devolução invertida. Data = emissão; período escolhido ao gerar e nota já exportada não vai de novo.
 - Provas por nota: original + acréscimo − desconto = total; líquido + retenções = total; rateio = total (rateio repetido do MV tratado). Nota que não fecha, repetida no relatório ou com conta não analítica fica para revisar.
 - Rede Longevus (524 notas, 07–11/2026): 523 prontas depois de classificar, 1 repetida no relatório; débitos = créditos = R$ 2.147.961,84.
+
+## v3.0.54 — notas do MV em CSV
+- O arquivo das notas de entrada do MV sai em CSV separado por vírgula (cabeçalho do modelo, data dd/mm/aaaa, valor com vírgula decimal entre aspas, codificação Windows/ANSI). A planilha .xlsx continua disponível pela rota antiga.

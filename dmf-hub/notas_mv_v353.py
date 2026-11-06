@@ -202,6 +202,23 @@ def lancamentos(n, regra, impostos_cfg):
     return [l for l in linhas if l['valor']], ''
 
 
+def planilha_csv(notas_linhas):
+    """Mesmas linhas da planilha, em CSV separado por vírgula (para importar na Domínio). Valor com vírgula decimal
+    entre aspas ("17831,00"), data dd/mm/aaaa, codificação Windows (ANSI) com cabeçalho do modelo."""
+    import csv
+    from openpyxl import load_workbook
+    ws = load_workbook(io.BytesIO(planilha(notas_linhas))).active
+    out = io.StringIO()
+    w = csv.writer(out, delimiter=',', quotechar='"', quoting=csv.QUOTE_MINIMAL, lineterminator='\r\n')
+    for i, row in enumerate(ws.iter_rows(values_only=True)):
+        if i == 0:
+            w.writerow(row); continue
+        dt, deb, cre, val, ch, hist, lote, mf, ccd, ccc = row
+        w.writerow([dt.strftime('%d/%m/%Y'), deb or '', cre or '', f'{Decimal(str(val)):.2f}'.replace('.', ','), ch or '',
+                    re.sub(r'[\r\n]+', ' ', hist or ''), lote or '', mf or '', ccd or '', ccc or ''])
+    return out.getvalue().encode('cp1252', errors='replace')
+
+
 def planilha(notas_linhas):
     """Modelo da Domínio: Data | Cód. Conta Debito | Cód. Conta Credito | Valor | Cód. Histórico | Complemento Histórico |
     Inicia Lote | Código Matriz/Filial | Centro de Custo Débito | Centro de Custo Crédito. Uma partida simples vai numa linha;
@@ -453,8 +470,13 @@ async def rota_impostos(company_id: str, req: Request):
     return {'saved': True}
 
 
+@router.get('/company/{company_id}/notas-mv/{sha}/dominio.csv')
+def rota_csv(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0):
+    return rota_planilha(company_id, sha, req, inicio, fim, repetir, 'csv')
+
+
 @router.get('/company/{company_id}/notas-mv/{sha}/dominio.xlsx')
-def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0):
+def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, formato: str = 'xlsx'):
     cid, _db = _ctx(req, company_id)
     if not (re.fullmatch(r'\d{4}-\d{2}-\d{2}', inicio) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim)) or fim < inicio:
         raise HTTPException(422, 'Informe o período (data inicial e final)')
@@ -479,13 +501,13 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
     if not sel:
         raise HTTPException(409, f'Nenhuma nota de {_br_d(inicio)} a {_br_d(fim)}' + (f' que ainda não tenha ido para a Domínio ({ja} já foram; '
                                  'marque "gerar de novo" se excluiu a importação).' if ja else '.'))
-    body = planilha(sel)
+    body = planilha_csv(sel) if formato == 'csv' else planilha(sel)
     with _db() as db:
         db.executemany('INSERT OR REPLACE INTO notas_mv_exportados_v353 VALUES (?,?,?)', [(cid, n['chave'], _agora()) for n, _ in sel])
     m1, m2 = inicio[:7], fim[:7]
     arq = f'NOTAS_ENTRADA_MV_{m1[5:]}-{m1[:4]}' + ('' if m1 == m2 else f'_a_{m2[5:]}-{m2[:4]}')
-    return Response(body, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                    headers={'Content-Disposition': f'attachment; filename="{arq}.xlsx"', 'X-DMF-Notas': str(len(sel)),
+    return Response(body, media_type='text/csv; charset=windows-1252' if formato == 'csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="{arq}.{"csv" if formato == "csv" else "xlsx"}"', 'X-DMF-Notas': str(len(sel)),
                              'X-DMF-Ja-Exportados': str(ja), 'X-DMF-Linhas': str(planilha.linhas)})
 
 

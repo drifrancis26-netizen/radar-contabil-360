@@ -52,7 +52,7 @@
     <select id="mvArq" aria-label="Relatório do MV importado" hidden></select>
     <div class="top-actions">
       <label class="btn ghost">Importar relatório do MV (.pdf)<input type="file" id="mvFile" accept=".pdf" hidden></label>
-      <button type="button" class="btn primary" id="mvGerar" hidden>Gerar planilha da Domínio</button>
+      <button type="button" class="btn primary" id="mvGerar" hidden>Gerar CSV da Domínio</button>
     </div>
   </div>
   <section class="pv-vazio" id="mvVazio">
@@ -74,12 +74,12 @@
 </section>
 <dialog id="mvDlg" class="dialog" aria-labelledby="mvDlgT">
   <form method="dialog" id="mvDlgF">
-    <h2 id="mvDlgT">Planilha da Domínio</h2>
+    <h2 id="mvDlgT">Arquivo CSV da Domínio</h2>
     <p class="small muted">Entram as notas com data de emissão no período. Nota que já foi para a Domínio não entra de novo.</p>
     <div class="exp-datas"><label>De <input type="date" id="mvIni" required></label><label>até <input type="date" id="mvFim" required></label></div>
     <label class="chk"><input type="checkbox" id="mvRep"> Gerar de novo tudo do período (só se excluiu a importação anterior na Domínio)</label>
     <p id="mvDlgE" class="err small" hidden></p>
-    <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary">Gerar planilha</button></div>
+    <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary">Gerar CSV</button></div>
   </form>
 </dialog>
 <datalist id="contas"></datalist>
