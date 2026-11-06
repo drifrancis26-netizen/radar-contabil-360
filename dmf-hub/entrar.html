@@ -126,6 +126,9 @@
     if (r.codigo) { desafio = r.desafio; mostra('fCodigo'); return; }
     if (r.trocar_senha) { mostra('troca'); return; }
     if (r.configurar_2fa) { await abrir2fa(); return; }
+    // v3.0.49: a próxima tela dá bom dia/boa tarde pelo primeiro nome
+    try { const eu = await fetch('/api/auth/eu', { credentials: 'same-origin', cache: 'no-store' }).then(x => x.ok ? x.json() : {});
+      sessionStorage.setItem('sv.saudar', String(eu.nome || '')); } catch (_) { try { sessionStorage.setItem('sv.saudar', ''); } catch (__) {} }
     location.replace(volta);
   }
   document.querySelectorAll('[data-volta-login]').forEach(b => b.onclick = () => mostra('form'));

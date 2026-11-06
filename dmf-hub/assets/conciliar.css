@@ -654,3 +654,8 @@ table.mini td small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 /* v3.0.48: natureza do título (Diário de Títulos) ao lado do histórico do banco: FOLHA SALARIAL, RESCISÃO, FÉRIAS… */
 .natureza{display:inline-block;margin-left:8px;padding:1px 8px;vertical-align:1px;font-size:var(--fs-xs);font-weight:600;letter-spacing:.02em;
   color:var(--info);background:var(--info-soft);border-radius:var(--r-sm);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v3.0.49: período do arquivo da Domínio */
+.exp-per{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;margin:14px 0 4px}
+.exp-per legend{padding:0 6px;font-weight:600;font-size:var(--fs-sm)}
+.exp-datas{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+.exp-datas label{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm)}

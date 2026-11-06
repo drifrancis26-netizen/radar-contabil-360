@@ -38,6 +38,9 @@
   // v3.0.31: camada de experiência comum (progresso, pré-carregamento, atalho "/")
   if (!window.SVUxCarregando) { window.SVUxCarregando = 1;
     const u = document.createElement('script'); u.src = '/assets/ux.js'; document.head.appendChild(u); }
+  // v3.0.49: saudação ao entrar (bom dia / boa tarde / boa noite)
+  if (!document.querySelector('script[src="/assets/saudacao.js"]')) {
+    const g = document.createElement('script'); g.src = '/assets/saudacao.js'; g.defer = true; document.head.appendChild(g); }
   // v3.0.30: a Vero voa e dorme no modo escuro (vero_voo.js)
   if (!window.SVVooCarregando) { window.SVVooCarregando = 1;
     const v = document.createElement('script'); v.src = '/assets/vero_voo.js'; v.defer = true; document.head.appendChild(v); }

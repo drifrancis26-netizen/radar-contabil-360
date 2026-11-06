@@ -944,22 +944,77 @@ def _fmt_valor(v, modo):
     return str(int(d * 100)) if modo == 'centavos' else f'{d:.2f}'.replace('.', ',')
 
 
+def _schema_exportados(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_exportados_v349 (company_id TEXT NOT NULL, chave TEXT NOT NULL, bank_upload_id TEXT,
+        data TEXT, em TEXT, PRIMARY KEY(company_id, chave))''')
+
+
+def _chave_exp(out, s):
+    """Lançamento do banco identificado por conta, data, valor e histórico do banco (não pela linha do arquivo): reimportar
+    um extrato de 01/02 a 10/03 depois de outro de 01/02 a 28/02 dá a mesma chave para o mesmo movimento. Ocorrências
+    iguais no mesmo dia são numeradas."""
+    hist = re.sub(r'\s+', ' ', str(s.get('description') or '')).strip().upper()
+    base = f"{out.get('bank_code') or out.get('bank_name') or ''}|{str(s['date'])[:10]}|{Decimal(str(s['amount'])):.2f}|{hist}"
+    rep = out.setdefault('_rep_exp', {})
+    if s['bank_row'] not in rep:
+        n = sum(1 for k in rep.values() if k.rsplit('#', 1)[0] == base)
+        rep[s['bank_row']] = f'{base}#{n}'
+    return hashlib.sha256(rep[s['bank_row']].encode()).hexdigest()[:40]
+
+
+def _ja_exportados(db, cid, out, itens):
+    for s in sorted(out['items'], key=lambda s: (s['date'], s['bank_row'])):   # numeração estável das repetições
+        _chave_exp(out, s)
+    ch = {_chave_exp(out, s): s for s in itens}
+    if not ch:
+        return {}
+    q = ','.join('?' * len(ch))
+    return {k: em for k, em in db.execute(f'SELECT chave, em FROM motor_exportados_v349 WHERE company_id=? AND chave IN ({q})', (cid, *ch))}
+
+
+def _periodo_export(out, inicio, fim):
+    import calendar
+    datas = sorted(str(s['date'])[:10] for s in out['items'] if s.get('date'))
+    if not datas:
+        raise HTTPException(409, 'Nenhum lançamento para exportar')
+    ok = lambda v: bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', v or ''))
+    if not (ok(inicio) and ok(fim)):
+        # mês com mais lançamentos (o extrato de 02/02 a 31/03 com 343 de 366 em fevereiro é de fevereiro)
+        cont = defaultdict(int)
+        for d in datas:
+            cont[d[:7]] += 1
+        m = sorted(cont, key=lambda k: (-cont[k], k))[0]; y, mm = int(m[:4]), int(m[5:])
+        inicio, fim = f'{m}-01', f'{m}-{calendar.monthrange(y, mm)[1]:02d}'
+    if fim < inicio:
+        raise HTTPException(422, 'A data final do período é antes da inicial')
+    return inicio, fim
+
+
 @router.get('/company/{company_id}/motor/export')
 def export(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = '',
-           formato: str = 'dominio', valor: str = 'virgula', usuario: str = ''):
+           formato: str = 'dominio', valor: str = 'virgula', usuario: str = '', inicio: str = '', fim: str = '',
+           repetir: int = 0):
     _local(req, False); cid = only(company_id); ensure_plan(cid)
     with _db() as db:
         out, plan = _compute(db, cid, bank_upload_id, finance_source_id)
-    aprovados = [s for s in out['items'] if s['decision']['status'] == 'APROVADO']
+        _schema_exportados(db)
+    # v3.0.49: só o período escolhido (padrão: o mês principal do extrato) e nunca o que já foi para a Domínio
+    ini, fim_ = _periodo_export(out, inicio, fim)
+    no_periodo = [s for s in out['items'] if s['decision']['status'] == 'APROVADO' and ini <= str(s['date'])[:10] <= fim_]
+    with _db() as db:
+        ja = _ja_exportados(db, cid, out, no_periodo) if formato != 'csv' else {}
+    aprovados = [s for s in no_periodo if repetir == 1 or _chave_exp(out, s) not in ja]
     if not aprovados:
-        raise HTTPException(409, 'Nenhum lançamento aprovado para exportar')
+        raise HTTPException(409, f'Nenhum lançamento aprovado de {_br(ini)} a {_br(fim_)}' + (
+            f' que ainda não tenha ido para a Domínio: os {len(ja)} desse período já foram (último em {_br(max(ja.values())[:10])}). '
+            'Se você excluiu essa importação na Domínio, marque "Gerar de novo tudo do período".' if ja else ''))
     alertas = [s for s in aprovados if s.get('alerta')]
     if alertas:
         a = alertas[0]
         raise HTTPException(409, f'{plur(len(alertas), "lançamento aprovado precisa", "lançamentos aprovados precisam")} de revisão antes de exportar. '
                                  f'Ex.: {_br(a["date"])} {a["amount"]}: {a["alerta"]}')
     aprovados.sort(key=lambda s: (s['date'], s['bank_row']))
-    base = nome_arquivo(out['company']['name'], out['bank_name'], aprovados[0]['date'], aprovados[-1]['date'])
+    base = nome_arquivo(out['company']['name'], out['bank_name'], ini, fim_)
     if formato == 'csv':
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=';')
@@ -981,19 +1036,23 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
     lancs = [{'date': s['date'], **ln} for s in aprovados for ln in s['lines']]
     contas = {k for k, v in plan.items() if v['analytical']}
     try:
-        body, info = gerar(cfg['dominio_company_code'], out['company']['cnpj'], datas[0], datas[-1], lancs, contas,
+        body, info = gerar(cfg['dominio_company_code'], out['company']['cnpj'], max(datas[0], ini), min(datas[-1], fim_), lancs, contas,
                            controle_cabecalho=cfg['controle_cabecalho'], usuario=cfg['usuario'],
                            complemento_02=cfg['complemento_02'], sequencia=cfg['sequencia'], bom=cfg['bom'])
     except ValueError as e:
         raise HTTPException(422, str(e))
     with _db() as db:   # v3.0.1: quem exportou e com qual usuário da Domínio (trilha de auditoria)
         _, quem = _chave_usuario(req)
+        agora = _now()
+        db.executemany('INSERT OR REPLACE INTO motor_exportados_v349 VALUES (?,?,?,?,?)',
+                       [(cid, _chave_exp(out, x), out['bank_upload_id'], str(x['date'])[:10], agora) for x in aprovados])
         db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, out['bank_upload_id'], -1,
-                   'EXPORTADO_DOMINIO', json.dumps({'lancamentos': info['lancamentos'], 'usuario_dominio': cfg['usuario']}),
+                   'EXPORTADO_DOMINIO', json.dumps({'lancamentos': info['lancamentos'], 'usuario_dominio': cfg['usuario'], 'inicio': ini, 'fim': fim_}),
                    f'Arquivo da Domínio com usuário {cfg["usuario"]}', _now(), quem))
     return Response(body, media_type='text/plain; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{base}.txt"', 'X-DMF-Usuario-Dominio': cfg['usuario'],
-                             'X-DMF-Lancamentos': str(info['lancamentos'])})
+                             'X-DMF-Lancamentos': str(info['lancamentos']), 'X-DMF-Ja-Exportados': str(0 if repetir else len(ja)),
+                             'X-DMF-Periodo': f'{ini}|{fim_}'})
 
 
 def _br(iso):

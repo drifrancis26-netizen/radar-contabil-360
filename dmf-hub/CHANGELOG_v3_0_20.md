@@ -189,3 +189,8 @@ e esses arquivos não estão no Git.
 - Cada lançamento traz `natureza` (Observação do título no Diário de Títulos) e a tela mostra uma etiqueta ao lado do histórico do banco: "FOL PAGTO [RESCISÃO]", "[FOLHA SALARIAL]", "[FÉRIAS 30 DIAS]". A busca também acha pela natureza; os lançamentos sem contrapartida agrupam por ela.
 - Confronto: valor igual, único dos dois lados, a partir de R$ 1.000 e no mesmo mês casa com até 15 dias de distância (folha paga 20/02 e lançada no financeiro 28/02). Abaixo disso ou em meses diferentes, continua até 4 dias (10 com o mesmo documento).
 - Conferido na Caixa de 02/2026 do Rancho do Cupim Lauro: os 4 FOL PAGTO saem com RESCISÃO, FOLHA SALARIAL, FOLHA ADIANTAMENTO e FÉRIAS 30 DIAS.
+
+## v3.0.49 — arquivo da Domínio por período e sem duplicar; lembrete de depreciação; saudação
+- Exportar: escolhe o período (padrão: o mês com mais lançamentos do extrato). Extrato de 02/02 a 31/03 gera fevereiro (343) e, à parte, março (23). Cada lançamento exportado fica registrado por conta + data + valor + histórico do banco (`motor_exportados_v349`), então o mesmo movimento vindo em outro extrato (ex.: o de março que repete o fim de fevereiro) não vai de novo; "Gerar de novo tudo do período" refaz se a importação foi excluída na Domínio. Nome do arquivo pelo período.
+- Analista (Radar/Demonstrativos), sugestão da Emile: confere imobilizado e intangível no balancete — sem conta de depreciação/amortização, nada creditado no período (alerta) ou contas redutoras paradas (observar).
+- Saudação ao entrar: "Bom dia/Boa tarde/Boa noite, <nome>!" com frase curta, uma vez após o login (online) ou no primeiro acesso do dia (local). Some em 5 s, respeita "reduzir movimento".

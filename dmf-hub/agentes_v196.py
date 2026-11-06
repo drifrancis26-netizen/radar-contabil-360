@@ -493,7 +493,36 @@ def resumo_para_analista(radar):
             'dre_mensal': dre_m, 'indicadores': ind, 'alertas_por_tipo': dict(cont), 'alertas_a_revisar': revisar,
             'maiores_variacoes_ultimo_mes': [{'conta': d, 'classificacao': c, 'ultimo_mes': str(u), 'media_anterior': str(m.quantize(Decimal('0.01')))}
                                              for _, d, c, u, m in variacoes[:12]],
-            'conferencia_comparativo_balancete': (radar.get('check') or {}).get('status')}
+            'conferencia_comparativo_balancete': (radar.get('check') or {}).get('status'),
+            'depreciacao': _depreciacao(bal.get('rows') or [])}
+
+
+_RX_DEPR = re.compile(r'DEPRECIA|AMORTIZA|EXAUST', re.I)
+_RX_IMOB = re.compile(r'IMOBILIZ|INTANG', re.I)
+
+
+def _depreciacao(rows):
+    """v3.0.49 (sugestão da Emile): imobilizado/intangível com saldo e a depreciação/amortização do período.
+    Conta redutora = descrição com DEPRECIA/AMORTIZA/EXAUST dentro do grupo do imobilizado/intangível (ou do ativo não
+    circulante). Movimento do período = crédito da redutora; sem crédito em nenhuma, o lançamento pode ter faltado."""
+    if not rows:
+        return None
+    grupos = [r for r in rows if _RX_IMOB.search(str(r.get('desc') or '')) and not _RX_DEPR.search(str(r.get('desc') or ''))
+              and str(r.get('cls', '')).startswith('1')]
+    raizes = sorted({str(g['cls']) for g in grupos}, key=len)
+    raizes = [c for c in raizes if not any(c != o and c.startswith(o + '.') for o in raizes)]
+    if not raizes:
+        return None
+    dentro = lambda r: any(str(r.get('cls', '')) == c or str(r.get('cls', '')).startswith(c + '.') for c in raizes)
+    folhas = [r for r in rows if r.get('leaf') and dentro(r)]
+    bens = [r for r in folhas if not _RX_DEPR.search(str(r.get('desc') or ''))]
+    redut = [r for r in folhas if _RX_DEPR.search(str(r.get('desc') or ''))]
+    custo = sum((abs(_D(r.get('curr')) or Z) for r in bens), Z)
+    mov = sum((abs(_D(r.get('credit')) or Z) for r in redut), Z)
+    acum = sum((abs(_D(r.get('curr')) or Z) for r in redut), Z)
+    paradas = [r['desc'] for r in redut if (abs(_D(r.get('curr')) or Z)) > 0 and not (_D(r.get('credit')) or Z)]
+    return {'grupos': [g['desc'] for g in grupos if str(g['cls']) in raizes], 'custo': str(custo), 'acumulada': str(acum),
+            'no_periodo': str(mov), 'contas_redutoras': len(redut), 'sem_movimento': paradas[:6]}
 
 
 def leitura_automatica(r):
@@ -552,6 +581,22 @@ def leitura_automatica(r):
         add('contabil', 'media', 'Contas com saldo de natureza invertida', f'{plur(inv, "conta", "contas")} com saldo do lado contrário ao natural (ex.: fornecedor devedor, caixa credor). Revise antes de entregar demonstrativos.')
     if r.get('conferencia_comparativo_balancete') == 'DIVERGENTE':
         add('contabil', 'alta', 'Comparativo e Balancete não batem', 'A soma dos meses do Comparativo difere do Balancete: os demonstrativos podem estar incompletos.')
+    dp = r.get('depreciacao')     # v3.0.49: lembrete da depreciação/amortização (sugestão da Emile)
+    if dp and _D(dp['custo']) and _D(dp['custo']) > 0:
+        if not dp['contas_redutoras']:
+            add('contabil', 'alta', 'Imobilizado/intangível sem conta de depreciação',
+                f'Há R$ {_br_num(_D(dp["custo"]))} em {", ".join(dp["grupos"])} e nenhuma conta de depreciação ou amortização acumulada no balancete. '
+                'Verifique se os bens são depreciáveis (terrenos não são) e se a depreciação está sendo lançada.')
+        elif not _D(dp['no_periodo']):
+            add('contabil', 'alta', 'Depreciação e amortização não lançadas no período',
+                f'{", ".join(dp["grupos"])}: R$ {_br_num(_D(dp["custo"]))} em bens e nenhuma depreciação/amortização creditada no período '
+                f'(acumulada parada em R$ {_br_num(_D(dp["acumulada"]))}). Confira se o lançamento do mês foi feito.')
+        else:
+            txt = (f'R$ {_br_num(_D(dp["no_periodo"]))} lançados no período sobre R$ {_br_num(_D(dp["custo"]))} em bens '
+                   f'(acumulada R$ {_br_num(_D(dp["acumulada"]))}).')
+            if dp['sem_movimento']:
+                txt += ' Sem lançamento no período: ' + '; '.join(dp['sem_movimento']) + '. Confira se esses bens já estão totalmente depreciados.'
+            add('contabil', 'media' if dp['sem_movimento'] else 'info', 'Depreciação e amortização do período', txt)
     ordem = {'alta': 0, 'media': 1, 'info': 2}
     P.sort(key=lambda p: ordem.get(p['gravidade'], 3))
     return P
