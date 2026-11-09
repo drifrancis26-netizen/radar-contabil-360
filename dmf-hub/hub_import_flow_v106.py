@@ -29,6 +29,7 @@ def _entry(source, row, company_id, bank_names):
         'id': id_, 'kind': kind, 'filename': filename,
         'saved': True, 'status': 'SALVO_COM_AVISOS' if warnings else 'SALVO',
         'bank_id': m.get('bank_id') or '',
+        'bank_ids': m.get('bank_ids') or ([m['bank_id']] if m.get('bank_id') else []),
         'bank_name': bank_names.get(m.get('bank_id') or '', 'Conta não vinculada') if kind in ('bank','finance') else '',
         'start': m.get('start') or '', 'end': m.get('end') or '',
         'periods': m.get('periods') or [], 'count': count,

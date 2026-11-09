@@ -683,3 +683,5 @@ from contas_novas_v358 import router as _contas_novas_router   # v3.0.58: contas
 app.include_router(_contas_novas_router)
 from fornecedores_pagos_v364 import router as _forn_pagos_router   # v3.0.64: pago × em aberto em Fornecedores
 app.include_router(_forn_pagos_router)
+from financeiro_compartilhado_v368 import router as _fin_comp_router   # v3.0.68: um financeiro para várias contas
+app.include_router(_fin_comp_router)

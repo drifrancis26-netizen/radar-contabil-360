@@ -62,7 +62,8 @@ def _load(db,cid,bank_id,fin_id):
     f=next((x for x in finances if x[0]==fin_id),None)
     if not b or not f:raise HTTPException(404,'Fonte não pertence à empresa ativa')
     bm=json.loads(b[3]);fm=json.loads(f[3]);
-    if not bm.get('bank_id') or bm['bank_id']!=fm.get('bank_id'):
+    import financeiro_compartilhado_v368 as _FC   # v3.0.68: o financeiro pode estar ligado a várias contas
+    if not bm.get('bank_id') or not _FC.aceita_conta(fm,bm['bank_id']):
         raise HTTPException(409,'Extrato e financeiro devem pertencer à mesma conta bancária confirmada')
     # v3.0.45: e ao mesmo mês. Dias em comum precisam cobrir ao menos metade do período mais curto; assim o financeiro
     #   de janeiro (que vai até 02/02) nunca é conciliado com o extrato de fevereiro. O modo só financeiro é o próprio par.
@@ -166,7 +167,10 @@ def _result(db,cid,bid,fid):
     _schema(db)
     b,f,fingerprint,sources=_load(db,cid,bid,fid)
     if not b:return {'ready':False,'sources':sources,'reason':'Selecione o extrato e o financeiro da mesma conta.'}
-    r=_build_memo(b[0][4],f[0][4],b[1],f[1]);r['ready']=True;r['sources']=sources;r['bank_upload_id']=b[0][0];r['finance_source_id']=f[0][0];r['source_fingerprint']=fingerprint
+    import financeiro_compartilhado_v368 as _FC
+    _fraw,_fjson,_info=_FC.aplicar(db,cid,json.loads(b[0][3]),f[0][0],json.loads(f[0][3]),f[1],f[0][4],b[1])
+    r=_build_memo(b[0][4],_fjson,b[1],_fraw)
+    _FC.finalizar(r,_info,{x['row'] for x in (_info or {}).get('outra_conta',[])});r['ready']=True;r['sources']=sources;r['bank_upload_id']=b[0][0];r['finance_source_id']=f[0][0];r['source_fingerprint']=fingerprint
     decisions=list(db.execute('''SELECT bank_row,finance_row,status,rationale,reviewed_at FROM review_decisions_v107
       WHERE company_id=? AND bank_upload_id=? AND finance_source_id=?''',(cid,b[0][0],f[0][0])))
     saved={(x[0],x[1]):{'status':x[2],'rationale':x[3],'reviewed_at':x[4]} for x in decisions}

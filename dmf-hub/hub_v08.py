@@ -285,6 +285,15 @@ async def sources_save(company_id:str,kind:str,req:Request):
                     raise HTTPException(404,'Conta bancária não cadastrada nesta empresa')
             result.setdefault('metadata',{})['bank_id']=selected_bank_id
             result['metadata'].setdefault('warnings',[]).append('Vínculo com a conta bancária informado e confirmado pelo operador (o arquivo não traz a conta).')
+            # v3.0.68: relatório sem banco que paga por várias contas (ex.: contas a pagar): o operador escolhe quais
+            outras=[x for x in str(form.get('bank_ids') or '').split(',') if x and x!=selected_bank_id]
+            if outras:
+                if result['metadata'].get('source')=='GERENTE_MAX':raise HTTPException(409,'O Gerente MAX vale só para a conta impressa nele')
+                with _db() as db:
+                    validas={i for (i,) in db.execute('SELECT id FROM bank_accounts WHERE company_id=?',(id,))}
+                if not set(outras)<=validas:raise HTTPException(404,'Conta bancária não cadastrada nesta empresa')
+                result['metadata']['bank_ids']=[selected_bank_id]+list(dict.fromkeys(outras))
+                result['metadata']['warnings'].append(f'Relatório usado em {len(result["metadata"]["bank_ids"])} contas (escolhido pelo operador): cada lançamento fica na conta cujo extrato o tiver.')
         with _db() as db:
             source_tables(db);cnpj=company_record(db,id)[0]
             found=re.sub(r'\D','',str(result['metadata'].get('cnpj') or ''))
@@ -305,6 +314,13 @@ async def sources_save(company_id:str,kind:str,req:Request):
             if parte:
                 import sistema_controle_v320 as _SC
                 _SC.guardar(db,id,result['metadata']['chave_secao'],str(form.get('bank_id')))
+            if known and kind=='finance' and len(result['metadata'].get('bank_ids') or [])>1:
+                # v3.0.68: o mesmo relatório importado de novo para várias contas: atualiza as contas do já salvo
+                km=json.loads(db.execute('SELECT metadata_json FROM v08_sources WHERE id=?',(known[0],)).fetchone()[0] or '{}')
+                km['bank_ids']=list(dict.fromkeys((km.get('bank_ids') or [km.get('bank_id')])+result['metadata']['bank_ids']))
+                km['bank_ids']=[x for x in km['bank_ids'] if x]
+                km['warnings']=[w for w in km.get('warnings') or [] if not w.startswith('Relatório usado em ')]+[w for w in result['metadata']['warnings'] if w.startswith('Relatório usado em ')]
+                db.execute('UPDATE v08_sources SET metadata_json=? WHERE id=?',(json.dumps(km,ensure_ascii=False),known[0]))
             if known:return {'saved':True,'duplicate':True,'source_id':known[0],'metadata':result['metadata']}
             from hub_api import STORE
             import os

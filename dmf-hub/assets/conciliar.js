@@ -623,7 +623,7 @@ ${DARF_ATIVO ? `
   async function refreshSources(prefer) {
     const all = (await api('/api/v9/company/' + enc(S.cid) + '/imports')).sources || {};
     for (const kind of ['bank', 'finance']) {
-      S.sources[kind] = (all[kind] || []).filter(x => x.bank_id === S.bankId)
+      S.sources[kind] = (all[kind] || []).filter(x => x.bank_id === S.bankId || (kind === 'finance' && (x.bank_ids || []).includes(S.bankId)))
         .sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')) || String(b.created_at).localeCompare(String(a.created_at)));
       // v3.0.45: vindo de "Contas do mês", vale exatamente o arquivo do mês (vazio = nada escolhido)
       const fixo = prefer && kind in prefer, list = S.sources[kind], keep = fixo ? prefer[kind] : S.sel[kind];
@@ -658,8 +658,36 @@ ${DARF_ATIVO ? `
     if (!cur) { body.innerHTML = '<p class="muted small">Importe o arquivo do mês.</p>'; return; }
     const warn = (cur.warnings || []).filter(w => !/^Identificador GMX|^Gerente MAX: movimenta|^Sem extrato do banco/.test(w));
     const semExtrato = cur.origem === 'financeiro' ? '<span class="slot-tag">Sem extrato: movimentos do financeiro</span>' : '';
-    body.innerHTML = `${semExtrato}<dl class="facts"><div><dt>Período</dt><dd>${esc(periodLabel(cur))}</dd></div><div><dt>Movimentos</dt><dd>${esc(cur.count)}</dd></div><div><dt>Salvo em</dt><dd>${esc(dateFull(String(cur.created_at || '').slice(0, 10)))}</dd></div></dl>
+    // v3.0.68: relatório sem banco usado em várias contas
+    const ids = cur.bank_ids && cur.bank_ids.length ? cur.bank_ids : [cur.bank_id];
+    const nomeConta = id => { const b = (S.detail.banks || []).find(x => x.id === id); return b ? b.name + (b.account_number ? ' · ' + b.account_number : '') : 'conta removida'; };
+    const contasFin = kind === 'finance' && cur.origem !== 'financeiro' && cur.origem !== 'extrato' && (S.detail.banks || []).length > 1
+      ? `<div class="fin-contas"><span>${ids.length > 1 ? `Usado em ${ids.length} contas: ${ids.map(nomeConta).map(esc).join(', ')}` : 'Usado só nesta conta'}</span><button type="button" class="btn link" id="finContas">${ids.length > 1 ? 'Alterar contas' : 'Usar em várias contas'}</button></div>` : '';
+    body.innerHTML = `${semExtrato}${contasFin}<dl class="facts"><div><dt>Período</dt><dd>${esc(periodLabel(cur))}</dd></div><div><dt>Movimentos</dt><dd>${esc(cur.count)}</dd></div><div><dt>Salvo em</dt><dd>${esc(dateFull(String(cur.created_at || '').slice(0, 10)))}</dd></div></dl>
       ${warn.length ? `<details class="more"><summary>${plur(warn.length, 'aviso', 'avisos')} do leitor</summary><ul class="alerts">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}`;
+    const fc = body.querySelector('#finContas'); if (fc) fc.onclick = () => escolherContasFin(cur);
+  }
+  /* v3.0.68 — um financeiro (sem banco no relatório) para várias contas */
+  function escolherContasFin(cur) {
+    let dlg = $('finContasDlg');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'finContasDlg'; dlg.className = 'dialog'; document.body.appendChild(dlg); }
+    const atuais = new Set(cur.bank_ids && cur.bank_ids.length ? cur.bank_ids : [cur.bank_id]);
+    dlg.innerHTML = `<form method="dialog"><h2>Contas deste relatório financeiro</h2>
+      <p class="small muted">Marque as contas bancárias de onde saem os pagamentos deste relatório. Ao conciliar cada conta, o Saldovera deixa nela só o que casar com o extrato dela; o que casou com o extrato de outra conta sai da lista, e o que não casou com nenhuma fica pendente.</p>
+      <div class="fc-lista">${(S.detail.banks || []).map(b => `<label><input type="checkbox" value="${esc(b.id)}" ${atuais.has(b.id) ? 'checked' : ''}> <b>${esc(b.name)}</b> <small>${esc([b.branch, b.account_number].filter(Boolean).join(' · ') || 'sem número')}</small></label>`).join('')}</div>
+      <label class="fc-conf"><input type="checkbox" id="fcConf"> Confirmo que este relatório traz pagamentos das contas marcadas.</label>
+      <p class="err small" id="fcErr" hidden></p>
+      <div class="dialog-actions"><button value="cancel" class="btn ghost">Cancelar</button><button type="button" class="btn primary" id="fcOk">Salvar</button></div></form>`;
+    dlg.querySelector('#fcOk').onclick = async () => {
+      const ids = [...dlg.querySelectorAll('.fc-lista input:checked')].map(i => i.value), err = dlg.querySelector('#fcErr');
+      if (!ids.length) { err.textContent = 'Marque ao menos uma conta.'; err.hidden = false; return; }
+      if (!dlg.querySelector('#fcConf').checked) { err.textContent = 'Confirme que o relatório traz pagamentos dessas contas.'; err.hidden = false; return; }
+      try {
+        await api('/api/v22/company/' + enc(S.cid) + '/financeiro/' + enc(cur.id) + '/contas', { method: 'POST', json: { bank_ids: ids, confirmed: true } });
+        dlg.close(); await refreshSources(); autoRun(true);
+      } catch (e) { err.textContent = e.message; err.hidden = false; }
+    };
+    dlg.showModal();
   }
   function wireSlot(kind) {
     const s = slot(kind), input = part(kind, 'file'), saved = part(kind, 'saved');
@@ -1198,6 +1226,10 @@ ${DARF_ATIVO ? `
       : !fn.clientes ? 'Falta o relatório de Saídas da Domínio (clientes).' : !fn.fornecedores ? 'Falta o relatório de Entradas da Domínio (fornecedores).' : '';
     const sp = fn.do_sped || {};
     const temMv = L.some(x => (x.lote_fin || []).length);
+    const comp = S.review && S.review.compartilhado;
+    const compTxt = comp ? `Financeiro usado em ${comp.contas.length} contas. ${plur(comp.outra_conta.length, 'lançamento casou', 'lançamentos casaram')} com o extrato de outra conta (${money(comp.outra_conta_total)}) e ${comp.outra_conta.length === 1 ? 'saiu' : 'saíram'} desta lista; ${plur(comp.nenhum_banco, 'ficou', 'ficaram')} sem par em nenhuma conta (aba Pendências).`
+      + (comp.em_duvida ? ` ${plur(comp.em_duvida, 'lançamento tem', 'lançamentos têm')} movimento igual em duas contas: confira.` : '')
+      + (comp.faltam_extratos.length ? ` Falta o extrato do período de: ${comp.faltam_extratos.join(', ')} — até importar, os pagamentos dela aparecem aqui como pendência.` : '') : '';
     const doProv = fn.das_provisoes ? `Fornecedores também identificados pelas Provisões (${fn.das_provisoes} nota${fn.das_provisoes === 1 ? '' : 's'} de XML e do MV).` : '';
     const doSped = sp.arquivos ? `Clientes e fornecedores também identificados pelo SPED das Provisões (${sp.arquivos} arquivo${sp.arquivos > 1 ? 's' : ''}: ${sp.clientes} nota${sp.clientes === 1 ? '' : 's'} de saída, ${sp.fornecedores} de entrada).` : '';
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
@@ -1229,6 +1261,7 @@ ${DARF_ATIVO ? `
         <div class="row-actions"><button type="button" class="btn ghost small" data-ag="mensagem" ${semContra ? '' : 'disabled'}>Mensagem ao cliente</button><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
       ${doSped ? `<div class="hint-bar"><span>${esc(doSped)}</span></div>` : ''}
+      ${compTxt ? `<div class="hint-bar${comp.faltam_extratos.length ? ' warn' : ''}"><span>${esc(compTxt)}</span></div>` : ''}
       ${temMv || doProv ? `<div class="hint-bar"><span>${esc(doProv || 'Financeiro do MV com favorecido em cada pagamento.')} Veja o que foi pago e o que fica em aberto em Fornecedores.</span><button type="button" class="btn ghost small" id="fornPago">Pago × em aberto</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
@@ -1942,7 +1975,7 @@ ${DARF_ATIVO ? `
       $('loteTab').innerHTML = `<table class="mini"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Conta</th><th>Período</th><th>Situação</th></tr></thead><tbody>${L.map((x, i) => {
         if (x.expandido) return '';                 // v3.0.20: relatório de várias contas aparece pelas suas partes
         const r = x.r || {};
-        const conta = x.st === 'lendo' ? '' : (r.tipo === 'finance' || r.tipo === 'bank') && !r.erro ? `<select data-lb="${i}">${optBanks(x.bank)}</select>` : '';
+        const conta = x.st === 'lendo' ? '' : (r.tipo === 'finance' || r.tipo === 'bank') && !r.erro ? `<select data-lb="${i}">${optBanks(x.bank)}${r.tipo === 'finance' && banks.length > 1 ? `<option value="*" ${x.bank === '*' ? 'selected' : ''}>Todas as contas (relatório sem banco)</option>` : ''}</select>` : '';
         const sit = x.st === 'lendo' ? '<span class="spinner" aria-hidden="true"></span>' : x.st === 'feito' ? `<span class="tag ok">${esc(x.msg || 'Importado')}</span>` : x.st === 'falhou' ? `<span class="tag bad">Erro</span><small>${esc(x.msg)}</small>`
           : x.usar ? `<span class="tag ok">Pronto</span><small>${esc(r.motivo || '')}</small>` : `<span class="tag">Fica de fora</span><small>${esc(x.motivo || r.erro || r.nome_tipo || '')}</small>`;
         return `<tr class="${x.usar ? '' : 'off'}"><td title="${esc(x.file.name)}">${esc(x.file.name)}${x.secao ? `<small>${esc(x.secao)}</small>` : ''}</td><td>${esc(TIPO[r.tipo] || '—')}</td><td>${conta}</td><td class="num">${r.inicio ? esc(dateFull(r.inicio)) + ' a ' + esc(dateFull(r.fim)) : ''}${r.linhas ? `<small>${r.linhas} mov.</small>` : ''}</td><td class="sit">${sit}</td></tr>`; }).join('')}</tbody></table>`;
@@ -2000,10 +2033,13 @@ ${DARF_ATIVO ? `
         try {
           const f = new FormData(); f.append('file', x.file);
           if (x.r.tipo === 'finance') {
-            f.append('confirm_company', 'true'); f.append('bank_id', x.bank); f.append('confirm_bank_link', 'true');
+            const todas = x.bank === '*';           // v3.0.68: um relatório para todas as contas
+            f.append('confirm_company', 'true'); f.append('bank_id', todas ? banks[0].id : x.bank); f.append('confirm_bank_link', 'true');
+            if (todas) f.append('bank_ids', banks.map(b => b.id).join(','));
             if (x.parte) f.append('parte', x.parte);
             const r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f });
-            feitos.fin[x.bank] = { id: r.source_id, fim: x.r.fim }; x.msg = r.duplicate ? 'Já estava salvo' : 'Financeiro salvo';
+            if (!todas) feitos.fin[x.bank] = { id: r.source_id, fim: x.r.fim };   // compartilhado não vira "só financeiro"
+            x.msg = (r.duplicate ? 'Já estava salvo' : 'Financeiro salvo') + (todas ? ` · ${banks.length} contas` : '');
           } else {
             x.saldoDia = x.r.saldo_por_dia || {};
             f.append('kind', 'bank'); f.append('bank_id', x.bank); f.append('action', 'preview');

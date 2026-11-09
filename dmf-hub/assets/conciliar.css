@@ -696,3 +696,11 @@ table.mini.fp-t{width:100%;margin:0;border:0}
 .fp-t td:nth-child(3){white-space:nowrap}
 .fp-t td.small{min-width:260px}
 @media (max-width:760px){.fp-res{grid-template-columns:1fr}.fp-res>div{min-width:0}.fp-res b{font-size:18px}table.mini.fp-t{min-width:720px}}
+
+/* v3.0.68 — financeiro usado em várias contas */
+.fin-contas{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:var(--fs-xs);color:var(--ink-2);margin:0 0 6px}
+#finContasDlg{max-width:560px}
+.fc-lista{display:grid;gap:6px;margin:10px 0;max-height:46vh;overflow:auto}
+.fc-lista label{display:flex;gap:8px;align-items:baseline;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-md);cursor:pointer}
+.fc-lista small{color:var(--muted)}
+.fc-conf{display:flex;gap:8px;align-items:baseline;font-size:var(--fs-sm);margin-top:6px}
