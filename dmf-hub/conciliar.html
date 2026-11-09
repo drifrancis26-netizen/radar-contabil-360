@@ -191,6 +191,7 @@
     <p class="small muted">A conta entra no plano do Saldovera como analítica e pode ser usada na hora. Confira que ela já existe na Domínio com este código: se não existir, a Domínio recusa o arquivo.</p>
     <p id="adErr" class="err small" hidden></p>
     <div class="dialog-actions">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close();SVContasNovas.abrir({descricao:document.getElementById('adDesc').value})">Ainda não existe na Domínio: criar conta nova</button>
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
       <button value="ok" class="btn primary">Incluir conta</button>
     </div>
@@ -252,5 +253,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/ensinar.js"></script>
 <script src="/assets/conciliar.js"></script>
+<script src="/assets/contas_novas.js"></script>
 </body>
 </html>

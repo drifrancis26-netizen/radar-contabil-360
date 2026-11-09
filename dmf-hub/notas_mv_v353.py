@@ -172,7 +172,7 @@ def ler(raw: bytes) -> dict:
 
 def historico(n):
     """'NF 954 J. OLIVEIRA COMERCIO LTDA' + a descrição do MV quando ela diz algo além disso, + observações úteis."""
-    base = f'NF {n["numero"]} {n["fornecedor"]}'
+    base = f'{ {"NFS-e": "NFS-e", "CT-e": "CT-e"}.get(n.get("modelo"), "NF")} {n["numero"]} {n["fornecedor"]}'
     d = re.sub(r'\s+', ' ', n.get('descricao') or '').strip()
     generica = re.fullmatch(r'REF\.? A COMPRA/SERV\.? DE .*', d, re.I) and n['numero'].lstrip('0') in d
     partes = [('DEVOLUÇÃO ' if n['devolucao'] else '') + base] + ([] if (not d or generica or 'DEVOLU' in d.upper()) else [d])
@@ -210,6 +210,23 @@ def lancamentos(n, regra, impostos_cfg):
     return [l for l in linhas if l['valor']], ''
 
 
+def arquivo_dominio(notas_linhas):
+    """Leiaute 11758 da Domínio ("Excel (3.1) — Lançamentos Contábeis em Lote com Filial e Centro de Custos"):
+    texto, campos separados por ";", decimal ",", sem separador de milhar e sem delimitador de texto, nesta ordem:
+    Data (DD/MM/AAAA); Débito; Crédito; Valor; Cód. Histórico; Complemento; Início de Lote ("1"); Matriz/Filial; CC Débito;
+    CC Crédito. Sem cabeçalho. Codificação Windows (ANSI)."""
+    from openpyxl import load_workbook
+    ws = load_workbook(io.BytesIO(planilha(notas_linhas))).active
+    linhas = []
+    limpa = lambda t: re.sub(r'[;\r\n\t]+', ' ', str(t or '')).strip()
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        dt, deb, cre, val, ch, hist, lote, mf, ccd, ccc = row
+        linhas.append(';'.join([dt.strftime('%d/%m/%Y'), str(deb or ''), str(cre or ''), f'{Decimal(str(val)):.2f}'.replace('.', ','),
+                                str(ch or ''), limpa(hist), str(lote or ''), str(mf or ''), str(ccd or ''), str(ccc or '')]))
+    arquivo_dominio.linhas = len(linhas)
+    return ('\r\n'.join(linhas) + '\r\n').encode('cp1252', errors='replace')
+
+
 def planilha_csv(notas_linhas):
     """Mesmas linhas da planilha, em CSV separado por vírgula (para importar na Domínio). Valor com vírgula decimal
     entre aspas ("17831,00"), data dd/mm/aaaa, codificação Windows (ANSI) com cabeçalho do modelo."""
@@ -230,7 +247,7 @@ def planilha_csv(notas_linhas):
 def planilha(notas_linhas):
     """Modelo da Domínio: Data | Cód. Conta Debito | Cód. Conta Credito | Valor | Cód. Histórico | Complemento Histórico |
     Inicia Lote | Código Matriz/Filial | Centro de Custo Débito | Centro de Custo Crédito. Uma partida simples vai numa linha;
-    a partida múltipla (rateio, retenção) abre o lote na primeira linha (Inicia Lote = nº do lançamento do MV)."""
+    a partida múltipla (rateio, retenção) abre o lote na primeira linha (Inicia Lote = "1", fixo, como pede o leiaute da Domínio)."""
     from openpyxl import Workbook
     wb = Workbook(); ws = wb.active; ws.title = 'Planilha1'
     ws.append(['Data', 'Cód. Conta Debito', 'Cód. Conta Credito', 'Valor', 'Cód. Histórico', 'Complemento Histórico', 'Inicia Lote',
@@ -240,13 +257,13 @@ def planilha(notas_linhas):
         dt = datetime.strptime(n['emissao'], '%Y-%m-%d')
         d = [l for l in ls if l['lado'] == 'D']; c = [l for l in ls if l['lado'] == 'C']
         if len(d) == 1 and len(c) == 1:
-            ws.append([dt, num(d[0]['conta']), num(c[0]['conta']), float(d[0]['valor']), None, d[0]['hist'], num(n['lancamento']), None,
+            ws.append([dt, num(d[0]['conta']), num(c[0]['conta']), float(d[0]['valor']), None, d[0]['hist'], 1, None,
                        num(d[0]['cc']) if d[0]['cc'] else None, num(c[0]['cc']) if c[0]['cc'] else None])
             continue
         for i, l in enumerate(c + d if not n['devolucao'] else d + c):
             dc = l['lado'] == 'D'
             ws.append([dt, num(l['conta']) if dc else None, None if dc else num(l['conta']), float(l['valor']), None, l['hist'],
-                       num(n['lancamento']) if i == 0 else None, None,
+                       1 if i == 0 else None, None,
                        (num(l['cc']) if l['cc'] else None) if dc else None, None if dc else (num(l['cc']) if l['cc'] else None)])
     for row in ws.iter_rows(min_row=2):
         row[0].number_format = 'DD/MM/YYYY'; row[3].number_format = '#,##0.00'
@@ -375,7 +392,8 @@ def _plano(db, cid):
 
 
 @router.post('/company/{company_id}/notas-mv/ler')
-async def rota_ler(company_id: str, req: Request, file: UploadFile):
+async def rota_ler(company_id: str, req: Request, file: UploadFile, so_nfe: int = 0):
+    """so_nfe=1 (v3.0.57): guarda só as notas de mercadoria (NOTA FISCAL e devolução); as de serviço vêm pelo XML."""
     cid, _db = _ctx(req, company_id, True)
     raw = await file.read(60 * 1024 * 1024 + 1)
     if len(raw) > 60 * 1024 * 1024:
@@ -385,12 +403,26 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
         lido = await run_in_threadpool(ler, raw)
     except ValueError as e:
         raise HTTPException(422, str(e))
+    fora = 0
+    if so_nfe:
+        todas = lido['notas']
+        lido['notas'] = [n for n in todas if not eh_servico(n)]
+        fora = len(todas) - len(lido['notas'])
+        if not lido['notas']:
+            raise HTTPException(422, f'O relatório não tem nota de mercadoria ({fora} de serviço ficaram fora).')
+        ds = sorted(n['emissao'] for n in lido['notas'] if n['emissao'])
+        lido['inicio'], lido['fim'] = (ds[0], ds[-1]) if ds else (lido['inicio'], lido['fim'])
+        lido['hash'] = lido['hash'][:60] + 'nfe0'
     with _db() as db:
         _tabelas(db)
         db.execute('INSERT OR REPLACE INTO notas_mv_arquivos_v353 VALUES (?,?,?,?,?,?,?,?)',
                    (cid, lido['hash'], (file.filename or 'notas.pdf')[:200], lido['inicio'], lido['fim'], len(lido['notas']),
                     json.dumps(_ser(lido), ensure_ascii=False), _agora()))
-    return {'sha': lido['hash'], 'notas': len(lido['notas']), 'revisar': sum(1 for n in lido['notas'] if n['problemas'])}
+    return {'sha': lido['hash'], 'notas': len(lido['notas']), 'revisar': sum(1 for n in lido['notas'] if n['problemas']), 'servico_fora': fora}
+
+
+def eh_servico(n):
+    return 'SERVI' in (n.get('tipo') or '').upper()
 
 
 @router.get('/company/{company_id}/notas-mv')
@@ -400,6 +432,18 @@ def rota_lista(company_id: str, req: Request):
         _tabelas(db)
         return {'arquivos': [dict(zip(('sha', 'nome', 'inicio', 'fim', 'notas', 'em'), r)) for r in db.execute(
             'SELECT sha,nome,inicio,fim,notas,em FROM notas_mv_arquivos_v353 WHERE company_id=? ORDER BY em DESC', (cid,))]}
+
+
+@router.delete('/company/{company_id}/notas-mv/{sha}')
+def rota_excluir(company_id: str, sha: str, req: Request):
+    """v3.0.60: exclui um relatório importado (regras, setores, retenções e o controle do que já foi para a Domínio ficam)."""
+    cid, _db = _ctx(req, company_id, True)
+    with _db() as db:
+        _tabelas(db)
+        n = db.execute('DELETE FROM notas_mv_arquivos_v353 WHERE company_id=? AND sha=?', (cid, sha)).rowcount
+    if not n:
+        raise HTTPException(404, 'Relatório não encontrado')
+    return {'excluido': True}
 
 
 @router.get('/company/{company_id}/notas-mv/{sha}')
@@ -429,7 +473,7 @@ def rota_fornecedor(company_id: str, sha: str, cod: str, req: Request):
         if m and m[1] in plano and plano[m[1]].get('analytical') and plano[m[1]]['description'][:12].upper() == m[2][:12].upper():
             sug.append({'code': m[1], 'description': plano[m[1]]['description']})
     return {'cod': cod, 'nome': ns[0]['fornecedor'], 'regra': regras.get(cod) or {}, 'natureza_mv': sorted({n['natureza_mv'] for n in ns}),
-            'sugestao_credito': sug[0] if len(sug) == 1 else None, 'setores': _setores(notas),
+            'sugestao_credito': sug[0] if len(sug) == 1 else None, 'setores': mais_setores(db, cid, _setores(notas)),
             'notas': [_nota_json(n, exp, regras, exc, imp) for n in ns]}
 
 
@@ -441,6 +485,29 @@ def _setores(notas):
             if r['setor'] and len(r['setor_nome']) > len(out.get(r['setor'], '')):
                 out[r['setor']] = r['setor_nome']
     return [{'code': k, 'nome': v} for k, v in sorted(out.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 0)]
+
+
+def mais_setores(db, cid, lst):
+    """v3.0.59: junta os setores incluídos pelo usuário (centro de custo que não aparece no relatório)."""
+    db.execute('CREATE TABLE IF NOT EXISTS notas_setores_v359 (company_id TEXT, code TEXT, nome TEXT, em TEXT, PRIMARY KEY(company_id, code))')
+    todos = {x['code']: x for x in lst}
+    for c, nm in db.execute('SELECT code,nome FROM notas_setores_v359 WHERE company_id=?', (cid,)):
+        todos.setdefault(c, {'code': c, 'nome': nm, 'incluido': True})
+    return sorted(todos.values(), key=lambda x: int(x['code']) if x['code'].isdigit() else 0)
+
+
+@router.post('/company/{company_id}/notas-setores')
+async def rota_setor_novo(company_id: str, req: Request):
+    cid, _db = _ctx(req, company_id, True)
+    o = await req.json()
+    code = _setor_ok(o.get('code'))
+    nome = re.sub(r'\s+', ' ', str(o.get('nome') or '')).strip().upper()[:60]
+    if not code or not nome:
+        raise HTTPException(422, 'Informe o código do centro de custo (como na Domínio) e o nome')
+    with _db() as db:
+        mais_setores(db, cid, [])
+        db.execute('INSERT OR REPLACE INTO notas_setores_v359 VALUES (?,?,?,?)', (cid, code, nome, _agora()))
+    return {'saved': True, 'setor': {'code': code, 'nome': nome}}
 
 
 def _setor_ok(v):
@@ -550,14 +617,14 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
     if not sel:
         raise HTTPException(409, f'Nenhuma nota de {_br_d(inicio)} a {_br_d(fim)}' + (f' que ainda não tenha ido para a Domínio ({ja} já foram; '
                                  'marque "gerar de novo" se excluiu a importação).' if ja else '.'))
-    body = planilha_csv(sel) if formato == 'csv' else planilha(sel)
+    body = arquivo_dominio(sel) if formato == 'csv' else planilha(sel)
     with _db() as db:
         db.executemany('INSERT OR REPLACE INTO notas_mv_exportados_v353 VALUES (?,?,?)', [(cid, n['chave'], _agora()) for n, _ in sel])
     m1, m2 = inicio[:7], fim[:7]
     arq = f'NOTAS_ENTRADA_MV_{m1[5:]}-{m1[:4]}' + ('' if m1 == m2 else f'_a_{m2[5:]}-{m2[:4]}')
-    return Response(body, media_type='text/csv; charset=windows-1252' if formato == 'csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                    headers={'Content-Disposition': f'attachment; filename="{arq}.{"csv" if formato == "csv" else "xlsx"}"', 'X-DMF-Notas': str(len(sel)),
-                             'X-DMF-Ja-Exportados': str(ja), 'X-DMF-Linhas': str(planilha.linhas)})
+    return Response(body, media_type='text/plain; charset=windows-1252' if formato == 'csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="{arq}.{"txt" if formato == "csv" else "xlsx"}"', 'X-DMF-Notas': str(len(sel)),
+                             'X-DMF-Ja-Exportados': str(ja), 'X-DMF-Linhas': str(arquivo_dominio.linhas if formato == 'csv' else planilha.linhas)})
 
 
 def _br_d(iso):

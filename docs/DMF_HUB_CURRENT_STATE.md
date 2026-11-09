@@ -1,5 +1,13 @@
 # DMF Hub — fonte atual para Claude/Codex
 
+> **Estado em 09/11/2026 (v3.0.62, branch `melhoria/v3019-integracao`).** O pacote local Saldovera v3.0.62 (06/11/2026)
+> foi aplicado sobre a v3.0.55: provisão por XML do SIEG (`provisao_xml_v356.py`, retenções CSRF/IRRF/ISS/INSS,
+> cancelamentos, exclusão de importação), contas novas com TXT do plano (`contas_novas_v358.py`), Notas do MV só NF-e e
+> Acompanhamento de Entradas/Saídas da Domínio no layout paisagem (`fiscal_paisagem_v362.py`). O que mudou de versão a
+> versão está em `dmf-hub/ATUALIZACAO_v3_0_62_LEIA_PRIMEIRO.txt`. Pendência: `provisao_xml_v356`, `contas_novas_v358` e
+> `fiscal_paisagem_v362` ainda não têm testes em `integrated_tests/` (a suíte de 573 testes citada no pacote não foi
+> reexecutada nesta publicação).
+>
 > **Estado em 03/11/2026 (v3.0.20, branch `melhoria/v3019-integracao`).** A `main` ainda está na v1.0.8. A linha atual
 > é `main` → `melhoria/v109` → `v201` → `v202` → `v210` → `v300` → `v3019-integracao`, que traz o pacote local v3.0.19,
 > a segregação por empresa com padrão seguro (lógica da branch `v301`, que não deve ser mesclada separadamente) e o

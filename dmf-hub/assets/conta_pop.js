@@ -12,6 +12,7 @@
 .acct-opt small{grid-column:2;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 .acct-opt.on,.acct-opt:hover{background:var(--brand-soft)}
 .acct-opt.on b{color:var(--brand)}
+.acct-new{border-top:1px solid var(--line);margin-top:4px;border-radius:0}.acct-new span{color:var(--brand)}
 .acct-empty{padding:12px;color:var(--muted);font-size:var(--fs-sm,13px)}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const pop = document.createElement('div'); pop.className = 'acct-pop'; pop.id = 'svContaPop'; pop.setAttribute('role', 'listbox'); pop.hidden = true;
@@ -48,8 +49,11 @@
     pop.style.minWidth = Math.max(r.width, 340) + 'px';
     pop.innerHTML = P.items.length ? P.items.map((a, i) => `<div class="acct-opt${i === P.idx ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === P.idx}"><b>${esc(a.code)}</b><span>${esc(a.description)}</span><small>${esc(a.class_code)}</small></div>`).join('')
       : '<div class="acct-empty">Nenhuma conta analítica encontrada</div>';
+    if (window.SVContasNovas) pop.insertAdjacentHTML('beforeend', '<div class="acct-opt acct-new" data-new="1"><b>+</b><span>Criar conta nova (ainda não existe na Domínio)</span></div>');
     pop.hidden = false;
-    pop.querySelectorAll('.acct-opt').forEach(o => o.onmousedown = e => { e.preventDefault(); escolher(+o.dataset.i); });
+    pop.querySelectorAll('.acct-opt').forEach(o => o.onmousedown = e => { e.preventDefault();
+      if (o.dataset.new) { const inp = P.input, q = inp.value.trim(); fechar(); window.SVContasNovas.abrir({ alvo: inp, descricao: /^\d*$/.test(q) ? '' : q }); return; }
+      escolher(+o.dataset.i); });
     const on = pop.querySelector('.acct-opt.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   }
   function escolher(i) {

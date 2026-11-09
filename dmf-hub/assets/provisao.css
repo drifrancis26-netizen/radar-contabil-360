@@ -78,3 +78,8 @@
 .err{color:var(--neg)}
 body.modo-mv #selArq,body.modo-mv .topline .top-actions,body.modo-mv #vazio,body.modo-mv #kpis,body.modo-mv #work,body.modo-mv #foot{display:none!important}
 .tbl select.nset{height:30px;max-width:260px;padding:0 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12.5px;background:var(--surface);color:var(--ink)}
+
+/* v3.0.56 provisão por XML */
+#mvArea select.naj{display:block;margin-top:6px;max-width:240px;width:100%}
+#mvArea #mvData{min-width:170px}
+.btn.danger{background:var(--neg);color:var(--on-neg);border-color:var(--neg)}

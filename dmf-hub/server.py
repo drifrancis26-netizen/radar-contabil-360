@@ -670,3 +670,7 @@ from diario_titulos_v339 import router as _diario_router   # v3.0.39: Diário de
 app.include_router(_diario_router)
 from notas_mv_v353 import router as _notas_mv_router   # v3.0.53: notas de entrada do SoulMV → planilha da Domínio
 app.include_router(_notas_mv_router)
+from provisao_xml_v356 import router as _prov_xml_router   # v3.0.56: provisão pelos XML (NF-e, NFS-e, CT-e)
+app.include_router(_prov_xml_router)
+from contas_novas_v358 import router as _contas_novas_router   # v3.0.58: contas novas → TXT do plano na Domínio
+app.include_router(_contas_novas_router)

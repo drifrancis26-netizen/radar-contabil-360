@@ -87,6 +87,11 @@ def _plan(db, cid):
             plan.setdefault(code, {'description': desc, 'analytical': True, 'class_code': cls, 'extra': True})
     except Exception:
         pass
+    try:   # v3.0.58: contas criadas no Saldovera continuam valendo até a Domínio devolvê-las no plano reimportado
+        for code, cls, tipo, desc in db.execute('SELECT code,class_code,tipo,descricao FROM contas_novas_v358 WHERE company_id=?', (cid,)):
+            plan.setdefault(code, {'description': desc, 'analytical': tipo == 'A', 'class_code': cls, 'extra': True, 'nova': True})
+    except Exception:
+        pass
     return plan
 
 
@@ -441,6 +446,10 @@ async def _read_fiscal(req, cid):
             parsed = await run_in_threadpool(_parse_fiscal_cache, raw)
         except ValueError as e:
             raise HTTPException(422, str(e))
+        except Exception as e:   # v3.0.62: nunca devolver erro sem explicação (a tela mostrava "Resposta inválida do servidor")
+            import logging
+            logging.getLogger('saldovera').exception('Falha ao ler relatório fiscal')
+            raise HTTPException(422, f'Não consegui ler este relatório ({type(e).__name__}: {str(e)[:200]}). Nada foi gravado.')
         with _db() as db:
             _schema(db); cnpj, _ = company_record(db, cid)
         found = re.sub(r'\D', '', parsed['metadata'].get('cnpj', ''))
