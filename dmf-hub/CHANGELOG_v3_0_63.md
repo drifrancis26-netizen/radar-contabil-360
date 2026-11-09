@@ -44,6 +44,16 @@
 7. **Importar o zip do SIEG de novo atualiza** as notas guardadas por versões anteriores (com CFOP, NCM e serviço);
    continua sem duplicar. Classificações, ajustes e o controle do que já foi para a Domínio são mantidos.
 
+8. **Ajustes com os XML reais do SIEG (Rede Longevus, agosto/2026: 153 arquivos, 140 NFS-e, 13 cancelamentos, 0 erros)**:
+   - NFS-e **sem tomador** no XML (comum em nota de MEI) não some mais: entra **a revisar** com "a nota é desta empresa
+     (incluir)". Antes ficava fora sem aviso visível (no lote real, R$ 13.094,72).
+   - Código **99.01.01** ("sem incidência de ISSQN e ICMS", usado em locação de equipamentos, comunicação, assessoria)
+     vira rótulo com a descrição do próprio XML, mas não agrupa fornecedores nem sugere conta.
+   - **MEI** (`opSimpNac` = 2): sem o aviso de retenção de 11%; em obra/manutenção, aviso da contribuição patronal de
+     20% a cargo da empresa (LC 123/2006, art. 18-B).
+   - Lista de fornecedores do mesmo tipo em **tabela alinhada** (fornecedor, CNPJ, notas, total), nada marcado por
+     padrão, "marcar todos" no cabeçalho, linha clicável e contador no botão.
+
 ## Como usar depois de atualizar
 
 Provisões › XML › Importar XML: importe de novo o zip do mês. A mensagem informa quantas notas foram atualizadas.
@@ -56,7 +66,9 @@ nos fornecedores marcados. Contas validadas como analíticas no plano da empresa
 
 ## Validação
 
-- `integrated_tests/test_notas_natureza_v363.py` (40 testes) + provisões (XML, MV, contas novas, paisagem): 107 aprovados.
+- `integrated_tests/test_notas_natureza_v363.py` (43 testes) + provisões (XML, MV, contas novas, paisagem): 110 aprovados.
+- Leitor rodado sobre os 153 XML reais do SIEG de agosto (fora do Git): totais da tela iguais aos da v3.0.62 em produção
+  (124 NFS-e, 13 canceladas, R$ 1.279.866,13).
 - Tela renderizada no Chrome headless com o JS real e as rotas reais (SQLite em memória, dados sintéticos): lista com
   natureza, busca, sugestão, lote, itens da NF-e, diálogo de conta por NCM e lista de regras, sem erro de JavaScript.
-- Não homologado com XML reais do SIEG nem no Windows.
+- Não homologado no Windows.

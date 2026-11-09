@@ -118,7 +118,8 @@ def _nfse_nacional(r):
                    original=serv, desconto=desc, total=serv - desc, liquido=liq, impostos=imps,
                    descricao=re.sub(r'\s+', ' ', _t(dps, 'serv/cServ/xDescServ'))[:300])
     _inferir(n, serv - desc, liq, _d(_t(dps, 'valores/vDedRed/vDR')), _t(dps, 'serv/cServ/xDescServ') + ' ' + _t(inf, 'xInfComp', 'infAdic'))
-    n['servico'] = NAT.servico(_t(dps, 'serv/cServ/cTribNac'), _t(dps, 'serv/cServ/cTribMun'))     # v3.0.63
+    n['servico'] = NAT.servico(_t(dps, 'serv/cServ/cTribNac'), _t(dps, 'serv/cServ/cTribMun'), _t(inf, 'xTribNac'))     # v3.0.63
+    n['regime'] = NAT.REGIME_SN.get(_t(dps, 'prest/regTrib/opSimpNac'), '')
     _aviso_inss(n)
     st = _t(inf, 'cStat')
     if st and st not in ('100', '101', '102', '103', '107'):
@@ -158,9 +159,23 @@ def _nfse_abrasf(r):
     return n
 
 
+def _sem_tomador(n):
+    """v3.0.63: NFS-e sem tomador no XML (comum em nota de MEI) não some da importação: entra a revisar até o usuário
+    confirmar que a nota é da empresa (ou deixá-la fora)."""
+    if not n['tomador'] and not any(p.startswith('O XML não identifica o tomador') for p in n['problemas']):
+        n['problemas'].append('O XML não identifica o tomador: confirme que a nota é desta empresa')
+        n['ajustavel'] = 'tomador'
+
+
 def _aviso_inss(n):
     """v3.0.63: serviço de cessão de mão de obra/empreitada sem INSS retido no XML → aviso (não bloqueia)."""
     sv = n.get('servico') or {}
+    if n.get('regime') == 'MEI':     # MEI não sofre a retenção de 11%; em obra/manutenção a contratante recolhe a CPP
+        if sv.get('item') in NAT.ITENS_CPP_MEI and n['total'] > 0:
+            n['avisos'].append(f'Prestador MEI em serviço {sv["item"]}: não há retenção de INSS, mas em alvenaria, hidráulica, elétrica, '
+                               'pintura, carpintaria ou manutenção a empresa recolhe 20% de contribuição patronal sobre o valor '
+                               '(LC 123/2006, art. 18-B): confira na folha/DCTFWeb.')
+        return
     if sv.get('inss') and n['total'] > 0 and not any(i['tipo'] == 'INSS' for i in n['impostos']):
         n['avisos'].append(f'Serviço {sv["item"]} ({sv["inss"]}) costuma ter retenção de INSS (11%, ou 3,5% na CPRB) quando há cessão de '
                            'mão de obra ou empreitada, e o XML não traz INSS retido: confira com o contrato.')
@@ -569,6 +584,9 @@ def _notas(db, cid):
         elif aj == 'incluir' and n.get('ajustavel') in ('mista', 'outras'):
             n['problemas'] = [p for p in n['problemas'] if not (p.startswith('Parte dos itens') or p.startswith('CFOP '))]
             n['avisos'].append('Nota inteira na provisão (escolha sua).')
+        elif aj == 'incluir' and n.get('ajustavel') == 'tomador':
+            n['problemas'] = [p for p in n['problemas'] if not p.startswith('O XML não identifica o tomador')]
+            n['avisos'].append('Nota confirmada como desta empresa (o XML não traz o tomador).')
         elif aj in ('CSRF', 'IRRF', 'ISS', 'INSS') and n.get('ajustavel') == 'falta':
             nomes = {'INSS': 'INSS RETIDO', 'IRRF': 'IRRF RETIDO', 'CSRF': 'CSRF RETIDA (PIS/COFINS/CSLL)', 'ISS': 'ISS RETIDO'}
             _imp(n['impostos'], nomes[aj], aj, Decimal(str(n['falta'])))
@@ -648,12 +666,13 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
         novas = repetidas = fora = atualizadas = 0
         ignoradas = []
         for n in notas:
-            if not n['tomador'] or n['tomador'][:8] != cnpj[:8]:
+            _sem_tomador(n)
+            if n['tomador'] and n['tomador'][:8] != cnpj[:8]:
                 fora += 1
                 ignoradas.append({'arquivo': n.get('arquivo', ''), 'erro': f'{n["modelo"]} {n["numero"]} de {n["fornecedor"][:40]}: a empresa não é a tomadora'
                                   + (f' (tomador {n["tomador"]})' if n['tomador'] else ' (sem tomador no XML)')})
                 continue
-            if n['tomador'] != cnpj:
+            if n['tomador'] and n['tomador'] != cnpj:
                 n['avisos'].append(f'Tomador é a filial {n["tomador"]}.')
             existe = db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, n['chave'])).fetchone()
             if existe and json.loads(existe[0]).get('v', 0) < VERSAO_LEITURA:     # v3.0.63: atualiza com CFOP, NCM e serviço
@@ -722,7 +741,7 @@ def _chaves(ns):
     k = set()
     for n in ns:
         sv = n.get('servico') or {}
-        if sv.get('item'):
+        if sv.get('item') and not sv.get('generico'):      # 99.01 (sem incidência de ISS) não diz o que é: não agrupa
             k.add('S:' + sv['item'])
         for i in n.get('itens') or []:
             d = _dig(i.get('ncm'))
@@ -825,7 +844,7 @@ def rota_fornecedor(company_id: str, cod: str, req: Request):
     return {'cod': cod, 'nome': ns[0]['fornecedor'], 'regra': regras.get(cod) or {}, 'natureza_mv': [f'CNPJ {cod}'],
             'natureza': _natureza_rotulo(ns), **sug, 'setores': sorted(todos.values(), key=lambda s: int(s['code']) if s['code'].isdigit() else 0),
             'notas': [dict(MV._nota_json(n, exp, regras, exc, imp), lancamento=n['modelo'], descricao=n['descricao'], ajustavel=n.get('ajustavel', ''),
-                           servico=n.get('servico') or {}, operacao=n.get('operacao') or {}, natureza_op=n.get('natureza_op', ''), itens=_itens_json(n),
+                           servico=n.get('servico') or {}, regime=n.get('regime', ''), operacao=n.get('operacao') or {}, natureza_op=n.get('natureza_op', ''), itens=_itens_json(n),
                            ajuste=n.get('ajuste', ''), ignorada=bool(n.get('ignorada')), cancelada=bool(n.get('cancelada')), competencia=n.get('competencia', ''),
                            motivo=(n.get('motivo_fora') or 'Fora da provisão (escolha sua)') if n.get('ignorada') else MV._nota_json(n, exp, regras, exc, imp)['motivo'])
                       for n in sorted(ns, key=lambda n: n['emissao'])]}

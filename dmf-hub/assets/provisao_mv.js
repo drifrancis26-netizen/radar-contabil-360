@@ -63,6 +63,7 @@
     if (n.ajustavel === 'falta') Object.entries(AJ).forEach(([k, v]) => op.push([k, v]));
     if (n.ajustavel === 'negativo') op.push(['manter_retencao', 'manter as retenções do XML (fornecedor recebe bruto − retenções)'], ['sem_retencao', 'sem retenção (fornecedor recebe o líquido do XML)']);
     if ((n.ajustavel === 'mista' || n.ajustavel === 'outras') && n.ajuste !== 'incluir') op.push(['incluir', 'provisionar a nota inteira (há cobrança)']);
+    if (n.ajustavel === 'tomador' && n.ajuste !== 'incluir') op.push(['incluir', 'a nota é desta empresa (incluir)']);
     if (n.ajuste === 'incluir' && !op.some(o => o[0] === 'incluir')) op.push(['incluir', 'nota inteira na provisão']);
     if (!n.ignorada) op.push(['ignorar', 'deixar fora da provisão']);
     if (op.length < 2 && !n.ajuste) return '';
@@ -103,7 +104,7 @@
   function natNota(n) {
     if (!XML) return '';
     const sv = n.servico || {}, op = n.operacao || {};
-    if (sv.item) return `<span class="s">Serviço ${esc(sv.item)} · ${esc(sv.grupo)}</span>`;
+    if (sv.item) return `<span class="s" title="${esc(sv.descricao || '')}">Serviço ${esc(sv.item)} · ${esc(sv.generico && sv.descricao ? sv.descricao : sv.grupo)}${n.regime === 'MEI' ? ' · MEI' : ''}</span>`;
     if (op.cfops && op.cfops.length) return `<span class="s" title="${esc(n.natureza_op)}">CFOP ${esc(op.texto)}</span>`;
     return '';
   }
@@ -225,6 +226,20 @@
     });
   }
 
+  // v3.0.63: fornecedores do mesmo tipo sem classificação, em tabela alinhada; nada vem marcado (o usuário escolhe)
+  function loteHtml(lst) {
+    const tipos = [...new Set(lst.map(x => x.por))], um = tipos.length === 1;
+    return `<section class="mv-lote" aria-label="Aplicar as mesmas contas a outros fornecedores">
+      <header class="mv-lote-cab"><div><b>${plur(lst.length, 'fornecedor', 'fornecedores')} do mesmo tipo ainda sem classificação</b>
+        <span>${um ? 'Todos com ' + esc(tipos[0]) + '. ' : ''}Marque os que levam as mesmas contas. Campo vazio mantém o que cada um já tem.</span></div></header>
+      <div class="mv-lote-tbl"><table><colgroup><col class="c-ck"><col><col class="c-cnpj">${um ? '' : '<col class="c-tipo">'}<col class="c-q"><col class="c-v"></colgroup>
+        <thead><tr><th><input type="checkbox" id="ltAll" aria-label="Marcar todos"></th><th>Fornecedor</th><th>CNPJ</th>${um ? '' : '<th>Tipo</th>'}<th class="n">Notas</th><th class="n">Total (R$)</th></tr></thead>
+        <tbody>${lst.map(x => `<tr data-lt="${esc(x.cod)}"><td><input type="checkbox" class="lt" value="${esc(x.cod)}" aria-label="Marcar ${esc(x.nome)}"></td>
+          <td class="nm" title="${esc(x.nome)}">${esc(x.nome)}</td><td class="cnpj">${esc(fmtCnpj(x.cod))}</td>${um ? '' : `<td class="tp" title="${esc(x.por)}">${esc(x.por)}</td>`}
+          <td class="n">${x.notas}</td><td class="n">${esc(x.total)}</td></tr>`).join('')}</tbody></table></div>
+      <footer class="mv-lote-pe"><span id="ltN">Nenhum marcado</span><button type="button" class="btn primary" id="sLote" disabled>Salvar e aplicar aos marcados</button></footer></section>`;
+  }
+
   function detForn(d, f) {
     const rg = f.regra || {};
     const ok = f.notas.filter(n => n.linhas.length).length;
@@ -236,9 +251,7 @@
       ${sd ? `<p class="aviso">Sugestão de débito: <b>${esc(sd.code)} · ${esc(sd.description || nomeConta(sd.code))}</b>. ${esc(sd.motivo)} <button type="button" class="lnk" id="usaDeb">Usar</button></p>` : ''}
       ${f.sugestao_credito && f.sugestao_credito.code !== rg.credito ? `<p class="aviso">${XML ? 'Sugestão para a conta do fornecedor' : 'A natureza do MV tem o mesmo código de uma conta do plano'}: <b>${esc(f.sugestao_credito.code)} · ${esc(f.sugestao_credito.description || nomeConta(f.sugestao_credito.code))}</b>.${f.sugestao_credito.motivo ? ' ' + esc(f.sugestao_credito.motivo) : ''} <button type="button" class="lnk" id="usaSug">Usar como conta do fornecedor</button></p>` : ''}
       <div class="bar"><button type="button" class="btn primary" id="sForn">Salvar para este fornecedor</button><span class="muted">Guardado: ${XML ? 'nas próximas importações de XML' : 'nos próximos relatórios'}, as notas deste fornecedor já vêm classificadas.</span></div>
-      ${XML && (f.semelhantes || []).length ? `<div class="mv-lote"><p><b>${plur(f.semelhantes.length, 'fornecedor', 'fornecedores')} do mesmo tipo ainda sem classificação.</b> Marque e aplique as contas acima de uma vez (o campo vazio mantém o que cada um já tem):</p>
-        <ul>${f.semelhantes.map(x => `<li><label><input type="checkbox" class="lt" value="${esc(x.cod)}" checked> ${esc(x.nome)} <span class="muted">· ${esc(x.por)} · ${plur(x.notas, 'nota', 'notas')} · ${esc(x.total)}</span></label></li>`).join('')}</ul>
-        <button type="button" class="btn ghost" id="sLote">Salvar aqui e aplicar aos marcados</button></div>` : ''}</div>
+      ${XML && (f.semelhantes || []).length ? loteHtml(f.semelhantes) : ''}</div>
       <div class="card"><h3>Notas <span class="muted">${ok} de ${f.notas.length} prontas</span></h3>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${XML ? 'Data' : 'Emissão'}</th><th>NF</th><th>Setor (centro de custo)</th><th class="n">Total</th><th class="n">Líquido</th><th>Retenções</th><th>Débito só desta nota</th><th>Situação</th></tr></thead><tbody>
       ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${natNota(n)}${itensHtml(n)}</td>
@@ -256,6 +269,19 @@
     const ud = $('usaDeb'); if (ud) ud.addEventListener('click', () => { $('fDeb').value = sd.code; $('fDeb').dispatchEvent(new Event('change')); $('fDeb').focus(); });
     d.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const v = d.querySelector(`[data-iv="${CSS.escape(b.dataset.it)}"]`); v.hidden = !v.hidden; }));
     d.querySelectorAll('[data-ncm]').forEach(b => b.addEventListener('click', () => { const [ch, k] = b.dataset.ncm.split('|'); const n = f.notas.find(x => x.chave === ch); if (n) dlgNcm(n.itens[+k]); }));
+    const ltAll = $('ltAll');
+    if (ltAll) {
+      const cs = [...d.querySelectorAll('input.lt')];
+      const conta = () => { const q = cs.filter(c => c.checked).length;
+        ltAll.checked = q === cs.length; ltAll.indeterminate = q > 0 && q < cs.length;
+        cs.forEach(c => c.closest('tr').classList.toggle('on', c.checked));
+        $('ltN').textContent = q ? `${plur(q, 'fornecedor marcado', 'fornecedores marcados')} de ${cs.length}` : 'Nenhum marcado';
+        $('sLote').disabled = !q; $('sLote').textContent = q ? `Salvar e aplicar a ${plur(q, 'fornecedor', 'fornecedores')}` : 'Salvar e aplicar aos marcados'; };
+      ltAll.addEventListener('change', () => { cs.forEach(c => { c.checked = ltAll.checked; }); conta(); });
+      cs.forEach(c => c.addEventListener('change', conta));
+      d.querySelectorAll('tr[data-lt]').forEach(tr => tr.addEventListener('click', ev => { if (ev.target.matches('input')) return; const c = tr.querySelector('input.lt'); c.checked = !c.checked; conta(); }));
+      conta();
+    }
     const sl = $('sLote'); if (sl) sl.addEventListener('click', async () => {
       const cods = [...d.querySelectorAll('input.lt:checked')].map(i => i.value), deb = $('fDeb').value.trim(), cre = $('fCred').value.trim();
       if (!deb && !cre) { toast('Informe a conta de débito ou a do fornecedor.', true); return; }

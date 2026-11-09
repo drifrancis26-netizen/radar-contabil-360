@@ -59,8 +59,10 @@ def test_item_da_lc116(cod, item):
 
 def test_servico_e_itens_de_inss():
     assert NAT.servico('070201') == {'codigo': '070201', 'municipal': '', 'item': '07.02', 'grupo': 'Engenharia, construção civil e limpeza',
-                                     'inss': 'execução de obra'}
-    assert NAT.servico('171901')['inss'] == '' and NAT.servico('990101') == {}
+                                     'inss': 'execução de obra', 'generico': False, 'descricao': ''}
+    assert NAT.servico('171901')['inss'] == '' and NAT.servico('980101') == {}
+    g = NAT.servico('990101', '001', 'Serviços sem a incidência de ISSQN e ICMS')
+    assert g['generico'] and g['item'] == '99.01' and g['descricao'] == 'Serviços sem a incidência de ISSQN e ICMS'
 
 
 def test_ratear_fecha_ao_centavo():
@@ -253,3 +255,46 @@ def test_regra_em_lote_mantem_o_que_cada_fornecedor_ja_tinha(db):
     vazio = type('R', (), {'json': staticmethod(lambda: _co({'fornecedores': ['111']}))})()
     with pytest.raises(HTTPException):
         asyncio.run(X.rota_regra_lote(CID, vazio))
+
+
+# ------------------------------------------------------------------ casos vistos nos XML reais do SIEG (agosto/2026)
+
+def _com(xml, cod, regime=None, xtrib=None):
+    xml = xml.replace(b'<cServ>', f'<cServ><cTribNac>{cod}</cTribNac>'.encode())
+    if regime:
+        xml = xml.replace(b'<prest>', f'<prest><regTrib><opSimpNac>{regime}</opSimpNac></regTrib>'.encode())
+    if xtrib:
+        xml = xml.replace(b'<nNFSe>', f'<xTribNac>{xtrib}</xTribNac><nNFSe>'.encode())
+    return X.ler_xml(xml)
+
+
+def test_mei_em_obra_avisa_cpp_e_nao_retencao():
+    n = _com(nfse_nacional(serv='8100.00', liq='8100.00'), '070201', regime='2')
+    assert n['regime'] == 'MEI'
+    assert not any('costuma ter retenção de INSS' in a for a in n['avisos'])
+    assert any('Prestador MEI em serviço 07.02' in a and 'art. 18-B' in a for a in n['avisos'])
+    n = _com(nfse_nacional(serv='800.00', liq='800.00'), '171901', regime='2')       # MEI em outro serviço: sem aviso
+    assert not n['avisos']
+
+
+def test_sem_incidencia_de_iss_nao_agrupa_fornecedores():
+    a = _com(nfse_nacional(numero='1').replace(PRESTADOR.encode(), b'77777777000177'), '990101', xtrib='Servicos sem a incidencia de ISSQN e ICMS')
+    b = _com(nfse_nacional(numero='2').replace(PRESTADOR.encode(), b'88888888000188'), '990101')
+    assert a['servico']['descricao'].startswith('Servicos sem a incidencia')
+    s = X._sugestoes('77777777000177', [a, b], {'88888888000188': {'debito': '4101', 'credito': '2101'}}, {})
+    assert s['sugestao_debito'] is None and s['semelhantes'] == []
+
+
+def test_nfse_sem_tomador_entra_a_revisar_e_nao_some(db):
+    n = X.ler_xml(nfse_nacional(numero='27', serv='13094.72', liq='13094.72').replace(f'<toma><CNPJ>{TOMADORA}</CNPJ></toma>'.encode(), b''))
+    assert n['tomador'] == ''
+    X._sem_tomador(n)
+    assert n['ajustavel'] == 'tomador' and n['problemas'] == ['O XML não identifica o tomador: confirme que a nota é desta empresa']
+    X._sem_tomador(n)
+    assert len(n['problemas']) == 1                                                 # não repete
+    guardar(db, n)
+    x = estado(db)[0]['27']
+    assert x['problemas'] and MV.lancamentos(x, {'debito': '1', 'credito': '2'}, {})[0] is None
+    db.execute('INSERT INTO notas_xml_ajuste_v356 VALUES (?,?,?,?)', (CID, n['chave'], 'incluir', ''))
+    x = estado(db)[0]['27']
+    assert not x['problemas'] and MV.lancamentos(x, {'debito': '1', 'credito': '2'}, {})[1] == ''

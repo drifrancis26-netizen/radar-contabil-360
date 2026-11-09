@@ -60,6 +60,7 @@ GRUPOS_LC116 = {
     '31': 'Técnicos em edificações e eletrônica', '32': 'Desenho técnico', '33': 'Desembaraço aduaneiro', '34': 'Investigação',
     '35': 'Reportagem e relações públicas', '36': 'Meteorologia', '37': 'Artistas e atletas', '38': 'Museologia', '39': 'Ourivesaria',
     '40': 'Obras de arte sob encomenda',
+    '99': 'Sem incidência de ISS (fora da lista; ex.: locação de bens móveis)',
 }
 # Itens em que a retenção de INSS é comum (cessão de mão de obra/empreitada, IN RFB 2.110/2022): só aviso
 ITENS_INSS = {'07.02': 'execução de obra', '07.04': 'demolição', '07.05': 'reparação de edificações', '07.10': 'limpeza e conservação',
@@ -143,13 +144,21 @@ def item_lc116(codigo):
     return ''
 
 
-def servico(codigo, codigo_municipal=''):
-    """Código do serviço da NFS-e → {'codigo', 'item', 'grupo', 'inss'} ou {}."""
+def servico(codigo, codigo_municipal='', descricao=''):
+    """Código do serviço da NFS-e → {'codigo', 'item', 'grupo', 'inss', 'generico', 'descricao'} ou {}.
+    O 99.01.01 da NFS-e Nacional ("sem incidência de ISSQN e ICMS") é genérico: serve de rótulo, mas não agrupa
+    fornecedores nem sugere conta (cada um pode ser uma coisa: locação de equipamento, comunicação, assessoria...)."""
     it = item_lc116(codigo)
     if not it or it[:2] not in GRUPOS_LC116:
         return {}
     return {'codigo': str(codigo).strip(), 'municipal': str(codigo_municipal or '').strip(), 'item': it,
-            'grupo': GRUPOS_LC116[it[:2]], 'inss': ITENS_INSS.get(it, '')}
+            'grupo': GRUPOS_LC116[it[:2]], 'inss': ITENS_INSS.get(it, ''), 'generico': it[:2] == '99',
+            'descricao': str(descricao or '').strip()[:100]}
+
+
+# MEI contratado para estes serviços: sem retenção, mas a contratante recolhe 20% de CPP (LC 123/2006, art. 18-B)
+ITENS_CPP_MEI = {'07.02', '07.04', '07.05', '14.01', '14.06'}
+REGIME_SN = {'1': 'não optante do Simples', '2': 'MEI', '3': 'ME/EPP do Simples'}
 
 
 def ratear(total, valores):
