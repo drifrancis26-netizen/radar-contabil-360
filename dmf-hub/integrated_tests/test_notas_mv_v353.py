@@ -53,7 +53,7 @@ def test_lancamento_fecha_e_planilha_no_modelo():
     ws = openpyxl.load_workbook(io.BytesIO(N.planilha([(n, ls)]))).active
     rows = list(ws.iter_rows(values_only=True))
     assert rows[0][:4] == ('Data', 'Cód. Conta Debito', 'Cód. Conta Credito', 'Valor') and rows[0][8] == 'Centro de Custo Débito'
-    assert rows[1][2] == 109 and rows[1][3] == 16939.45 and rows[1][6] == 225          # abre o lote: crédito do fornecedor
+    assert rows[1][2] == 109 and rows[1][3] == 16939.45 and rows[1][6] == 1            # abre o lote ("1" fixo, leiaute da Domínio)
     assert rows[2][2] == 700 and rows[2][3] == 891.55                                  # ISS a recolher
     assert rows[3][1] == 339 and rows[3][3] == 17831.0 and rows[3][8] == 36            # débito com centro de custo
 
@@ -83,7 +83,7 @@ def test_csv_separado_por_virgula():
     raw = N.planilha_csv([(n, ls)])
     rows = list(csv.reader(io.StringIO(raw.decode('cp1252'))))
     assert rows[0][0] == 'Data' and len(rows[0]) == 10
-    assert rows[1] == ['01/09/2026', '', '109', '16939,45', '', 'NF 8534 DMF SERVICOS LTDA', '225', '', '', '']
+    assert rows[1] == ['01/09/2026', '', '109', '16939,45', '', 'NF 8534 DMF SERVICOS LTDA', '1', '', '', '']
     assert b'"16939,45"' in raw and rows[3][1] == '339' and rows[3][8] == '36'
 
 
@@ -99,3 +99,14 @@ def test_setor_escolhido_vira_centro_de_custo_v355():
     ls, _ = N.lancamentos(n, {'debito': '339', 'credito': '109', 'setor': '9'}, {'ISS': '700'})
     d = [l for l in ls if l['lado'] == 'D']
     assert len(d) == 1 and d[0]['cc'] == '9' and d[0]['valor'] == n['total']
+
+
+def test_arquivo_dominio_leiaute_11758_v356():
+    """Texto com ";", decimal com vírgula, sem cabeçalho, sem delimitador, lote "1" só na 1ª linha, CRLF e ANSI."""
+    n = _n()
+    ls, _ = N.lancamentos(n, {'debito': '339', 'credito': '109', 'setor': '36'}, {'ISS': '700'})
+    linhas = N.arquivo_dominio([(n, ls)]).decode('cp1252').split('\r\n')
+    assert linhas[-1] == '' and N.arquivo_dominio.linhas == 3
+    assert linhas[0] == '01/09/2026;;109;16939,45;;NF 8534 DMF SERVICOS LTDA;1;;;'
+    assert linhas[1] == '01/09/2026;;700;891,55;;ISS - TERCEIROS RETIDO - NF 8534 DMF SERVICOS LTDA;;;;'
+    assert linhas[2] == '01/09/2026;339;;17831,00;;NF 8534 DMF SERVICOS LTDA;;;36;'
