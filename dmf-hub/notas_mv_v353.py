@@ -455,6 +455,23 @@ def _ctx(req, company_id, gravar=False):
     return only(company_id), _db
 
 
+def aceita_cc(plano, conta):
+    """v3.0.63: a Domínio recusa centro de custo em conta patrimonial ("A conta 38 não permite rateio de centro de custo"):
+    estoque, imobilizado, fornecedores, impostos a recolher. Centro de custo só em conta de resultado — classificação que
+    não começa por 1 (ativo) nem 2 (passivo). Conta sem classificação conhecida: mantém o centro de custo."""
+    cls = str((plano.get(conta) or {}).get('class_code') or '').strip()
+    return not cls or cls.split('.')[0] not in ('1', '2')
+
+
+def tirar_cc_patrimonial(ls, plano):
+    """Remove o centro de custo das linhas cuja conta não o aceita; devolve quantas linhas mudaram."""
+    n = 0
+    for l in ls or []:
+        if l.get('cc') and not aceita_cc(plano, l['conta']):
+            l['cc'] = ''; n += 1
+    return n
+
+
 def _plano(db, cid):
     from hub_motor_v109 import _plan
     try:
@@ -755,6 +772,7 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
         ls, motivo = lancamentos(n, _regra_da_nota(n, regras, exc), imp)
         if ls and not all(analitica(l['conta']) for l in ls):
             ls, motivo = None, 'conta fora do plano'
+        tirar_cc_patrimonial(ls, plano)
         (sel.append((n, ls)) if ls else pend.append((n, motivo)))
     if pend:
         n, mot = pend[0]

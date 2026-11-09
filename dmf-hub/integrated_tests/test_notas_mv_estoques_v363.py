@@ -107,3 +107,18 @@ def test_fornecedor_mostra_os_estoques_com_a_sugestao_do_mv_e_a_regra_vale_em_to
     assert len(MV.rota_contas_mv(CID, None)['regras']) == 1
     with pytest.raises(HTTPException):
         asyncio.run(MV.rota_conta_mv(CID, _Req({'conta_mv': '', 'debito': '40'})))
+
+
+def test_centro_de_custo_so_em_conta_de_resultado(db, monkeypatch):
+    """A Domínio recusa: "A conta 38 não permite rateio de centro de custo" (estoque é conta de ativo)."""
+    monkeypatch.setattr(MV, '_plano', lambda db, cid: {'40': {'description': 'ESTOQUE DE MEDICAMENTOS', 'analytical': True, 'class_code': '1.1.4.01.001'},
+                                                        '4103': {'description': 'MATERIAL DE CONSUMO', 'analytical': True, 'class_code': '3.2.1.01.010'},
+                                                        '2101': {'description': 'FORNECEDORES', 'analytical': True, 'class_code': '2.1.1.01.001'}})
+    cod = _n()['fornecedor_cod']
+    with db() as c:
+        c.execute("INSERT INTO notas_mv_regras_v353 VALUES (?, ?, '4103', '2101', '')", (CID, cod))
+        c.execute("INSERT INTO notas_mv_contas_v363 VALUES (?, 'K:40-1', '40', '')", (CID,))
+    linhas = MV.rota_csv(CID, SHA, None, '2026-09-01', '2026-09-30').body.decode('cp1252').strip().split('\r\n')
+    campos = [l.split(';') for l in linhas]
+    assert [(x[1], x[2], x[8], x[9]) for x in campos] == [('', '2101', '', ''), ('40', '', '', ''), ('4103', '', '14', '')]
+    assert MV.aceita_cc({}, '999') and not MV.aceita_cc({'38': {'class_code': '1.1.4'}}, '38')

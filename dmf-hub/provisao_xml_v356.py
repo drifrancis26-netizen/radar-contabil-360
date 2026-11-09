@@ -995,6 +995,7 @@ def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', rep
         ls, motivo = MV.lancamentos(n, MV._regra_da_nota(n, regras, exc), imp)
         if ls and not all(analitica(l['conta']) for l in ls):
             ls, motivo = None, 'conta fora do plano'
+        MV.tirar_cc_patrimonial(ls, plano)       # v3.0.63: a Domínio recusa centro de custo em conta de ativo/passivo
         (sel.append((n, ls)) if ls else pend.append((n, motivo)))
     if pend:
         n, mot = pend[0]
