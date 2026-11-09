@@ -320,6 +320,7 @@ def _tabelas(db):
     db.execute('CREATE TABLE IF NOT EXISTS notas_mv_setor_v355 (company_id TEXT, escopo TEXT, chave TEXT, setor TEXT, em TEXT, '
                'PRIMARY KEY(company_id, escopo, chave))')   # escopo 'forn' (todas as notas do fornecedor) ou 'nota'
     db.execute('CREATE TABLE IF NOT EXISTS notas_mv_exportados_v353 (company_id TEXT, chave TEXT, em TEXT, PRIMARY KEY(company_id, chave))')
+    db.execute('CREATE TABLE IF NOT EXISTS notas_cc_cfg_v363 (company_id TEXT PRIMARY KEY, modo TEXT, em TEXT)')
     db.execute('CREATE TABLE IF NOT EXISTS notas_mv_contas_v363 (company_id TEXT, chave TEXT, debito TEXT, em TEXT, '
                'PRIMARY KEY(company_id, chave))')     # v3.0.63: estoque/conta do MV → conta de débito da Domínio
 
@@ -463,11 +464,28 @@ def aceita_cc(plano, conta):
     return not cls or cls.split('.')[0] not in ('1', '2')
 
 
-def tirar_cc_patrimonial(ls, plano):
-    """Remove o centro de custo das linhas cuja conta não o aceita; devolve quantas linhas mudaram."""
+MODOS_CC = {'nao': 'não enviar', 'resultado': 'só em contas de resultado', 'todas': 'em todas as contas'}
+
+
+def modo_cc(db, cid, pedido=''):
+    """Centro de custo no TXT da Domínio, por empresa: 'nao' | 'resultado' (padrão) | 'todas'. Depende de como as contas
+    estão cadastradas na Domínio (conta sem centro de custo habilitado recusa o lote). O pedido grava a escolha."""
+    _tabelas(db)
+    if pedido:
+        if pedido not in MODOS_CC:
+            raise HTTPException(422, 'Centro de custo: use nao, resultado ou todas')
+        db.execute('INSERT OR REPLACE INTO notas_cc_cfg_v363 VALUES (?,?,?)', (cid, pedido, _agora()))
+        return pedido
+    r = db.execute('SELECT modo FROM notas_cc_cfg_v363 WHERE company_id=?', (cid,)).fetchone()
+    return r[0] if r and r[0] in MODOS_CC else 'resultado'
+
+
+def tirar_cc_patrimonial(ls, plano, modo='resultado'):
+    """Remove o centro de custo das linhas que a Domínio recusaria ('nao' = todas; 'resultado' = contas de ativo/passivo;
+    'todas' = nenhuma); devolve quantas linhas mudaram."""
     n = 0
     for l in ls or []:
-        if l.get('cc') and not aceita_cc(plano, l['conta']):
+        if l.get('cc') and (modo == 'nao' or (modo == 'resultado' and not aceita_cc(plano, l['conta']))):
             l['cc'] = ''; n += 1
     return n
 
@@ -537,7 +555,7 @@ def rota_lista(company_id: str, req: Request):
     cid, _db = _ctx(req, company_id)
     with _db() as db:
         _tabelas(db)
-        return {'arquivos': [dict(zip(('sha', 'nome', 'inicio', 'fim', 'notas', 'em'), r)) for r in db.execute(
+        return {'cc': modo_cc(db, cid), 'arquivos': [dict(zip(('sha', 'nome', 'inicio', 'fim', 'notas', 'em'), r)) for r in db.execute(
             'SELECT sha,nome,inicio,fim,notas,em FROM notas_mv_arquivos_v353 WHERE company_id=? ORDER BY em DESC', (cid,))]}
 
 
@@ -750,12 +768,12 @@ async def rota_impostos(company_id: str, req: Request):
 
 
 @router.get('/company/{company_id}/notas-mv/{sha}/dominio.csv')
-def rota_csv(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, so_nfe: int = 0):
-    return rota_planilha(company_id, sha, req, inicio, fim, repetir, 'csv', so_nfe)
+def rota_csv(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, so_nfe: int = 0, cc: str = ''):
+    return rota_planilha(company_id, sha, req, inicio, fim, repetir, 'csv', so_nfe, cc)
 
 
 @router.get('/company/{company_id}/notas-mv/{sha}/dominio.xlsx')
-def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, formato: str = 'xlsx', so_nfe: int = 0):
+def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, formato: str = 'xlsx', so_nfe: int = 0, cc: str = ''):
     cid, _db = _ctx(req, company_id)
     if not (re.fullmatch(r'\d{4}-\d{2}-\d{2}', inicio) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim)) or fim < inicio:
         raise HTTPException(422, 'Informe o período (data inicial e final)')
@@ -763,6 +781,7 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
         _tabelas(db)
         lido, notas, regras, exc, imp, exp, nome = _estado(db, cid, sha)
         plano = _plano(db, cid)
+        modo = modo_cc(db, cid, cc)
     analitica = lambda c: not plano or (c in plano and plano[c].get('analytical'))
     no_per = [n for n in _filtro(notas, so_nfe) if inicio <= n['emissao'] <= fim]     # so_nfe: as de serviço vêm pelo XML
     sel, pend, ja = [], [], 0
@@ -772,7 +791,7 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
         ls, motivo = lancamentos(n, _regra_da_nota(n, regras, exc), imp)
         if ls and not all(analitica(l['conta']) for l in ls):
             ls, motivo = None, 'conta fora do plano'
-        tirar_cc_patrimonial(ls, plano)
+        tirar_cc_patrimonial(ls, plano, modo)
         (sel.append((n, ls)) if ls else pend.append((n, motivo)))
     if pend:
         n, mot = pend[0]

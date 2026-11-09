@@ -122,3 +122,22 @@ def test_centro_de_custo_so_em_conta_de_resultado(db, monkeypatch):
     campos = [l.split(';') for l in linhas]
     assert [(x[1], x[2], x[8], x[9]) for x in campos] == [('', '2101', '', ''), ('40', '', '', ''), ('4103', '', '14', '')]
     assert MV.aceita_cc({}, '999') and not MV.aceita_cc({'38': {'class_code': '1.1.4'}}, '38')
+
+
+def test_empresa_sem_centro_de_custo_na_dominio(db, monkeypatch):
+    """Na Domínio, também a despesa recusou: "A conta 1099 não permite rateio de centro de custo". Opção 'nao', guardada."""
+    monkeypatch.setattr(MV, '_plano', lambda db, cid: {'4103': {'description': 'MATERIAL DE CONSUMO', 'analytical': True, 'class_code': '3.2.1.01.010'},
+                                                        '2101': {'description': 'FORNECEDORES', 'analytical': True, 'class_code': '2.1.1.01.001'}})
+    cod = _n()['fornecedor_cod']
+    with db() as c:
+        c.execute("INSERT INTO notas_mv_regras_v353 VALUES (?, ?, '4103', '2101', '')", (CID, cod))
+    assert MV.rota_lista(CID, None)['cc'] == 'resultado'                                   # padrão
+    corpo = MV.rota_csv(CID, SHA, None, '2026-09-01', '2026-09-30', cc='nao').body.decode('cp1252')
+    assert all(l.split(';')[8] == '' and l.split(';')[9] == '' for l in corpo.strip().split('\r\n'))
+    assert MV.rota_lista(CID, None)['cc'] == 'nao'                                         # guardado para a empresa
+    corpo = MV.rota_csv(CID, SHA, None, '2026-09-01', '2026-09-30', repetir=1).body.decode('cp1252')   # sem pedir: usa o guardado
+    assert all(l.split(';')[8] == '' for l in corpo.strip().split('\r\n'))
+    corpo = MV.rota_csv(CID, SHA, None, '2026-09-01', '2026-09-30', repetir=1, cc='todas').body.decode('cp1252')
+    assert [l.split(';')[8] for l in corpo.strip().split('\r\n')] == ['', '14', '14']
+    with pytest.raises(HTTPException):
+        MV.rota_csv(CID, SHA, None, '2026-09-01', '2026-09-30', cc='talvez')
