@@ -154,6 +154,9 @@ def parse_bank_pdf(raw):
     import bancos_v3031 as _B31
     _lido=_B31.ler(raw)
     if _lido is not None:return _lido
+    import extratos_v369 as _E369                     # v3.0.69: BB (Consultas), Banco do Nordeste, Santander IBPJ com Documento/Saldo
+    _lido=_E369.ler(raw)
+    if _lido is not None:return _lido
     from imports_correcao_v3016 import is_bradesco_unificado, bradesco_unificado
     pages=_pdf_text(raw);txt='\n'.join(pages)
     if is_bradesco_unificado(pages[0]):return bradesco_unificado(raw)
@@ -404,7 +407,9 @@ def identify_document(raw,filename):
     ext=PurePath(filename).suffix.lower()
     import financeiro_v326 as _F
     if _F.eh_zip_relatorios(raw):      # v3.0.65: zip com os relatórios de contas a pagar de vários meses
-        return {'kind':'finance','name':'Contas a pagar (zip com vários meses)','confidence':'CABEÇALHO','multi_contas':True}
+        if _F.zip_e_contas_pagar(raw):
+            return {'kind':'finance','name':'Contas a pagar (zip com vários meses)','confidence':'CABEÇALHO','multi_contas':True}
+        return {'kind':'bank','name':'Extrato em partes (zip da mesma conta)','confidence':'CABEÇALHO'}   # v3.0.69
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
@@ -414,6 +419,10 @@ def identify_document(raw,filename):
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
     import bancos_v3031 as _B31                       # v3.0.31: CAIXA e SAFRA
     try:_id=_B31.identificar(raw)
+    except Exception:_id=None
+    if _id:return _id
+    import extratos_v369 as _E369
+    try:_id=_E369.identificar(raw)
     except Exception:_id=None
     if _id:return _id
     # v1.9.4: só as 2 primeiras páginas (antes lia o PDF inteiro só para olhar o cabeçalho)
@@ -532,7 +541,11 @@ def _process_sem_cache(raw,filename,kind):
         if conv:raw,ext,filename=conv,'.xlsx',str(PurePath(str(filename or 'arquivo')).with_suffix('.xlsx'))
     import financeiro_v326 as _F
     if _F.eh_zip_relatorios(raw):      # v3.0.65: zip de relatórios de contas a pagar (um mês por parte)
-        if kind!='finance':raise ValueError('Zip só é aceito como relatório financeiro (contas a pagar de vários meses)')
+        if kind=='bank':                 # v3.0.69: partes do extrato de uma conta, emendadas pelo saldo
+            if _F.zip_e_contas_pagar(raw):raise ValueError('Este zip é de contas a pagar: importe como financeiro (ou pelo "Importar arquivos do mês")')
+            import extratos_v369 as _E369
+            return _E369.juntar(_F.pdfs_do_zip(raw))
+        if kind!='finance':raise ValueError('Zip só é aceito como financeiro (contas a pagar) ou extrato em partes')
         return _F.resultado_pacote(_F.ler_pacote(raw))
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'

@@ -694,6 +694,7 @@ ${DARF_ATIVO ? `
     // v3.0.45: o Diário de Títulos solto (ou escolhido) no quadro do extrato/financeiro é guardado como complemento,
     //   não lido como financeiro (antes dava "Layout ainda não conhecido")
     const go = async f => {
+      if (kind !== 'fiscal' && /\.zip$/i.test(f.name)) return importarLote([f]);   // v3.0.69: zip abre na importação em lote
       if (kind !== 'fiscal' && /\.pdf$/i.test(f.name)) {
         try {
           const fd = new FormData(); fd.append('file', f);
@@ -1956,8 +1957,28 @@ ${DARF_ATIVO ? `
   }
 
   /* ---------------- v1.9.5 — importação em lote: financeiros e extratos de todas as contas ---------------- */
+  /* v3.0.69 — zip: o Saldovera abre e devolve os arquivos soltos (contas a pagar juntos; partes do extrato da mesma conta juntas) */
+  async function abrirZips(files) {
+    const out = [], avisos = [];
+    for (const f of files) {
+      if (!/\.zip$/i.test(f.name)) { out.push(f); continue; }
+      const fd = new FormData(); fd.append('file', f);
+      const r = await api('/api/v22/company/' + enc(S.cid) + '/lote/desempacotar', { method: 'POST', body: fd });
+      for (const a of r.arquivos) {
+        const bin = atob(a.b64), u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        out.push(new File([u8], a.nome));
+      }
+      avisos.push(...(r.avisos || []));
+    }
+    return { files: out, avisos };
+  }
   async function importarLote(files) {
     const dlg = $('loteDialog'), banks = S.detail.banks || [];
+    if (files.some(f => /\.zip$/i.test(f.name))) {
+      try { const z = await abrirZips(files); files = z.files; S.loteAvisosZip = z.avisos; }
+      catch (e) { notice(esc(e.message || 'Não foi possível abrir o zip')); return; }
+    } else S.loteAvisosZip = [];
     const L = files.map(f => ({ file: f, st: 'lendo' }));
     S.lote = L; $('loteErr').hidden = true; $('loteOk').disabled = true; $('loteOk').textContent = 'Importar';
     const optBanks = sel => `<option value="">— escolha a conta —</option>` + banks.map(b => `<option value="${esc(b.id)}" ${b.id === sel ? 'selected' : ''}>${esc(b.name)} · ${esc(b.account_number || 'sem número')}</option>`).join('');
@@ -1965,8 +1986,8 @@ ${DARF_ATIVO ? `
     const desenhar = () => {
       const lidos = L.filter(x => x.st !== 'lendo').length;
       const usar = L.filter(x => x.usar);
-      $('loteStatus').textContent = lidos < L.length ? `Lendo ${lidos + 1} de ${L.length}… (cada arquivo é conferido antes de ir para a lista; PDFs grandes podem levar até 1 ou 2 minutos — não feche esta janela)`
-        : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados. Confira a conta de cada um.`;
+      $('loteStatus').textContent = (S.loteAvisosZip && S.loteAvisosZip.length ? S.loteAvisosZip.join(' ') + ' ' : '') + (lidos < L.length ? `Lendo ${lidos + 1} de ${L.length}… (cada arquivo é conferido antes de ir para a lista; PDFs grandes podem levar até 1 ou 2 minutos — não feche esta janela)`
+        : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados. Confira a conta de cada um.`);
       const temFin = usar.some(x => x.r.tipo === 'finance');
       $('loteModo').innerHTML = temFin ? `<fieldset class="seg-radio"><legend class="small">Como trabalhar estas contas</legend>
         <label><input type="radio" name="loteModo" value="sofin" ${S.loteModo !== 'ambos' ? 'checked' : ''}> <b>Só o financeiro</b><small>Os lançamentos vêm do financeiro; o extrato, quando vier junto, serve para conferir o saldo e acertar o arquivo da Domínio.</small></label>

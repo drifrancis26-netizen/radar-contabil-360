@@ -110,7 +110,7 @@ def test_zip_com_pdf_que_nao_confere_bloqueia_tudo():
     raw = _zip([('JAN.pdf', contas_pagar()), ('ERRADO.pdf', contas_pagar(total='9.999,00'))])
     with pytest.raises(ValueError, match='1 de 2 PDF'):
         H.process(raw, 'x.zip', 'finance')
-    with pytest.raises(ValueError, match='Zip só é aceito'):
+    with pytest.raises(ValueError, match='zip é de contas a pagar'):
         H.process(_zip([('JAN.pdf', contas_pagar())]), 'x.zip', 'bank')
 
 

@@ -100,7 +100,8 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
         bank_name = name_key(str(bank[0]))
         pdf_bank = name_key(str(meta['bank']))
         known = {'SANTANDER': ('SANTANDER',), 'BANCODOBRASIL': ('BANCODOBRASIL', 'BB'), 'ITAU': ('ITAU',), 'BRADESCO': ('BRADESCO',),
-                 'CAIXA': ('CAIXA', 'CEF'), 'SAFRA': ('SAFRA',)}   # v3.0.38
+                 'CAIXA': ('CAIXA', 'CEF'), 'SAFRA': ('SAFRA',),   # v3.0.38
+                 'BANCODONORDESTE': ('NORDESTE', 'BNB')}          # v3.0.69
         candidates = known.get(pdf_bank, (pdf_bank,))
         if not any(k in bank_name for k in candidates):
             raise ValueError('Nome da instituição bancária diferente do extrato; selecione outra conta')
@@ -145,6 +146,11 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     elif meta.get('bank') == 'OFX' and linked and len(digits(from_account).lstrip('0')) >= 4:
         # v1.9.10: OFX nunca traz o titular; conta com número curto igual ao da conta cadastrada nesta empresa basta
         holder = 'CONTA_CADASTRADA'
+    elif meta.get('titular_impresso') and not linked and allow_unlinked and \
+            name_key_words(meta['titular_impresso']).split()[:1] == name_key_words(name).split()[:1]:
+        # v3.0.69: Banco do Brasil abrevia o titular ("TORTARELLI COM DE T L EPP"): na prévia de conta ainda sem número,
+        # a 1ª palavra igual à razão social basta para mostrar; o operador confirma o vínculo e a conta fica gravada
+        holder = 'VINCULO_A_CONFIRMAR'
     elif meta.get('bank') == 'OFX' and not linked and allow_unlinked:
         # v1.9.10: conta cadastrada ainda sem número — só na prévia; o operador confirma o vínculo e o número fica gravado
         holder = 'VINCULO_A_CONFIRMAR'

@@ -685,3 +685,5 @@ from fornecedores_pagos_v364 import router as _forn_pagos_router   # v3.0.64: pa
 app.include_router(_forn_pagos_router)
 from financeiro_compartilhado_v368 import router as _fin_comp_router   # v3.0.68: um financeiro para várias contas
 app.include_router(_fin_comp_router)
+from lote_zip_v369 import router as _lote_zip_router   # v3.0.69: zip no Importar arquivos do mês
+app.include_router(_lote_zip_router)

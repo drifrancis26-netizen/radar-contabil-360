@@ -311,6 +311,31 @@ def eh_zip_relatorios(raw: bytes) -> bool:
 
 
 MAX_PDFS = 40
+MAX_BYTES_ZIP = 120 * 1024 * 1024        # descompactado (proteção contra zip-bomba)
+
+
+def pdfs_do_zip(raw: bytes) -> list:
+    """[(nome, bytes)] dos PDFs do zip, em ordem de nome, com limites de quantidade e tamanho."""
+    import zipfile
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        infos = [i for i in z.infolist() if i.filename.lower().endswith('.pdf') and not i.filename.startswith('__MACOSX') and not i.is_dir()]
+        if not infos:
+            raise ValueError('O zip não tem PDF.')
+        if len(infos) > MAX_PDFS:
+            raise ValueError(f'O zip tem {len(infos)} PDFs; o limite é {MAX_PDFS}.')
+        if sum(i.file_size for i in infos) > MAX_BYTES_ZIP:
+            raise ValueError('O zip descompactado passa de 120 MB; separe em mais de um arquivo.')
+        return [(i.filename.rsplit('/', 1)[-1], z.read(i)) for i in sorted(infos, key=lambda i: i.filename)]
+
+
+def zip_e_contas_pagar(raw: bytes) -> bool:
+    """O 1º PDF do zip é o relatório de contas a pagar?"""
+    from bancos_v3031 import texto_paginas
+    try:
+        nome, dado = pdfs_do_zip(raw)[0]
+        return eh_contas_pagar('\n'.join(texto_paginas(dado, 1)))
+    except Exception:
+        return False
 
 
 def _mes_add(mes, n):
