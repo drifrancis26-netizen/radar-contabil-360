@@ -93,44 +93,65 @@ def test_cruzar_valor_centavos_parcela_soma_provavel_e_vencida():
     assert FP.planilha(dict(c, resumo=r), '2026-08-01', '2026-08-31')[:2] == b'PK'
 
 
-def _sug(rows, valor):
-    return {'bank_row': 0, 'date': '2026-08-31', 'amount': valor, 'finance_rows': rows, 'layer': 'FORNECEDOR', 'contra': '99',
-            'status': 'SUGERIDO', 'history': 'SISPAG DIVERSOS', 'lines': [], 'reason': ''}
+def _sug(rows, valor, layer='REGRA'):
+    return {'bank_row': 0, 'date': '2026-08-31', 'amount': valor, 'finance_rows': rows, 'layer': layer, 'contra': '99',
+            'status': 'SUGERIDO', 'history': 'SISPAG DIVERSOS', 'lines': [], 'reason': '', 'description': 'SISPAG DIVERSOS'}
 
 
-def test_lote_sispag_com_parte_sem_nota_fica_pendente_e_mostra_quem_recebeu():
-    fin = _fin(('2026-08-31', 'REF. A COMPRA/SERV. DE ALFA SERVICOS LTDA', '-5500,00'),
-               ('2026-08-31', 'REF. A COMPRA/SERV. DE BETA COMERCIO LTDA', '-2585,00'),
-               ('2026-08-31', 'AJUSTES FINANCEIROS ( - )', '-65000,00'),
-               ('2026-08-31', 'FOLHA SALARIO 08/2026', '-2499,00'))
+def _por_linha(fin, provs, regras=(), cad=()):
+    """O que o motor faz: cada linha do financeiro do lote classificada sozinha (classificar de verdade)."""
+    from classifier_v109 import classificar, Partes
+    sub = classificar(fin, '504', {k: [k] for k in range(len(fin))}, fin, {'supplier_mode': 'unica', 'supplier_account': '2101', 'saved': True},
+                      list(cad), Partes([]), Partes(FP.partes_motor(provs, '2026-08-01', '2026-08-31')), list(regras), [], {'name': 'HOSPITAL X', 'cnpj': ''}, {})
+    return {k: x for k, x in enumerate(sub)}
+
+
+SISPAG = (('2026-08-31', 'REF. A COMPRA/SERV. DE ALFA SERVICOS LTDA', '-5500,00'),
+          ('2026-08-31', 'REF. A COMPRA/SERV. DE BETA COMERCIO LTDA', '-2585,00'),
+          ('2026-08-31', 'FOLHA SALARIO 08/2026', '-2499,00'),
+          ('2026-08-31', 'AJUSTES FINANCEIROS ( - )', '-65000,00'))
+
+
+def test_sispag_vira_um_lancamento_por_linha_do_financeiro():
+    fin = _fin(*SISPAG)
+    provs = [_nota('a', 'ALFA SERVICOS LTDA', '1', '2026-08-02', '5500.00'), _nota('b', 'BETA COMERCIO LTDA', '7', '2026-08-03', '2585.00')]
+    regras = [{'id': 'r1', 'pattern': 'FOLHA', 'account': '2201', 'sign': '-', 'label': 'FOLHA'},
+              {'id': 'r2', 'pattern': 'AJUSTES FINANCEIROS', 'account': '3999', 'sign': '-'}]
+    pags, _ = FP.pagamentos(fin)
+    s = _sug([0, 1, 2, 3], '-75584.00')               # antes: a regra FOLHA mandava o lote INTEIRO para a conta da folha
+    FP.desmembrar_lotes([s], fin, _por_linha(fin, provs, regras), FP.cruzar(provs, pags, '2026-08-01', '2026-08-31'), '504')
+    assert s['layer'] == 'LOTE' and s['status'] == 'SUGERIDO'
+    assert [(p['conta'], p['valor']) for p in s['partes']] == [('2101', '5500.00'), ('2101', '2585.00'), ('2201', '2499.00'), ('3999', '65000.00')]
+    assert all(l['credit'] == '504' for l in s['lines']) and len(s['lines']) == 4
+    assert s['partes'][0]['historico'].startswith('ALFA SERVICOS LTDA') and s['lote_fin'][0]['situacao'] == 'nota 1 provisionada'
+    assert [p['camada'] for p in s['lote_fin']] == ['FORNECEDOR', 'FORNECEDOR', 'REGRA', 'REGRA']
+
+
+def test_sispag_com_linha_sem_conta_fica_para_completar():
+    fin = _fin(*SISPAG)
     provs = [_nota('a', 'ALFA SERVICOS LTDA', '1', '2026-08-02', '5500.00')]
     pags, _ = FP.pagamentos(fin)
-    s = _sug([0, 1, 2, 3], '-75584.00')
-    FP.aplicar_lotes([s], fin, FP.cruzar(provs, pags, '2026-08-01', '2026-08-31'),
-                     {'supplier_mode': 'unica', 'supplier_account': '200'}, [], '504')
-    assert [x['pessoa'] for x in s['lote_fin']][:2] == ['ALFA SERVICOS LTDA', 'BETA COMERCIO LTDA']
-    assert s['lote_fin'][0]['situacao'] == 'nota 1 provisionada' and s['lote_fin'][0]['conta'] == '200'
-    assert s['lote_fin'][2]['operacao'] == 'ajuste sem favorecido'
-    assert s['status'] == 'PENDENTE' and s['contra'] == '' and s['lines'] == []          # antes: o lote todo ia para Fornecedores
-    assert 'pergunte ao cliente' in s['reason'] and '1 com nota provisionada' in s['reason']
+    s = _sug([0, 1, 2, 3], '-75584.00', layer='FORNECEDOR')
+    FP.desmembrar_lotes([s], fin, _por_linha(fin, provs), FP.cruzar(provs, pags, '2026-08-01', '2026-08-31'), '504')
+    assert s['status'] == 'PENDENTE' and s['contra'] == '' and s['partes'] == [] and s['layer'] == 'LOTE'
+    assert [p['conta'] for p in s['lote_fin']] == ['2101', '', '', '']          # cada linha guarda a sua sugestão
+    assert '1 com conta sugerida, 3 sem conta' in s['reason'] and 'BETA COMERCIO LTDA R$ 2.585,00' in s['reason']
+    assert s['lote_fin'][3]['situacao'] == 'sem favorecido' and s['lote_fin'][1]['situacao'] == 'sem nota provisionada'
 
 
-def test_lote_sispag_todo_com_nota_sugere_desmembrado_por_fornecedor():
+def test_lote_do_mesmo_fornecedor_numa_conta_so_e_camadas_que_nao_se_mexem():
     fin = _fin(('2026-08-18', 'REF. A COMPRA/SERV. DE ALFA SERVICOS LTDA 21660', '-24096,30'),
-               ('2026-08-18', 'REF. A COMPRA/SERV. DE BETA COMERCIO LTDA 21680', '-9385,00'))
-    provs = [_nota('a', 'ALFA SERVICOS LTDA', '2483', '2026-08-17', '24096.30'),
-             _nota('b', 'BETA COMERCIO LTDA', '2484', '2026-08-17', '9385.00')]
-    pags, _ = FP.pagamentos(fin)
-    cr = FP.cruzar(provs, pags, '2026-08-01', '2026-08-31')
-    s = _sug([0, 1], '-33481.30'); s['layer'] = 'PENDENTE'
-    cad = [{'role': 'fornecedor', 'name': 'BETA COMERCIO LTDA', 'account_out': '201'}]
-    FP.aplicar_lotes([s], fin, cr, {'supplier_mode': 'unica', 'supplier_account': '200'}, cad, '504')
-    assert s['status'] == 'SUGERIDO' and s['layer'] == 'FORNECEDOR'
-    assert [(p['conta'], p['valor']) for p in s['partes']] == [('200', '24096.30'), ('201', '9385.00')]
-    assert all(l['credit'] == '504' for l in s['lines']) and s['partes'][0]['historico'] == 'PAGTO ALFA SERVICOS LTDA REF 21660'
-    s2 = _sug([0, 1], '-33481.30')                         # mesma conta para todos: um lançamento só
-    FP.aplicar_lotes([s2], fin, cr, {'supplier_mode': 'unica', 'supplier_account': '200'}, [], '504')
-    assert s2['contra'] == '200' and s2['partes'] == [] and s2['lines'][0]['value'] == '33481.30'
+               ('2026-08-18', 'REF. A COMPRA/SERV. DE ALFA SERVICOS LTDA 21680', '-9385,00'))
+    provs = [_nota('a', 'ALFA SERVICOS LTDA', '2483', '2026-08-17', '24096.30'), _nota('b', 'ALFA SERVICOS LTDA', '2484', '2026-08-17', '9384.98')]
+    sub = _por_linha(fin, provs)
+    s = _sug([0, 1], '-33481.29', layer='PENDENTE')   # o banco debitou 1 centavo a menos
+    FP.desmembrar_lotes([s], fin, sub, None, '504')
+    assert s['contra'] == '2101' and s['partes'] == [] and s['lines'][0]['value'] == '33481.29' and s['status'] == 'SUGERIDO'
+    for layer in ('GRUPO', 'TRANSFERENCIA'):
+        g = _sug([0, 1], '-33481.29', layer=layer); FP.desmembrar_lotes([g], fin, sub, None, '504')
+        assert g['layer'] == layer and 'lote_fin' not in g
+    um = _sug([0], '-24096.30', layer='PENDENTE'); FP.desmembrar_lotes([um], fin, sub, None, '504')
+    assert um['layer'] == 'PENDENTE'                  # uma linha só não é lote
 
 
 def test_partes_motor_respeita_janela():
@@ -156,14 +177,11 @@ def test_calcular_le_o_financeiro_do_mv_guardado(monkeypatch):
 def test_lote_desmembrado_com_centavos_do_banco_fecha_no_valor_do_banco():
     fin = _fin(('2026-08-18', 'REF. A COMPRA/SERV. DE ALFA SERVICOS LTDA 1', '-24096,30'),
                ('2026-08-18', 'REF. A COMPRA/SERV. DE BETA COMERCIO LTDA 2', '-9385,00'))
-    provs = [_nota('a', 'ALFA SERVICOS LTDA', '1', '2026-08-17', '24096.30'), _nota('b', 'BETA COMERCIO LTDA', '2', '2026-08-17', '9385.00')]
-    pags, _ = FP.pagamentos(fin)
-    cr = FP.cruzar(provs, pags, '2026-08-01', '2026-08-31')
-    cad = [{'role': 'fornecedor', 'name': 'BETA COMERCIO LTDA', 'account_out': '201'}]
-    s = _sug([0, 1], '-33481.29')                          # o banco debitou 1 centavo a menos
-    FP.aplicar_lotes([s], fin, cr, {'supplier_mode': 'unica', 'supplier_account': '200'}, cad, '504')
+    sub = {0: {'contra': '200', 'layer': 'FORNECEDOR', 'history': 'ALFA'}, 1: {'contra': '201', 'layer': 'FORNECEDOR', 'history': 'BETA'}}
+    s = _sug([0, 1], '-33481.29')
+    FP.desmembrar_lotes([s], fin, sub, None, '504')
     assert sum(D(p['valor']) for p in s['partes']) == D('33481.29') and s['partes'][0]['valor'] == '24096.29'
-    assert 'Diferença de R$ -0,01' in s['reason']
+    assert s['lote_fin'][0]['ajuste_centavos'] == '-0.01'
     s = _sug([0, 1], '-33000.00')                          # diferença grande: não sugere
-    FP.aplicar_lotes([s], fin, cr, {'supplier_mode': 'unica', 'supplier_account': '200'}, cad, '504')
+    FP.desmembrar_lotes([s], fin, sub, None, '504')
     assert s['status'] == 'PENDENTE' and 'somam' in s['reason']

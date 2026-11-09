@@ -243,73 +243,78 @@ ROTULO = {'pagamento': 'pagamento', 'adiantamento': 'adiantamento', 'reembolso':
           'ajuste': 'ajuste sem favorecido'}
 
 
-def aplicar_lotes(sugs, fraw, cruz, params, partes_cadastradas, conta_banco, nomes_notas=None):
-    """Para cada saída do banco ligada a 2+ linhas do financeiro do MV (SISPAG DIVERSOS...): mostra quem recebeu,
-    quanto e se há nota provisionada; quando TODAS as partes têm conta, sugere o lançamento já desmembrado
-    (cada parte contra o banco). Nada é aprovado aqui."""
-    por_linha = {p['linha']: p for p in cruz['pagamentos']}
-    chaves = {n['chave']: n for n in cruz['notas']}
-    modo, unica = params.get('supplier_mode'), params.get('supplier_account')
+LOTE_CAMADAS = ('PENDENTE', 'FORNECEDOR', 'CLIENTE', 'REGRA', 'MEMORIA')
+
+
+def _situacao(f, p, chaves):
+    op = f.get('operacao') or ''
+    if p and p['situacao'] == 'nota':
+        ns = [chaves[k] for k in p['notas'] if k in chaves]
+        return ('nota ' + ', '.join(n['numero'] for n in ns[:3]) + (f' (+{len(ns) - 3})' if len(ns) > 3 else '') + ' provisionada') if ns else 'nota provisionada'
+    if p:
+        return 'adiantamento sem nota' if op == 'adiantamento' else 'sem nota provisionada'
+    return 'sem favorecido' if op == 'ajuste' else ''
+
+
+def desmembrar_lotes(sugs, fraw, sub, cruz, conta_banco):
+    """v3.0.66: saída do banco que junta várias linhas do financeiro (SISPAG DIVERSOS, PAG TIT…) vira UM LANÇAMENTO POR
+    LINHA do financeiro, cada uma com a sua conta. `sub` = sugestão do motor para cada linha do financeiro classificada
+    sozinha ({índice da linha: sugestão}); `cruz` = pago × provisões (situação da nota de cada pagamento).
+    O lote todo nunca recebe uma conta só por causa de um nome ou de uma regra: cada parte tem a sua.
+    Sugere desmembrado quando todas as partes têm conta; senão fica pendente e o operador completa em "Desmembrar".
+    Nada é aprovado aqui."""
+    por_linha = {p['linha']: p for p in (cruz or {}).get('pagamentos', [])}
+    chaves = {n['chave']: n for n in (cruz or {}).get('notas', [])}
     for s in sugs:
-        fins = [(j, fraw[j]) for j in s.get('finance_rows') or [] if 0 <= j < len(fraw)]
-        if not any(f.get('operacao') for _, f in fins):
+        fins = [j for j in s.get('finance_rows') or [] if 0 <= j < len(fraw)]
+        if len(fins) < 2 or (s.get('decision') or {}).get('status') == 'APROVADO' or s.get('layer') not in LOTE_CAMADAS:
             continue
-        partes, faltam = [], []
-        for j, f in fins:
-            v = -_d(f.get('valor'))
-            p = por_linha.get(j)
+        partes = []
+        for j in fins:
+            f, x = fraw[j], sub.get(j) or {}
+            v = abs(_d(f.get('valor')))
             op = f.get('operacao') or ''
-            parte = {'pessoa': f.get('pessoa') or f.get('descricao', ''), 'valor': str(v), 'operacao': ROTULO.get(op, op or 'outro'),
-                     'referencia': f.get('referencia_mv', ''), 'conta': '', 'situacao': ''}
-            if p and p['situacao'] == 'nota':
-                ns = [chaves[k] for k in p['notas'] if k in chaves]
-                parte['situacao'] = ('nota ' + ', '.join(n['numero'] for n in ns[:3]) + (f' (+{len(ns) - 3})' if len(ns) > 3 else '')
-                                     + ' provisionada') if ns else 'nota provisionada'
-                exc = _conta_parte(partes_cadastradas, 'fornecedor', p['fornecedor'] or parte['pessoa'])
-                conta = (exc.get('account_out') or exc.get('account_in')) if exc else (unica if modo != 'analitica' else '')
-                parte['conta'] = str(conta or '')
-                if not conta:
-                    faltam.append(f'{parte["pessoa"]} (cadastre a conta do fornecedor)')
-            elif p:
-                parte['situacao'] = 'adiantamento sem nota' if op == 'adiantamento' else 'sem nota provisionada'
-                faltam.append(f'{parte["pessoa"]} R$ {_br(v)} ({parte["situacao"]})')
-            else:
-                parte['situacao'] = 'sem favorecido' if op == 'ajuste' else ''
-                faltam.append(f'{parte["pessoa"]} R$ {_br(v)}' + (' — pergunte ao cliente a quem foi pago' if op == 'ajuste' else ''))
-            partes.append(parte)
+            pessoa = f.get('pessoa') or f.get('favorecido') or x.get('party') or ''
+            partes.append({'linha': j, 'pessoa': pessoa, 'descricao': f.get('descricao', ''), 'operacao': ROTULO.get(op, op),
+                           'referencia': f.get('referencia_mv', ''), 'valor': str(v), 'conta': str(x.get('contra') or ''),
+                           'camada': x.get('layer') or 'PENDENTE', 'motivo': x.get('reason') or '',
+                           'historico': re.sub(r'\s+', ' ', str(x.get('history') or f.get('descricao') or ''))[:200],
+                           'situacao': _situacao(f, por_linha.get(j), chaves)})
+        banco, soma = abs(_d(s['amount'])), sum((_d(x['valor']) for x in partes), Z)
+        if banco != soma:
+            if abs(banco - soma) > CENTAVOS:
+                s['lote_fin'] = partes
+                s.update(contra='', layer='LOTE', confidence='', status='PENDENTE', partes=[], lines=[],
+                         reason=f'Lote de {len(partes)} lançamentos do financeiro, mas eles somam R$ {_br(soma)} e o banco '
+                                f'R$ {_br(banco)}: confira antes de desmembrar.')
+                continue
+            maior = max(partes, key=lambda x: _d(x['valor']))           # centavos do banco ficam na maior parte
+            maior['valor'] = str(_d(maior['valor']) + banco - soma)
+            maior['ajuste_centavos'] = str(banco - soma)
         s['lote_fin'] = partes
-        if len(fins) < 2 or (s.get('decision') or {}).get('status') == 'APROVADO':
-            continue
-        if s.get('layer') not in ('PENDENTE', 'FORNECEDOR', 'MEMORIA'):
-            continue
-        com_nota = sum(1 for x in partes if x['conta'])
-        cab = f'Lote do banco = {len(partes)} pagamentos do financeiro: {com_nota} com nota provisionada'
-        if faltam:
-            # o motor antigo decidia o lote todo pelo primeiro fornecedor achado: com partes sem nota, não pode
-            s.update(contra='', layer='PENDENTE', confidence='', status='PENDENTE', partes=[], lines=[],
-                     reason=f'{cab}. Sem conta: ' + '; '.join(faltam[:4]) + (f' e mais {len(faltam) - 4}' if len(faltam) > 4 else '')
-                     + '. Use "Desmembrar" com uma conta para cada parte.')
+        com = [x for x in partes if x['conta']]
+        cab = f'Lote de {len(partes)} lançamentos do financeiro'
+        if len(com) < len(partes):
+            falta = [x for x in partes if not x['conta']]
+            s.update(contra='', layer='LOTE', confidence='', status='PENDENTE', partes=[], lines=[],
+                     reason=f'{cab}: {len(com)} com conta sugerida, {len(falta)} sem conta ('
+                            + '; '.join(f'{x["pessoa"] or x["descricao"]} R$ {_br(_d(x["valor"]))}' for x in falta[:3])
+                            + (f' e mais {len(falta) - 3}' if len(falta) > 3 else '') + '). Clique em "Completar contas".')
             continue
         contas = {x['conta'] for x in partes}
-        hist_lote = lambda x: re.sub(r'\s+', ' ', f'PAGTO {x["pessoa"]}' + (f' REF {x["referencia"]}' if x['referencia'] else '')).strip()[:250]
-        s.update(layer='FORNECEDOR', confidence='MEDIA', status='SUGERIDO', reason=f'{cab}: todas as partes.')
-        if len(contas) == 1:
-            s['contra'] = contas.pop()
-            s['partes'] = []
-            s['lines'] = [{'debit': s['contra'], 'credit': conta_banco, 'value': str(abs(_d(s['amount']))), 'history': s['history']}]
-        else:
-            banco, soma = abs(_d(s['amount'])), sum((_d(x['valor']) for x in partes), Z)
-            if banco != soma:
-                if abs(banco - soma) > CENTAVOS:
-                    s.update(contra='', layer='PENDENTE', confidence='', status='PENDENTE', partes=[], lines=[],
-                             reason=f'{cab}, mas as partes somam R$ {_br(soma)} e o banco R$ {_br(banco)}. Confira antes de desmembrar.')
-                    continue
-                maior = max(partes, key=lambda x: _d(x['valor']))      # centavos do banco ficam na maior parte
-                maior['valor'] = str(_d(maior['valor']) + banco - soma)
-                s['reason'] += f' Diferença de R$ {_br(banco - soma)} do banco ajustada em {maior["pessoa"]}.'
-            s['partes'] = [{'conta': x['conta'], 'valor': x['valor'], 'historico': hist_lote(x)} for x in partes]
-            s['contra'] = s['partes'][0]['conta']
-            s['lines'] = [{'debit': x['conta'], 'credit': conta_banco, 'value': x['valor'], 'history': x['historico']} for x in s['partes']]
+        if len(contas) == 1:                           # mesma conta em tudo (ex.: dois títulos do mesmo fornecedor)
+            c = contas.pop()
+            s.update(contra=c, layer='LOTE', confidence='MEDIA', status='SUGERIDO', partes=[],
+                     reason=f'{cab}, todos na mesma conta.',
+                     lines=[{'debit': c, 'credit': conta_banco, 'value': str(banco), 'history': s['history']}] if _d(s['amount']) < 0
+                     else [{'debit': conta_banco, 'credit': c, 'value': str(banco), 'history': s['history']}])
+            continue
+        s['partes'] = [{'conta': x['conta'], 'valor': x['valor'], 'historico': x['historico']} for x in partes]
+        s.update(contra=partes[0]['conta'], layer='LOTE', confidence='MEDIA', status='SUGERIDO',
+                 reason=f'{cab}, desmembrado: {len(contas)} contas, uma para cada linha.')
+        saida = _d(s['amount']) < 0
+        s['lines'] = [{'debit': x['conta'] if saida else conta_banco, 'credit': conta_banco if saida else x['conta'],
+                       'value': x['valor'], 'history': x['historico']} for x in s['partes']]
 
 
 # ------------------------------------------------------------------ rotas

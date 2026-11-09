@@ -667,18 +667,24 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r)
     sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
-    # v3.0.64: saída do banco que é um lote do financeiro do MV (SISPAG DIVERSOS): quem recebeu, se tem nota, e
-    #   sugestão já desmembrada quando todas as partes têm conta
+    # v3.0.66: saída do banco que junta várias linhas do financeiro (SISPAG DIVERSOS): cada linha é classificada
+    #   sozinha (fornecedor pelas notas/provisões, regra, memória) e o movimento vira um lançamento por linha
     try:
-        if _provs and any(f.get('operacao') for f in fraw):
-            _pags, _ = FP.pagamentos(fraw)
-            _ini = str(bmeta.get('start') or min((str(f.get('data', ''))[:10] for f in fraw), default=''))[:10]
-            _fim = str(bmeta.get('end') or max((str(f.get('data', ''))[:10] for f in fraw), default=''))[:10]
-            FP.aplicar_lotes(sugs, fraw, FP.cruzar(_provs, _pags, _ini, _fim), params, parties, bank[0])
-        elif any(f.get('operacao') for f in fraw):
-            FP.aplicar_lotes(sugs, fraw, {'pagamentos': [], 'notas': []}, params, parties, bank[0])
+        _lotes = sorted({j for s in sugs if len(s.get('finance_rows') or []) > 1 for j in s['finance_rows'] if 0 <= j < len(fraw)})
+        if _lotes and not virtual:
+            _fl = [fraw[j] for j in _lotes]
+            _sub = classificar(_fl, bank[0], {k: [k] for k in range(len(_fl))}, _fl, params, parties, Partes(clientes),
+                               Partes(fornecedores), rules, [], {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=[])
+            import fornecedores_pagos_v364 as FP
+            _cruz = None
+            if _provs and any(f.get('operacao') for f in fraw):
+                _pags, _ = FP.pagamentos(fraw)
+                _ini = str(bmeta.get('start') or min((str(f.get('data', ''))[:10] for f in fraw), default=''))[:10]
+                _fim = str(bmeta.get('end') or max((str(f.get('data', ''))[:10] for f in fraw), default=''))[:10]
+                _cruz = FP.cruzar(_provs, _pags, _ini, _fim)
+            FP.desmembrar_lotes(sugs, fraw, {j: _sub[k] for k, j in enumerate(_lotes)}, _cruz, bank[0])
     except Exception:
-        pass
+        import logging; logging.getLogger('saldovera').exception('Desmembrar lotes do financeiro')
     # v1.9.3 — movimento que é um lote do dia (SISPAG etc.): explica em vez de "sem par no financeiro"
     # v3.0.32 — o porquê da sugestão do confronto aparece no movimento (data próxima, tarifa, sinal, digitação…)
     ROT = {'DATA_PROXIMA': 'Data próxima no financeiro', 'NOME_NO_HISTORICO': 'Nome no histórico', 'DIFERENCA_TARIFA': 'Possível tarifa/desconto',

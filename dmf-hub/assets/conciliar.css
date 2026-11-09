@@ -611,7 +611,8 @@ details.flow-note[open]>summary{margin-bottom:6px}
 .fail-det p{margin-top:4px;color:var(--ink-2);word-break:break-word}
 
 /* v3.0.1: desmembrar um movimento do banco em várias contas (guia de impostos unificada) */
-.split-rows{display:flex;flex-direction:column;gap:10px}
+.split-rows{display:flex;flex-direction:column;gap:10px;max-height:min(56vh,560px);overflow:auto;padding-right:2px}
+#splitDialog{max-width:860px}
 .split-row{display:grid;grid-template-columns:minmax(0,1.4fr) 130px minmax(0,1.6fr) 32px;gap:10px;align-items:start}
 .split-row .acct-inline{display:flex;flex-direction:column;gap:3px}
 .split-row .acct-inline small{min-height:1.2em;color:var(--muted);font-size:var(--fs-xs)}
@@ -660,18 +661,22 @@ table.mini td small{display:block;color:var(--muted);font-size:var(--fs-xs)}
 .exp-datas{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
 .exp-datas label{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm)}
 
-/* v3.0.64 — lote do financeiro (SISPAG) aberto por favorecido */
+/* v3.0.66 — lote do financeiro (SISPAG): um lançamento por linha */
 .lote-fin{margin-top:6px;font-size:var(--fs-xs)}
 .lote-fin summary{cursor:pointer;color:var(--ink-2);font-weight:600;width:max-content}
-.lote-fin ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px;max-width:640px}
-.lote-fin li{display:grid;grid-template-columns:minmax(0,1fr) 110px 92px 150px;gap:8px;align-items:baseline;padding:2px 0;border-top:1px dashed var(--line)}
+.lote-fin ul{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:0}
+.lote-fin li{padding:5px 0;border-top:1px dashed var(--line);min-width:0}
 .lote-fin li:first-child{border-top:0}
-.lf-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.lf-l1,.lf-l2{display:flex;gap:10px;align-items:baseline;min-width:0}
+.lf-l2{flex-wrap:wrap;gap:2px 10px;margin-top:1px}
+.lf-nome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-weight:600}
+.lf-v{flex:none;font-variant-numeric:tabular-nums;color:var(--ink)}
 .lf-op{color:var(--muted)}
-.lf-v{text-align:right;font-variant-numeric:tabular-nums}
 .lf-sit{color:var(--muted)} .lf-sit.ok{color:var(--pos)} .lf-sit.adj{color:var(--info)} .lf-sit.bad{color:var(--neg)}
+.lf-ct{color:var(--ink-2)} .lf-ct b{color:var(--ink)} .lf-ct.sem{color:var(--neg);font-weight:600}
 .mk.ok{background:var(--pos-soft,var(--surface-3));color:var(--pos)}
-@media (max-width:900px){.lote-fin li{grid-template-columns:minmax(0,1fr) 92px}.lf-op,.lf-sit{grid-column:1/-1}}
+.acc-split.falta small{color:var(--neg);font-weight:600}
+.split-row .sp-rot{grid-column:1/-1;color:var(--muted);font-size:var(--fs-xs);margin:-2px 0 2px;line-height:1.35}
 /* v3.0.64 — pago × em aberto */
 .dialog.wide.fp-dlg{max-width:1100px;width:calc(100% - 32px)}
 

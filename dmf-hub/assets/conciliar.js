@@ -1137,7 +1137,9 @@ ${DARF_ATIVO ? `
   function renderPanel() { $('panel').innerHTML = S.tab === 'lanc' ? panelLanc() : panelPending(derived()); wirePanel(); }
 
   /* ---------- Lançamentos ---------- */
-  const LAYER = { DARF: ['DARF', 'ok'], SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const LAYER = { DARF: ['DARF', 'ok'], SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], LOTE: ['Desmembrado pelo financeiro', 'ok'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const ehLote = x => !isDone(x) && (x.lote_fin || []).length > 1;
+  const loteFalta = x => ehLote(x) ? x.lote_fin.filter(p => !p.conta).length : 0;
   const isDone = x => x.decision.status === 'APROVADO';
   const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
   // ainda sem contrapartida: nem sugerida pelo motor, nem digitada, nem aprovada
@@ -1173,6 +1175,11 @@ ${DARF_ATIVO ? `
     const draft = S.draft[x.bank_row];
     // v3.0.1: lançamento desmembrado (aprovado em várias contas ou sugerido pelo DARF)
     const partes = partesOf(x);
+    if (ehLote(x) && !partes && S.editing !== x.bank_row && !draft) {     // v3.0.66: SISPAG = uma conta por linha do financeiro
+      const f = loteFalta(x), n = x.lote_fin.length;
+      const html = `<button type="button" class="acc-split${f ? ' falta' : ''}" data-split="${x.bank_row}" title="Uma conta para cada lançamento do financeiro"><b>${n} lançamentos</b><small>${f ? `${f} sem conta` : 'todos com conta'}</small></button>`;
+      return out ? [html, accTxt(bankSide)] : [accTxt(bankSide), html];
+    }
     if (partes && S.editing !== x.bank_row) {
       const html = `<button type="button" class="acc-split" data-split="${x.bank_row}" title="${esc(partes.map(p => p.conta + ' ' + (S.accNames[p.conta] || '') + ': ' + money(p.valor)).join('\n'))}"><b>${partes.length} contas</b><small>${esc(partes.map(p => p.conta).join(' · '))}</small></button>`;
       return out ? [html, accTxt(bankSide)] : [accTxt(bankSide), html];
@@ -1241,6 +1248,7 @@ ${DARF_ATIVO ? `
   S._vg = [];
   function chaveGrupo(x) {
     const sg = sgnOf(x);
+    if (ehLote(x)) return ['L|' + x.bank_row, x.description];          // v3.0.66: lote do financeiro não recebe conta de grupo
     if (['CLIENTE', 'FORNECEDOR', 'GRUPO'].includes(x.layer) && x.party) return ['P|' + normTxt(x.party) + sg, x.party];
     // mesma natureza = mesmas 3 primeiras palavras do histórico (sem números); "DEB AUTOR SEM PARAR" não se
     // mistura com "DEB AUTOR SEGURO". A chave curta (patternOf) continua sendo a sugestão de regra.
@@ -1397,8 +1405,10 @@ ${DARF_ATIVO ? `
     const ps = x.lote_fin || [];
     if (!ps.length) return '';
     if (ps.length === 1) return ps[0].situacao ? `<span class="mks"><span class="mk ${SIT_CLS(ps[0].situacao)}">${esc(ps[0].situacao)}</span></span>` : '';
-    const lin = ps.map(p => `<li><span class="lf-nome" title="${esc(p.pessoa)}">${esc(p.pessoa)}</span><span class="lf-op">${esc(p.operacao)}${p.referencia ? ' ' + esc(p.referencia) : ''}</span><span class="lf-v num">${money(p.valor)}</span><span class="lf-sit ${SIT_CLS(p.situacao)}">${esc(p.situacao || '—')}</span></li>`).join('');
-    return `<details class="lote-fin"${ps.length <= 5 ? ' open' : ''}><summary>Quem recebeu (${ps.length})</summary><ul>${lin}</ul></details>`;
+    const conta = p => p.conta ? `<span class="lf-ct"><b class="num">${esc(p.conta)}</b> ${esc(S.accNames[p.conta] || '')}</span>` : '<span class="lf-ct sem">sem conta</span>';
+    const lin = ps.map(p => `<li><div class="lf-l1"><span class="lf-nome" title="${esc(p.pessoa || p.descricao)}">${esc(p.pessoa || p.descricao)}</span><span class="lf-v num">${money(p.valor)}</span></div>
+      <div class="lf-l2"><span class="lf-op">${esc(p.operacao || '')}${p.referencia ? ' ' + esc(p.referencia) : ''}</span>${p.situacao ? `<span class="lf-sit ${SIT_CLS(p.situacao)}">${esc(p.situacao)}</span>` : ''}${conta(p)}</div></li>`).join('');
+    return `<details class="lote-fin"${ps.length <= 6 ? ' open' : ''}><summary>${ps.length} lançamentos do financeiro</summary><ul>${lin}</ul></details>`;
   }
   // v1.9.5 — o que mudou por causa do extrato do banco (modo só financeiro conferido com o extrato)
   function marcasBanco(x) {
@@ -1438,7 +1448,9 @@ ${DARF_ATIVO ? `
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
       <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span>${(t => `<small title="${esc(t)}">${esc(t)}</small>`)(manual ? (split ? `${x.lines.length} contas, todas contra o banco.` : x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</td>
       <td class="act">${x.fora_do_banco && !done ? `<span class="tag bad" title="${esc(x.reason)}">Fora do banco</span>` : editing ? `<button type="button" class="btn ghost small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
-        : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}${!done && !x.fora_do_banco ? `<button type="button" class="btn link muted-link" data-split="${x.bank_row}" title="Dividir este valor em várias contas (ex.: guia com INSS e IRRF)">Desmembrar</button>` : ''}</td></tr>`;
+        : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>`
+        : loteFalta(x) ? `<button type="button" class="btn ghost small" data-split="${x.bank_row}">Completar contas</button>`
+        : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}${!done && !x.fora_do_banco ? `<button type="button" class="btn link muted-link" data-split="${x.bank_row}" title="${ehLote(x) ? 'Ver e alterar a conta de cada lançamento do financeiro' : 'Dividir este valor em várias contas (ex.: guia com INSS e IRRF)'}">${ehLote(x) ? 'Ver partes' : 'Desmembrar'}</button>` : ''}</td></tr>`;
   }
 
   /* ---------- v3.0.64 — Fornecedores: pago × em aberto (provisões × financeiro do MV) ---------- */
@@ -1591,8 +1603,10 @@ ${DARF_ATIVO ? `
   function openSplit(row) {
     const x = byRow(row); if (!x) return;
     const dlg = $('splitDialog'), done = isDone(x), alvo = cents(x.amount) < 0 ? -cents(x.amount) : cents(x.amount);
-    const base = partesOf(x) || [{ conta: contaEfetiva(x), valor: (alvo / 100).toFixed(2), historico: '' }, { conta: '', valor: '', historico: '' }];
-    $('splitTitle').textContent = done ? 'Lançamento desmembrado' : 'Desmembrar lançamento';
+    const rot = p => [p.pessoa || p.descricao, p.operacao, p.situacao].filter(Boolean).join(' · ') + (p.conta ? '' : (p.motivo ? ' — ' + p.motivo : ''));
+    const base = (ehLote(x) && !S.draft[x.bank_row] ? x.lote_fin.map((p, i) => ({ conta: (x.partes && x.partes[i] && x.partes[i].conta) || p.conta, valor: (x.partes && x.partes[i] && x.partes[i].valor) || p.valor, historico: p.historico, rotulo: rot(p) })) : null)
+      || partesOf(x) || [{ conta: contaEfetiva(x), valor: (alvo / 100).toFixed(2), historico: '' }, { conta: '', valor: '', historico: '' }];
+    $('splitTitle').textContent = done ? 'Lançamento desmembrado' : ehLote(x) ? `Desmembrar pelo financeiro (${x.lote_fin.length} lançamentos)` : 'Desmembrar lançamento';
     $('splitMov').innerHTML = `${esc(dateFull(x.date))} · ${esc(x.description)} · <b class="num">${esc(money(x.amount))}</b>` +
       (x.darf ? `<br>${esc(x.reason || '')}` : '') +
       (done ? '<br>Para alterar, desaprove o lançamento primeiro.' : '<br>Cada parte vai para uma conta e tem o banco como contrapartida. A soma precisa fechar com o valor do banco.');
@@ -1602,9 +1616,9 @@ ${DARF_ATIVO ? `
       : `<div class="split-row" data-sp="${i}">${acct('sp' + i, p.conta, '', { placeholder: 'Conta', aria: 'Conta da parte ' + (i + 1) })}
           <input class="v-in" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Valor da parte ${i + 1}" value="${esc(fmt(p.valor))}">
           <input class="h-in" maxlength="200" autocomplete="off" placeholder="Histórico (opcional)" aria-label="Histórico da parte ${i + 1}" value="${esc(p.historico || '')}">
-          <button type="button" class="rm" aria-label="Remover parte ${i + 1}" title="Remover">×</button></div>`;
+          <button type="button" class="rm" aria-label="Remover parte ${i + 1}" title="Remover">×</button>${p.rotulo ? `<small class="sp-rot">${esc(p.rotulo)}</small>` : ''}</div>`;
     const ler = () => [...$('splitRows').querySelectorAll('[data-sp]')].map(r => ({ conta: (r.querySelector('[data-acct]').value || '').trim(),
-      valor: r.querySelector('.v-in').value.trim(), historico: r.querySelector('.h-in').value.trim() }));
+      valor: r.querySelector('.v-in').value.trim(), historico: r.querySelector('.h-in').value.trim(), rotulo: (r.querySelector('.sp-rot') || {}).textContent || '' }));
     const desenhar = partes => {
       $('splitRows').innerHTML = (done ? '' : '<div class="split-head"><span>Conta</span><span>Valor</span><span>Histórico</span><span></span></div>') + partes.map(linha).join('');
       $('splitRows').querySelectorAll('.rm').forEach((b, i) => b.onclick = () => { const l = ler(); if (l.length <= 2) { toast('São pelo menos 2 partes. Para uma conta só, use Aprovar.', true); return; } l.splice(i, 1); desenhar(l); saldo(); });
