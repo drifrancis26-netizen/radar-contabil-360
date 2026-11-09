@@ -30,7 +30,7 @@ router = APIRouter(prefix='/api/v22')
 Z = Decimal('0')
 MAX_XML = 2 * 1024 * 1024
 MAX_ARQ = 5000
-VERSAO_LEITURA = 363      # v3.0.63: nota guardada por versão anterior é atualizada ao importar o XML de novo
+VERSAO_LEITURA = 364      # v3.0.63: nota guardada por versão anterior é atualizada ao importar o XML de novo
 
 
 def _l(tag):
@@ -116,7 +116,7 @@ def _nfse_nacional(r):
                    fornecedor_cod=_dig(_t(inf, 'emit/CNPJ', 'emit/CPF') or _t(dps, 'prest/CNPJ', 'prest/CPF')),
                    fornecedor=_t(inf, 'emit/xNome') or _t(dps, 'prest/xNome'), tomador=_dig(_t(dps, 'toma/CNPJ', 'toma/CPF')),
                    original=serv, desconto=desc, total=serv - desc, liquido=liq, impostos=imps,
-                   descricao=re.sub(r'\s+', ' ', _t(dps, 'serv/cServ/xDescServ'))[:300])
+                   descricao=re.sub(r'\s+', ' ', _t(dps, 'serv/cServ/xDescServ'))[:1000])     # v3.0.63: 300 cortava 1 em 4
     _inferir(n, serv - desc, liq, _d(_t(dps, 'valores/vDedRed/vDR')), _t(dps, 'serv/cServ/xDescServ') + ' ' + _t(inf, 'xInfComp', 'infAdic'))
     n['servico'] = NAT.servico(_t(dps, 'serv/cServ/cTribNac'), _t(dps, 'serv/cServ/cTribMun'), _t(inf, 'xTribNac'))     # v3.0.63
     n['regime'] = NAT.REGIME_SN.get(_t(dps, 'prest/regTrib/opSimpNac'), '')
@@ -150,7 +150,7 @@ def _nfse_abrasf(r):
                    fornecedor=_t(prest, 'RazaoSocial') if prest is not None else '',
                    tomador=_dig(_t(toma, 'IdentificacaoTomador/CpfCnpj/Cnpj', 'IdentificacaoTomador/Cnpj', 'CpfCnpj/Cnpj')) if toma is not None else '',
                    original=serv, desconto=desc, total=serv - desc, liquido=liq or (serv - desc - sum((i['valor'] for i in imps), Z)), impostos=imps,
-                   descricao=re.sub(r'\s+', ' ', _t(inf, 'Servico/Discriminacao', 'DeclaracaoPrestacaoServico/InfDeclaracaoPrestacaoServico/Servico/Discriminacao'))[:300])
+                   descricao=re.sub(r'\s+', ' ', _t(inf, 'Servico/Discriminacao', 'DeclaracaoPrestacaoServico/InfDeclaracaoPrestacaoServico/Servico/Discriminacao'))[:1000])
     if liq:
         _inferir(n, serv - desc, liq, g('ValorDeducoes'))
     sv = _ou(_no(inf, 'Servico'), lambda: _no(inf, 'DeclaracaoPrestacaoServico/InfDeclaracaoPrestacaoServico/Servico'))   # v3.0.63

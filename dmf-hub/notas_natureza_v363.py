@@ -153,7 +153,7 @@ def servico(codigo, codigo_municipal='', descricao=''):
         return {}
     return {'codigo': str(codigo).strip(), 'municipal': str(codigo_municipal or '').strip(), 'item': it,
             'grupo': GRUPOS_LC116[it[:2]], 'inss': ITENS_INSS.get(it, ''), 'generico': it[:2] == '99',
-            'descricao': str(descricao or '').strip()[:100]}
+            'descricao': str(descricao or '').strip()[:300]}
 
 
 # MEI contratado para estes serviços: sem retenção, mas a contratante recolhe 20% de CPP (LC 123/2006, art. 18-B)

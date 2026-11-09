@@ -68,7 +68,7 @@ def test_menu_do_celular_whatsapp_flutuante_e_textos():
 
 
 def test_sitemap_e_robots():
-    pytest.importorskip('fastapi')
+    pytest.importorskip('fastapi.testclient')
     from fastapi.testclient import TestClient
     import plataforma.app as A
     site = TestClient(A.app, base_url='https://saldovera.com.br')

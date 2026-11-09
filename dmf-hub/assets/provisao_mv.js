@@ -113,7 +113,7 @@
   function natNota(n) {
     if (!XML) return '';
     const sv = n.servico || {}, op = n.operacao || {};
-    if (sv.item) return `<span class="s" title="${esc(sv.descricao || '')}">Serviço ${esc(sv.item)} · ${esc(sv.generico && sv.descricao ? sv.descricao : sv.grupo)}${n.regime === 'MEI' ? ' · MEI' : ''}</span>`;
+    if (sv.item) return `<span class="s" title="${esc(sv.descricao || sv.grupo || '')}">Serviço ${esc(sv.item)}${n.regime === 'MEI' ? ' · MEI' : ''}</span>`;
     if (op.cfops && op.cfops.length) return `<span class="s" title="${esc(n.natureza_op)}">CFOP ${esc(op.texto)}</span>`;
     return '';
   }
@@ -235,6 +235,25 @@
     });
   }
 
+  // v3.0.63: o que o fornecedor prestou, tirado do XML (descrição da nota + código e nome oficial do serviço), para classificar sem abrir o PDF
+  const descNota = n => String(n.descricao || '').trim();
+  function prestadoHtml(f) {
+    if (!XML) return '';
+    const sv = (f.notas.find(n => (n.servico || {}).item) || {}).servico || {};
+    const cont = new Map();
+    f.notas.forEach(n => { const d = descNota(n); if (d) cont.set(d, (cont.get(d) || 0) + 1); });
+    const descs = [...cont.entries()].sort((a, b) => b[1] - a[1]), mais = descs.length - 3;
+    const ops = [...new Set(f.notas.map(n => n.natureza_op).filter(Boolean))];
+    if (!descs.length && !sv.item && !ops.length) return '';
+    return `<section class="mv-prestado" aria-label="O que foi prestado">
+      <h3>O que foi prestado <span>segundo as notas deste fornecedor</span></h3>
+      ${sv.item ? `<p class="mv-servico"><b>Serviço ${esc(sv.item)}</b> ${esc(sv.descricao || sv.grupo)}${sv.descricao && sv.grupo && !sv.generico ? ` <span class="muted">· ${esc(sv.grupo)}</span>` : ''}</p>` : ''}
+      ${ops.length ? `<p class="mv-servico"><b>Natureza da operação</b> ${esc(ops.join(' · '))}</p>` : ''}
+      ${descs.length ? `<ul>${descs.slice(0, 3).map(([d, q]) => `<li><p class="mv-desc" title="Clique para ver tudo">${esc(d)}</p>${q > 1 ? `<span class="mv-q">${q} notas</span>` : ''}</li>`).join('')}</ul>` : ''}
+      ${mais > 0 ? `<p class="muted small">e mais ${plur(mais, 'descrição diferente', 'descrições diferentes')} nas notas abaixo</p>` : ''}
+    </section>`;
+  }
+
   // v3.0.63: fornecedores do mesmo tipo sem classificação, em tabela alinhada; nada vem marcado (o usuário escolhe)
   function loteHtml(lst) {
     const tipos = [...new Set(lst.map(x => x.por))], um = tipos.length === 1;
@@ -254,6 +273,7 @@
     const ok = f.notas.filter(n => n.linhas.length).length;
     const sd = XML && f.sugestao_debito && f.sugestao_debito.code !== rg.debito ? f.sugestao_debito : null;
     d.innerHTML = `<div class="card"><h2>${esc(f.nome)}</h2><p class="sub">${XML ? 'CNPJ ' + esc(fmtCnpj(f.cod)) + (f.natureza ? ' · ' + esc(f.natureza) : '') + ' · classificação guardada pelo CNPJ' : `Código ${esc(f.cod)} no MV · natureza no MV: ${esc(f.natureza_mv.join(' / ') || '—')} (só informativo: a conta do MV não é usada)`}</p>
+      ${prestadoHtml(f)}
       <div class="form">${campo('fDeb', 'Conta de débito (despesa, estoque, imobilizado…)', rg.debito, 'Vale para todas as notas deste fornecedor')}
         ${campo('fCred', 'Conta do fornecedor na Domínio (crédito)', rg.credito, 'Crédito pelo valor líquido')}
         <label class="fld">Setor (centro de custo)<select id="fSetor">${setorOpts(f.setores, rg.setor, XML ? 'Sem setor padrão' : 'Do MV: cada nota com o seu setor')}</select><span class="nm">Escolha um setor para levar todas as notas deste fornecedor para ele.</span></label></div>
@@ -263,7 +283,7 @@
       ${XML && (f.semelhantes || []).length ? loteHtml(f.semelhantes) : ''}</div>
       <div class="card"><h3>Notas <span class="muted">${ok} de ${f.notas.length} prontas</span></h3>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${XML ? 'Data' : 'Emissão'}</th><th>NF</th><th>Setor (centro de custo)</th><th class="n">Total</th><th class="n">Líquido</th><th>Retenções</th><th>Débito só desta nota</th><th>Situação</th></tr></thead><tbody>
-      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${natNota(n)}${itensHtml(n)}</td>
+      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${natNota(n)}${XML && descNota(n) ? `<p class="mv-desc mv-desc-nota" title="Clique para ver tudo">${esc(descNota(n))}</p>` : ''}${itensHtml(n)}</td>
         <td><select class="nset" data-ch="${esc(n.chave)}" aria-label="Setor desta nota">${setorOpts(f.setores, n.setor_escolhido, rg.setor ? 'Do fornecedor: ' + rg.setor : (XML ? (n.rateio[0] && n.rateio[0].setor ? 'Sugerido (MV): ' + n.rateio[0].setor : 'Escolha o setor') : 'Do MV'))}</select>
           ${XML ? '' : `<span class="s">MV: ${n.rateio.map(r => `${esc(r.setor || '—')} ${esc(r.setor_nome)}${n.rateio.length > 1 ? ' · ' + esc(r.valor) : ''}`).join(' / ')}</span>`}</td>
         <td class="n">${esc(n.total)}</td><td class="n">${esc(n.liquido)}</td><td>${n.impostos.map(i => `${esc(i.tipo)} ${esc(i.valor)}`).join('<br>') || '—'}</td>
@@ -276,6 +296,7 @@
     ligarNomes(d);
     const us = $('usaSug'); if (us) us.addEventListener('click', () => { $('fCred').value = f.sugestao_credito.code; $('fCred').dispatchEvent(new Event('change')); $('fCred').focus(); });
     const ud = $('usaDeb'); if (ud) ud.addEventListener('click', () => { $('fDeb').value = sd.code; $('fDeb').dispatchEvent(new Event('change')); $('fDeb').focus(); });
+    d.querySelectorAll('.mv-desc').forEach(p => p.addEventListener('click', () => p.classList.toggle('aberta')));
     d.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const v = d.querySelector(`[data-iv="${CSS.escape(b.dataset.it)}"]`); v.hidden = !v.hidden; }));
     d.querySelectorAll('[data-ncm]').forEach(b => b.addEventListener('click', () => { const [ch, k] = b.dataset.ncm.split('|'); const n = f.notas.find(x => x.chave === ch); if (n) dlgNcm(n.itens[+k]); }));
     const ltAll = $('ltAll');

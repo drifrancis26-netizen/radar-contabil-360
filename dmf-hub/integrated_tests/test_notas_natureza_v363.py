@@ -298,3 +298,10 @@ def test_nfse_sem_tomador_entra_a_revisar_e_nao_some(db):
     db.execute('INSERT INTO notas_xml_ajuste_v356 VALUES (?,?,?,?)', (CID, n['chave'], 'incluir', ''))
     x = estado(db)[0]['27']
     assert not x['problemas'] and MV.lancamentos(x, {'debito': '1', 'credito': '2'}, {})[1] == ''
+
+
+def test_descricao_do_servico_inteira_para_classificar_sem_abrir_o_pdf():
+    longa = 'Referente ao servico de instalacao de portas e rodape. ' * 12                 # ~660 caracteres
+    n = _com(nfse_nacional(descricao=longa), '070201', xtrib='Execucao, por empreitada ou subempreitada, de obras de construcao civil, hidraulica ou eletrica e de outras obras semelhantes, inclusive sondagem, perfuracao de pocos, escavacao')
+    assert len(n['descricao']) > 600 and n['descricao'].startswith('Referente ao servico de instalacao')
+    assert n['servico']['descricao'].endswith('escavacao')                              # nome oficial inteiro, sem cortar no meio
