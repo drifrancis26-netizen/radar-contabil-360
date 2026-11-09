@@ -43,9 +43,13 @@ def test_le_o_extrato_do_mv_com_prova_por_dia():
     assert m['source'] == 'MV_EXTRATO_BANCARIO' and m['account'] == '99483' and m['dias_conferidos'] == 3
     assert m['saldo_anterior'] == '1000,00' and m['saldo_final_impresso'] == '92183,19'
     assert [x['valor'] for x in r['rows']] == ['100000,00', '-1452,92', '1452,92', '-1365,00', '-141,75', '-7310,10', '0,04']
-    assert r['rows'][1]['documento'] == '1476' and r['rows'][1]['descricao'] == 'REF. A COMPRA/SERV. DE SOFTWARE EXEMPLO S/A 289373'
-    assert r['rows'][3]['descricao'] == 'CONTA DE ADIANTAMENTO DE DISTRIBUIDORA EXEMPLO LTDA 27'
-    assert r['rows'][5]['descricao'] == 'REF. A COMPRA/SERV. DE ROUPAS EXEMPLO PROFISSIONAIS LTDA'    # virada de página
+    assert r['rows'][1]['documento'] == '1476' and r['rows'][1]['historico_mv'] == 'REF. A COMPRA/SERV. DE SOFTWARE EXEMPLO S/A 289373'
+    # v3.0.64: favorecido separado do histórico (o banco só diz "SISPAG DIVERSOS")
+    assert (r['rows'][1]['pessoa'], r['rows'][1]['operacao'], r['rows'][1]['descricao']) == ('SOFTWARE EXEMPLO S/A', 'pagamento', 'PAGTO REF 289373')
+    assert r['rows'][3]['historico_mv'] == 'CONTA DE ADIANTAMENTO DE DISTRIBUIDORA EXEMPLO LTDA 27'
+    assert (r['rows'][3]['pessoa'], r['rows'][3]['operacao']) == ('DISTRIBUIDORA EXEMPLO LTDA', 'adiantamento')
+    assert r['rows'][5]['pessoa'] == 'ROUPAS EXEMPLO PROFISSIONAIS LTDA'    # virada de página
+    assert r['rows'][4]['operacao'] == 'tarifa' and 'pessoa' not in r['rows'][4]
     assert m['liquido_movimento'] == '91183,19'
 
 

@@ -591,6 +591,12 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
     braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
     fraw = json.loads(db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()[0])
+    # v3.0.64: financeiro do MV: favorecido e operação saem do histórico ("REF. A COMPRA/SERV. DE ...")
+    try:
+        from mv_extrato_v301 import completar_mv
+        completar_mv(fraw)
+    except Exception:
+        pass
     # v3.0.39: Diário de Títulos importado complementa o histórico (Observação/competência) pelo Nº do título
     try:
         from diario_titulos_v339 import indice, complementar
@@ -624,6 +630,14 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         clientes.extend(_sc); fornecedores.extend(_sf)
     except Exception:
         _sc, _sf, _sped_arqs = [], [], 0
+    # v3.0.64: notas provisionadas no Saldovera (XML e relatório de entradas do MV) também identificam fornecedores
+    try:
+        import fornecedores_pagos_v364 as FP
+        _provs = FP.provisoes(db, cid)
+        _pf = FP.partes_motor(_provs, bmeta.get('start'), bmeta.get('end'))
+        fornecedores.extend(_pf)
+    except Exception:
+        _provs, _pf = [], []
     # movimentos das OUTRAS contas da mesma empresa (transferência própria confirmada pelos dois lados)
     outros = []
     for uid, meta, rows in db.execute('''SELECT u.id,u.metadata_json,e.rows_json FROM uploads u JOIN extractions e
@@ -653,6 +667,18 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r)
     sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
+    # v3.0.64: saída do banco que é um lote do financeiro do MV (SISPAG DIVERSOS): quem recebeu, se tem nota, e
+    #   sugestão já desmembrada quando todas as partes têm conta
+    try:
+        if _provs and any(f.get('operacao') for f in fraw):
+            _pags, _ = FP.pagamentos(fraw)
+            _ini = str(bmeta.get('start') or min((str(f.get('data', ''))[:10] for f in fraw), default=''))[:10]
+            _fim = str(bmeta.get('end') or max((str(f.get('data', ''))[:10] for f in fraw), default=''))[:10]
+            FP.aplicar_lotes(sugs, fraw, FP.cruzar(_provs, _pags, _ini, _fim), params, parties, bank[0])
+        elif any(f.get('operacao') for f in fraw):
+            FP.aplicar_lotes(sugs, fraw, {'pagamentos': [], 'notas': []}, params, parties, bank[0])
+    except Exception:
+        pass
     # v1.9.3 — movimento que é um lote do dia (SISPAG etc.): explica em vez de "sem par no financeiro"
     # v3.0.32 — o porquê da sugestão do confronto aparece no movimento (data próxima, tarifa, sinal, digitação…)
     ROT = {'DATA_PROXIMA': 'Data próxima no financeiro', 'NOME_NO_HISTORICO': 'Nome no histórico', 'DIFERENCA_TARIFA': 'Possível tarifa/desconto',
@@ -715,7 +741,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 'so_no_banco': ajinfo.get('so_banco', 0), 'fora_do_banco': len(ajinfo.get('fora', ()))}, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
-            'diario_titulos': _diario_n, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
+            'diario_titulos': _diario_n, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'das_provisoes': len(_pf), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
             'params_ok': bool(params.get('saved')), 'params': params}, plan
 
 

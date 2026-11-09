@@ -308,8 +308,8 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                     else:
                         pessoa = next((f.get('pessoa') for f in fins if f.get('pessoa')), '')
                         sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins
-                                         else (f'O financeiro diz "{pessoa}", mas essa pessoa não consta nas notas da Domínio. ' if pessoa
-                                               else 'Pessoa não consta nas notas da Domínio. ')
+                                         else (f'O financeiro diz "{pessoa}", mas essa pessoa não consta nas notas (Domínio ou Provisões). ' if pessoa
+                                               else 'Pessoa não consta nas notas (Domínio ou Provisões). ')
                                          + 'Importe as notas de entrada/saída do mês, cadastre a pessoa ou crie uma regra.')
         sug['lines'] = _linhas(sug, c, conta_banco)
         saida.append(sug)

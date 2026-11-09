@@ -1190,10 +1190,12 @@ ${DARF_ATIVO ? `
     const semNotas = !fn.clientes && !fn.fornecedores ? 'Nenhum relatório de notas da Domínio importado (passo 4).'
       : !fn.clientes ? 'Falta o relatório de Saídas da Domínio (clientes).' : !fn.fornecedores ? 'Falta o relatório de Entradas da Domínio (fornecedores).' : '';
     const sp = fn.do_sped || {};
+    const temMv = L.some(x => (x.lote_fin || []).length);
+    const doProv = fn.das_provisoes ? `Fornecedores também identificados pelas Provisões (${fn.das_provisoes} nota${fn.das_provisoes === 1 ? '' : 's'} de XML e do MV).` : '';
     const doSped = sp.arquivos ? `Clientes e fornecedores também identificados pelo SPED das Provisões (${sp.arquivos} arquivo${sp.arquivos > 1 ? 's' : ''}: ${sp.clientes} nota${sp.clientes === 1 ? '' : 's'} de saída, ${sp.fornecedores} de entrada).` : '';
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
                 sug: ['Sugeridos a aprovar', x => x.status === 'SUGERIDO' && !isDone(x)], apr: ['Aprovados', isDone] };
-    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.natureza, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo));
+    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.natureza, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo, (x.lote_fin || []).map(p => p.pessoa).join(' ')));
     const appr = L.filter(isDone).length;
     const selectable = S.lfilter === 'apr' ? vis.filter(isDone) : vis.filter(x => !isDone(x));
     const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
@@ -1220,6 +1222,7 @@ ${DARF_ATIVO ? `
         <div class="row-actions"><button type="button" class="btn ghost small" data-ag="mensagem" ${semContra ? '' : 'disabled'}>Mensagem ao cliente</button><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
       ${doSped ? `<div class="hint-bar"><span>${esc(doSped)}</span></div>` : ''}
+      ${temMv || doProv ? `<div class="hint-bar"><span>${esc(doProv || 'Financeiro do MV com favorecido em cada pagamento.')} Veja o que foi pago e o que fica em aberto em Fornecedores.</span><button type="button" class="btn ghost small" id="fornPago">Pago × em aberto</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
         <div class="nat-grid">${groups.slice(0, 9).map((g, i) => `<div class="nat"><div class="nat-txt"><b>${esc(g.key)}</b><small>${g.items.length} movimentos · ${money(g.total / 100)} · ${g.sign === '+' ? 'entradas' : 'saídas'}</small><small class="muted">ex.: ${esc(g.items[0].description)}</small></div>
@@ -1388,6 +1391,15 @@ ${DARF_ATIVO ? `
     return `<details class="rules-box"><summary>Regras da empresa (${rules.length})</summary><table class="mini"><thead><tr><th>Histórico contém</th><th>Sentido</th><th>Conta</th><th></th></tr></thead><tbody>${rules.map(r =>
       `<tr><td>${esc(r.pattern)}</td><td>${r.sign === '+' ? 'Entradas' : r.sign === '-' ? 'Saídas' : 'Ambos'}</td><td>${esc(r.account)} · ${esc(r.account_name || '')}</td><td><button type="button" class="btn link" data-del-rule="${esc(r.id)}">Remover</button></td></tr>`).join('')}</tbody></table></details>`;
   }
+  /* v3.0.64 — saída do banco que é um lote do financeiro do MV (SISPAG DIVERSOS): quem recebeu, quanto e se tem nota */
+  const SIT_CLS = t => /^nota/.test(t) ? 'ok' : /^adiantamento/.test(t) ? 'adj' : t ? 'bad' : '';
+  function loteFin(x) {
+    const ps = x.lote_fin || [];
+    if (!ps.length) return '';
+    if (ps.length === 1) return ps[0].situacao ? `<span class="mks"><span class="mk ${SIT_CLS(ps[0].situacao)}">${esc(ps[0].situacao)}</span></span>` : '';
+    const lin = ps.map(p => `<li><span class="lf-nome" title="${esc(p.pessoa)}">${esc(p.pessoa)}</span><span class="lf-op">${esc(p.operacao)}${p.referencia ? ' ' + esc(p.referencia) : ''}</span><span class="lf-v num">${money(p.valor)}</span><span class="lf-sit ${SIT_CLS(p.situacao)}">${esc(p.situacao || '—')}</span></li>`).join('');
+    return `<details class="lote-fin"${ps.length <= 5 ? ' open' : ''}><summary>Quem recebeu (${ps.length})</summary><ul>${lin}</ul></details>`;
+  }
   // v1.9.5 — o que mudou por causa do extrato do banco (modo só financeiro conferido com o extrato)
   function marcasBanco(x) {
     const m = [];
@@ -1421,12 +1433,44 @@ ${DARF_ATIVO ? `
     return `<tr class="${done ? 'is-done' : ''}${S.kf === 'r:' + x.bank_row ? ' kf' : ''}" data-row="${x.bank_row}" data-kf="r:${x.bank_row}">
       <td class="sel">${(S.lfilter === 'apr') === done ? `<input type="checkbox" data-lpick="${x.bank_row}" ${S.lpicked.has(x.bank_row) ? 'checked' : ''} aria-label="Selecionar">` : ''}</td>
       <td class="d">${date(x.date)}</td>
-      <td class="desc">${esc(x.description)}${x.natureza ? `<span class="natureza" title="Observação do título no Diário de Títulos">${esc(x.natureza)}</span>` : ''}<small>${esc(x.party)}${x.origem === 'extrato' ? ' · veio do extrato do banco' : x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${marcasBanco(x)}${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
+      <td class="desc">${esc(x.description)}${x.natureza ? `<span class="natureza" title="Observação do título no Diário de Títulos">${esc(x.natureza)}</span>` : ''}<small>${esc(x.party)}${x.origem === 'extrato' ? ' · veio do extrato do banco' : x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${loteFin(x)}${marcasBanco(x)}${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td class="acc">${deb}</td><td class="acc">${cred}</td>
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
       <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span>${(t => `<small title="${esc(t)}">${esc(t)}</small>`)(manual ? (split ? `${x.lines.length} contas, todas contra o banco.` : x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</td>
       <td class="act">${x.fora_do_banco && !done ? `<span class="tag bad" title="${esc(x.reason)}">Fora do banco</span>` : editing ? `<button type="button" class="btn ghost small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
         : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}${!done && !x.fora_do_banco ? `<button type="button" class="btn link muted-link" data-split="${x.bank_row}" title="Dividir este valor em várias contas (ex.: guia com INSS e IRRF)">Desmembrar</button>` : ''}</td></tr>`;
+  }
+
+  /* ---------- v3.0.64 — Fornecedores: pago × em aberto (provisões × financeiro do MV) ---------- */
+  const SIT_N = { paga: ['Paga', 'ok'], parcial: ['Paga em parte', 'info'], aberta: ['Em aberto', 'warn'] };
+  async function abrirPagoAberto() {
+    const ds = S.motor.items.map(x => String(x.date).slice(0, 10)).sort();
+    const ini = ds[0].slice(0, 8) + '01', ult = ds[ds.length - 1];
+    const fim = ult.slice(0, 8) + String(new Date(+ult.slice(0, 4), +ult.slice(5, 7), 0).getDate()).padStart(2, '0');
+    const fid = (virtual() || {}).finance_source_id || S.sel.finance;
+    const q = `inicio=${ini}&fim=${fim}&finance_source_id=${enc(fid)}`;
+    const base = '/api/v22/company/' + enc(S.cid) + '/fornecedores/pagos-abertos';
+    const dlg = $('fpDialog'), body = $('fpBody');
+    $('fpTitle').textContent = `Fornecedores: pago × em aberto · ${date(ini)} a ${date(fim)}`;
+    body.innerHTML = '<p class="muted small">Cruzando provisões e pagamentos…</p>';
+    $('fpXlsx').onclick = () => { location.href = base + '.xlsx?' + q; };
+    dlg.showModal();
+    let c;
+    try { c = await api(base + '?' + q); } catch (e) { body.innerHTML = `<p class="err">${esc(e.message || 'Não foi possível cruzar')}</p>`; return; }
+    const r = c.resumo, f = S.fpFiltro || 'aberta';
+    const notas = c.notas.filter(n => f === 'todas' || (f === 'aberta' ? n.situacao !== 'paga' : n.situacao === 'paga')).filter(n => n.do_periodo || f !== 'aberta');
+    const semNota = c.pagamentos.filter(p => p.situacao === 'sem_nota');
+    body.innerHTML = `<div class="fp-res">
+        <div><small>Provisionado no período</small><b class="num">${money(r.provisionado)}</b><small>${plur(r.notas_periodo, 'nota', 'notas')} (XML ${c.provisoes.xml} · MV ${c.provisoes.mv})</small></div>
+        <div><small>Pago dessas notas</small><b class="num">${money(r.pago_das_notas)}</b><small>${plur(r.pagas, 'nota paga', 'notas pagas')}</small></div>
+        <div class="fp-ab"><small>Fica em aberto em Fornecedores</small><b class="num">${money(r.em_aberto)}</b><small>${plur(r.notas_abertas, 'nota', 'notas')}${r.vencidas ? ` · <span class="neg">${r.vencidas} vencida${r.vencidas > 1 ? 's' : ''}</span>` : ''}</small></div>
+        <div class="fp-sn"><small>Pago sem nota provisionada</small><b class="num">${money(r.pago_sem_nota)}</b><small>${plur(semNota.length, 'pagamento', 'pagamentos')} · adiant. ${money(r.adiantamentos_sem_nota)}</small></div></div>
+      <p class="small muted">Casamento por fornecedor e valor (líquido da nota, parcela ou soma do fornecedor). É conferência: nada é baixado nem lançado.${c.estornos_ignorados ? ` ${plur(c.estornos_ignorados, 'estorno do MV ignorado', 'estornos do MV ignorados')}.` : ''}</p>
+      <h3 class="fp-h">Pagamentos sem nota provisionada <span class="num">${semNota.length}</span></h3>
+      ${semNota.length ? `<div class="fp-scroll"><table class="mini fp-t"><thead><tr><th>Data</th><th>Favorecido</th><th>Operação</th><th class="v">Valor</th><th>O que conferir</th></tr></thead><tbody>${semNota.map(p => `<tr><td>${date(p.data)}</td><td>${esc(p.pessoa)}</td><td>${esc(p.operacao)}${p.referencia ? ' · ' + esc(p.referencia) : ''}</td><td class="v num">${money(p.valor)}</td><td class="small">${esc(p.motivo || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Todos os pagamentos do financeiro têm nota provisionada.</p>'}
+      <div class="fp-hd"><h3 class="fp-h">Notas</h3><div class="seg" role="radiogroup">${[['aberta', 'Em aberto'], ['paga', 'Pagas'], ['todas', 'Todas']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${f === k}" data-fpf="${k}">${l}</button>`).join('')}</div></div>
+      ${notas.length ? `<div class="fp-scroll"><table class="mini fp-t"><thead><tr><th>Situação</th><th>Fornecedor</th><th>Nota</th><th>Emissão</th><th class="v">Líquido</th><th class="v">Em aberto</th><th>Vencimento</th></tr></thead><tbody>${notas.map(n => `<tr><td><span class="tag ${SIT_N[n.situacao][1]}">${SIT_N[n.situacao][0]}</span></td><td>${esc(n.fornecedor)}<small class="muted"> · ${esc(n.origem)}</small></td><td>${esc(n.numero)}</td><td>${date(n.emissao)}</td><td class="v num">${money(n.valor)}</td><td class="v num">${+n.aberto ? money(n.aberto) : '—'}</td><td class="small${/^venceu/.test(n.aviso) ? ' neg' : ''}">${esc(n.aviso || (n.vencimento ? date(n.vencimento) : ''))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Nenhuma nota neste filtro.</p>'}`;
+    body.querySelectorAll('[data-fpf]').forEach(b => b.onclick = () => { S.fpFiltro = b.dataset.fpf; abrirPagoAberto(); });
   }
 
   /* ---------- Pendências do confronto ---------- */
@@ -1483,6 +1527,7 @@ ${DARF_ATIVO ? `
     p.querySelectorAll('[data-unapprove]').forEach(b => b.onclick = () => unapproveOne(+b.dataset.unapprove));
     p.querySelectorAll('[data-split]').forEach(b => b.onclick = () => openSplit(+b.dataset.split));
     p.querySelectorAll('[data-export]').forEach(b => b.onclick = () => download(b.dataset.export, b));
+    const fpb = p.querySelector('#fornPago'); if (fpb) fpb.onclick = () => abrirPagoAberto();
     const cr = $('clientReply'); if (cr) cr.onchange = async () => {
       const file = cr.files[0]; cr.value = ''; if (!file) return;
       try {
