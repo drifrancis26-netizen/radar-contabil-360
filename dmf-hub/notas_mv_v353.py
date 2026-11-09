@@ -492,13 +492,14 @@ def rota_fornecedor(company_id: str, sha: str, cod: str, req: Request, so_nfe: i
     # o código da natureza do MV costuma ser o mesmo código reduzido da conta do fornecedor na Domínio: vira só SUGESTÃO
     with _db() as db:
         plano = _plano(db, cid)
+        setores = mais_setores(db, cid, _setores(notas))      # v3.0.63: dentro do with — a conexão fecha ao sair (antes: erro 500, painel em branco)
     sug = []
     for nat in sorted({n['natureza_mv'] for n in ns}):
         m = re.match(r'(\d+)\s+(.*)', nat)
         if m and m[1] in plano and plano[m[1]].get('analytical') and plano[m[1]]['description'][:12].upper() == m[2][:12].upper():
             sug.append({'code': m[1], 'description': plano[m[1]]['description']})
     return {'cod': cod, 'nome': ns[0]['fornecedor'], 'regra': regras.get(cod) or {}, 'natureza_mv': sorted({n['natureza_mv'] for n in ns}),
-            'sugestao_credito': sug[0] if len(sug) == 1 else None, 'setores': mais_setores(db, cid, _setores(notas)),
+            'sugestao_credito': sug[0] if len(sug) == 1 else None, 'setores': setores,
             'notas': [_nota_json(n, exp, regras, exc, imp) for n in ns]}
 
 

@@ -19,15 +19,27 @@ def nota(numero, tipo, emissao, forn='111', nome='DISTRIBUIDORA ALFA', total='10
 
 
 @pytest.fixture
-def db(monkeypatch):
-    c = sqlite3.connect(':memory:')
+def db(monkeypatch, tmp_path):
+    # como o hub_api._db real: cada uso abre uma conexão e a FECHA ao sair do with (usar db depois disso = erro 500)
+    arq = tmp_path / 'hub.sqlite'
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _db():
+        cx = sqlite3.connect(arq)
+        try:
+            yield cx
+            cx.commit()
+        finally:
+            cx.close()
+    c = sqlite3.connect(arq, isolation_level=None)
     MV._tabelas(c)
     notas = [nota('1', 'NOTA FISCAL', '2026-08-05'), nota('2', 'NOTA FISCAL', '2026-08-20', total='250.00'),
              nota('3', 'NOTA FISCAL DE SERVICO', '2026-08-10', forn='222', nome='CONSULTORIA BETA'),
              nota('4', 'NOTA FISCAL', '2026-09-02'), nota('5', 'NOTA FISCAL DE SERVICO', '2026-09-15', forn='222', nome='CONSULTORIA BETA')]
     lido = {'empresa': 'HOSPITAL TESTE', 'cnpj': '', 'inicio': '2026-08-01', 'fim': '2026-09-30', 'notas': notas}
     c.execute('INSERT INTO notas_mv_arquivos_v353 VALUES (?,?,?,?,?,?,?,?)', (CID, SHA, 'R_NOTA_ENTRADA.pdf', '2026-08-01', '2026-09-30', 5, json.dumps(lido), ''))
-    monkeypatch.setattr(MV, '_ctx', lambda req, company_id, gravar=False: (CID, lambda: c))
+    monkeypatch.setattr(MV, '_ctx', lambda req, company_id, gravar=False: (CID, _db))
     monkeypatch.setattr(MV, '_plano', lambda db, cid: {})
     yield c
     c.close()

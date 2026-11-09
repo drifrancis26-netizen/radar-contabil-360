@@ -230,8 +230,14 @@
     if (S.sel === 'imp') return detImp(d);
     if (S.sel === 'ncm') return detNcm(d);
     if (!S.sel) { d.innerHTML = ''; return; }
-    S.det = await api(XML ? X() + '/fornecedor/' + enc(S.sel) : A() + '/' + S.sha + '/fornecedor/' + enc(S.sel) + '?' + filtroQs());
-    detForn(d, S.det);
+    try {
+      S.det = await api(XML ? X() + '/fornecedor/' + enc(S.sel) : A() + '/' + S.sha + '/fornecedor/' + enc(S.sel) + '?' + filtroQs());
+      detForn(d, S.det);
+    } catch (e) {      // v3.0.63: nunca deixar o painel em branco — dizer o que houve e oferecer tentar de novo
+      d.innerHTML = `<div class="card"><h2>Não foi possível abrir este fornecedor</h2><p class="aviso">${esc(e.message || 'Erro ao carregar')}</p>
+        <div class="bar"><button type="button" class="btn ghost" id="detDeNovo">Tentar de novo</button></div></div>`;
+      $('detDeNovo').addEventListener('click', () => detalhe());
+    }
   }
 
   function detImp(d) {
