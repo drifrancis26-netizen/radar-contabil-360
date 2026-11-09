@@ -402,11 +402,13 @@ def _parse_finance_antigo(data,filename):
 def identify_document(raw,filename):
     """Identificação de formato PDF por cabeçalho, não decide automaticamente escopo/empresa."""
     ext=PurePath(filename).suffix.lower()
+    import financeiro_v326 as _F
+    if _F.eh_zip_relatorios(raw):      # v3.0.65: zip com os relatórios de contas a pagar de vários meses
+        return {'kind':'finance','name':'Contas a pagar (zip com vários meses)','confidence':'CABEÇALHO','multi_contas':True}
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
     if ext in ('.ofx','.qfx'):return {'kind':'bank','name':'Extrato bancário OFX','confidence':'ESTRUTURADO'}
-    import financeiro_v326 as _F
     if ext=='.xlsx' and _F.eh_movimentacoes(raw):
         return {'kind':'finance','name':'Movimentações (várias contas de pagamento)','confidence':'CABEÇALHO','multi_contas':True}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
@@ -528,6 +530,10 @@ def _process_sem_cache(raw,filename,kind):
         try:conv=_PC.para_xlsx(raw,filename)
         except ValueError as e:raise ValueError(f'Planilha .xls não pôde ser lida: {e}') from e
         if conv:raw,ext,filename=conv,'.xlsx',str(PurePath(str(filename or 'arquivo')).with_suffix('.xlsx'))
+    import financeiro_v326 as _F
+    if _F.eh_zip_relatorios(raw):      # v3.0.65: zip de relatórios de contas a pagar (um mês por parte)
+        if kind!='finance':raise ValueError('Zip só é aceito como relatório financeiro (contas a pagar de vários meses)')
+        return _F.resultado_pacote(_F.ler_pacote(raw))
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'

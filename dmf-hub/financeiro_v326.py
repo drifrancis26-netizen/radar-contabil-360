@@ -46,10 +46,11 @@ def eh_contas_pagar(texto: str) -> bool:
 V = r'-?\d{1,3}(?:\.\d{3})*,\d{2}'
 DT = r'\d{2}/\d{2}/\d{4}'
 _PLANO = re.compile(rf'^(?P<cod>\d{{2}}(?:\.\d{{2,3}})*) - (?P<nome>.+?) (?P<v>{V}) [\d.,]+ %$')
-_ITEM = re.compile(rf'^(?P<doc>\S+) (?P<credor>.+?) (?P<venc>{DT}) (?P<emi>{DT}) (?P<pgto>{DT}) (?:(?P<parte>\d+/\d+) )?'
+_ITEM = re.compile(rf'^(?P<doc>\S+)(?: (?P<credor>(?!{DT} ).+?))? (?P<venc>{DT}) (?P<emi>{DT}) (?:(?P<pgto>{DT}) )?(?:(?P<parte>\d+/\d+) )?'
                    rf'(?P<bruto>{V}) (?P<aj>{V}) (?P<rel>{V}) (?P<sit>\S+)(?: (?P<obs>.*))?$')
 _TOTAL = re.compile(rf'Total de contas a pagar no per[ií]odo:\s*(?P<v>{V})')
-_FILTRO = re.compile(rf'Pagamento: de (?P<i>{DT}) at[ée] (?P<f>{DT})')
+_FILTRO = re.compile(rf'(?P<tipo>Pagamento|Vencimento): de (?P<i>{DT}) at[ée] (?P<f>{DT})')
+_SITUACOES = re.compile(r'Situa[çc][ãa]o:\s*([^*]+)')
 _FORMA = re.compile(r'\(pago com ([^)]*)\)?\s*$', re.I)
 _IGNORA = ('Contas a pagar por plano', '*** Lojas', 'Datas Valores', 'Nº Doc Credor', 'contas a pagar por plano')
 
@@ -62,9 +63,12 @@ def ler_contas_pagar(raw: bytes, paginas: list[str] | None = None) -> dict:
     cab = paginas[0] if paginas else ''
     f = _FILTRO.search(cab)
     if not f:
-        raise ValueError('Contas a pagar sem o filtro "Pagamento: de ... até ...": nada foi importado.')
-    if 'Situação: pago' not in cab and 'Situacao: pago' not in cab:
-        raise ValueError('O relatório de contas a pagar precisa ser emitido com "Situação: pago" '
+        raise ValueError('Contas a pagar sem o filtro "Pagamento: de ... até ..." ou "Vencimento: de ... até ...": nada foi importado.')
+    # v3.0.65: também emitido por VENCIMENTO e com previsão/em aberto juntos (Tortareli): só os títulos pagos viram
+    #   pagamento; os outros entram só na prova dos totais e ficam listados como em aberto
+    sits = _SITUACOES.search(cab)
+    if not sits or not re.search(r'\bpago\b', sits.group(1), re.I):
+        raise ValueError('O relatório de contas a pagar precisa incluir a situação "pago" '
                          '(título em aberto não é pagamento): nada foi importado.')
     planos, itens, avisos, total = [], [], [], None
     atual = None
@@ -86,8 +90,8 @@ def ler_contas_pagar(raw: bytes, paginas: list[str] | None = None) -> dict:
             if mi and atual is not None:
                 obs = (mi.group('obs') or '').strip()
                 fm = _FORMA.search(obs)
-                it = {'doc': mi.group('doc'), 'credor': mi.group('credor').strip(), 'vencimento': _iso(mi.group('venc')),
-                      'emissao': _iso(mi.group('emi')), 'pagamento': _iso(mi.group('pgto')), 'parcela': mi.group('parte') or '',
+                it = {'doc': mi.group('doc'), 'credor': (mi.group('credor') or mi.group('doc')).strip(), 'vencimento': _iso(mi.group('venc')),
+                      'emissao': _iso(mi.group('emi')), 'pagamento': _iso(mi.group('pgto')) if mi.group('pgto') else '', 'parcela': mi.group('parte') or '',
                       'bruto': _d(mi.group('bruto')), 'ajuste': _d(mi.group('aj')), 'relativo': _d(mi.group('rel')),
                       'situacao': mi.group('sit'), 'obs': obs, 'forma': (fm.group(1).strip() if fm else ''),
                       'plano': f'{atual["cod"]} - {atual["nome"]}', 'pagina': pn}
@@ -117,8 +121,9 @@ def ler_contas_pagar(raw: bytes, paginas: list[str] | None = None) -> dict:
     elif raiz != total or abs(soma - total) > C * sum(1 for i in itens if rateada(i)):
         avisos.append(f'Total geral não fecha: linhas {_br(soma)}, grupos {_br(raiz)}, impresso {_br(total)}.')
     nao_pago = [i for i in itens if i['situacao'].lower() != 'pago']
-    if nao_pago:
-        avisos.append(f'{len(nao_pago)} título(s) com situação diferente de "pago" ficaram de fora.')
+    sem_data = [i for i in itens if i['situacao'].lower() == 'pago' and not i['pagamento']]
+    if sem_data:
+        avisos.append(f'{len(sem_data)} título(s) "pago" sem data de pagamento (ex.: {sem_data[0]["doc"]} {sem_data[0]["credor"][:30]}).')
     if avisos:
         raise ValueError('Contas a pagar não conferiu; nada foi importado. ' + ' | '.join(avisos[:4]))
     # ---- um pagamento por título/parcela (o rateio entre planos não é outro pagamento)
@@ -144,13 +149,17 @@ def ler_contas_pagar(raw: bytes, paginas: list[str] | None = None) -> dict:
         pagamentos.append(b | {'valor_pago': pago, 'valor_no_relatorio': g['relativo'], 'planos': g['planos']})
     if conflito:
         raise ValueError('Mesmo título com valor bruto diferente entre planos; nada foi importado: ' + '; '.join(conflito[:3]))
-    return {'periodo': (_iso(f.group('i')), _iso(f.group('f'))), 'pagamentos': pagamentos, 'linhas': len(itens),
+    abertos = OrderedDict()
+    for i in nao_pago:                       # um por título/parcela (o rateio entre planos não é outro título)
+        abertos.setdefault((i['doc'], i['credor'], i['parcela'], i['vencimento']), i | {'valor': i['bruto'] + i['ajuste']})
+    return {'periodo': (_iso(f.group('i')), _iso(f.group('f'))), 'filtro': f.group('tipo').lower(), 'abertos': list(abertos.values()),
+            'pagamentos': pagamentos, 'linhas': len(itens),
             'planos': len(planos), 'total': total, 'soma_linhas': soma, 'incompletos': incompletos, 'hash': hashlib.sha256(raw).hexdigest()}
 
 
-def resultado_contas_pagar(lido: dict) -> dict:
+def _rows_pagamentos(pagamentos):
     rows, cartao, dinheiro = [], Z, Z
-    for k, p in enumerate(lido['pagamentos'], 1):
+    for k, p in enumerate(pagamentos, 1):
         v = p['valor_pago']
         if 'cart' in p['forma'].lower():
             cartao += v
@@ -161,28 +170,189 @@ def resultado_contas_pagar(lido: dict) -> dict:
                      'documento': p['doc'], 'parcela': p['parcela'], 'forma_pagamento': p['forma'], 'observacao': p['obs'],
                      'valor_bruto': _br(p['bruto']), 'ajuste': _br(p['ajuste']), 'valor_no_relatorio': _br(p['valor_no_relatorio']),
                      'categoria': ' | '.join(OrderedDict.fromkeys(p['planos'])), 'linha': k, 'pagina': p['pagina']})
-    deb = sum((p['valor_pago'] for p in lido['pagamentos']), Z)
+    av = []
+    if cartao:
+        av.append(f'{_br(cartao)} pagos com cartão de crédito: no banco aparecem dentro da fatura do cartão, não título a título.')
+    if dinheiro:
+        av.append(f'{_br(dinheiro)} pagos em dinheiro: não passam pelo banco.')
+    return rows, av
+
+
+def _meta(rows, inicio, fim, hash_, av, fmt):
+    deb = sum((-_d(r['valor']) for r in rows), Z)
+    return {'source': 'CONTAS_A_PAGAR_PLANO_ANALITICO', 'format': fmt, 'cnpj': '', 'start': inicio, 'end': fim, 'count': len(rows),
+            'total_creditos': '0,00', 'total_debitos': _br(deb), 'liquido_movimento': _br(-deb), 'netMovement': _br(-deb),
+            'hash': hash_, 'warnings': av, 'requires_review': True, 'kind_scope': 'PAGAMENTOS (CONTAS A PAGAR)'}
+
+
+def resultado_contas_pagar(lido: dict) -> dict:
+    ini, fim = lido['periodo']
+    pags, fora = lido['pagamentos'], []
+    if lido.get('filtro') == 'vencimento':
+        # emitido por vencimento: o que foi pago antes/depois do mês é movimento de OUTRO extrato
+        fora = [p for p in pags if not ini <= p['pagamento'] <= fim]
+        pags = [p for p in pags if ini <= p['pagamento'] <= fim]
+    rows, av_forma = _rows_pagamentos(pags)
     av = [f'Contas a pagar conferido: {lido["linhas"]} linhas em {lido["planos"]} planos somam o total impresso '
-          f'{_br(lido["total"])}; viraram {len(rows)} pagamentos (um por título/parcela, valor bruto + ajuste).',
+          f'{_br(lido["total"])}; viraram {len(lido["pagamentos"])} pagamentos (um por título/parcela, valor bruto + ajuste).',
           'Só pagamentos: este relatório não traz recebimentos nem a conta bancária de saída.']
+    if lido.get('filtro') == 'vencimento':
+        av.append('Relatório emitido por VENCIMENTO: entram só os títulos pagos dentro do período. Títulos deste mês pagos em outro '
+                  'mês e títulos de outros meses pagos neste não estão aqui; para o mês completo, emita por "Pagamento" '
+                  'ou importe o zip com todos os meses.' + (f' {len(fora)} pagamento(s) fora do período ficaram de fora '
+                  f'({_br(sum((p["valor_pago"] for p in fora), Z))}).' if fora else ''))
+    if lido.get('abertos'):
+        av.append(f'{len(lido["abertos"])} título(s) em aberto ou previsão ({_br(sum((a["valor"] for a in lido["abertos"]), Z))}) '
+                  'não são pagamento: ficaram de fora.')
     if lido['soma_linhas'] != lido['total']:
         av.append(f'Arredondamento do próprio relatório no rateio: linhas somam {_br(lido["soma_linhas"])} '
                   f'e o total impresso é {_br(lido["total"])} (até 1 centavo por linha rateada).')
     if lido['incompletos']:
         av.append(f'{lido["incompletos"]} título(s) só têm parte do valor neste relatório (rateio com outra loja/plano fora do filtro); '
                   'para o banco vale o valor do título inteiro.')
-    if cartao:
-        av.append(f'{_br(cartao)} pagos com cartão de crédito: no banco aparecem dentro da fatura do cartão, não título a título.')
-    if dinheiro:
-        av.append(f'{_br(dinheiro)} pagos em dinheiro: não passam pelo banco.')
-    if deb != lido['total']:
-        av.append(f'Pagamentos (bruto + ajuste) somam {_br(deb)}; total impresso {_br(lido["total"])}: confira.')
-    return {'kind': 'finance', 'rows': rows, 'metadata': {
-        'source': 'CONTAS_A_PAGAR_PLANO_ANALITICO', 'format': 'PDF - Contas a pagar por plano de contas (analítico), pagos',
-        'cnpj': '', 'start': lido['periodo'][0], 'end': lido['periodo'][1], 'count': len(rows),
-        'total_creditos': '0,00', 'total_debitos': _br(deb), 'liquido_movimento': _br(-deb), 'netMovement': _br(-deb),
-        'total_impresso_plano': _br(lido['total']), 'hash': lido['hash'], 'warnings': av, 'requires_review': True,
-        'kind_scope': 'PAGAMENTOS (CONTAS A PAGAR)'}}
+    av += av_forma
+    m = _meta(rows, ini, fim, lido['hash'], av, 'PDF - Contas a pagar por plano de contas (analítico), pagos')
+    m['total_impresso_plano'] = _br(lido['total'])
+    m['filtro_relatorio'] = lido.get('filtro', 'pagamento')
+    return {'kind': 'finance', 'rows': rows, 'metadata': m}
+
+
+# ---------------------------------------------------------------------- v3.0.65: zip com vários meses
+
+def eh_zip_relatorios(raw: bytes) -> bool:
+    """Zip comum (não é planilha .xlsx, que também é zip)."""
+    if not raw.startswith(b'PK\x03\x04'):
+        return False
+    import zipfile
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            nomes = z.namelist()
+    except Exception:
+        return False
+    return '[Content_Types].xml' not in nomes and any(n.lower().endswith('.pdf') for n in nomes)
+
+
+MAX_PDFS = 40
+
+
+def _mes_add(mes, n):
+    a, m = int(mes[:4]), int(mes[5:7]) + n
+    while m > 12:
+        a, m = a + 1, m - 12
+    while m < 1:
+        a, m = a - 1, m + 12
+    return f'{a:04d}-{m:02d}'
+
+
+def _meses(ini, fim):
+    out, m = [], ini[:7]
+    while m <= fim[:7]:
+        out.append(m); m = _mes_add(m, 1)
+    return out
+
+
+_NOME_MES = ['', 'jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+
+
+def ler_pacote(raw: bytes, paginas_de=None) -> dict:
+    """Zip com relatórios "Contas a pagar por plano de contas (analítico)" de vários meses. Cada PDF é lido e provado
+    sozinho (qualquer um que não confira bloqueia o pacote); os pagamentos são juntados sem repetir (o mesmo título
+    aparece no relatório por pagamento de um mês e no por vencimento de outro) e separados pelo MÊS DO PAGAMENTO."""
+    import zipfile
+    if paginas_de is None:
+        from hub_imports import _pdf_text as paginas_de
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        pdfs = [n for n in z.namelist() if n.lower().endswith('.pdf') and not n.startswith('__MACOSX') and not n.endswith('/')]
+        if not pdfs:
+            raise ValueError('O zip não tem PDF.')
+        if len(pdfs) > MAX_PDFS:
+            raise ValueError(f'O zip tem {len(pdfs)} PDFs; o limite é {MAX_PDFS}.')
+        arquivos, erros = [], []
+        for n in sorted(pdfs):
+            dado = z.read(n)
+            nome = n.rsplit('/', 1)[-1]
+            try:
+                pags = paginas_de(dado)
+                if not pags or not eh_contas_pagar(pags[0]):
+                    raise ValueError('não é "Contas a pagar por plano de contas (analítico)"')
+                arquivos.append((nome, ler_contas_pagar(dado, pags)))
+            except Exception as e:
+                erros.append(f'{nome}: {e}')
+    if erros:
+        raise ValueError(f'{len(erros)} de {len(pdfs)} PDF(s) do zip não conferiram; nada foi importado. ' + ' | '.join(erros[:3]))
+    cobertos, por_pagamento, por_venc = set(), set(), set()
+    juntos, repetidos = OrderedDict(), 0
+    for nome, l in arquivos:
+        ms = _meses(*l['periodo'])
+        cobertos.update(ms)
+        (por_pagamento if l['filtro'] == 'pagamento' else por_venc).update(ms)
+        for p in l['pagamentos']:
+            k = (p['doc'], p['credor'], p['parcela'], p['pagamento'], p['valor_pago'])
+            if k in juntos:
+                repetidos += 1
+                continue
+            juntos[k] = p | {'arquivo': nome}
+    meses = OrderedDict((m, []) for m in sorted(cobertos))
+    fora = Z
+    for p in juntos.values():
+        if p['pagamento'][:7] in meses:
+            meses[p['pagamento'][:7]].append(p)
+        else:
+            fora += p['valor_pago']
+    abertos = [a | {'arquivo': nome} for nome, l in arquivos for a in l['abertos']]
+    return {'arquivos': [(n, l['filtro'], l['periodo'], len(l['pagamentos']), l['total']) for n, l in arquivos],
+            'meses': meses, 'por_pagamento': por_pagamento, 'por_vencimento': por_venc, 'repetidos': repetidos,
+            'fora_dos_meses': fora, 'abertos': abertos, 'hash': hashlib.sha256(raw).hexdigest()}
+
+
+def _ultimo_dia(mes):
+    import calendar
+    return f'{mes}-{calendar.monthrange(int(mes[:4]), int(mes[5:7]))[1]:02d}'
+
+
+def resultado_pacote(pac: dict) -> dict:
+    """Uma parte por mês de pagamento (mesmo fluxo de "Importar arquivos do mês")."""
+    partes, resumo = {}, []
+    for mes, pags in pac['meses'].items():
+        pags = sorted(pags, key=lambda p: (p['pagamento'], p['credor'], p['doc']))
+        rows, av_forma = _rows_pagamentos(pags)
+        nome_mes = f'{_NOME_MES[int(mes[5:7])]}/{mes[:4]}'
+        av = []
+        if mes in pac['por_pagamento']:
+            av.append(f'{nome_mes}: relatório emitido por data de pagamento (mês completo).')
+        else:
+            # relatório por pagamento de outro mês não traz os títulos deste mês pagos fora dele
+            falta = [m for m in (_mes_add(mes, -1), _mes_add(mes, 1)) if m not in pac['por_vencimento']]
+            av.append(f'{nome_mes}: montado pelos relatórios por vencimento (pagamentos de {nome_mes} de títulos que vencem nos meses '
+                      'enviados).' + (' Títulos que vencem em ' + ' e '.join(f'{_NOME_MES[int(m[5:7])]}/{m[:4]}' for m in falta)
+                                      + f' e foram pagos em {nome_mes} não estão no zip.' if falta else ''))
+        av += av_forma
+        ab = [a for a in pac['abertos'] if a['vencimento'][:7] == mes]
+        if ab:
+            av.append(f'{len(ab)} título(s) com vencimento em {nome_mes} ainda em aberto/previsão no relatório '
+                      f'({_br(sum((a["valor"] for a in ab), Z))}): não são pagamento.')
+        ini, fim = mes + '-01', _ultimo_dia(mes)
+        chave = f'm|{mes}'
+        meta = _meta(rows, ini, fim, pac['hash'], av, 'ZIP - Contas a pagar por plano de contas (analítico), vários meses')
+        meta.update(parte=chave, secao='Contas a pagar', chave_secao='CONTAS A PAGAR', conta_relatorio='', bank_printed='',
+                    account_printed='')
+        partes[chave] = {'kind': 'finance', 'rows': rows, 'metadata': meta}
+        resumo.append({'parte': chave, 'secao': 'Contas a pagar', 'chave_secao': 'CONTAS A PAGAR', 'conta': '', 'banco': '',
+                       'mes': mes, 'inicio': ini, 'fim': fim, 'caixa': False, 'sem_movimento': not rows, 'saldo_inicial': '',
+                       'saldo_final': '', 'avisos': av, 'centavos': 0, 'conferido': True, 'linhas': len(rows),
+                       'total': meta['total_debitos']})
+    meses = list(pac['meses'])
+    av = [f'{len(pac["arquivos"])} relatórios de contas a pagar conferidos ({sum(1 for a in pac["arquivos"] if a[1] == "vencimento")} '
+          f'por vencimento, {sum(1 for a in pac["arquivos"] if a[1] == "pagamento")} por pagamento); '
+          f'{sum(len(v) for v in pac["meses"].values())} pagamentos em {len(meses)} meses.']
+    if pac['repetidos']:
+        av.append(f'{pac["repetidos"]} pagamento(s) estavam em mais de um relatório e entraram uma vez só.')
+    if pac['fora_dos_meses']:
+        av.append(f'{_br(pac["fora_dos_meses"])} pagos em meses sem relatório no zip ficaram de fora.')
+    return {'kind': 'finance', 'rows': [], 'partes': partes, 'metadata': {
+        'source': 'CONTAS_A_PAGAR_PACOTE', 'format': 'ZIP - Contas a pagar por plano de contas (analítico), vários meses',
+        'multi_contas': True, 'partes': resumo, 'start': meses[0] + '-01' if meses else '', 'end': _ultimo_dia(meses[-1]) if meses else '',
+        'cnpj': '', 'count': sum(p['linhas'] for p in resumo), 'hash': pac['hash'], 'warnings': av, 'requires_review': True}}
 
 
 # ====================================================================== 2) Movimentações (XLSX)

@@ -220,6 +220,8 @@ async def lote_identificar(company_id: str, req: Request):
         partes = []
         for p in m.get('partes') or []:
             bid, motivo = (None, '') if p['caixa'] or p['sem_movimento'] else SC.sugerir_conta(p, bancos, guardados)
+            if not bid and not (p['caixa'] or p['sem_movimento']) and not p.get('conta') and len(bancos) == 1:
+                bid, motivo = bancos[0][0], 'Única conta cadastrada (o relatório não diz a conta): confira.'   # v3.0.65
             partes.append({'parte': p['parte'], 'secao': p['secao'], 'mes': p['mes'], 'inicio': p['inicio'], 'fim': p['fim'],
                            'linhas': p['linhas'], 'saldo_inicial': p['saldo_inicial'], 'saldo_final': p['saldo_final'],
                            'caixa': p['caixa'], 'sem_movimento': p['sem_movimento'], 'conferido': p['conferido'],
