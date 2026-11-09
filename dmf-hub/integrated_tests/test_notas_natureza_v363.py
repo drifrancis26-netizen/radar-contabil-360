@@ -305,3 +305,29 @@ def test_descricao_do_servico_inteira_para_classificar_sem_abrir_o_pdf():
     n = _com(nfse_nacional(descricao=longa), '070201', xtrib='Execucao, por empreitada ou subempreitada, de obras de construcao civil, hidraulica ou eletrica e de outras obras semelhantes, inclusive sondagem, perfuracao de pocos, escavacao')
     assert len(n['descricao']) > 600 and n['descricao'].startswith('Referente ao servico de instalacao')
     assert n['servico']['descricao'].endswith('escavacao')                              # nome oficial inteiro, sem cortar no meio
+
+
+@pytest.mark.parametrize('texto,servico,pagamento,generica', [
+    ('SERVIÇOS PRESTADOSBR BR DADOS PARA PAGAMENTOBR BANCO INTER  077BR Agência 0001BR Conta 546900020BR CNPJ 68100927000137 PIX',
+     'SERVIÇOS PRESTADOS', 'DADOS PARA PAGAMENTO · BANCO INTER 077 · Agência 0001 · Conta 546900020 · CNPJ 68100927000137 PIX', True),
+    ('Instalacao de portas e rodape. Retencao INSS 11% DADOS BANCARIOS P PAGTO. Banco Caixa Agencia 4586 Conta 440-8',
+     'Instalacao de portas e rodape. Retencao INSS 11%', 'DADOS BANCARIOS P PAGTO. Banco Caixa Agencia 4586 Conta 440-8', False),
+    ('Serviços jurídicos', 'Serviços jurídicos', '', False),
+    ('SERVIÇO PRESTADO.', 'SERVIÇO PRESTADO.', '', True),
+    ('Manutencao<br>preventiva &lt;br/&gt;mensal', 'Manutencao · preventiva · mensal', '', False),
+    ('Transporte de carga pela BR 324 ate Feira de Santana', 'Transporte de carga pela BR 324 ate Feira de Santana', '', False),
+])
+def test_descricao_limpa_e_sem_dados_de_pagamento(texto, servico, pagamento, generica):
+    d = NAT.limpar_descricao(texto)
+    assert (d['servico'], d['pagamento'], d['generica']) == (servico, pagamento, generica)
+
+
+def test_dados_de_pagamento_saem_da_descricao_e_do_historico():
+    xml = nfse_nacional(descricao='Consultoria tributaria mensal. Chave PIX: 12345678000199')
+    n = X.ler_xml(xml)
+    assert n['descricao'] == 'Consultoria tributaria mensal.' and n['pagamento'] == 'Chave PIX: 12345678000199'
+    assert 'PIX' not in MV.historico(n)
+    antiga = dict(n, descricao='SERVIÇOS PRESTADOS BANCO INTER 077 AGENCIA 0001 CONTA 5469')
+    del antiga['pagamento']
+    X._separar_descricao(antiga)                                                       # nota guardada por versão anterior
+    assert antiga['descricao'] == 'SERVIÇOS PRESTADOS' and antiga['desc_generica'] and antiga['pagamento'].startswith('BANCO INTER')

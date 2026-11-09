@@ -241,16 +241,21 @@
     if (!XML) return '';
     const sv = (f.notas.find(n => (n.servico || {}).item) || {}).servico || {};
     const cont = new Map();
-    f.notas.forEach(n => { const d = descNota(n); if (d) cont.set(d, (cont.get(d) || 0) + 1); });
+    f.notas.forEach(n => { const d = descNota(n); if (d && !n.desc_generica) cont.set(d, (cont.get(d) || 0) + 1); });
     const descs = [...cont.entries()].sort((a, b) => b[1] - a[1]), mais = descs.length - 3;
+    const genericas = f.notas.filter(n => n.desc_generica), so_generica = !descs.length && genericas.length;
+    const pag = (f.notas.find(n => n.pagamento) || {}).pagamento || '';
     const ops = [...new Set(f.notas.map(n => n.natureza_op).filter(Boolean))];
-    if (!descs.length && !sv.item && !ops.length) return '';
-    return `<section class="mv-prestado" aria-label="O que foi prestado">
+    const nfse = f.notas.some(n => n.lancamento === 'NFS-e');
+    return `<section class="mv-prestado${so_generica ? ' fraco' : ''}" aria-label="O que foi prestado">
       <h3>O que foi prestado <span>segundo as notas deste fornecedor</span></h3>
-      ${sv.item ? `<p class="mv-servico"><b>Serviço ${esc(sv.item)}</b> ${esc(sv.descricao || sv.grupo)}${sv.descricao && sv.grupo && !sv.generico ? ` <span class="muted">· ${esc(sv.grupo)}</span>` : ''}</p>` : ''}
+      ${sv.item ? `<p class="mv-servico${so_generica ? ' destaque' : ''}"><b>Serviço ${esc(sv.item)}</b> ${esc(sv.descricao || sv.grupo)}${sv.descricao && sv.grupo && !sv.generico ? ` <span class="muted">· ${esc(sv.grupo)}</span>` : ''}</p>`
+        : (nfse ? '<p class="mv-alerta">O código e o nome oficial do serviço aparecem quando você importa de novo o zip do SIEG (as notas guardadas são atualizadas, sem duplicar).</p>' : '')}
       ${ops.length ? `<p class="mv-servico"><b>Natureza da operação</b> ${esc(ops.join(' · '))}</p>` : ''}
       ${descs.length ? `<ul>${descs.slice(0, 3).map(([d, q]) => `<li><p class="mv-desc" title="Clique para ver tudo">${esc(d)}</p>${q > 1 ? `<span class="mv-q">${q} notas</span>` : ''}</li>`).join('')}</ul>` : ''}
+      ${so_generica ? `<p class="mv-alerta">A descrição da nota não diz o serviço${descNota(genericas[0]) ? ` (só “${esc(descNota(genericas[0]).slice(0, 40))}”)` : ''}${sv.item ? ': use o serviço oficial acima.' : '.'}</p>` : ''}
       ${mais > 0 ? `<p class="muted small">e mais ${plur(mais, 'descrição diferente', 'descrições diferentes')} nas notas abaixo</p>` : ''}
+      ${pag ? `<p class="mv-pag" title="${esc(pag)}"><b>Dados de pagamento na nota</b> (não é o serviço e não vai para o histórico): ${esc(pag)}</p>` : ''}
     </section>`;
   }
 
@@ -283,7 +288,7 @@
       ${XML && (f.semelhantes || []).length ? loteHtml(f.semelhantes) : ''}</div>
       <div class="card"><h3>Notas <span class="muted">${ok} de ${f.notas.length} prontas</span></h3>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${XML ? 'Data' : 'Emissão'}</th><th>NF</th><th>Setor (centro de custo)</th><th class="n">Total</th><th class="n">Líquido</th><th>Retenções</th><th>Débito só desta nota</th><th>Situação</th></tr></thead><tbody>
-      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${natNota(n)}${XML && descNota(n) ? `<p class="mv-desc mv-desc-nota" title="Clique para ver tudo">${esc(descNota(n))}</p>` : ''}${itensHtml(n)}</td>
+      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${natNota(n)}${XML && descNota(n) && !n.desc_generica ? `<p class="mv-desc mv-desc-nota" title="Clique para ver tudo">${esc(descNota(n))}</p>` : (XML && n.desc_generica ? '<span class="s">descrição genérica</span>' : '')}${itensHtml(n)}</td>
         <td><select class="nset" data-ch="${esc(n.chave)}" aria-label="Setor desta nota">${setorOpts(f.setores, n.setor_escolhido, rg.setor ? 'Do fornecedor: ' + rg.setor : (XML ? (n.rateio[0] && n.rateio[0].setor ? 'Sugerido (MV): ' + n.rateio[0].setor : 'Escolha o setor') : 'Do MV'))}</select>
           ${XML ? '' : `<span class="s">MV: ${n.rateio.map(r => `${esc(r.setor || '—')} ${esc(r.setor_nome)}${n.rateio.length > 1 ? ' · ' + esc(r.valor) : ''}`).join(' / ')}</span>`}</td>
         <td class="n">${esc(n.total)}</td><td class="n">${esc(n.liquido)}</td><td>${n.impostos.map(i => `${esc(i.tipo)} ${esc(i.valor)}`).join('<br>') || '—'}</td>

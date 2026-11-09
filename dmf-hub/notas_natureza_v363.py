@@ -180,3 +180,41 @@ def regra_ncm(regras, ncm):
         if len(s) >= k and s[:k] in regras:
             return s[:k], regras[s[:k]]
     return None, None
+
+
+# ------------------------------------------------------------------ descrição da nota (o que o fornecedor escreveu)
+import re as _re
+import unicodedata as _ud
+
+_BR_TAG = _re.compile(r'\s*(?:<|&lt;)\s*br\s*/?\s*(?:>|&gt;)\s*', _re.I)
+_BR_COLADO = _re.compile(r'(?<=[A-Za-zÀ-ÿ0-9.,:;)\]])BR(?=\s|$)|(?<=\s)BR(?=\s|$)')
+_PAGAMENTO = _re.compile(r'\b(dados\s+(?:para\s+|de\s+)?(?:pagamento|banc[aá]rios)|dados\s+banc|favorecido|chave\s+pix|pix\s*[:\-]|banco\s*[:\-]?\s*\d{3}|'
+                         r'banco\s+(?:do\s+brasil|inter|ita[uú]|bradesco|santander|caixa|sicoob|sicredi|nubank|c6|original|safra|nordeste)|'
+                         r'ag[eê]ncia\s*[:\-]?\s*\d|ag\.?\s*[:\-]?\s*\d{3,}|conta\s*(?:corrente|poupan[cç]a)?\s*[:\-]?\s*\d|c/c\s*[:\-]?\s*\d|forma\s+de\s+pag)', _re.I)
+_VAZIAS = {'SERVICO', 'SERVICOS', 'PRESTADO', 'PRESTADOS', 'PRESTACAO', 'DE', 'DO', 'DA', 'DOS', 'DAS', 'REF', 'REFERENTE', 'AO', 'A', 'AOS',
+           'MES', 'NOTA', 'FISCAL', 'NF', 'NFSE', 'CONFORME', 'CONTRATO', 'COMPETENCIA', 'PERIODO', 'NO', 'NA', 'EM', 'E', 'COM', 'PARA', 'POR', 'VALOR',
+           'JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO', 'R'}
+
+
+def _sem_acento(t):
+    return ''.join(c for c in _ud.normalize('NFD', t) if not _ud.combining(c))
+
+
+def limpar_descricao(texto):
+    """Descrição da NFS-e → {'servico', 'pagamento', 'generica'}.
+    - quebras de linha escritas como texto ("<br>", "BR" grudado) viram " · ";
+    - a partir dos dados de pagamento (banco, agência, conta, PIX, favorecido) o texto vai para 'pagamento': não é o
+      serviço e não deve ir para o histórico do lançamento;
+    - 'generica' = o que sobra não diz o serviço ("SERVIÇOS PRESTADOS", "ref. ao mês de julho"): usar o código oficial."""
+    t = str(texto or '')
+    t = _BR_TAG.sub(' · ', t)
+    if len(_BR_COLADO.findall(t)) >= 2:          # um "BR" sozinho pode ser rodovia (BR 324); dois ou mais = quebra de linha
+        t = _BR_COLADO.sub(' · ', t)
+    t = _re.sub(r'\s+', ' ', t)
+    t = _re.sub(r'(?:\s*·\s*)+', ' · ', t).strip(' ·-:;,')
+    m = _PAGAMENTO.search(t)
+    servico, pagamento = (t[:m.start()], t[m.start():]) if m else (t, '')
+    servico = servico.strip(' ·-:;,*')
+    pagamento = pagamento.strip(' ·-:;,*')
+    palavras = [w for w in _re.findall(r'[A-Z0-9]+', _sem_acento(servico).upper()) if w not in _VAZIAS and not w.isdigit() and len(w) > 2]
+    return {'servico': servico, 'pagamento': pagamento, 'generica': not palavras}

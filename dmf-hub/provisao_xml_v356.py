@@ -167,6 +167,16 @@ def _sem_tomador(n):
         n['ajustavel'] = 'tomador'
 
 
+def _separar_descricao(n):
+    """v3.0.63: descrição sem os dados de pagamento (vão para n['pagamento'], fora do histórico do lançamento) e sem as
+    quebras de linha escritas como texto; n['desc_generica'] quando ela não diz o serviço. Idempotente: vale também
+    para notas guardadas por versões anteriores."""
+    if n.get('modelo') != 'NFS-e' or 'pagamento' in n:
+        return
+    d = NAT.limpar_descricao(n.get('descricao'))
+    n['descricao'], n['pagamento'], n['desc_generica'] = d['servico'][:1000], d['pagamento'][:400], d['generica']
+
+
 def _aviso_inss(n):
     """v3.0.63: serviço de cessão de mão de obra/empreitada sem INSS retido no XML → aviso (não bloqueia)."""
     sv = n.get('servico') or {}
@@ -402,6 +412,7 @@ def ler_xml(raw: bytes, nome: str = ''):
     if not (n['fornecedor_cod'] and n['emissao'] and (n['total'] > 0 or n.get('zero'))):
         n['problemas'].append('Nota sem emitente, data ou valor')
     n['rateio'] = [{'perc': '100', 'valor': n['total'], 'setor': '', 'setor_nome': ''}]
+    _separar_descricao(n)
     n['lancamento'] = ''
     n['v'] = VERSAO_LEITURA
     return n
@@ -546,6 +557,7 @@ def _notas(db, cid):
         for i in n.get('itens') or []:
             for c in ('valor', 'unitario', 'quantidade'):
                 i[c] = Decimal(str(i.get(c) or '0'))
+        _separar_descricao(n)
         k = (str(n['numero']).lstrip('0'), _palavra(n['fornecedor']))
         if k in sug and not n['rateio'][0]['setor']:
             n['rateio'][0]['setor'], n['rateio'][0]['setor_nome'] = sug[k]
@@ -844,7 +856,8 @@ def rota_fornecedor(company_id: str, cod: str, req: Request):
     return {'cod': cod, 'nome': ns[0]['fornecedor'], 'regra': regras.get(cod) or {}, 'natureza_mv': [f'CNPJ {cod}'],
             'natureza': _natureza_rotulo(ns), **sug, 'setores': sorted(todos.values(), key=lambda s: int(s['code']) if s['code'].isdigit() else 0),
             'notas': [dict(MV._nota_json(n, exp, regras, exc, imp), lancamento=n['modelo'], descricao=n['descricao'], ajustavel=n.get('ajustavel', ''),
-                           servico=n.get('servico') or {}, regime=n.get('regime', ''), operacao=n.get('operacao') or {}, natureza_op=n.get('natureza_op', ''), itens=_itens_json(n),
+                           servico=n.get('servico') or {}, regime=n.get('regime', ''), pagamento=n.get('pagamento', ''),
+                           desc_generica=bool(n.get('desc_generica')), operacao=n.get('operacao') or {}, natureza_op=n.get('natureza_op', ''), itens=_itens_json(n),
                            ajuste=n.get('ajuste', ''), ignorada=bool(n.get('ignorada')), cancelada=bool(n.get('cancelada')), competencia=n.get('competencia', ''),
                            motivo=(n.get('motivo_fora') or 'Fora da provisão (escolha sua)') if n.get('ignorada') else MV._nota_json(n, exp, regras, exc, imp)['motivo'])
                       for n in sorted(ns, key=lambda n: n['emissao'])]}
