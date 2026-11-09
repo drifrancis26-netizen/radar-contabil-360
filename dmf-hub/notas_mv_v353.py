@@ -74,6 +74,17 @@ def _setor(resto):
     return campos[-1] if len(campos) >= 3 else ('?' + campos[-1] if len(campos) == 2 else '')
 
 
+def _conta_custo(resto):
+    """v3.0.63: Conta Contábil do MV (o estoque/despesa para onde a parte vai) e Conta de Custo da linha do rateio:
+    "40-ESTOQUE DE MED1-MEDICAMENTOS14-CAF..." → ('40', 'ESTOQUE DE MED', '1', 'MEDICAMENTOS'). Só com os 3 campos lidos."""
+    campos = [c.strip() for c in _CAMPO.split(resto or '') if c.strip()]
+    if len(campos) < 3:
+        return '', '', '', ''
+    par = lambda c: (lambda m: (m[1], m[2].strip()) if m else ('', c))(re.match(r'^(\d+)\s*-\s*(.*)$', c))
+    (cc, cn), (kc, kn) = par(campos[0]), par(campos[1])
+    return cc, cn, kc, kn
+
+
 def _nota(texto, pn):
     g = lambda rx, d='': (re.search(rx, texto, re.M) or [None, d])[1]
     forn = re.search(r'^Fornecedor:\s*(\d+)\s+(.+)$', texto, re.M)
@@ -98,10 +109,12 @@ def _nota(texto, pn):
     for perc, val, resto in linhas:
         setor = _setor(resto); duvida = setor.startswith('?'); setor = setor.lstrip('?')
         sm = re.match(r'^(\d+)\s*-\s*(.*)$', setor)
-        rat.append({'perc': perc, 'valor': _m(val), 'setor': sm[1] if sm else '', 'setor_nome': (sm[2].strip() if sm else setor), 'duvida': duvida})
+        cc, cn, kc, kn = _conta_custo(resto)
+        rat.append({'perc': perc, 'valor': _m(val), 'setor': sm[1] if sm else '', 'setor_nome': (sm[2].strip() if sm else setor), 'duvida': duvida,
+                    'conta_mv': cc, 'conta_mv_nome': cn, 'custo': kc, 'custo_nome': kn})
     # prova do rateio
     soma = sum((r['valor'] for r in rat), Z)
-    uni = list({(r['perc'], r['valor'], r['setor']): r for r in rat}.values())
+    uni = list({(r['perc'], r['valor'], r['setor'], r.get('conta_mv'), r.get('custo')): r for r in rat}.values())
     if rat and soma == n['total']:
         n['rateio'] = rat
     elif uni and sum((r['valor'] for r in uni), Z) == n['total']:
@@ -111,10 +124,10 @@ def _nota(texto, pn):
         n['avisos'] = ['Rateio do MV não soma o total; todas as linhas são do mesmo setor: o setor leva o total.']
     else:
         n['problemas'].append(f'Rateio ({_br(soma)}) não fecha com o total da nota ({_br(n["total"])})')
-    # agrupa o rateio por setor (o MV repete setor em linhas diferentes)
+    # agrupa o rateio por setor + estoque do MV (o MV repete linhas iguais; estoques diferentes no mesmo setor ficam separados)
     porset = {}
     for r in n['rateio']:
-        k = r['setor']
+        k = (r['setor'], r.get('conta_mv', ''), r.get('custo', ''))
         if k in porset:
             porset[k]['valor'] += r['valor']
         else:
@@ -187,6 +200,16 @@ def lancamentos(n, regra, impostos_cfg):
     if n['problemas']:
         return None, n['problemas'][0]
     deb, cred = (regra or {}).get('debito', ''), (regra or {}).get('credito', '')
+    split_mv = n.get('debitos_mv') if not (regra or {}).get('_excecao') else None
+    if split_mv:        # v3.0.63: estoque do MV → conta da Domínio, linha a linha do rateio
+        falta = sum((l['valor'] for l in split_mv if not l['conta']), Z)
+        if falta and not deb:
+            return None, f'Falta a conta de débito das linhas do rateio sem conta do MV definida (R$ {_br(falta)})'
+        if not cred:
+            return None, 'Falta a conta do fornecedor'
+        hist = historico(n)
+        linhas = [{'lado': 'D', 'conta': l['conta'] or deb, 'valor': l['valor'], 'cc': (regra or {}).get('setor') or l['cc'], 'hist': hist} for l in split_mv]
+        return _fechar(n, linhas, cred, impostos_cfg, hist)
     # v3.0.63: NF-e classificada por NCM (provisao_xml_v356._aplicar_ncm): débito dividido por conta; o débito só desta nota vence
     split = n.get('debitos_ncm') if not (regra or {}).get('_excecao') else None
     resto = n.get('debito_resto', Z) if split else Z
@@ -204,6 +227,11 @@ def lancamentos(n, regra, impostos_cfg):
         rateio = []
     for r in rateio:
         linhas.append({'lado': 'D', 'conta': deb, 'valor': r['valor'], 'cc': r['setor'], 'hist': hist})
+    return _fechar(n, linhas, cred, impostos_cfg, hist)
+
+
+def _fechar(n, linhas, cred, impostos_cfg, hist):
+    """Crédito do fornecedor (líquido) + retenções; devolução inverte; débito tem de fechar com crédito."""
     linhas.append({'lado': 'C', 'conta': cred, 'valor': n['liquido'], 'cc': '', 'hist': hist})
     for i in n['impostos']:
         k = CONTA_DO_IMPOSTO.get(i['tipo'], 'OUTROS')
@@ -292,6 +320,8 @@ def _tabelas(db):
     db.execute('CREATE TABLE IF NOT EXISTS notas_mv_setor_v355 (company_id TEXT, escopo TEXT, chave TEXT, setor TEXT, em TEXT, '
                'PRIMARY KEY(company_id, escopo, chave))')   # escopo 'forn' (todas as notas do fornecedor) ou 'nota'
     db.execute('CREATE TABLE IF NOT EXISTS notas_mv_exportados_v353 (company_id TEXT, chave TEXT, em TEXT, PRIMARY KEY(company_id, chave))')
+    db.execute('CREATE TABLE IF NOT EXISTS notas_mv_contas_v363 (company_id TEXT, chave TEXT, debito TEXT, em TEXT, '
+               'PRIMARY KEY(company_id, chave))')     # v3.0.63: estoque/conta do MV → conta de débito da Domínio
 
 
 def _agora():
@@ -333,7 +363,38 @@ def _estado(db, cid, sha):
     cfg = db.execute('SELECT impostos FROM notas_mv_cfg_v353 WHERE company_id=?', (cid,)).fetchone()
     imp = json.loads(cfg[0]) if cfg else {}
     exp = dict(db.execute('SELECT chave,em FROM notas_mv_exportados_v353 WHERE company_id=?', (cid,)))
+    cmv = contas_mv(db, cid)
+    for n in notas:
+        _aplicar_contas_mv(n, cmv)
     return lido, notas, regras, exc, imp, exp, row[1]
+
+
+def contas_mv(db, cid):
+    """Regras "conta do MV → conta da Domínio". Chave 'C:40' = toda a conta 40 do MV; 'K:40-3' = só a conta de custo 3 dentro
+    dela (mais específica, vence a 'C:')."""
+    return dict(db.execute('SELECT chave,debito FROM notas_mv_contas_v363 WHERE company_id=?', (cid,)))
+
+
+def _conta_da_linha(r, cmv):
+    k = f"K:{r.get('conta_mv')}-{r.get('custo')}" if r.get('conta_mv') and r.get('custo') else ''
+    if k and cmv.get(k):
+        return cmv[k], k
+    c = f"C:{r.get('conta_mv')}" if r.get('conta_mv') else ''
+    return (cmv[c], c) if c and cmv.get(c) else ('', '')
+
+
+def _aplicar_contas_mv(n, cmv):
+    """v3.0.63: cada linha do rateio vai para a conta da Domínio do seu estoque no MV, com o seu setor. Linha sem regra usa a
+    conta do fornecedor. Só entra em vigor quando ao menos uma linha da nota tem regra."""
+    if not cmv:
+        return
+    linhas = []
+    for r in n['rateio']:
+        conta, origem = _conta_da_linha(r, cmv)
+        r['conta_dominio'], r['regra_mv'] = conta, origem
+        linhas.append({'conta': conta, 'valor': r['valor'], 'cc': r['setor']})
+    if any(l['conta'] for l in linhas):
+        n['debitos_mv'] = linhas
 
 
 def _regra_da_nota(n, regras, exc):
@@ -379,7 +440,9 @@ def _nota_json(n, exp, regras, exc, imp):
     return {'chave': n['chave'], 'lancamento': n['lancamento'], 'numero': n['numero'], 'tipo': n['tipo'], 'emissao': n['emissao'],
             'total': _br(n['total']), 'liquido': _br(n['liquido']), 'descricao': n['descricao'], 'devolucao': n['devolucao'],
             'impostos': [{'nome': i['nome'], 'tipo': i['tipo'], 'valor': _br(i['valor'])} for i in n['impostos']],
-            'rateio': [{'setor': r['setor'], 'setor_nome': r['setor_nome'], 'valor': _br(r['valor'])} for r in n['rateio']],
+            'rateio': [{'setor': r['setor'], 'setor_nome': r['setor_nome'], 'valor': _br(r['valor']), 'perc': r.get('perc', ''),
+                        'conta_mv': r.get('conta_mv', ''), 'conta_mv_nome': r.get('conta_mv_nome', ''), 'custo': r.get('custo', ''),
+                        'custo_nome': r.get('custo_nome', ''), 'conta_dominio': r.get('conta_dominio', '')} for r in n['rateio']],
             'excecao': exc.get(n['chave'], ''), 'setor_escolhido': exc.get('setor:' + n['chave'], ''), 'problemas': n['problemas'], 'avisos': n.get('avisos', []),
             'motivo': motivo, 'exportada': exp.get(n['chave'], ''), 'pagina': n['pagina'],
             'linhas': [{'lado': l['lado'], 'conta': l['conta'], 'valor': _br(l['valor']), 'cc': l['cc'], 'hist': l['hist']} for l in (ls or [])]}
@@ -442,6 +505,16 @@ def _filtro(notas, so_nfe=0, mes=''):
     return [n for n in notas if not (so_nfe and eh_servico(n)) and not (mes and (n['emissao'] or '')[:7] != mes)]
 
 
+@router.get('/company/{company_id}/notas-mv/contas')
+def rota_contas_mv(company_id: str, req: Request):
+    cid, _db = _ctx(req, company_id)
+    with _db() as db:
+        _tabelas(db)
+        rs = contas_mv(db, cid)
+    return {'regras': [{'chave': k, 'conta_mv': k[2:].split('-')[0], 'custo': (k[2:].split('-') + [''])[1] if k.startswith('K:') else '',
+                        'debito': v} for k, v in sorted(rs.items())]}
+
+
 @router.get('/company/{company_id}/notas-mv')
 def rota_lista(company_id: str, req: Request):
     cid, _db = _ctx(req, company_id)
@@ -471,6 +544,7 @@ def rota_resumo(company_id: str, sha: str, req: Request, so_nfe: int = 0, mes: s
         lido, todas, regras, exc, imp, exp, _ = _estado(db, cid, sha)
         notas = _filtro(todas, so_nfe, mes)
         r = resumo(lido, notas, regras, exc, imp, exp, _plano(db, cid))
+        r['contas_mv'] = len(contas_mv(db, cid))
     meses = sorted({n['emissao'][:7] for n in todas if n['emissao'] and not (so_nfe and eh_servico(n))})
     r.update(meses_todos=meses, filtro={'so_nfe': bool(so_nfe), 'mes': mes}, ocultas=len(todas) - len(notas),
              servico_ocultas=sum(1 for n in todas if so_nfe and eh_servico(n) and not (mes and (n['emissao'] or '')[:7] != mes)))
@@ -498,9 +572,35 @@ def rota_fornecedor(company_id: str, sha: str, cod: str, req: Request, so_nfe: i
         m = re.match(r'(\d+)\s+(.*)', nat)
         if m and m[1] in plano and plano[m[1]].get('analytical') and plano[m[1]]['description'][:12].upper() == m[2][:12].upper():
             sug.append({'code': m[1], 'description': plano[m[1]]['description']})
+    with _db() as db:
+        cmv = contas_mv(db, cid)
     return {'cod': cod, 'nome': ns[0]['fornecedor'], 'regra': regras.get(cod) or {}, 'natureza_mv': sorted({n['natureza_mv'] for n in ns}),
+            'estoques': _estoques(ns, cmv, plano),
             'sugestao_credito': sug[0] if len(sug) == 1 else None, 'setores': setores,
             'notas': [_nota_json(n, exp, regras, exc, imp) for n in ns]}
+
+
+def _estoques(ns, cmv, plano):
+    """v3.0.63: para onde o MV mandou as notas deste fornecedor (conta contábil + conta de custo do rateio), com o total,
+    a conta da Domínio já definida e a SUGESTÃO quando o código do MV existe no plano com o mesmo começo de nome
+    (o MV costuma usar o código reduzido da Domínio). Nada é gravado sem o usuário."""
+    agg = {}
+    for n in ns:
+        for r in n['rateio']:
+            if not r.get('conta_mv'):
+                continue
+            k = (r['conta_mv'], r.get('custo', ''))
+            a = agg.setdefault(k, {'conta_mv': r['conta_mv'], 'conta_mv_nome': r.get('conta_mv_nome', ''), 'custo': r.get('custo', ''),
+                                   'custo_nome': r.get('custo_nome', ''), 'valor': Z, 'notas': set()})
+            a['valor'] += r['valor']; a['notas'].add(n['chave'])
+    out = []
+    for (c, k), a in sorted(agg.items(), key=lambda x: -x[1]['valor']):
+        conta, origem = _conta_da_linha(a, cmv)
+        p = plano.get(c) or {}
+        sug = c if (not conta and p.get('analytical') and a['conta_mv_nome'][:6].upper() == (p.get('description') or '')[:6].upper()) else ''
+        out.append({**{x: a[x] for x in ('conta_mv', 'conta_mv_nome', 'custo', 'custo_nome')}, 'valor': _br(a['valor']), 'notas': len(a['notas']),
+                    'conta_dominio': conta, 'regra': origem, 'sugestao': sug, 'sugestao_nome': (p.get('description') or '') if sug else ''})
+    return out
 
 
 def _setores(notas):
@@ -553,6 +653,26 @@ def _conta_ok(db, cid, c):
     if plano and not (c in plano and plano[c].get('analytical')):
         raise HTTPException(409, f'Conta {c} não é analítica no plano de contas da empresa')
     return c
+
+
+@router.post('/company/{company_id}/notas-mv/contas')
+async def rota_conta_mv(company_id: str, req: Request):
+    """v3.0.63: conta da Domínio para um estoque do MV — toda a conta contábil do MV ('C:40') ou só uma conta de custo dentro
+    dela ('K:40-3'). Vale para todas as notas do MV, de qualquer fornecedor. Débito vazio apaga."""
+    cid, _db = _ctx(req, company_id, True)
+    o = await req.json()
+    conta_mv, custo = re.sub(r'\D', '', str(o.get('conta_mv') or '')), re.sub(r'\D', '', str(o.get('custo') or ''))
+    if not conta_mv or len(conta_mv) > 9 or len(custo) > 9:
+        raise HTTPException(422, 'Conta do MV inválida')
+    chave = f'K:{conta_mv}-{custo}' if custo else f'C:{conta_mv}'
+    with _db() as db:
+        _tabelas(db)
+        deb = _conta_ok(db, cid, o.get('debito'))
+        if deb:
+            db.execute('INSERT OR REPLACE INTO notas_mv_contas_v363 VALUES (?,?,?,?)', (cid, chave, deb, _agora()))
+        else:
+            db.execute('DELETE FROM notas_mv_contas_v363 WHERE company_id=? AND chave=?', (cid, chave))
+    return {'saved': True, 'chave': chave, 'debito': deb}
 
 
 @router.post('/company/{company_id}/notas-mv/regra')

@@ -179,7 +179,7 @@
     if (XML && !S.res.notas) { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true; return; }
     $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = false;
     const fs = S.res.fornecedores;
-    if (!manterSel || !(S.sel === 'imp' || S.sel === 'ncm' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
+    if (!manterSel || !(S.sel === 'imp' || S.sel === 'ncm' || S.sel === 'cmv' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
     kpis(); lista(); await detalhe();
   }
 
@@ -195,6 +195,8 @@
     const r = S.res, falt = r.impostos_tipos.filter(t => !r.impostos[t]).length;
     $('mvLista').innerHTML = `<button type="button" class="item" data-s="imp" aria-current="${S.sel === 'imp'}"><span class="cf">%</span><span class="nm">Contas das retenções</span><span class="vl"></span>
         <span class="ch"><span class="chip ${falt ? 'warn' : 'prov'}">${falt ? plur(falt, 'imposto sem conta', 'impostos sem conta') : 'Configurado'}</span></span></button>
+      ${!XML ? `<button type="button" class="item" data-s="cmv" aria-current="${S.sel === 'cmv'}"><span class="cf">#</span><span class="nm">Estoques do MV na Domínio</span><span class="vl"></span>
+        <span class="ch"><span class="chip">${r.contas_mv ? plur(r.contas_mv, 'regra', 'regras') : 'opcional'}</span></span></button>` : ''}
       ${XML ? `<button type="button" class="item" data-s="ncm" aria-current="${S.sel === 'ncm'}"><span class="cf">#</span><span class="nm">Contas por NCM (mercadorias)</span><span class="vl"></span>
         <span class="ch"><span class="chip">${r.ncm_regras ? plur(r.ncm_regras, 'regra', 'regras') : 'opcional'}</span></span></button>` : ''}
       <div class="grp"><span>Fornecedores</span><span>${r.fornecedores.length}</span></div>
@@ -229,6 +231,7 @@
     const d = $('mvDet');
     if (S.sel === 'imp') return detImp(d);
     if (S.sel === 'ncm') return detNcm(d);
+    if (S.sel === 'cmv') return detCmv(d);
     if (!S.sel) { d.innerHTML = ''; return; }
     try {
       S.det = await api(XML ? X() + '/fornecedor/' + enc(S.sel) : A() + '/' + S.sha + '/fornecedor/' + enc(S.sel) + '?' + filtroQs());
@@ -277,6 +280,44 @@
     </section>`;
   }
 
+  // v3.0.63: rateio do MV — para qual estoque (conta contábil + conta de custo) vai cada parte da nota
+  const nomeMv = (c, n) => c ? `${c} · ${n}` : '';
+  async function salvarCmv(conta_mv, custo, debito) {
+    await api(A() + '/contas', { method: 'POST', json: { conta_mv, custo, debito } });
+  }
+  function estoquesHtml(f) {
+    const es = f.estoques || [];
+    if (XML) return '';
+    if (!es.length) return f.notas.some(n => (n.rateio || []).length) ? '<p class="mv-alerta">Para ver para qual estoque o MV mandou cada parte da nota, importe de novo o relatório do MV (substitui o anterior; classificações e o que já foi para a Domínio ficam).</p>' : '';
+    return `<section class="mv-estoques" aria-label="Para onde o MV mandou">
+      <h3>Para onde o MV mandou <span>conta contábil e conta de custo do rateio das notas deste fornecedor</span></h3>
+      <div class="mv-est-tbl"><table><thead><tr><th>Estoque / conta no MV</th><th>Conta de custo</th><th class="n">Notas</th><th class="n">Valor (R$)</th><th>Conta na Domínio</th><th>Vale para</th><th></th></tr></thead><tbody>
+      ${es.map((e, k) => `<tr data-e="${k}"><td>${esc(nomeMv(e.conta_mv, e.conta_mv_nome))}</td><td>${esc(nomeMv(e.custo, e.custo_nome)) || '—'}</td><td class="n">${e.notas}</td><td class="n">${esc(e.valor)}</td>
+        <td><input data-conta class="e-conta" value="${esc(e.conta_dominio || '')}" placeholder="${e.sugestao ? 'Sugestão: ' + esc(e.sugestao) : 'Código ou nome'}" aria-label="Conta na Domínio para ${esc(e.conta_mv_nome)}">
+          <span class="nm">${e.conta_dominio ? esc(nomeConta(e.conta_dominio)) : (e.sugestao ? `<button type="button" class="lnk e-sug">usar ${esc(e.sugestao)} · ${esc(e.sugestao_nome)} (código do MV)</button>` : '')}</span></td>
+        <td><select class="e-esc" aria-label="Abrangência"><option value="">toda a conta ${esc(e.conta_mv)} do MV</option>${e.custo ? `<option value="${esc(e.custo)}"${e.regra.startsWith('K:') ? ' selected' : ''}>só o custo ${esc(e.custo)}</option>` : ''}</select></td>
+        <td><button type="button" class="btn ghost e-ok">Salvar</button></td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="muted small">A conta vale para esse estoque do MV em todas as notas, de qualquer fornecedor; cada parte do rateio sai com o seu setor. O que não tiver conta aqui usa a conta de débito do fornecedor; o "débito só desta nota" continua valendo acima de tudo.</p>
+    </section>`;
+  }
+  function rateioNota(n) {
+    if (XML || !(n.rateio || []).some(r => r.conta_mv)) return '';
+    return `<ul class="mv-rat">${n.rateio.map(r => `<li title="${esc(`Estoque no MV: ${nomeMv(r.conta_mv, r.conta_mv_nome)}${r.custo ? ' · custo ' + nomeMv(r.custo, r.custo_nome) : ''}${r.conta_dominio ? ' → Domínio ' + r.conta_dominio + ' ' + nomeConta(r.conta_dominio) : ''}`)}"><b>${esc(r.perc)}%</b> ${esc(r.valor)} · MV ${esc(r.conta_mv)}${r.custo ? '/' + esc(r.custo) : ''}${r.conta_dominio ? ` <span class="mv-rat-d">→ ${esc(r.conta_dominio)}</span>` : ' <span class="muted">→ conta do fornecedor</span>'}</li>`).join('')}</ul>`;
+  }
+  async function detCmv(d) {
+    let r; try { r = await api(A() + '/contas'); } catch (e) { d.innerHTML = `<p class="aviso">${esc(e.message)}</p>`; return; }
+    d.innerHTML = `<div class="card"><h2>Estoques do MV na Domínio</h2><p class="sub">No rateio de cada nota, o MV diz para qual conta contábil (estoque) e conta de custo vai cada parte. Aqui fica a conta da Domínio de cada uma; a nota sai com um débito por parte do rateio, cada um com o seu setor.</p>
+      ${r.regras.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Conta no MV</th><th>Abrangência</th><th>Conta na Domínio</th><th></th></tr></thead><tbody>
+      ${r.regras.map(g => `<tr><td>${esc(g.conta_mv)}</td><td>${g.custo ? 'só o custo ' + esc(g.custo) : 'toda a conta'}</td><td>${esc(g.debito)}<span class="s">${esc(nomeConta(g.debito))}</span></td>
+        <td><button type="button" class="lnk" data-del="${esc(g.conta_mv)}|${esc(g.custo)}">remover</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="aviso">Nenhuma regra ainda. Abra um fornecedor: o quadro "Para onde o MV mandou" lista os estoques do rateio, com a sugestão quando o código do MV existe no plano.</p>'}</div>`;
+    d.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+      const [c, k] = b.dataset.del.split('|');
+      try { await salvarCmv(c, k, ''); toast('Regra removida.'); await abrir(S.sha, true); } catch (e) { toast(e.message, true); }
+    }));
+  }
+
   // v3.0.63: fornecedores do mesmo tipo sem classificação, em tabela alinhada; nada vem marcado (o usuário escolhe)
   function loteHtml(lst) {
     const tipos = [...new Set(lst.map(x => x.por))], um = tipos.length === 1;
@@ -296,7 +337,7 @@
     const ok = f.notas.filter(n => n.linhas.length).length;
     const sd = XML && f.sugestao_debito && f.sugestao_debito.code !== rg.debito ? f.sugestao_debito : null;
     d.innerHTML = `<div class="card"><h2>${esc(f.nome)}</h2><p class="sub">${XML ? 'CNPJ ' + esc(fmtCnpj(f.cod)) + (f.natureza ? ' · ' + esc(f.natureza) : '') + ' · classificação guardada pelo CNPJ' : `Código ${esc(f.cod)} no MV · natureza no MV: ${esc(f.natureza_mv.join(' / ') || '—')} (só informativo: a conta do MV não é usada)`}</p>
-      ${prestadoHtml(f)}
+      ${estoquesHtml(f)}${prestadoHtml(f)}
       <div class="form">${campo('fDeb', 'Conta de débito (despesa, estoque, imobilizado…)', rg.debito, 'Vale para todas as notas deste fornecedor')}
         ${campo('fCred', 'Conta do fornecedor na Domínio (crédito)', rg.credito, 'Crédito pelo valor líquido')}
         <label class="fld">Setor (centro de custo)<select id="fSetor">${setorOpts(f.setores, rg.setor, XML ? 'Sem setor padrão' : 'Do MV: cada nota com o seu setor')}</select><span class="nm">Escolha um setor para levar todas as notas deste fornecedor para ele.</span></label></div>
@@ -306,7 +347,7 @@
       ${XML && (f.semelhantes || []).length ? loteHtml(f.semelhantes) : ''}</div>
       <div class="card"><h3>Notas <span class="muted">${ok} de ${f.notas.length} prontas</span></h3>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${XML ? 'Data' : 'Emissão'}</th><th>NF</th><th>Setor (centro de custo)</th><th class="n">Total</th><th class="n">Líquido</th><th>Retenções</th><th>Débito só desta nota</th><th>Situação</th></tr></thead><tbody>
-      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${natNota(n)}${XML && descNota(n) && !n.desc_generica ? `<p class="mv-desc mv-desc-nota" title="Clique para ver tudo">${esc(descNota(n))}</p>` : (XML && n.desc_generica ? '<span class="s">descrição genérica</span>' : '')}${itensHtml(n)}</td>
+      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${rateioNota(n)}${natNota(n)}${XML && descNota(n) && !n.desc_generica ? `<p class="mv-desc mv-desc-nota" title="Clique para ver tudo">${esc(descNota(n))}</p>` : (XML && n.desc_generica ? '<span class="s">descrição genérica</span>' : '')}${itensHtml(n)}</td>
         <td><select class="nset" data-ch="${esc(n.chave)}" aria-label="Setor desta nota">${setorOpts(f.setores, n.setor_escolhido, rg.setor ? 'Do fornecedor: ' + rg.setor : (XML ? (n.rateio[0] && n.rateio[0].setor ? 'Sugerido (MV): ' + n.rateio[0].setor : 'Escolha o setor') : 'Do MV'))}</select>
           ${XML ? '' : `<span class="s">MV: ${n.rateio.map(r => `${esc(r.setor || '—')} ${esc(r.setor_nome)}${n.rateio.length > 1 ? ' · ' + esc(r.valor) : ''}`).join(' / ')}</span>`}</td>
         <td class="n">${esc(n.total)}</td><td class="n">${esc(n.liquido)}</td><td>${n.impostos.map(i => `${esc(i.tipo)} ${esc(i.valor)}`).join('<br>') || '—'}</td>
@@ -319,6 +360,15 @@
     ligarNomes(d);
     const us = $('usaSug'); if (us) us.addEventListener('click', () => { $('fCred').value = f.sugestao_credito.code; $('fCred').dispatchEvent(new Event('change')); $('fCred').focus(); });
     const ud = $('usaDeb'); if (ud) ud.addEventListener('click', () => { $('fDeb').value = sd.code; $('fDeb').dispatchEvent(new Event('change')); $('fDeb').focus(); });
+    d.querySelectorAll('tr[data-e]').forEach(tr => {
+      const e = f.estoques[+tr.dataset.e], inp = tr.querySelector('.e-conta');
+      const sug = tr.querySelector('.e-sug'); if (sug) sug.addEventListener('click', () => { inp.value = e.sugestao; inp.focus(); });
+      tr.querySelector('.e-ok').addEventListener('click', async () => {
+        const custo = tr.querySelector('.e-esc').value;
+        try { await salvarCmv(e.conta_mv, custo, inp.value.trim()); toast(`Conta salva para ${custo ? 'o custo ' + custo : 'a conta ' + e.conta_mv} do MV: vale para todas as notas.`); await abrir(S.sha, true); }
+        catch (er) { toast(er.message, true); }
+      });
+    });
     d.querySelectorAll('.mv-desc').forEach(p => p.addEventListener('click', () => p.classList.toggle('aberta')));
     d.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const v = d.querySelector(`[data-iv="${CSS.escape(b.dataset.it)}"]`); v.hidden = !v.hidden; }));
     d.querySelectorAll('[data-ncm]').forEach(b => b.addEventListener('click', () => { const [ch, k] = b.dataset.ncm.split('|'); const n = f.notas.find(x => x.chave === ch); if (n) dlgNcm(n.itens[+k]); }));
