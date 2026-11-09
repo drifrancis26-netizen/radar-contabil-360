@@ -1,0 +1,173 @@
+"""v3.0.63 — Natureza das notas de entrada: CFOP da NF-e, NCM dos itens e código do serviço (LC 116) da NFS-e.
+
+O CFOP do XML é o do FORNECEDOR (5.xxx, 6.xxx, 7.xxx). Ele diz que operação o fornecedor fez — venda, bonificação,
+comodato, conserto, transferência —, ou seja, SE HÁ algo a pagar. Ele NÃO diz se, para a empresa, a mercadoria é estoque,
+material de consumo ou imobilizado: isso depende do uso na empresa (o CFOP de entrada, 1.102/1.556/1.551, é escolhido
+por quem recebe). Por isso:
+  - CFOP decide o que entra na provisão (remessa, bonificação, comodato, conserto, transferência: nada a pagar);
+  - NCM + valor unitário indicam a natureza do item (possível imobilizado acima de R$ 1.200, RIR/2018, art. 313) e
+    permitem classificar por NCM (a conta vale para o NCM em todas as notas, de qualquer fornecedor);
+  - na NFS-e não há CFOP; o código do serviço (item da LC 116/2003) agrupa fornecedores do mesmo serviço e indica
+    serviços que costumam ter retenção de INSS (cessão de mão de obra/empreitada, Lei 8.212/91, art. 31).
+Tudo aqui é sugestão ou aviso para o usuário decidir; nada é lançado sozinho.
+"""
+from decimal import Decimal
+
+Z = Decimal('0')
+LIMITE_IMOBILIZADO = Decimal('1200.00')        # RIR/2018 (Decreto 9.580/2018), art. 313; Lei 12.973/2014
+
+_FAIXAS = {
+    'compra': ['101-125', '251-258', '301-307', '351-360', '401-405', '551', '651-656', '922', '932', '933'],
+    'remessa': ['116', '117', '414', '415', '657', '663-667', '901-917', '920', '921', '923-925', '934'],
+    'transferencia': ['151-156', '208', '209', '408', '409', '552', '557', '658', '659'],
+    'devolucao': ['201-207', '210', '410-413', '553', '555', '556', '660-662', '918', '919'],
+    'outras': ['949'],
+}
+_TIPO = {}
+for _t, _fx in _FAIXAS.items():
+    for _f in _fx:
+        _a, _, _b = _f.partition('-')
+        for _n in range(int(_a), int(_b or _a) + 1):
+            _TIPO[f'{_n:03d}'] = _t
+
+NOMES = {
+    '101': 'venda de produção', '102': 'venda de mercadoria', '401': 'venda de produção com ST', '403': 'venda com ST',
+    '405': 'venda com ST (substituído)', '551': 'venda de bem do ativo imobilizado', '922': 'simples faturamento (entrega futura)',
+    '933': 'prestação de serviço (ISS)', '116': 'remessa de entrega futura', '117': 'remessa de entrega futura',
+    '901': 'remessa para industrialização', '902': 'retorno de industrialização', '908': 'remessa em comodato',
+    '909': 'retorno de comodato', '910': 'bonificação, doação ou brinde', '911': 'amostra grátis', '912': 'remessa para demonstração',
+    '913': 'retorno de demonstração', '915': 'remessa para conserto ou reparo', '916': 'retorno de conserto ou reparo',
+    '917': 'remessa em consignação', '920': 'remessa de vasilhame ou sacaria', '921': 'devolução de vasilhame ou sacaria',
+    '923': 'remessa por conta e ordem de terceiros', '934': 'remessa para depósito', '949': 'outra saída não especificada',
+    '152': 'transferência entre estabelecimentos', '409': 'transferência com ST', '557': 'transferência de material de consumo',
+    '552': 'transferência de bem do ativo', '202': 'devolução de compra', '411': 'devolução de compra com ST',
+}
+
+_CAPITULO = {'30': 'medicamentos', '84': 'máquinas e equipamentos', '85': 'máquinas e aparelhos elétricos', '87': 'veículos',
+             '90': 'instrumentos e aparelhos (médicos, ópticos, de medida)', '94': 'móveis e mobiliário médico'}
+_CAPITULOS_ATIVO = {'84', '85', '87', '88', '89', '90', '94'}
+
+GRUPOS_LC116 = {
+    '01': 'Informática', '02': 'Pesquisa e desenvolvimento', '03': 'Cessão de uso (locação de espaços)', '04': 'Saúde',
+    '05': 'Medicina veterinária', '06': 'Cuidados pessoais e estética', '07': 'Engenharia, construção civil e limpeza',
+    '08': 'Educação e treinamento', '09': 'Hospedagem e turismo', '10': 'Intermediação e representação',
+    '11': 'Vigilância, guarda e estacionamento', '12': 'Diversões e eventos', '13': 'Fotografia, cinema e gráfica',
+    '14': 'Manutenção e conserto de bens', '15': 'Serviços bancários', '16': 'Transporte municipal',
+    '17': 'Apoio técnico, administrativo, jurídico e contábil', '18': 'Regulação de sinistros', '19': 'Loterias',
+    '20': 'Portuários e aeroportuários', '21': 'Cartórios e registros', '22': 'Exploração de rodovia',
+    '23': 'Programação e comunicação visual', '24': 'Chaves, carimbos e placas', '25': 'Funerários', '26': 'Correspondência e courier',
+    '27': 'Assistência social', '28': 'Avaliação de bens', '29': 'Biblioteconomia', '30': 'Biologia e química',
+    '31': 'Técnicos em edificações e eletrônica', '32': 'Desenho técnico', '33': 'Desembaraço aduaneiro', '34': 'Investigação',
+    '35': 'Reportagem e relações públicas', '36': 'Meteorologia', '37': 'Artistas e atletas', '38': 'Museologia', '39': 'Ourivesaria',
+    '40': 'Obras de arte sob encomenda',
+}
+# Itens em que a retenção de INSS é comum (cessão de mão de obra/empreitada, IN RFB 2.110/2022): só aviso
+ITENS_INSS = {'07.02': 'execução de obra', '07.04': 'demolição', '07.05': 'reparação de edificações', '07.10': 'limpeza e conservação',
+              '11.02': 'vigilância e segurança', '17.05': 'fornecimento de mão de obra'}
+
+
+def d3(cfop):
+    s = ''.join(c for c in str(cfop or '') if c.isdigit())
+    return s[-3:] if len(s) == 4 else ''
+
+
+def tipo_cfop(cfop):
+    """'compra' | 'remessa' | 'transferencia' | 'devolucao' | 'outras' | 'desconhecido' (pelo final do CFOP do fornecedor)."""
+    return _TIPO.get(d3(cfop), 'desconhecido')
+
+
+def fmt_cfop(cfop):
+    s = ''.join(c for c in str(cfop or '') if c.isdigit())
+    return f'{s[0]}.{s[1:]}' if len(s) == 4 else str(cfop or '')
+
+
+def nome_cfop(cfop):
+    return f'{fmt_cfop(cfop)} {NOMES.get(d3(cfop), "")}'.strip()
+
+
+def fmt_ncm(ncm):
+    s = ''.join(c for c in str(ncm or '') if c.isdigit())
+    return f'{s[:4]}.{s[4:6]}.{s[6:]}' if len(s) == 8 else s
+
+
+def operacao(itens):
+    """Natureza da NF-e pelos CFOPs dos itens → {'tipo', 'cfops', 'texto'}.
+    tipo: 'compra' (há o que pagar), 'remessa' (nada a pagar), 'mista' (itens de compra e de remessa), 'outras' (5.949),
+    'devolucao', 'desconhecido'."""
+    cfops = sorted({i['cfop'] for i in itens if i.get('cfop')})
+    tipos = {tipo_cfop(c) for c in cfops}
+    sem_pagar = {'remessa', 'transferencia'}
+    if not cfops:
+        t = 'desconhecido'
+    elif tipos <= {'compra'}:
+        t = 'compra'
+    elif tipos <= sem_pagar:
+        t = 'remessa'
+    elif 'compra' in tipos and tipos & sem_pagar:
+        t = 'mista'
+    elif 'outras' in tipos:
+        t = 'outras'
+    elif tipos <= {'devolucao'}:
+        t = 'devolucao'
+    else:
+        t = 'desconhecido'
+    return {'tipo': t, 'cfops': cfops, 'texto': ' · '.join(nome_cfop(c) for c in cfops)}
+
+
+def possivel_imobilizado(item):
+    """Item de capítulo de bens duráveis (máquinas, aparelhos, veículos, instrumentos, móveis) com valor unitário acima de
+    R$ 1.200: sugere conferir se é imobilizado. Só aviso."""
+    ncm = ''.join(c for c in str(item.get('ncm') or '') if c.isdigit())
+    unit = item.get('unitario') or Z
+    return ncm[:2] in _CAPITULOS_ATIVO and unit > LIMITE_IMOBILIZADO
+
+
+def capitulo(ncm):
+    s = ''.join(c for c in str(ncm or '') if c.isdigit())
+    return _CAPITULO.get(s[:2], '')
+
+
+def item_lc116(codigo):
+    """'070201' (cTribNac) / '7.02' / '0702' / '07.02' → '07.02' (item da LC 116)."""
+    s = str(codigo or '').strip()
+    if '.' in s:
+        a, b = (s.split('.') + [''])[:2]
+        a, b = ''.join(c for c in a if c.isdigit()), ''.join(c for c in b if c.isdigit())
+        return f'{int(a):02d}.{b[:2].zfill(2)}' if a and b else ''
+    s = ''.join(c for c in s if c.isdigit())
+    if len(s) in (3, 4):
+        s = s.zfill(4)
+        return f'{s[:2]}.{s[2:]}'
+    if len(s) >= 6:
+        return f'{s[:2]}.{s[2:4]}'
+    return ''
+
+
+def servico(codigo, codigo_municipal=''):
+    """Código do serviço da NFS-e → {'codigo', 'item', 'grupo', 'inss'} ou {}."""
+    it = item_lc116(codigo)
+    if not it or it[:2] not in GRUPOS_LC116:
+        return {}
+    return {'codigo': str(codigo).strip(), 'municipal': str(codigo_municipal or '').strip(), 'item': it,
+            'grupo': GRUPOS_LC116[it[:2]], 'inss': ITENS_INSS.get(it, '')}
+
+
+def ratear(total, valores):
+    """Divide 'total' na proporção dos 'valores' (Decimal), ao centavo, com a sobra de arredondamento no maior item."""
+    q = lambda v: v.quantize(Decimal('0.01'))
+    soma = sum(valores, Z)
+    if soma <= 0:
+        return None
+    partes = [q(total * v / soma) for v in valores]
+    i = max(range(len(valores)), key=lambda k: valores[k])
+    partes[i] += total - sum(partes, Z)
+    return partes
+
+
+def regra_ncm(regras, ncm):
+    """Regra de NCM pelo prefixo mais longo (8, 6, 4 ou 2 dígitos) → (prefixo, regra) ou (None, None)."""
+    s = ''.join(c for c in str(ncm or '') if c.isdigit())
+    for k in (8, 6, 4, 2):
+        if len(s) >= k and s[:k] in regras:
+            return s[:k], regras[s[:k]]
+    return None, None

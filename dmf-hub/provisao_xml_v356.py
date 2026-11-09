@@ -24,11 +24,13 @@ from fastapi import APIRouter, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
 import notas_mv_v353 as MV
+import notas_natureza_v363 as NAT
 
 router = APIRouter(prefix='/api/v22')
 Z = Decimal('0')
 MAX_XML = 2 * 1024 * 1024
 MAX_ARQ = 5000
+VERSAO_LEITURA = 363      # v3.0.63: nota guardada por versão anterior é atualizada ao importar o XML de novo
 
 
 def _l(tag):
@@ -116,6 +118,8 @@ def _nfse_nacional(r):
                    original=serv, desconto=desc, total=serv - desc, liquido=liq, impostos=imps,
                    descricao=re.sub(r'\s+', ' ', _t(dps, 'serv/cServ/xDescServ'))[:300])
     _inferir(n, serv - desc, liq, _d(_t(dps, 'valores/vDedRed/vDR')), _t(dps, 'serv/cServ/xDescServ') + ' ' + _t(inf, 'xInfComp', 'infAdic'))
+    n['servico'] = NAT.servico(_t(dps, 'serv/cServ/cTribNac'), _t(dps, 'serv/cServ/cTribMun'))     # v3.0.63
+    _aviso_inss(n)
     st = _t(inf, 'cStat')
     if st and st not in ('100', '101', '102', '103', '107'):
         n['problemas'].append(f'Situação da NFS-e no XML: {st}')
@@ -148,7 +152,18 @@ def _nfse_abrasf(r):
                    descricao=re.sub(r'\s+', ' ', _t(inf, 'Servico/Discriminacao', 'DeclaracaoPrestacaoServico/InfDeclaracaoPrestacaoServico/Servico/Discriminacao'))[:300])
     if liq:
         _inferir(n, serv - desc, liq, g('ValorDeducoes'))
+    sv = _ou(_no(inf, 'Servico'), lambda: _no(inf, 'DeclaracaoPrestacaoServico/InfDeclaracaoPrestacaoServico/Servico'))   # v3.0.63
+    n['servico'] = NAT.servico(_t(sv, 'ItemListaServico'), _t(sv, 'CodigoTributacaoMunicipio')) if sv is not None else {}
+    _aviso_inss(n)
     return n
+
+
+def _aviso_inss(n):
+    """v3.0.63: serviço de cessão de mão de obra/empreitada sem INSS retido no XML → aviso (não bloqueia)."""
+    sv = n.get('servico') or {}
+    if sv.get('inss') and n['total'] > 0 and not any(i['tipo'] == 'INSS' for i in n['impostos']):
+        n['avisos'].append(f'Serviço {sv["item"]} ({sv["inss"]}) costuma ter retenção de INSS (11%, ou 3,5% na CPRB) quando há cessão de '
+                           'mão de obra ou empreitada, e o XML não traz INSS retido: confira com o contrato.')
 
 
 def _inferir(n, bruto, liq, deducoes=Z, texto=''):
@@ -260,7 +275,62 @@ def _nfe(r):
     st = _t(r, 'protNFe/infProt/cStat')
     if st and st not in ('100', '150'):
         n['problemas'].append(f'NF-e não autorizada (situação {st})')
+    _natureza_nfe(n, inf, ide)
     return n
+
+
+MAX_ITENS = 400
+
+
+def _itens_nfe(inf):
+    """Itens da NF-e: CFOP, NCM, produto, quantidade, valor unitário e valor do item (produto − desconto + frete + seguro +
+    outras + IPI + ST + FCP-ST + IPI devolvido), que é o que compõe o vNF."""
+    itens = []
+    for det in (c for c in inf if _l(c.tag) == 'det'):
+        p = _no(det, 'prod')
+        if p is None:
+            continue
+        imp = _no(det, 'imposto')
+        grupo = _no(imp, 'ICMS') if imp is not None else None
+        icms = next(iter(list(grupo)), None) if grupo is not None else None
+        g = lambda no, c: _d(_t(no, c)) if no is not None else Z
+        v = (g(p, 'vProd') - g(p, 'vDesc') + g(p, 'vFrete') + g(p, 'vSeg') + g(p, 'vOutro') + g(imp, 'IPI/IPITrib/vIPI')
+             + g(icms, 'vICMSST') + g(icms, 'vFCPST') + g(det, 'impostoDevol/IPI/vIPIDevol'))
+        itens.append({'n': det.get('nItem') or str(len(itens) + 1), 'cfop': _t(p, 'CFOP'), 'ncm': _t(p, 'NCM'),
+                      'produto': re.sub(r'\s+', ' ', _t(p, 'xProd'))[:120], 'quantidade': _d(_t(p, 'qCom')), 'unidade': _t(p, 'uCom')[:6],
+                      'unitario': _d(_t(p, 'vUnCom')).quantize(Decimal('0.01')), 'valor': v.quantize(Decimal('0.01'))})
+        if len(itens) >= MAX_ITENS:
+            break
+    return itens
+
+
+def _natureza_nfe(n, inf, ide):
+    """v3.0.63: CFOP do fornecedor diz SE há o que pagar; NCM e valor unitário sinalizam possível imobilizado."""
+    itens = _itens_nfe(inf)
+    n['itens'] = itens
+    n['natureza_op'] = _t(ide, 'natOp')[:60]
+    op = NAT.operacao(itens)
+    n['operacao'] = op
+    if op['tipo'] == 'mista':
+        sem = sorted({NAT.nome_cfop(i['cfop']) for i in itens if NAT.tipo_cfop(i['cfop']) in ('remessa', 'transferencia')})
+        n['problemas'].append(f'Parte dos itens não é compra ({", ".join(sem)}): confira quanto há a pagar antes de provisionar a nota inteira')
+        n['ajustavel'] = 'mista'
+    elif op['tipo'] == 'outras':
+        n['problemas'].append(f'CFOP {op["texto"]}: o XML não diz se há o que pagar; escolha se a nota entra na provisão')
+        n['ajustavel'] = 'outras'
+    elif op['tipo'] == 'devolucao' and not n['devolucao']:
+        n['avisos'].append(f'CFOP de devolução ({op["texto"]}) numa nota que não está marcada como devolução: confira.')
+    elif op['tipo'] == 'desconhecido' and op['cfops']:
+        n['avisos'].append(f'CFOP {op["texto"]} sem regra no Saldovera: confira se há o que pagar.')
+    imob = [i for i in itens if NAT.possivel_imobilizado(i)]
+    if imob:
+        i = max(imob, key=lambda x: x['unitario'])
+        n['avisos'].append(f'Possível imobilizado: {i["produto"][:50]} (NCM {NAT.fmt_ncm(i["ncm"])}, R$ {MV._br(i["unitario"])} a unidade)'
+                           + (f' e mais {len(imob) - 1} {"item" if len(imob) == 2 else "itens"}' if len(imob) > 1 else '')
+                           + '. Bem acima de R$ 1.200 com vida útil maior que um ano vai para o ativo (RIR/2018, art. 313).')
+    fat = _d(_t(inf, 'cobr/fat/vLiq'))
+    if fat and n['total'] > 0 and abs(fat - n['total']) > Decimal('0.01'):
+        n['avisos'].append(f'A fatura da nota cobra R$ {MV._br(fat)} (o total da nota é R$ {MV._br(n["total"])}): confira desconto ou adiantamento.')
 
 
 _CANCEL = {'e101101': 'Cancelamento', 'e105102': 'Cancelamento por substituição'}
@@ -318,6 +388,7 @@ def ler_xml(raw: bytes, nome: str = ''):
         n['problemas'].append('Nota sem emitente, data ou valor')
     n['rateio'] = [{'perc': '100', 'valor': n['total'], 'setor': '', 'setor_nome': ''}]
     n['lancamento'] = ''
+    n['v'] = VERSAO_LEITURA
     return n
 
 
@@ -361,6 +432,45 @@ def _tabelas(db):
     db.execute('CREATE TABLE IF NOT EXISTS notas_xml_ajuste_v356 (company_id TEXT, chave TEXT, ajuste TEXT, em TEXT, PRIMARY KEY(company_id, chave))')
     db.execute('CREATE TABLE IF NOT EXISTS notas_xml_v356 (company_id TEXT, chave TEXT, modelo TEXT, emissao TEXT, fornecedor_cod TEXT, '
                'dados TEXT, arquivo TEXT, em TEXT, PRIMARY KEY(company_id, chave))')
+    db.execute('CREATE TABLE IF NOT EXISTS notas_xml_ncm_v363 (company_id TEXT, prefixo TEXT, debito TEXT, destino TEXT, em TEXT, '
+               'PRIMARY KEY(company_id, prefixo))')     # v3.0.63: conta de débito por NCM (vale para qualquer fornecedor)
+
+
+DESTINOS = {'estoque': 'Estoque', 'consumo': 'Material de consumo', 'imobilizado': 'Imobilizado', 'despesa': 'Despesa'}
+
+
+def regras_ncm(db, cid):
+    _tabelas(db)
+    return {p: {'debito': d, 'destino': t or ''} for p, d, t in db.execute(
+        'SELECT prefixo,debito,destino FROM notas_xml_ncm_v363 WHERE company_id=?', (cid,))}
+
+
+def _aplicar_ncm(n, regras):
+    """v3.0.63: rateia o total da NF-e pelos itens e leva cada item à conta do seu NCM (prefixo mais longo). O que não
+    tem regra de NCM fica com a conta do fornecedor (n['debito_resto']). Se os itens não fecham com a nota (> 1%),
+    a classificação por NCM não é usada (nada é presumido)."""
+    itens = n.get('itens') or []
+    if not itens or not regras or n['total'] <= 0:
+        return
+    vals = [i['valor'] for i in itens]
+    soma = sum(vals, Z)
+    if abs(soma - n['total']) > max(n['total'] * Decimal('0.01'), Decimal('0.05')):
+        n['avisos'].append(f'Os itens do XML somam R$ {MV._br(soma)} e a nota R$ {MV._br(n["total"])}: a classificação por NCM não foi '
+                           'usada nesta nota; vale a conta do fornecedor.')
+        return
+    partes = NAT.ratear(n['total'], vals)
+    grupos, resto = {}, Z
+    for i, parte in zip(itens, partes):
+        i['parte'] = parte
+        pref, rg = NAT.regra_ncm(regras, i['ncm'])
+        if rg:
+            i['conta'], i['regra_ncm'] = rg['debito'], pref
+            grupos[rg['debito']] = grupos.get(rg['debito'], Z) + parte
+        else:
+            resto += parte
+    if grupos:
+        n['debitos_ncm'] = [{'conta': c, 'valor': v} for c, v in grupos.items()]
+        n['debito_resto'] = resto
 
 
 def _palavra(nome):
@@ -418,6 +528,9 @@ def _notas(db, cid):
     out = []
     for (blob,) in db.execute("SELECT dados FROM notas_xml_v356 WHERE company_id=? ORDER BY emissao, chave LIKE 'ABRASF%'", (cid,)):
         n = MV._des(json.loads(blob))
+        for i in n.get('itens') or []:
+            for c in ('valor', 'unitario', 'quantidade'):
+                i[c] = Decimal(str(i.get(c) or '0'))
         k = (str(n['numero']).lstrip('0'), _palavra(n['fornecedor']))
         if k in sug and not n['rateio'][0]['setor']:
             n['rateio'][0]['setor'], n['rateio'][0]['setor_nome'] = sug[k]
@@ -431,6 +544,9 @@ def _notas(db, cid):
             n['problemas'] = [p for p in n['problemas'] if 'não diz de qual imposto' not in p]; n['ajustavel'] = ''
         if n.get('zero') and aj != 'incluir':
             n['ignorada'] = True; n['motivo_fora'] = 'Nota com valor zero: nada a provisionar'
+        if (n.get('operacao') or {}).get('tipo') == 'remessa' and aj != 'incluir':      # v3.0.63: CFOP sem pagamento
+            n['ignorada'] = True
+            n['motivo_fora'] = f'Nada a pagar pelo CFOP do fornecedor ({n["operacao"]["texto"]}): fora da provisão. Inclua se houver cobrança.'
         if _mesma(n) in vistas:
             n['ignorada'] = True; n['motivo_fora'] = 'Mesma nota em outro XML (padrão municipal e Nacional): entra uma vez só'
             n['ajuste'] = ''; out.append(n); continue
@@ -450,6 +566,9 @@ def _notas(db, cid):
                 n['avisos'].append('Esta nota também está no relatório do MV: gere a provisão por um só dos dois.')
         if aj == 'ignorar':
             n['ignorada'] = True
+        elif aj == 'incluir' and n.get('ajustavel') in ('mista', 'outras'):
+            n['problemas'] = [p for p in n['problemas'] if not (p.startswith('Parte dos itens') or p.startswith('CFOP '))]
+            n['avisos'].append('Nota inteira na provisão (escolha sua).')
         elif aj in ('CSRF', 'IRRF', 'ISS', 'INSS') and n.get('ajustavel') == 'falta':
             nomes = {'INSS': 'INSS RETIDO', 'IRRF': 'IRRF RETIDO', 'CSRF': 'CSRF RETIDA (PIS/COFINS/CSLL)', 'ISS': 'ISS RETIDO'}
             _imp(n['impostos'], nomes[aj], aj, Decimal(str(n['falta'])))
@@ -471,6 +590,9 @@ def _notas(db, cid):
 def _estado(db, cid):
     todas = _notas(db, cid)
     notas = [n for n in todas if not n.get('ignorada')]
+    ncm = regras_ncm(db, cid)
+    for n in notas:
+        _aplicar_ncm(n, ncm)
     _estado.ignoradas = [n for n in todas if n.get('ignorada')]
     _, _, regras, exc, imp, exp, _ = _fake_estado(db, cid)
     usa = _cfg_data(imp)
@@ -523,7 +645,7 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
     with _db() as db:
         _tabelas(db)
         cnpj = _dig(company_record(db, cid)[0])
-        novas = repetidas = fora = 0
+        novas = repetidas = fora = atualizadas = 0
         ignoradas = []
         for n in notas:
             if not n['tomador'] or n['tomador'][:8] != cnpj[:8]:
@@ -533,7 +655,10 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
                 continue
             if n['tomador'] != cnpj:
                 n['avisos'].append(f'Tomador é a filial {n["tomador"]}.')
-            existe = db.execute('SELECT 1 FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, n['chave'])).fetchone()
+            existe = db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, n['chave'])).fetchone()
+            if existe and json.loads(existe[0]).get('v', 0) < VERSAO_LEITURA:     # v3.0.63: atualiza com CFOP, NCM e serviço
+                db.execute('UPDATE notas_xml_v356 SET dados=? WHERE company_id=? AND chave=?', (json.dumps(MV._ser(n), ensure_ascii=False), cid, n['chave']))
+                atualizadas += 1; continue
             if not existe:   # v3.0.59: mesma nota em outro padrão (municipal × Nacional) não entra duas vezes
                 ja = {_mesma(MV._des(json.loads(b))) for (b,) in db.execute(
                     'SELECT dados FROM notas_xml_v356 WHERE company_id=? AND fornecedor_cod=?', (cid, n['fornecedor_cod']))}
@@ -546,7 +671,7 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
         for e in eventos:
             db.execute('INSERT OR REPLACE INTO notas_xml_cancel_v359 VALUES (?,?,?,?,?,?,?)', (cid, e['chave_nota'], e['tipo'], e['motivo'][:200],
                        e['substituta'], e['data'], datetime.now(timezone.utc).isoformat(timespec='seconds')))
-    return {'lidas': len(notas), 'novas': novas, 'repetidas': repetidas, 'nao_tomadora': fora, 'erros': erros + ignoradas,
+    return {'lidas': len(notas), 'novas': novas, 'repetidas': repetidas, 'atualizadas': atualizadas, 'nao_tomadora': fora, 'erros': erros + ignoradas,
             'cancelamentos': len(eventos)}
 
 
@@ -558,12 +683,127 @@ def rota_resumo(company_id: str, req: Request):
         if not notas:
             return {'notas': 0, 'ignoradas': len(_estado.ignoradas)}
         r = MV.resumo(lido, notas, regras, exc, imp, exp, MV._plano(db, cid))
+        r['ncm_regras'] = len(regras_ncm(db, cid))
     r['ignoradas'] = len(_estado.ignoradas)
     r['canceladas'] = sum(1 for n in _estado.ignoradas if n.get('cancelada'))
     r['modelos'] = {m: sum(1 for n in notas if n['modelo'] == m) for m in sorted({n['modelo'] for n in notas})}
     r['data'] = _cfg_data(imp)
     r['sem_setor'] = sum(1 for n in notas if not MV._regra_da_nota(n, regras, exc).get('setor') and not n['rateio'][0]['setor'])
+    por = {}
+    for n in notas:
+        por.setdefault(n['fornecedor_cod'], []).append(n)
+    for f in r['fornecedores']:
+        f['natureza'] = _natureza_rotulo(por.get(f['cod'], []))
     return r
+
+
+def _natureza_rotulo(ns):
+    """v3.0.63: o que o fornecedor fornece, para a lista: grupo do serviço (LC 116), 'Mercadorias' ou 'Frete'."""
+    from collections import Counter
+    c = Counter()
+    for n in ns:
+        sv = n.get('servico') or {}
+        c[sv['grupo'] if sv.get('grupo') else {'NF-e': 'Mercadorias', 'CT-e': 'Frete', 'NFS-e': 'Serviço'}.get(n['modelo'], n['modelo'])] += 1
+    return c.most_common(1)[0][0] if c else ''
+
+
+_SEM_PESO = {'LTDA', 'EIRELI', 'EPP', 'COMERCIO', 'SERVICOS', 'SERVICO', 'INDUSTRIA', 'DISTRIBUIDORA', 'COMERCIAL', 'EMPRESA', 'GRUPO',
+             'BRASIL', 'NORDESTE', 'BAHIA', 'DOS', 'DAS', 'DE', 'DO', 'DA', 'E', 'CIA', 'S/A', 'SA', 'ME', 'MEI'}
+
+
+def _tokens(nome):
+    import unicodedata
+    t = ''.join(c for c in unicodedata.normalize('NFD', str(nome or '').upper()) if not unicodedata.combining(c))
+    return [w for w in re.findall(r'[A-Z0-9]{3,}', t) if w not in _SEM_PESO]
+
+
+def _chaves(ns):
+    """Identidade do que o fornecedor fornece: item da LC 116, NCM de 4 dígitos dos itens, frete."""
+    k = set()
+    for n in ns:
+        sv = n.get('servico') or {}
+        if sv.get('item'):
+            k.add('S:' + sv['item'])
+        for i in n.get('itens') or []:
+            d = _dig(i.get('ncm'))
+            if len(d) >= 4:
+                k.add('N:' + d[:4])
+        if n['modelo'] == 'CT-e':
+            k.add('CTE')
+    return k
+
+
+def _rotulo_chave(k):
+    if k == 'CTE':
+        return 'frete (CT-e)'
+    if k.startswith('S:'):
+        return f'serviço {k[2:]} ({NAT.GRUPOS_LC116.get(k[2:4], "")})'
+    return f'NCM {k[2:]}'
+
+
+def _sugestoes(cod, todas, regras, plano):
+    """Sugestões para o fornecedor (nada é gravado): débito usado por outros fornecedores do mesmo serviço/NCM, conta do
+    fornecedor pelo nome no plano (ou a conta de fornecedores mais usada) e os fornecedores ainda sem classificação que
+    fornecem a mesma coisa (para aplicar as mesmas contas de uma vez)."""
+    from collections import Counter
+    por = {}
+    for n in todas:
+        por.setdefault(n['fornecedor_cod'], []).append(n)
+    meu = _chaves(por.get(cod, []))
+    rg = regras.get(cod) or {}
+    out = {'sugestao_debito': None, 'sugestao_credito': None, 'semelhantes': []}
+    if meu and not rg.get('debito'):
+        votos, origem = Counter(), {}
+        for c, ns in por.items():
+            r = regras.get(c) or {}
+            comum = meu & _chaves(ns)
+            if c != cod and r.get('debito') and comum:
+                votos[r['debito']] += 1
+                origem.setdefault(r['debito'], (ns[0]['fornecedor'], sorted(comum)[0]))
+        if votos:
+            conta, q = votos.most_common(1)[0]
+            nome, k = origem[conta]
+            out['sugestao_debito'] = {'code': conta, 'description': (plano.get(conta) or {}).get('description', ''),
+                                      'motivo': f'Mesma conta de {nome[:40]}' + (f' e mais {q - 1}' if q > 1 else '') + f' ({_rotulo_chave(k)}).'}
+    if not rg.get('credito'):
+        tk = _tokens(por.get(cod, [{}])[0].get('fornecedor', '')) if por.get(cod) else []
+        if tk:
+            for c, p in plano.items():
+                if p.get('analytical') and tk[0] in _tokens(p.get('description')) and (len(tk) < 2 or tk[1] in _tokens(p.get('description'))):
+                    out['sugestao_credito'] = {'code': c, 'description': p.get('description', ''), 'motivo': 'Conta do plano com o nome do fornecedor.'}
+                    break
+        if not out['sugestao_credito']:
+            cs = Counter(r['credito'] for r in regras.values() if r.get('credito'))
+            if cs and cs.most_common(1)[0][1] >= 3:
+                c, q = cs.most_common(1)[0]
+                out['sugestao_credito'] = {'code': c, 'description': (plano.get(c) or {}).get('description', ''),
+                                           'motivo': f'Conta de fornecedores usada em {q} fornecedores já classificados.'}
+    if meu:
+        for c, ns in por.items():
+            r = regras.get(c) or {}
+            comum = meu & _chaves(ns)
+            if c != cod and comum and not (r.get('debito') and r.get('credito')):
+                out['semelhantes'].append({'cod': c, 'nome': ns[0]['fornecedor'], 'notas': len(ns), 'por': _rotulo_chave(sorted(comum)[0]),
+                                           'total': MV._br(sum((n['total'] for n in ns), Z))})
+        out['semelhantes'].sort(key=lambda x: x['nome'])
+    return out
+
+
+def _qtd(q):
+    """Quantidade no padrão brasileiro, sem notação científica (50, 12,5, 0,375)."""
+    q = Decimal(str(q or '0')).normalize()
+    t = f'{q:f}'
+    inteiro, _, dec = t.partition('.')
+    return f'{int(inteiro):,}'.replace(',', '.') + (',' + dec if dec else '')
+
+
+def _itens_json(n):
+    return [{'n': i['n'], 'cfop': NAT.fmt_cfop(i['cfop']), 'cfop_nome': NAT.NOMES.get(NAT.d3(i['cfop']), ''), 'cfop_tipo': NAT.tipo_cfop(i['cfop']),
+             'ncm': i['ncm'], 'ncm_fmt': NAT.fmt_ncm(i['ncm']), 'capitulo': NAT.capitulo(i['ncm']), 'produto': i['produto'],
+             'quantidade': _qtd(i['quantidade']),
+             'unidade': i['unidade'], 'unitario': MV._br(i['unitario']), 'valor': MV._br(i.get('parte', i['valor'])),
+             'conta': i.get('conta', ''), 'regra_ncm': i.get('regra_ncm', ''), 'imobilizado': NAT.possivel_imobilizado(i)}
+            for i in n.get('itens') or []]
 
 
 @router.get('/company/{company_id}/notas-xml/fornecedor/{cod}')
@@ -577,16 +817,72 @@ def rota_fornecedor(company_id: str, cod: str, req: Request):
     ns = [n for n in notas + _estado.ignoradas if n['fornecedor_cod'] == cod]
     if not ns:
         raise HTTPException(404, 'Fornecedor sem notas')
+    sug = _sugestoes(cod, notas + _estado.ignoradas, regras, plano)
     extra = MV._setores(ns)
     with _db() as db:
         setores = MV.mais_setores(db, cid, setores)
     todos = {s['code']: s for s in setores + extra}
     return {'cod': cod, 'nome': ns[0]['fornecedor'], 'regra': regras.get(cod) or {}, 'natureza_mv': [f'CNPJ {cod}'],
-            'sugestao_credito': None, 'setores': sorted(todos.values(), key=lambda s: int(s['code']) if s['code'].isdigit() else 0),
+            'natureza': _natureza_rotulo(ns), **sug, 'setores': sorted(todos.values(), key=lambda s: int(s['code']) if s['code'].isdigit() else 0),
             'notas': [dict(MV._nota_json(n, exp, regras, exc, imp), lancamento=n['modelo'], descricao=n['descricao'], ajustavel=n.get('ajustavel', ''),
+                           servico=n.get('servico') or {}, operacao=n.get('operacao') or {}, natureza_op=n.get('natureza_op', ''), itens=_itens_json(n),
                            ajuste=n.get('ajuste', ''), ignorada=bool(n.get('ignorada')), cancelada=bool(n.get('cancelada')), competencia=n.get('competencia', ''),
                            motivo=(n.get('motivo_fora') or 'Fora da provisão (escolha sua)') if n.get('ignorada') else MV._nota_json(n, exp, regras, exc, imp)['motivo'])
                       for n in sorted(ns, key=lambda n: n['emissao'])]}
+
+
+@router.get('/company/{company_id}/notas-xml/ncm')
+def rota_ncm_lista(company_id: str, req: Request):
+    cid, _db = _ctx(req, company_id)
+    with _db() as db:
+        rs = regras_ncm(db, cid)
+    return {'regras': [{'prefixo': p, 'ncm_fmt': NAT.fmt_ncm(p), 'debito': r['debito'], 'destino': r['destino'],
+                        'destino_nome': DESTINOS.get(r['destino'], '')} for p, r in sorted(rs.items())], 'destinos': DESTINOS}
+
+
+@router.post('/company/{company_id}/notas-xml/ncm')
+async def rota_ncm(company_id: str, req: Request):
+    """v3.0.63: conta de débito por NCM (8 dígitos = só este NCM; 4 = a posição inteira; 2 = o capítulo). Vale para os
+    itens com esse NCM em todas as NF-e, de qualquer fornecedor. Débito vazio apaga a regra."""
+    cid, _db = _ctx(req, company_id, True)
+    o = await req.json()
+    pref = _dig(o.get('prefixo'))
+    if len(pref) not in (2, 4, 6, 8):
+        raise HTTPException(422, 'NCM: informe 8 dígitos (só este NCM), 6, 4 (a posição) ou 2 (o capítulo)')
+    destino = str(o.get('destino') or '')
+    if destino and destino not in DESTINOS:
+        raise HTTPException(422, 'Destino inválido')
+    with _db() as db:
+        _tabelas(db)
+        deb = MV._conta_ok(db, cid, o.get('debito'))
+        if deb:
+            db.execute('INSERT OR REPLACE INTO notas_xml_ncm_v363 VALUES (?,?,?,?,?)', (cid, pref, deb, destino, datetime.now(timezone.utc).isoformat(timespec='seconds')))
+        else:
+            db.execute('DELETE FROM notas_xml_ncm_v363 WHERE company_id=? AND prefixo=?', (cid, pref))
+    return {'saved': True, 'prefixo': pref, 'debito': deb}
+
+
+@router.post('/company/{company_id}/notas-xml/regra-lote')
+async def rota_regra_lote(company_id: str, req: Request):
+    """v3.0.63: as mesmas contas para vários fornecedores escolhidos pelo usuário (ex.: todos do mesmo serviço). Campo vazio
+    mantém o que o fornecedor já tinha."""
+    cid, _db = _ctx(req, company_id, True)
+    o = await req.json()
+    cods = sorted({_dig(c) for c in (o.get('fornecedores') or []) if _dig(c)})
+    if not cods:
+        raise HTTPException(422, 'Escolha os fornecedores')
+    if len(cods) > 500:
+        raise HTTPException(422, 'No máximo 500 fornecedores por vez')
+    with _db() as db:
+        _tabelas(db)
+        deb, cre = MV._conta_ok(db, cid, o.get('debito')), MV._conta_ok(db, cid, o.get('credito'))
+        if not deb and not cre:
+            raise HTTPException(422, 'Informe a conta de débito ou a do fornecedor')
+        agora = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        for c in cods:
+            atual = db.execute('SELECT debito,credito FROM notas_mv_regras_v353 WHERE company_id=? AND fornecedor_cod=?', (cid, c)).fetchone() or ('', '')
+            db.execute('INSERT OR REPLACE INTO notas_mv_regras_v353 VALUES (?,?,?,?,?)', (cid, c, deb or atual[0], cre or atual[1], agora))
+    return {'saved': True, 'fornecedores': len(cods)}
 
 
 @router.post('/company/{company_id}/notas-xml/data')

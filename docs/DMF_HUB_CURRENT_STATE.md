@@ -1,12 +1,18 @@
 # DMF Hub — fonte atual para Claude/Codex
 
+> **v3.0.63 (09/11/2026):** Provisões por XML com natureza da operação: CFOP da NF-e decide se há o que pagar
+> (remessa/bonificação/comodato/conserto fora por padrão; mista e 5.949 a revisar), NCM/valor unitário sinalizam
+> possível imobilizado, contas por NCM (`notas_xml_ncm_v363`), código do serviço LC 116 na NFS-e com aviso de INSS,
+> sugestões de débito/crédito e classificação em lote. Catálogo em `dmf-hub/notas_natureza_v363.py`; detalhes em
+> `dmf-hub/CHANGELOG_v3_0_63.md`. Testes: `test_notas_natureza_v363.py` (provisões: 107 aprovados).
+>
 > **Estado em 09/11/2026 (v3.0.62, branch `melhoria/v3019-integracao`).** O pacote local Saldovera v3.0.62 (06/11/2026)
 > foi aplicado sobre a v3.0.55: provisão por XML do SIEG (`provisao_xml_v356.py`, retenções CSRF/IRRF/ISS/INSS,
 > cancelamentos, exclusão de importação), contas novas com TXT do plano (`contas_novas_v358.py`), Notas do MV só NF-e e
 > Acompanhamento de Entradas/Saídas da Domínio no layout paisagem (`fiscal_paisagem_v362.py`). O que mudou de versão a
-> versão está em `dmf-hub/ATUALIZACAO_v3_0_62_LEIA_PRIMEIRO.txt`. Pendência: `provisao_xml_v356`, `contas_novas_v358` e
-> `fiscal_paisagem_v362` ainda não têm testes em `integrated_tests/` (a suíte de 573 testes citada no pacote não foi
-> reexecutada nesta publicação).
+> versão está em `dmf-hub/ATUALIZACAO_v3_0_62_LEIA_PRIMEIRO.txt`. Os três módulos ganharam testes em 09/11/2026
+> (`test_provisao_xml_v356.py`, `test_contas_novas_v358.py`, `test_fiscal_paisagem_v362.py`). A suíte completa não foi
+> reexecutada aqui: testes com `fastapi.testclient` exigem o ambiente com as dependências instaladas.
 >
 > **Estado em 03/11/2026 (v3.0.20, branch `melhoria/v3019-integracao`).** A `main` ainda está na v1.0.8. A linha atual
 > é `main` → `melhoria/v109` → `v201` → `v202` → `v210` → `v300` → `v3019-integracao`, que traz o pacote local v3.0.19,

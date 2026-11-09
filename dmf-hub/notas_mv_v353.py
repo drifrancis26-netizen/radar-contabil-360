@@ -187,13 +187,21 @@ def lancamentos(n, regra, impostos_cfg):
     if n['problemas']:
         return None, n['problemas'][0]
     deb, cred = (regra or {}).get('debito', ''), (regra or {}).get('credito', '')
-    if not deb:
-        return None, 'Falta a conta de débito (classificação)'
+    # v3.0.63: NF-e classificada por NCM (provisao_xml_v356._aplicar_ncm): débito dividido por conta; o débito só desta nota vence
+    split = n.get('debitos_ncm') if not (regra or {}).get('_excecao') else None
+    resto = n.get('debito_resto', Z) if split else Z
+    if not deb and (not split or resto):
+        return None, 'Falta a conta de débito (classificação)' + (f' dos itens sem NCM classificado (R$ {_br(resto)})' if split else '')
     if not cred:
         return None, 'Falta a conta do fornecedor'
     hist = historico(n)
     linhas = []
     rateio = [{'setor': regra['setor'], 'valor': n['total']}] if (regra or {}).get('setor') else n['rateio']   # setor escolhido: a nota inteira
+    if split:
+        cc = (regra or {}).get('setor') or (n['rateio'][0]['setor'] if len(n['rateio']) == 1 else '')
+        for s in split + ([{'conta': deb, 'valor': resto}] if resto else []):
+            linhas.append({'lado': 'D', 'conta': s['conta'], 'valor': s['valor'], 'cc': cc, 'hist': hist})
+        rateio = []
     for r in rateio:
         linhas.append({'lado': 'D', 'conta': deb, 'valor': r['valor'], 'cc': r['setor'], 'hist': hist})
     linhas.append({'lado': 'C', 'conta': cred, 'valor': n['liquido'], 'cc': '', 'hist': hist})
@@ -332,6 +340,7 @@ def _regra_da_nota(n, regras, exc):
     r = dict(regras.get(n['fornecedor_cod']) or {})
     if exc.get(n['chave']):
         r['debito'] = exc[n['chave']]
+        r['_excecao'] = True          # v3.0.63: o débito só desta nota vence a classificação por NCM
     if exc.get('setor:' + n['chave']):
         r['setor'] = exc['setor:' + n['chave']]          # setor só desta nota vence o do fornecedor
     return r

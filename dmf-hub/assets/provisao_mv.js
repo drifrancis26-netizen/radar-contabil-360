@@ -1,4 +1,5 @@
-/* Saldovera v3.0.57: a mesma tela trabalha com o relatório do MV (só mercadorias, se quiser) ou com os XML (NFS-e, CT-e, NF-e).
+/* Saldovera v3.0.63: XML com CFOP/NCM (NF-e), código do serviço (NFS-e), contas por NCM, sugestões e classificação em lote.
+   Saldovera v3.0.57: a mesma tela trabalha com o relatório do MV (só mercadorias, se quiser) ou com os XML (NFS-e, CT-e, NF-e).
    Saldovera v3.0.53 — Provisões › Notas de entrada (MV). Fornecedores à esquerda; ao clicar, as contas do fornecedor
    (valem para todas as notas dele e para os próximos meses) e as notas, com exceção de débito por nota. */
 (function () {
@@ -8,7 +9,7 @@
   const enc = encodeURIComponent;
   const brData = iso => iso ? iso.split('-').reverse().join('/') : '';
   const plur = (n, a, b) => `${Number(n).toLocaleString('pt-BR')} ${Number(n) === 1 ? a : b}`;
-  const S = { csrf: '', cid: '', sha: '', res: null, sel: '', contas: [], det: null };
+  const S = { csrf: '', cid: '', sha: '', res: null, sel: '', contas: [], det: null, q: '', so: false };
   let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3800); };
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
@@ -61,9 +62,64 @@
     const op = [['', n.ignorada ? 'Voltar para a provisão' : (n.ajuste ? 'Desfazer a escolha' : 'O que fazer com esta nota?')]];
     if (n.ajustavel === 'falta') Object.entries(AJ).forEach(([k, v]) => op.push([k, v]));
     if (n.ajustavel === 'negativo') op.push(['manter_retencao', 'manter as retenções do XML (fornecedor recebe bruto − retenções)'], ['sem_retencao', 'sem retenção (fornecedor recebe o líquido do XML)']);
+    if ((n.ajustavel === 'mista' || n.ajustavel === 'outras') && n.ajuste !== 'incluir') op.push(['incluir', 'provisionar a nota inteira (há cobrança)']);
+    if (n.ajuste === 'incluir' && !op.some(o => o[0] === 'incluir')) op.push(['incluir', 'nota inteira na provisão']);
     if (!n.ignorada) op.push(['ignorar', 'deixar fora da provisão']);
     if (op.length < 2 && !n.ajuste) return '';
     return `<select class="naj" data-ch="${esc(n.chave)}" aria-label="Ajuste desta nota">${op.map(([k, v]) => `<option value="${k}"${k === (n.ajuste || '') ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  }
+
+  // v3.0.63: conta por NCM (vale para o NCM em todas as NF-e, de qualquer fornecedor)
+  const DEST = { '': 'Destino (opcional)', estoque: 'Estoque', consumo: 'Material de consumo', imobilizado: 'Imobilizado', despesa: 'Despesa' };
+  function dlgNcm(it) {
+    let d = $('ncmDlg');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'ncmDlg'; d.className = 'dialog';
+      d.innerHTML = `<form method="dialog" id="ncmF"><h2>Conta por NCM</h2><p class="small muted" id="ncmP"></p>
+        <label class="fld">Vale para<select id="ncmA"></select></label>
+        <label class="fld">Destino na empresa<select id="ncmD">${Object.entries(DEST).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+        <label class="fld">Conta de débito<input id="ncmC" data-conta placeholder="Código ou nome" required><span class="nm" id="ncmN"></span></label>
+        <p class="small muted">O CFOP do fornecedor não diz se é estoque, consumo ou imobilizado: isso depende do uso aqui. A conta escolhida vale para os itens deste NCM em todas as notas; a conta do fornecedor fica para os outros itens, e o "Débito só desta nota" continua valendo acima de tudo.</p>
+        <p id="ncmE" class="err small" hidden></p><div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary">Salvar conta do NCM</button></div></form>`;
+      document.body.appendChild(d);
+      $('ncmC').addEventListener('change', () => { $('ncmN').textContent = nomeConta($('ncmC').value.trim()); });
+    }
+    const ncm = String(it.ncm || '').replace(/\D/g, '');
+    $('ncmP').textContent = `${it.produto} · NCM ${it.ncm_fmt}${it.capitulo ? ' (' + it.capitulo + ')' : ''}`;
+    $('ncmA').innerHTML = [[8, `só este NCM (${it.ncm_fmt})`], [4, `todos os NCM ${ncm.slice(0, 4)}… (a posição)`], [2, `todo o capítulo ${ncm.slice(0, 2)}${it.capitulo ? ' · ' + it.capitulo : ''}`]]
+      .filter(([k]) => ncm.length >= k).map(([k, t]) => `<option value="${ncm.slice(0, k)}">${esc(t)}</option>`).join('');
+    if (it.regra_ncm) $('ncmA').value = it.regra_ncm;
+    $('ncmC').value = it.conta || ''; $('ncmN').textContent = nomeConta(it.conta || ''); $('ncmD').value = it.imobilizado ? 'imobilizado' : ''; $('ncmE').hidden = true;
+    $('ncmF').onsubmit = async ev => {
+      if (ev.submitter && ev.submitter.value === 'cancel') return;
+      ev.preventDefault();
+      try { await api(X() + '/ncm', { method: 'POST', json: { prefixo: $('ncmA').value, debito: $('ncmC').value.trim(), destino: $('ncmD').value } });
+        d.close('ok'); toast(`Conta do NCM ${$('ncmA').value} salva: vale para todas as notas.`); await abrir(S.sha, true);
+      } catch (e) { $('ncmE').textContent = e.message; $('ncmE').hidden = false; }
+    };
+    d.showModal(); setTimeout(() => $('ncmC').focus(), 30);
+  }
+  const fmtCnpj = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  function natNota(n) {
+    if (!XML) return '';
+    const sv = n.servico || {}, op = n.operacao || {};
+    if (sv.item) return `<span class="s">Serviço ${esc(sv.item)} · ${esc(sv.grupo)}</span>`;
+    if (op.cfops && op.cfops.length) return `<span class="s" title="${esc(n.natureza_op)}">CFOP ${esc(op.texto)}</span>`;
+    return '';
+  }
+  function itensHtml(n) {
+    if (!XML || !(n.itens || []).length) return '';
+    return `<button type="button" class="lnk" data-it="${esc(n.chave)}">ver ${plur(n.itens.length, 'item', 'itens')}</button>`;
+  }
+  // v3.0.63: os itens abrem numa linha inteira abaixo da nota (não apertam as colunas da tabela)
+  function itensLinha(n) {
+    if (!XML || !(n.itens || []).length) return '';
+    return `<tr class="mv-itens-tr" hidden data-iv="${esc(n.chave)}"><td colspan="8"><div class="mv-itens"><table class="tbl"><thead><tr><th>Produto</th><th>NCM</th><th>CFOP</th><th class="n">Qtde</th><th class="n">Unitário</th><th class="n">Valor</th><th>Conta</th></tr></thead><tbody>
+      ${n.itens.map((it, k) => `<tr><td>${esc(it.produto)}${it.imobilizado ? '<span class="chip warn" title="Acima de R$ 1.200 em capítulo de bens duráveis: confira se é imobilizado">possível imobilizado</span>' : ''}</td>
+        <td>${esc(it.ncm_fmt)}${it.capitulo ? `<span class="s">${esc(it.capitulo)}</span>` : ''}</td><td title="${esc(it.cfop_nome)}">${esc(it.cfop)}${it.cfop_tipo !== 'compra' ? `<span class="s">${esc(it.cfop_nome || it.cfop_tipo)}</span>` : ''}</td>
+        <td class="n">${esc(it.quantidade)} ${esc(it.unidade)}</td><td class="n">${esc(it.unitario)}</td><td class="n">${esc(it.valor)}</td>
+        <td>${it.conta ? `${esc(it.conta)} · ${esc(nomeConta(it.conta))}<span class="s">regra do NCM ${esc(it.regra_ncm)}</span>` : '<span class="s">conta do fornecedor</span>'} <button type="button" class="lnk" data-ncm="${esc(n.chave)}|${k}">${it.conta ? 'trocar' : 'conta por NCM'}</button></td></tr>`).join('')}
+      </tbody></table></div></td></tr>`;
   }
 
   // ------------------------------------------------------------ modo (SPED x MV)
@@ -101,7 +157,7 @@
     if (XML && !S.res.notas) { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true; return; }
     $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = false;
     const fs = S.res.fornecedores;
-    if (!manterSel || !(S.sel === 'imp' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
+    if (!manterSel || !(S.sel === 'imp' || S.sel === 'ncm' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
     kpis(); lista(); await detalhe();
   }
 
@@ -117,15 +173,40 @@
     const r = S.res, falt = r.impostos_tipos.filter(t => !r.impostos[t]).length;
     $('mvLista').innerHTML = `<button type="button" class="item" data-s="imp" aria-current="${S.sel === 'imp'}"><span class="cf">%</span><span class="nm">Contas das retenções</span><span class="vl"></span>
         <span class="ch"><span class="chip ${falt ? 'warn' : 'prov'}">${falt ? plur(falt, 'imposto sem conta', 'impostos sem conta') : 'Configurado'}</span></span></button>
+      ${XML ? `<button type="button" class="item" data-s="ncm" aria-current="${S.sel === 'ncm'}"><span class="cf">#</span><span class="nm">Contas por NCM (mercadorias)</span><span class="vl"></span>
+        <span class="ch"><span class="chip">${r.ncm_regras ? plur(r.ncm_regras, 'regra', 'regras') : 'opcional'}</span></span></button>` : ''}
       <div class="grp"><span>Fornecedores</span><span>${r.fornecedores.length}</span></div>
-      ${r.fornecedores.map(f => `<button type="button" class="item" data-s="${esc(f.cod)}" aria-current="${S.sel === f.cod}"><span class="cf">${f.notas}</span><span class="nm" title="${esc(f.nome)}">${esc(f.nome)}</span><span class="vl">${esc(f.total)}</span>
-        <span class="ch"><span class="chip ${f.revisar ? 'warn' : 'prov'}">${f.revisar ? (f.regra.debito && f.regra.credito ? plur(f.revisar, 'nota a revisar', 'notas a revisar') : 'Falta classificar') : 'Pronto'}</span></span></button>`).join('')}`;
+      <div class="mv-busca"><input type="search" id="mvQ" placeholder="Buscar fornecedor, CNPJ ou serviço" value="${esc(S.q)}" aria-label="Buscar fornecedor">
+        <label><input type="checkbox" id="mvSo"${S.so ? ' checked' : ''}> só a classificar</label></div>
+      ${r.fornecedores.map(f => `<button type="button" class="item" data-s="${esc(f.cod)}" data-k="${esc((f.nome + ' ' + f.cod + ' ' + (f.natureza || '')).toUpperCase())}" data-falta="${f.revisar ? 1 : 0}" aria-current="${S.sel === f.cod}"><span class="cf">${f.notas}</span><span class="nm" title="${esc(f.nome)}">${esc(f.nome)}</span><span class="vl">${esc(f.total)}</span>
+        <span class="ch"><span class="chip ${f.revisar ? 'warn' : 'prov'}">${f.revisar ? (f.regra.debito && f.regra.credito ? plur(f.revisar, 'nota a revisar', 'notas a revisar') : 'Falta classificar') : 'Pronto'}</span>${XML && f.natureza ? `<span class="chip ex">${esc(f.natureza)}</span>` : ''}</span></button>`).join('')}`;
     $('mvLista').querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => { S.sel = b.dataset.s; lista(); detalhe(); }));
+    const filtra = () => {
+      const q = S.q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim(), qd = q.replace(/\D/g, '');
+      $('mvLista').querySelectorAll('[data-k]').forEach(b => { const k = b.dataset.k.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        b.hidden = (S.so && b.dataset.falta !== '1') || !!(q && !k.includes(q) && !(qd.length >= 3 && k.includes(qd))); });
+    };
+    $('mvQ').addEventListener('input', () => { S.q = $('mvQ').value; filtra(); });
+    $('mvSo').addEventListener('change', () => { S.so = $('mvSo').checked; filtra(); });
+    filtra();
+  }
+
+  async function detNcm(d) {
+    let r; try { r = await api(X() + '/ncm'); } catch (e) { d.innerHTML = `<p class="aviso">${esc(e.message)}</p>`; return; }
+    d.innerHTML = `<div class="card"><h2>Contas por NCM</h2><p class="sub">Para mercadorias (NF-e). O CFOP do fornecedor diz se há o que pagar (venda, bonificação, comodato, conserto); se o item é <b>estoque, material de consumo ou imobilizado</b> depende do uso na empresa, e o NCM é o que identifica o item. A conta do NCM vale em todas as notas, de qualquer fornecedor; o que não tiver regra usa a conta do fornecedor.</p>
+      ${r.regras.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>NCM</th><th>Abrangência</th><th>Destino</th><th>Conta de débito</th><th></th></tr></thead><tbody>
+      ${r.regras.map(g => `<tr><td>${esc(g.ncm_fmt)}</td><td>${g.prefixo.length === 8 ? 'só este NCM' : g.prefixo.length === 2 ? 'capítulo' : 'posição (' + g.prefixo.length + ' dígitos)'}</td><td>${esc(g.destino_nome || '—')}</td>
+        <td>${esc(g.debito)}<span class="s">${esc(nomeConta(g.debito))}</span></td><td><button type="button" class="lnk" data-del="${esc(g.prefixo)}">remover</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="aviso">Nenhuma regra ainda. Abra um fornecedor de mercadorias, clique em "ver itens" numa nota e use "conta por NCM" no item: a conta passa a valer para aquele NCM em todas as notas.</p>'}</div>`;
+    d.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+      try { await api(X() + '/ncm', { method: 'POST', json: { prefixo: b.dataset.del, debito: '' } }); toast('Regra do NCM removida.'); await abrir(S.sha, true); } catch (e) { toast(e.message, true); }
+    }));
   }
 
   async function detalhe() {
     const d = $('mvDet');
     if (S.sel === 'imp') return detImp(d);
+    if (S.sel === 'ncm') return detNcm(d);
     if (!S.sel) { d.innerHTML = ''; return; }
     S.det = await api(XML ? X() + '/fornecedor/' + enc(S.sel) : A() + '/' + S.sha + '/fornecedor/' + enc(S.sel));
     detForn(d, S.det);
@@ -147,15 +228,20 @@
   function detForn(d, f) {
     const rg = f.regra || {};
     const ok = f.notas.filter(n => n.linhas.length).length;
-    d.innerHTML = `<div class="card"><h2>${esc(f.nome)}</h2><p class="sub">${XML ? 'CNPJ ' + esc(f.cod.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')) + ' · classificação guardada pelo CNPJ' : `Código ${esc(f.cod)} no MV · natureza no MV: ${esc(f.natureza_mv.join(' / ') || '—')} (só informativo: a conta do MV não é usada)`}</p>
+    const sd = XML && f.sugestao_debito && f.sugestao_debito.code !== rg.debito ? f.sugestao_debito : null;
+    d.innerHTML = `<div class="card"><h2>${esc(f.nome)}</h2><p class="sub">${XML ? 'CNPJ ' + esc(fmtCnpj(f.cod)) + (f.natureza ? ' · ' + esc(f.natureza) : '') + ' · classificação guardada pelo CNPJ' : `Código ${esc(f.cod)} no MV · natureza no MV: ${esc(f.natureza_mv.join(' / ') || '—')} (só informativo: a conta do MV não é usada)`}</p>
       <div class="form">${campo('fDeb', 'Conta de débito (despesa, estoque, imobilizado…)', rg.debito, 'Vale para todas as notas deste fornecedor')}
         ${campo('fCred', 'Conta do fornecedor na Domínio (crédito)', rg.credito, 'Crédito pelo valor líquido')}
         <label class="fld">Setor (centro de custo)<select id="fSetor">${setorOpts(f.setores, rg.setor, XML ? 'Sem setor padrão' : 'Do MV: cada nota com o seu setor')}</select><span class="nm">Escolha um setor para levar todas as notas deste fornecedor para ele.</span></label></div>
-      ${f.sugestao_credito && f.sugestao_credito.code !== rg.credito ? `<p class="aviso">A natureza do MV tem o mesmo código de uma conta do plano: <b>${esc(f.sugestao_credito.code)} · ${esc(f.sugestao_credito.description)}</b>. <button type="button" class="lnk" id="usaSug">Usar como conta do fornecedor</button></p>` : ''}
-      <div class="bar"><button type="button" class="btn primary" id="sForn">Salvar para este fornecedor</button><span class="muted">Guardado: ${XML ? 'nas próximas importações de XML' : 'nos próximos relatórios'}, as notas deste fornecedor já vêm classificadas.</span></div></div>
+      ${sd ? `<p class="aviso">Sugestão de débito: <b>${esc(sd.code)} · ${esc(sd.description || nomeConta(sd.code))}</b>. ${esc(sd.motivo)} <button type="button" class="lnk" id="usaDeb">Usar</button></p>` : ''}
+      ${f.sugestao_credito && f.sugestao_credito.code !== rg.credito ? `<p class="aviso">${XML ? 'Sugestão para a conta do fornecedor' : 'A natureza do MV tem o mesmo código de uma conta do plano'}: <b>${esc(f.sugestao_credito.code)} · ${esc(f.sugestao_credito.description || nomeConta(f.sugestao_credito.code))}</b>.${f.sugestao_credito.motivo ? ' ' + esc(f.sugestao_credito.motivo) : ''} <button type="button" class="lnk" id="usaSug">Usar como conta do fornecedor</button></p>` : ''}
+      <div class="bar"><button type="button" class="btn primary" id="sForn">Salvar para este fornecedor</button><span class="muted">Guardado: ${XML ? 'nas próximas importações de XML' : 'nos próximos relatórios'}, as notas deste fornecedor já vêm classificadas.</span></div>
+      ${XML && (f.semelhantes || []).length ? `<div class="mv-lote"><p><b>${plur(f.semelhantes.length, 'fornecedor', 'fornecedores')} do mesmo tipo ainda sem classificação.</b> Marque e aplique as contas acima de uma vez (o campo vazio mantém o que cada um já tem):</p>
+        <ul>${f.semelhantes.map(x => `<li><label><input type="checkbox" class="lt" value="${esc(x.cod)}" checked> ${esc(x.nome)} <span class="muted">· ${esc(x.por)} · ${plur(x.notas, 'nota', 'notas')} · ${esc(x.total)}</span></label></li>`).join('')}</ul>
+        <button type="button" class="btn ghost" id="sLote">Salvar aqui e aplicar aos marcados</button></div>` : ''}</div>
       <div class="card"><h3>Notas <span class="muted">${ok} de ${f.notas.length} prontas</span></h3>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${XML ? 'Data' : 'Emissão'}</th><th>NF</th><th>Setor (centro de custo)</th><th class="n">Total</th><th class="n">Líquido</th><th>Retenções</th><th>Débito só desta nota</th><th>Situação</th></tr></thead><tbody>
-      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span></td>
+      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${natNota(n)}${itensHtml(n)}</td>
         <td><select class="nset" data-ch="${esc(n.chave)}" aria-label="Setor desta nota">${setorOpts(f.setores, n.setor_escolhido, rg.setor ? 'Do fornecedor: ' + rg.setor : (XML ? (n.rateio[0] && n.rateio[0].setor ? 'Sugerido (MV): ' + n.rateio[0].setor : 'Escolha o setor') : 'Do MV'))}</select>
           ${XML ? '' : `<span class="s">MV: ${n.rateio.map(r => `${esc(r.setor || '—')} ${esc(r.setor_nome)}${n.rateio.length > 1 ? ' · ' + esc(r.valor) : ''}`).join(' / ')}</span>`}</td>
         <td class="n">${esc(n.total)}</td><td class="n">${esc(n.liquido)}</td><td>${n.impostos.map(i => `${esc(i.tipo)} ${esc(i.valor)}`).join('<br>') || '—'}</td>
@@ -163,10 +249,21 @@
         <td>${n.linhas.length ? `<span class="ok">Pronta</span>${n.exportada ? '<span class="s">já foi para a Domínio</span>' : ''}` : `<span class="no">${esc(n.motivo)}</span>`}
           ${(n.avisos || []).map(a => `<span class="s">${esc(a)}</span>`).join('')}
           ${XML ? ajSel(n) : ''}
-          ${n.linhas.length ? `<button type="button" class="lnk" data-ver="${esc(n.chave)}">ver lançamento</button><ul class="mv-lin" hidden data-l="${esc(n.chave)}">${n.linhas.map(l => `<li><span>${l.lado}</span> ${esc(l.conta)} · ${esc(l.valor)}${l.cc ? ' · CC ' + esc(l.cc) : ''}</li>`).join('')}<li>${esc(n.linhas[0].hist)}</li></ul>` : ''}</td></tr>`).join('')}
+          ${n.linhas.length ? `<button type="button" class="lnk" data-ver="${esc(n.chave)}">ver lançamento</button><ul class="mv-lin" hidden data-l="${esc(n.chave)}">${n.linhas.map(l => `<li><span>${l.lado}</span> ${esc(l.conta)} · ${esc(l.valor)}${l.cc ? ' · CC ' + esc(l.cc) : ''}</li>`).join('')}<li>${esc(n.linhas[0].hist)}</li></ul>` : ''}</td></tr>${itensLinha(n)}`).join('')}
       </tbody></table></div></div>`;
     ligarNomes(d);
     const us = $('usaSug'); if (us) us.addEventListener('click', () => { $('fCred').value = f.sugestao_credito.code; $('fCred').dispatchEvent(new Event('change')); $('fCred').focus(); });
+    const ud = $('usaDeb'); if (ud) ud.addEventListener('click', () => { $('fDeb').value = sd.code; $('fDeb').dispatchEvent(new Event('change')); $('fDeb').focus(); });
+    d.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const v = d.querySelector(`[data-iv="${CSS.escape(b.dataset.it)}"]`); v.hidden = !v.hidden; }));
+    d.querySelectorAll('[data-ncm]').forEach(b => b.addEventListener('click', () => { const [ch, k] = b.dataset.ncm.split('|'); const n = f.notas.find(x => x.chave === ch); if (n) dlgNcm(n.itens[+k]); }));
+    const sl = $('sLote'); if (sl) sl.addEventListener('click', async () => {
+      const cods = [...d.querySelectorAll('input.lt:checked')].map(i => i.value), deb = $('fDeb').value.trim(), cre = $('fCred').value.trim();
+      if (!deb && !cre) { toast('Informe a conta de débito ou a do fornecedor.', true); return; }
+      try { await api(A() + '/regra', { method: 'POST', json: { fornecedor_cod: f.cod, debito: deb, credito: cre, setor: $('fSetor').value } });
+        if (cods.length) await api(X() + '/regra-lote', { method: 'POST', json: { fornecedores: cods, debito: deb, credito: cre } });
+        toast(`Contas salvas para ${plur(cods.length + 1, 'fornecedor', 'fornecedores')}.`); await abrir(S.sha, true);
+      } catch (e) { toast(e.message, true); }
+    });
     $('sForn').addEventListener('click', async () => {
       try { await api(A() + '/regra', { method: 'POST', json: { fornecedor_cod: f.cod, debito: $('fDeb').value.trim(), credito: $('fCred').value.trim(), setor: $('fSetor').value } });
         toast('Contas do fornecedor salvas.'); await abrir(S.sha, true);
@@ -193,11 +290,11 @@
   $('mvFile').addEventListener('change', async ev => {
     if (XML) {
       const fs = [...ev.target.files]; ev.target.value = ''; if (!fs.length) return;
-      toast('Lendo os XML…'); const t = { novas: 0, repetidas: 0, nao_tomadora: 0, erros: [] };
+      toast('Lendo os XML…'); const t = { novas: 0, repetidas: 0, atualizadas: 0, nao_tomadora: 0, erros: [] };
       try {
         for (const f of fs) { const fd = new FormData(); fd.append('file', f); const r = await api(X() + '/ler', { method: 'POST', body: fd });
-          t.novas += r.novas; t.repetidas += r.repetidas; t.nao_tomadora += r.nao_tomadora; t.erros.push(...r.erros.filter(e => !/não é a tomadora/.test(e.erro))); }
-        toast(`${plur(t.novas, 'nota nova', 'notas novas')}${t.repetidas ? `, ${t.repetidas} já estavam no Saldovera` : ''}${t.nao_tomadora ? `, ${t.nao_tomadora} de outro tomador (fora)` : ''}${t.erros.length ? `, ${plur(t.erros.length, 'arquivo não lido', 'arquivos não lidos')}: ${t.erros[0].arquivo} ${t.erros[0].erro}` : ''}.`, !!t.erros.length);
+          t.novas += r.novas; t.repetidas += r.repetidas; t.atualizadas += r.atualizadas || 0; t.nao_tomadora += r.nao_tomadora; t.erros.push(...r.erros.filter(e => !/não é a tomadora/.test(e.erro))); }
+        toast(`${plur(t.novas, 'nota nova', 'notas novas')}${t.atualizadas ? `, ${t.atualizadas} atualizadas com CFOP, NCM e serviço` : ''}${t.repetidas ? `, ${t.repetidas} já estavam no Saldovera` : ''}${t.nao_tomadora ? `, ${t.nao_tomadora} de outro tomador (fora)` : ''}${t.erros.length ? `, ${plur(t.erros.length, 'arquivo não lido', 'arquivos não lidos')}: ${t.erros[0].arquivo} ${t.erros[0].erro}` : ''}.`, !!t.erros.length);
         S.cid = S.cid || window.DMF.cid; await abrir('', true);
       } catch (e) { toast(e.message, true); }
       return;
