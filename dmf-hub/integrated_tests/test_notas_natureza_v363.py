@@ -331,3 +331,8 @@ def test_dados_de_pagamento_saem_da_descricao_e_do_historico():
     del antiga['pagamento']
     X._separar_descricao(antiga)                                                       # nota guardada por versão anterior
     assert antiga['descricao'] == 'SERVIÇOS PRESTADOS' and antiga['desc_generica'] and antiga['pagamento'].startswith('BANCO INTER')
+
+
+def test_vencimento_e_deposito_em_conta_sao_dados_de_pagamento():
+    d = NAT.limpar_descricao('GERENCIAMENTO DA OBRA, MES 16, DE 01/07 A 31/07/26 VENCIMENTO: 10/08/2026 DEPÓSITO EM CONTA')
+    assert d['servico'] == 'GERENCIAMENTO DA OBRA, MES 16, DE 01/07 A 31/07/26' and d['pagamento'].startswith('VENCIMENTO: 10/08/2026')

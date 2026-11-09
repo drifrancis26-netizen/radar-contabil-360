@@ -190,7 +190,8 @@ _BR_TAG = _re.compile(r'\s*(?:<|&lt;)\s*br\s*/?\s*(?:>|&gt;)\s*', _re.I)
 _BR_COLADO = _re.compile(r'(?<=[A-Za-zÀ-ÿ0-9.,:;)\]])BR(?=\s|$)|(?<=\s)BR(?=\s|$)')
 _PAGAMENTO = _re.compile(r'\b(dados\s+(?:para\s+|de\s+)?(?:pagamento|banc[aá]rios)|dados\s+banc|favorecido|chave\s+pix|pix\s*[:\-]|banco\s*[:\-]?\s*\d{3}|'
                          r'banco\s+(?:do\s+brasil|inter|ita[uú]|bradesco|santander|caixa|sicoob|sicredi|nubank|c6|original|safra|nordeste)|'
-                         r'ag[eê]ncia\s*[:\-]?\s*\d|ag\.?\s*[:\-]?\s*\d{3,}|conta\s*(?:corrente|poupan[cç]a)?\s*[:\-]?\s*\d|c/c\s*[:\-]?\s*\d|forma\s+de\s+pag)', _re.I)
+                         r'ag[eê]ncia\s*[:\-]?\s*\d|ag\.?\s*[:\-]?\s*\d{3,}|conta\s*(?:corrente|poupan[cç]a)?\s*[:\-]?\s*\d|c/c\s*[:\-]?\s*\d|forma\s+de\s+pag|'
+                         r'vencimento\s*[:\-]?\s*\d|dep[oó]sito\s+(?:em|na)\s+conta)', _re.I)
 _VAZIAS = {'SERVICO', 'SERVICOS', 'PRESTADO', 'PRESTADOS', 'PRESTACAO', 'DE', 'DO', 'DA', 'DOS', 'DAS', 'REF', 'REFERENTE', 'AO', 'A', 'AOS',
            'MES', 'NOTA', 'FISCAL', 'NF', 'NFSE', 'CONFORME', 'CONTRATO', 'COMPETENCIA', 'PERIODO', 'NO', 'NA', 'EM', 'E', 'COM', 'PARA', 'POR', 'VALOR',
            'JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO', 'R'}
