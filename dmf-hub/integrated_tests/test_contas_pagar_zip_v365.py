@@ -118,3 +118,14 @@ def test_planilha_xlsx_nao_e_tratada_como_zip():
     import openpyxl
     b = io.BytesIO(); openpyxl.Workbook().save(b)
     assert not F.eh_zip_relatorios(b.getvalue()) and F.eh_zip_relatorios(_zip([('a.pdf', b'%PDF-1.4')]))
+
+
+def test_texto_rapido_le_igual_ao_pdfplumber_e_volta_para_ele_se_nao_fechar(monkeypatch):
+    raw = por_vencimento_fev()
+    r = F.ler_contas_pagar_rapido(raw)
+    lento = F.ler_contas_pagar(raw, H._pdf_text(raw))
+    chave = lambda l: [(p['doc'], p['credor'], p['pagamento'], p['valor_pago']) for p in l['pagamentos']]
+    assert r['leitura'] == 'rapida' and chave(r) == chave(lento) and r['total'] == lento['total']
+    monkeypatch.setattr(F, 'paginas_rapidas', lambda raw: ['texto que não confere'])
+    r2 = F.ler_contas_pagar_rapido(raw)
+    assert r2['leitura'] == 'pdfplumber' and chave(r2) == chave(lento)

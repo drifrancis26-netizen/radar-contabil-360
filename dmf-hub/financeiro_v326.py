@@ -217,6 +217,84 @@ def resultado_contas_pagar(lido: dict) -> dict:
     return {'kind': 'finance', 'rows': rows, 'metadata': m}
 
 
+def paginas_rapidas(raw: bytes, y_tol: float = 3, x_tol: float = 3):
+    """v3.0.67: texto das páginas pelo pypdfium2 (vem com o pdfplumber), montado como o pdfplumber monta — letras na
+    mesma altura (até 3 pt) viram uma linha, ordenadas da esquerda para a direita, espaço onde há espaço ou vão > 3 pt.
+    ~5x mais rápido. Quem usa confere o resultado (totais impressos); se não fechar, volta para o pdfplumber."""
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_c
+    doc = pdfium.PdfDocument(raw)
+    out = []
+    try:
+        for i in range(len(doc)):
+            pg = doc[i]
+            h = pg.get_height()
+            tp = pg.get_textpage()
+            cs = []
+            for k in range(tp.count_chars()):
+                if pdfium_c.FPDFText_IsGenerated(tp.raw, k):     # espaço/hífen que o pdfium inventa: não está no PDF
+                    continue
+                ch = tp.get_text_range(k, 1)
+                if not ch or ch in '\r\n\x02\ufffe':
+                    continue
+                l, b, r, t = tp.get_charbox(k, loose=True)
+                cs.append((h - t, l, r, ch))
+            cs.sort(key=lambda c: (c[0], c[1]))
+            linhas = []
+            for c in cs:
+                if linhas and c[0] - linhas[-1][0] <= y_tol:
+                    linhas[-1][1].append(c)
+                else:
+                    linhas.append([c[0], [c]])
+            txt = []
+            for _, cc in linhas:
+                cc.sort(key=lambda c: c[1])
+                s, px, esp = '', 0.0, False
+                for _, x0, x1, ch in cc:
+                    if ch.isspace():
+                        esp = True
+                        continue
+                    if s and (esp or x0 - px > x_tol):
+                        s += ' '
+                    s += ch
+                    px, esp = x1, False
+                txt.append(s)
+            out.append('\n'.join(txt))
+    finally:
+        doc.close()
+    return out
+
+
+def ler_contas_pagar_rapido(raw: bytes, paginas_lentas=None) -> dict:
+    """Lê pelo texto rápido; se não conferir (ou faltar o pypdfium2), lê de novo pelo pdfplumber. As provas dos
+    totais impressos valem nos dois caminhos: o rápido só passa se fechar igual."""
+    try:
+        r = ler_contas_pagar(raw, paginas_rapidas(raw))
+        r['leitura'] = 'rapida'
+        return r
+    except Exception:
+        if paginas_lentas is None:
+            from hub_imports import _pdf_text as paginas_lentas
+        r = ler_contas_pagar(raw, paginas_lentas(raw))
+        r['leitura'] = 'pdfplumber'
+        return r
+
+
+def ler_contas_pagar_rapido(raw: bytes, paginas_lentas=None) -> dict:
+    """Lê pelo texto rápido; se não conferir (ou faltar o pypdfium2), lê de novo pelo pdfplumber. As provas dos
+    totais impressos valem nos dois caminhos: o rápido só passa se fechar igual."""
+    try:
+        r = ler_contas_pagar(raw, paginas_rapidas(raw))
+        r['leitura'] = 'rapida'
+        return r
+    except Exception:
+        if paginas_lentas is None:
+            from hub_imports import _pdf_text as paginas_lentas
+        r = ler_contas_pagar(raw, paginas_lentas(raw))
+        r['leitura'] = 'pdfplumber'
+        return r
+
+
 # ---------------------------------------------------------------------- v3.0.65: zip com vários meses
 
 def eh_zip_relatorios(raw: bytes) -> bool:
@@ -272,10 +350,9 @@ def ler_pacote(raw: bytes, paginas_de=None) -> dict:
             dado = z.read(n)
             nome = n.rsplit('/', 1)[-1]
             try:
-                pags = paginas_de(dado)
-                if not pags or not eh_contas_pagar(pags[0]):
-                    raise ValueError('não é "Contas a pagar por plano de contas (analítico)"')
-                arquivos.append((nome, ler_contas_pagar(dado, pags)))
+                if not dado.lstrip().startswith(b'%PDF-'):
+                    raise ValueError('não é PDF')
+                arquivos.append((nome, ler_contas_pagar_rapido(dado, paginas_de)))
             except Exception as e:
                 erros.append(f'{nome}: {e}')
     if erros:

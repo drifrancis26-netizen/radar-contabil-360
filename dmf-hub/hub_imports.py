@@ -244,7 +244,7 @@ def parse_finance_pdf(data, filename):
                          '(fora dos quadros) para guardar e completar os históricos.')
     import financeiro_v326 as _F               # v3.0.26: Contas a pagar por plano de contas (analítico), pagos
     if first and _F.eh_contas_pagar(first[0]):
-        return _F.resultado_contas_pagar(_F.ler_contas_pagar(data,[t for t in _pdf_text(data)]))
+        return _F.resultado_contas_pagar(_F.ler_contas_pagar_rapido(data,_pdf_text))   # v3.0.67: texto rápido, conferido
     if first and _SC.eh_relatorio(first[0]):
         lido=_SC.ler(data,_pags)
         ps=_SC.partes(lido)
