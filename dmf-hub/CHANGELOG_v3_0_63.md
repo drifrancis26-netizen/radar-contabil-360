@@ -54,6 +54,12 @@
    - Lista de fornecedores do mesmo tipo em **tabela alinhada** (fornecedor, CNPJ, notas, total), nada marcado por
      padrão, "marcar todos" no cabeçalho, linha clicável e contador no botão.
 
+9. **"Validação da sessão rejeitada" ao salvar (corrigido)**: no modo local, cada script da tela (SPED, MV/XML, Contas
+   novas) e cada aba pedia uma sessão nova ao abrir, trocava o cookie e invalidava o token dos outros. Agora o
+   `/api/bootstrap` reaproveita a sessão válida do navegador. Se a sessão vencer de verdade (3 h parado), a tela de
+   Provisões renova sozinha e repete o salvamento uma vez. A mensagem de erro ficou legível (fundo claro, texto
+   escuro, ícone; clique para fechar). Teste: `integrated_tests/test_sessao_v363.py`.
+
 ## Como usar depois de atualizar
 
 Provisões › XML › Importar XML: importe de novo o zip do mês. A mensagem informa quantas notas foram atualizadas.

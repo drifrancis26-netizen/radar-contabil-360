@@ -39,11 +39,13 @@
   const cid = () => window.DMF && window.DMF.cid;
   const A = () => '/api/v22/company/' + encodeURIComponent(cid()) + '/contas-novas';
   async function api(p, o = {}) {
-    if (!S.csrf) S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+    if (!S.csrf || o._repetido) S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
     const h = { ...(o.json ? { 'content-type': 'application/json' } : {}), ...(o.method && o.method !== 'GET' ? { 'x-dmf-csrf': S.csrf } : {}) };
     const r = await fetch(p, { credentials: 'same-origin', cache: 'no-store', method: o.method || 'GET', headers: h, body: o.json ? JSON.stringify(o.json) : undefined });
     const b = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir');
+    // v3.0.63: sessão vencida ou token trocado → renova e repete uma vez (o pedido rejeitado não gravou nada)
+    if ((r.status === 401 || r.status === 403) && !o._repetido && /sess[aã]o/i.test(String(b.detail || ''))) return api(p, { ...o, _repetido: true });
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'A sessão expirou e não foi possível renová-la. Aperte F5 para recarregar a página.' : (typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir'));
     return b;
   }
   const erro = m => { $('cnErr').textContent = m || ''; $('cnErr').hidden = !m; };

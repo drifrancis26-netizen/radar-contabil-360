@@ -218,10 +218,17 @@ async def bootstrap(request:Request,response:Response):
             u=s['usuario']
             return {'csrf':s['csrf'],'engine':'0.1.0','mode':'servidor','usuario':{'nome':u['nome'],'papel':u['papel']},
                     'features':['csv','xlsx','pdf_dominio','audit_zip']}
-    sid=secrets.token_urlsafe(32)
-    csrf=secrets.token_urlsafe(32)
+    # v3.0.63: cada tela (e cada script da tela) chama o bootstrap; criar sessão nova a cada chamada trocava o cookie e
+    # invalidava o token CSRF já guardado pelos outros scripts e pelas outras abas ("Validação da sessão rejeitada" ao
+    # salvar). Com uma sessão válida no cookie, devolve a mesma sessão e o mesmo token; só cria outra se não houver.
+    sid=request.cookies.get('dmf_session','')
     with _LOCK:
-        _SESSIONS[sid]={'csrf':csrf,'updated':time.monotonic()}
+        s=_SESSIONS.get(sid)
+        if s and not s.get('usuario'):
+            s['updated']=time.monotonic(); csrf=s['csrf']
+        else:
+            sid=secrets.token_urlsafe(32); csrf=secrets.token_urlsafe(32)
+            _SESSIONS[sid]={'csrf':csrf,'updated':time.monotonic()}
     response.set_cookie('dmf_session',sid,max_age=SESSION_TTL,httponly=True,samesite='strict',path='/')
     return {'csrf':csrf,'engine':'0.1.0','mode':'local','features':['csv','xlsx','pdf_dominio','audit_zip'],
             'warning':'Sem autenticação multiusuário: não publique na rede ou internet.'}

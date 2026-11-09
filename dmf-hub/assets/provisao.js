@@ -9,14 +9,23 @@
   const brData = iso => iso ? iso.split('-').reverse().join('/') : '';
   const cnpjFmt = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
   const plur = (n, a, b) => `${Number(n).toLocaleString('pt-BR')} ${Number(n) === 1 ? a : b}`;
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3500); };
+  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.title = 'Clique para fechar'; t.onclick = () => { t.hidden = true; }; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3500); };
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
     if (opts.method && opts.method !== 'GET') headers['x-dmf-csrf'] = S.csrf;
     if (opts.json !== undefined) { headers['content-type'] = 'application/json'; opts = { ...opts, body: JSON.stringify(opts.json) }; }
-    const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
+    let r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
+    // v3.0.63: sessão vencida ou token trocado → renova a sessão e repete uma vez (o pedido rejeitado não gravou nada)
+    if ((r.status === 401 || r.status === 403) && !opts._repetido) {
+      const b0 = await r.clone().json().catch(() => ({}));
+      if (/sess[aã]o/i.test(String(b0.detail || ''))) {
+        try { S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(x => x.json())).csrf; if (window.DMF) window.DMF.token = S.csrf; } catch (_) {}
+        return api(path, { ...opts, _repetido: true });
+      }
+    }
     const b = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir a operação');
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'A sessão expirou e não foi possível renová-la. Aperte F5 para recarregar a página (o que já foi salvo continua salvo).'
+                                : (typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir a operação'));
     return b;
   }
   const A = () => '/api/v22/company/' + enc(S.cid) + '/sped-provisao';
