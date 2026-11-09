@@ -140,3 +140,10 @@ body.modo-mv #selArq,body.modo-mv .topline .top-actions,body.modo-mv #vazio,body
 .mv-alerta{margin:6px 0 0;font-size:12.5px;color:var(--warn,#B54708)}
 .mv-pag{margin:8px 0 0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mv-pag b{font-weight:600}
+#mvArea #mvMes{min-width:150px}
+/* v3.0.63: barra do MV numa linha só — o relatório encolhe (com reticências) antes de o botão principal quebrar */
+#mvArea .mv-top{flex-wrap:nowrap;gap:12px}
+#mvArea .mv-top #mvArq{flex:1 1 220px;min-width:160px;max-width:420px;text-overflow:ellipsis}
+#mvArea .mv-top .top-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:10px;flex:0 1 auto;min-width:0}
+#mvArea .mv-top .top-actions .btn,#mvArea .mv-top .top-actions .chk{white-space:nowrap}
+@media (max-width:1280px){#mvArea .mv-top{flex-wrap:wrap}#mvArea .mv-top .top-actions{flex-wrap:wrap;margin-left:0}}

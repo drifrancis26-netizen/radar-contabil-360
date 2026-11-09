@@ -53,7 +53,8 @@
     <select id="mvArq" aria-label="Relatório do MV importado" hidden></select>
     <div class="top-actions">
       <select id="mvData" aria-label="Data do lançamento" hidden><option value="emissao">Data: emissão</option><option value="competencia">Data: competência</option></select>
-      <label class="chk" id="mvSoNfeL" title="As notas de serviço ficam fora: elas vêm pelo XML"><input type="checkbox" id="mvSoNfe" checked> Só notas de mercadoria (NF-e)</label>
+      <select id="mvMes" aria-label="Mês de emissão" title="Mostrar e gerar só as notas deste mês" hidden><option value="">Todos os meses</option></select>
+      <label class="chk" id="mvSoNfeL" title="Mostra, classifica e gera só as notas de mercadoria; as de serviço vêm pelo XML"><input type="checkbox" id="mvSoNfe" checked> Só notas de mercadoria (NF-e)</label>
       <label class="btn ghost" id="mvFileL">Importar relatório do MV (.pdf)<input type="file" id="mvFile" accept=".pdf" hidden></label>
       <button type="button" class="btn ghost" id="mvDel" hidden>Excluir importação</button>
       <button type="button" class="btn primary" id="mvGerar" hidden>Gerar CSV da Domínio</button>

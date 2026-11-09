@@ -9,7 +9,12 @@
   const enc = encodeURIComponent;
   const brData = iso => iso ? iso.split('-').reverse().join('/') : '';
   const plur = (n, a, b) => `${Number(n).toLocaleString('pt-BR')} ${Number(n) === 1 ? a : b}`;
-  const S = { csrf: '', cid: '', sha: '', res: null, sel: '', contas: [], det: null, q: '', so: false };
+  const S = { csrf: '', cid: '', sha: '', res: null, sel: '', contas: [], det: null, q: '', so: false, mes: '' };
+  // v3.0.63: filtro da visão do MV — só mercadoria e/ou um mês (lista, números, fornecedor e TXT seguem o que está na tela)
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const nomeMes = m => `${MESES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}`;
+  const filtroQs = () => XML ? '' : `so_nfe=${$('mvSoNfe').checked ? 1 : 0}&mes=${encodeURIComponent(S.mes || '')}`;
+  const chaveMes = () => 'sv.mv.mes.' + S.cid;
   let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.title = 'Clique para fechar'; t.onclick = () => { t.hidden = true; }; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3800); };
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
@@ -162,7 +167,14 @@
 
   async function abrir(sha, manterSel) {
     S.sha = sha; if (!XML) $('mvArq').value = sha;
-    S.res = await api(XML ? X() : A() + '/' + sha);
+    if (!XML && !S.mes) { try { S.mes = localStorage.getItem(chaveMes()) || ''; } catch (_) {} }
+    S.res = await api(XML ? X() : A() + '/' + sha + '?' + filtroQs());
+    if (!XML) {
+      const ms = (S.res.meses_todos || []).slice().reverse();
+      if (S.mes && !ms.includes(S.mes)) { S.mes = ''; S.res = await api(A() + '/' + sha + '?' + filtroQs()); }
+      $('mvMes').innerHTML = '<option value="">Todos os meses</option>' + ms.map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
+      $('mvMes').value = S.mes; $('mvMes').hidden = ms.length < 2;
+    }
     if (XML) { $('mvData').value = S.res.data || 'emissao'; $('mvData').hidden = !S.res.notas; }
     if (XML && !S.res.notas) { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true; return; }
     $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = false;
@@ -174,7 +186,7 @@
   function kpis() {
     const r = S.res;
     $('mvKpis').innerHTML = `<div class="kpi emp"><b>${esc(r.empresa)}</b><span>${XML && r.data === 'competencia' ? 'competência' : 'emissão'} de ${brData(r.inicio)} a ${brData(r.fim)}</span></div>
-      <div class="kpi"><b>${r.notas}</b><span>${XML ? esc(Object.entries(r.modelos || {}).map(([m, q]) => q + ' ' + m).join(' · ') || 'notas') + (r.canceladas ? ` · ${r.canceladas} canceladas` : '') + (r.ignoradas - (r.canceladas || 0) ? ` · ${r.ignoradas - (r.canceladas || 0)} fora` : '') : 'notas'}</span></div><div class="kpi"><b>${r.prontas}</b><span>prontas para a Domínio</span></div>
+      <div class="kpi"><b>${r.notas}</b><span>${!XML && r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? `notas${r.filtro.so_nfe ? ' de mercadoria' : ''}${r.filtro.mes ? ' de ' + nomeMes(r.filtro.mes) : ''}${r.servico_ocultas ? ` · ${r.servico_ocultas} de serviço ocultas` : ''}` : ''}${XML ? esc(Object.entries(r.modelos || {}).map(([m, q]) => q + ' ' + m).join(' · ') || 'notas') + (r.canceladas ? ` · ${r.canceladas} canceladas` : '') + (r.ignoradas - (r.canceladas || 0) ? ` · ${r.ignoradas - (r.canceladas || 0)} fora` : '') : (r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? '' : 'notas')}</span></div><div class="kpi"><b>${r.prontas}</b><span>prontas para a Domínio</span></div>
       <div class="kpi"><b class="${r.revisar ? 'no' : 'ok'}">${r.revisar}</b><span>faltando conta ou a revisar</span></div>
       <div class="kpi"><b>${r.exportadas}</b><span>já foram para a Domínio</span></div><div class="kpi"><b>R$ ${esc(r.total)}</b><span>total das notas</span></div>`;
   }
@@ -218,7 +230,7 @@
     if (S.sel === 'imp') return detImp(d);
     if (S.sel === 'ncm') return detNcm(d);
     if (!S.sel) { d.innerHTML = ''; return; }
-    S.det = await api(XML ? X() + '/fornecedor/' + enc(S.sel) : A() + '/' + S.sha + '/fornecedor/' + enc(S.sel));
+    S.det = await api(XML ? X() + '/fornecedor/' + enc(S.sel) : A() + '/' + S.sha + '/fornecedor/' + enc(S.sel) + '?' + filtroQs());
     detForn(d, S.det);
   }
 
@@ -367,6 +379,8 @@
     catch (e) { toast(e.message, true); }
   });
   $('mvArq').addEventListener('change', () => abrir($('mvArq').value));
+  $('mvMes').addEventListener('change', () => { S.mes = $('mvMes').value; try { localStorage.setItem(chaveMes(), S.mes); } catch (_) {} if (S.sha && !XML) abrir(S.sha); });
+  $('mvSoNfe').addEventListener('change', () => { if (S.sha && !XML) abrir(S.sha, true); });
   $('mvData').addEventListener('change', async () => {
     try { await api(X() + '/data', { method: 'POST', json: { data: $('mvData').value } }); toast($('mvData').value === 'competencia' ? 'Lançamentos pela data de competência.' : 'Lançamentos pela data de emissão.'); await abrir('', true); }
     catch (e) { toast(e.message, true); }
@@ -375,7 +389,7 @@
   function rotulos() {
     $('mvFile').accept = XML ? '.zip,.xml' : '.pdf'; $('mvFile').multiple = XML;
     $('mvFileL').firstChild.textContent = XML ? 'Importar XML (.zip ou .xml)' : 'Importar relatório do MV (.pdf)';
-    $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvArq').hidden = true; $('mvData').hidden = true;
+    $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; if (XML) $('mvMes').hidden = true; $('mvArq').hidden = true; $('mvData').hidden = true;
     $('mvGerar').textContent = 'Gerar TXT da Domínio'; $('mvDlgOk').textContent = 'Gerar TXT';
     $('mvVazio').innerHTML = XML ? $('mvVazioXml').innerHTML : vazioMv;
     $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true;
@@ -404,7 +418,7 @@
     d.showModal();
   });
   $('mvGerar').addEventListener('click', () => {
-    const r = S.res, m = r.meses[r.meses.length - 1] || r.fim.slice(0, 7);
+    const r = S.res, m = (!XML && S.mes) || r.meses[r.meses.length - 1] || r.fim.slice(0, 7);
     $('mvIni').value = m + '-01'; $('mvFim').value = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
     $('mvRep').checked = false; $('mvDlgE').hidden = true; $('mvDlg').showModal();
   });
@@ -414,7 +428,7 @@
     const ini = $('mvIni').value, fim = $('mvFim').value;
     if (!ini || !fim || fim < ini) { $('mvDlgE').textContent = 'Informe o período.'; $('mvDlgE').hidden = false; return; }
     try {
-      const r = await fetch((XML ? X() + '/dominio.txt?' : A() + '/' + S.sha + '/dominio.csv?') + `inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}`, { credentials: 'same-origin', cache: 'no-store' });
+      const r = await fetch((XML ? X() + '/dominio.txt?' : A() + '/' + S.sha + '/dominio.csv?' + filtroQs().replace(/&mes=[^&]*/, '') + '&') + `inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) { const b = await r.json().catch(() => ({})); $('mvDlgE').textContent = b.detail || 'Não foi possível gerar.'; $('mvDlgE').hidden = false; return; }
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'notas.csv';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);

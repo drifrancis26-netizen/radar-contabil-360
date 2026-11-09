@@ -434,6 +434,14 @@ def eh_servico(n):
     return 'SERVI' in (n.get('tipo') or '').upper()
 
 
+def _filtro(notas, so_nfe=0, mes=''):
+    """v3.0.63: o que a tela mostra e o TXT gera — só mercadoria (as notas de serviço vêm pelo XML) e/ou um mês de emissão.
+    Filtra a visão; o relatório guardado continua inteiro (sem reimportar)."""
+    if mes and not re.fullmatch(r'\d{4}-\d{2}', mes):
+        raise HTTPException(422, 'Mês inválido (use AAAA-MM)')
+    return [n for n in notas if not (so_nfe and eh_servico(n)) and not (mes and (n['emissao'] or '')[:7] != mes)]
+
+
 @router.get('/company/{company_id}/notas-mv')
 def rota_lista(company_id: str, req: Request):
     cid, _db = _ctx(req, company_id)
@@ -456,21 +464,29 @@ def rota_excluir(company_id: str, sha: str, req: Request):
 
 
 @router.get('/company/{company_id}/notas-mv/{sha}')
-def rota_resumo(company_id: str, sha: str, req: Request):
+def rota_resumo(company_id: str, sha: str, req: Request, so_nfe: int = 0, mes: str = ''):
     cid, _db = _ctx(req, company_id)
     with _db() as db:
         _tabelas(db)
-        lido, notas, regras, exc, imp, exp, _ = _estado(db, cid, sha)
-        return resumo(lido, notas, regras, exc, imp, exp, _plano(db, cid))
+        lido, todas, regras, exc, imp, exp, _ = _estado(db, cid, sha)
+        notas = _filtro(todas, so_nfe, mes)
+        r = resumo(lido, notas, regras, exc, imp, exp, _plano(db, cid))
+    meses = sorted({n['emissao'][:7] for n in todas if n['emissao'] and not (so_nfe and eh_servico(n))})
+    r.update(meses_todos=meses, filtro={'so_nfe': bool(so_nfe), 'mes': mes}, ocultas=len(todas) - len(notas),
+             servico_ocultas=sum(1 for n in todas if so_nfe and eh_servico(n) and not (mes and (n['emissao'] or '')[:7] != mes)))
+    if mes:                      # período do cabeçalho = o mês filtrado
+        ds = sorted(n['emissao'] for n in notas if n['emissao'])
+        r['inicio'], r['fim'] = (ds[0], ds[-1]) if ds else (mes + '-01', mes + '-01')
+    return r
 
 
 @router.get('/company/{company_id}/notas-mv/{sha}/fornecedor/{cod}')
-def rota_fornecedor(company_id: str, sha: str, cod: str, req: Request):
+def rota_fornecedor(company_id: str, sha: str, cod: str, req: Request, so_nfe: int = 0, mes: str = ''):
     cid, _db = _ctx(req, company_id)
     with _db() as db:
         _tabelas(db)
         lido, notas, regras, exc, imp, exp, _ = _estado(db, cid, sha)
-    ns = sorted((n for n in notas if n['fornecedor_cod'] == cod), key=lambda n: n['emissao'])
+    ns = sorted((n for n in _filtro(notas, so_nfe, mes) if n['fornecedor_cod'] == cod), key=lambda n: n['emissao'])
     if not ns:
         raise HTTPException(404, 'Fornecedor não está neste relatório')
     # o código da natureza do MV costuma ser o mesmo código reduzido da conta do fornecedor na Domínio: vira só SUGESTÃO
@@ -596,12 +612,12 @@ async def rota_impostos(company_id: str, req: Request):
 
 
 @router.get('/company/{company_id}/notas-mv/{sha}/dominio.csv')
-def rota_csv(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0):
-    return rota_planilha(company_id, sha, req, inicio, fim, repetir, 'csv')
+def rota_csv(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, so_nfe: int = 0):
+    return rota_planilha(company_id, sha, req, inicio, fim, repetir, 'csv', so_nfe)
 
 
 @router.get('/company/{company_id}/notas-mv/{sha}/dominio.xlsx')
-def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, formato: str = 'xlsx'):
+def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, formato: str = 'xlsx', so_nfe: int = 0):
     cid, _db = _ctx(req, company_id)
     if not (re.fullmatch(r'\d{4}-\d{2}-\d{2}', inicio) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim)) or fim < inicio:
         raise HTTPException(422, 'Informe o período (data inicial e final)')
@@ -610,7 +626,7 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
         lido, notas, regras, exc, imp, exp, nome = _estado(db, cid, sha)
         plano = _plano(db, cid)
     analitica = lambda c: not plano or (c in plano and plano[c].get('analytical'))
-    no_per = [n for n in notas if inicio <= n['emissao'] <= fim]
+    no_per = [n for n in _filtro(notas, so_nfe) if inicio <= n['emissao'] <= fim]     # so_nfe: as de serviço vêm pelo XML
     sel, pend, ja = [], [], 0
     for n in sorted(no_per, key=lambda n: (n['emissao'], int(n['lancamento'] or 0))):
         if n['chave'] in exp and not repetir:
