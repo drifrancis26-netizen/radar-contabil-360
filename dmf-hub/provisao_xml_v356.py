@@ -557,6 +557,18 @@ def _no_mv(db, cid):
     return idx
 
 
+def _no_mv_todas(db, cid):
+    """v3.0.72: (numero sem zeros, 1ª palavra do fornecedor) de TODAS as notas do MV (mercadoria e serviço)."""
+    idx = set()
+    try:
+        for (blob,) in db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,)):
+            for n in json.loads(blob)['notas']:
+                idx.add((str(n.get('numero') or '').lstrip('0'), _palavra(n.get('fornecedor'))))
+    except Exception:
+        pass
+    return idx
+
+
 def _cfg_data(imp):
     return (imp or {}).get('_data', 'emissao')
 
@@ -565,6 +577,7 @@ def _notas(db, cid):
     _tabelas(db)
     sug = _setor_do_mv(db, cid)
     mv = _no_mv(db, cid)
+    mv_todas = _no_mv_todas(db, cid)
     ajustes = dict(db.execute('SELECT chave,ajuste FROM notas_xml_ajuste_v356 WHERE company_id=?', (cid,)))
     canc = {r[0]: r[1:] for r in db.execute('SELECT chave,tipo,motivo,substituta,data FROM notas_xml_cancel_v359 WHERE company_id=?', (cid,))}
     exp = {k for (k,) in db.execute('SELECT chave FROM notas_mv_exportados_v353 WHERE company_id=?', (cid,))}
@@ -606,6 +619,9 @@ def _notas(db, cid):
                                 + (' · substituída por outra nota' if subst else '')
                                 + (' · JÁ FOI PARA A DOMÍNIO: estorne o lançamento' if n['chave'] in exp else ''))
             n['ajuste'] = ''; out.append(n); continue
+        # v3.0.72: a mesma nota no relatório do MV e no XML conta uma vez só nos números da Controladoria (vale a do MV,
+        # que traz o rateio por setor); na tela de provisões continua o aviso para gerar por um só dos dois
+        n['tambem_no_mv'] = k in mv_todas and aj != 'incluir'
         if n['modelo'] == 'NF-e' and k in mv and aj != 'incluir':
             if mv[k]:
                 n['ignorada'] = True; n['motivo_fora'] = 'Já foi para a Domínio pelo relatório do MV'

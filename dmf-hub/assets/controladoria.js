@@ -51,7 +51,7 @@
     S.F = d.fontes; S.pend = d.pendentes_contabil;
     S.meses = [...new Set(Object.values(S.F).flatMap(x => x.meses))].sort();
     if (!S.mes || !S.meses.includes(S.mes)) S.mes = S.meses[S.meses.length - 1] || '';
-    S.bal = null;
+    S.bal = null; S.bd = null;
   }
   async function periodoInicial() {
     const f = await api(A() + '/fontes'); S.fontes = f;
@@ -331,7 +331,7 @@
 
   /* ---------- Balancete gerencial ---------- */
   const D = s => Math.round(parseFloat(s) * 100);
-  async function balancete() {
+  async function balancetePrevia() {
     const m = S.balMes && S.meses.includes(S.balMes) ? S.balMes : (S.balMes = S.mes);
     if (!m) return vazio();
     if (!S.bal || S.bal.mes !== m) S.bal = await api(A() + '/balancete?mes=' + enc(m));
@@ -355,7 +355,161 @@
         <p class="muted small ct-info">Saldo positivo = devedor; negativo = credor. Clique numa conta para ver a composição do movimento do mês.</p>`
         : '<p class="muted ct-info">Nada classificado neste mês ainda. O balancete gerencial se forma com as provisões (MV e XML) com conta definida e a conciliação aprovada.</p>'}`;
   }
+
+  /* ---------- Balancete da Domínio (v3.0.72): saldos da Domínio, composição pelo Saldovera, centro de custo, grupos arrastáveis ---------- */
+  const SEMCC = '(sem centro de custo)', OUTROS = 'Outros lançamentos na Domínio';
+  const cobre = (item, l) => item.includes('.') || l.classe === item ? (l.classe === item || l.classe.startsWith(item + '.')) : (l.conta === item || l.classe === item || l.classe.startsWith(item + '.'));
+  function atribuir(bd) {        // cada conta analítica vai para o grupo do item MAIS específico que a cobre (sem contar duas vezes)
+    const an = bd.linhas.filter(l => l.analitica), dono = new Map();
+    bd.grupos.forEach((g, gi) => g.itens.forEach(it => an.forEach(l => { if (cobre(it, l)) { const e = dono.get(l.classe), esp = it.length;
+      if (!e || esp > e.esp) dono.set(l.classe, { gi, it, esp }); } })));
+    return dono;
+  }
+  const somaL = (ls, k) => ls.reduce((s, l) => s + D(l[k]), 0);
+  function somaCc(ls) { const o = {}; ls.forEach(l => Object.entries(l.cc || {}).forEach(([k, v]) => { o[k] = (o[k] || 0) + D(v); })); return o; }
+  function barraCc(cc, centros, total) {
+    const it = centros.filter(c => cc[c]).map(c => [c, cc[c]]); if (!it.length) return '';
+    const den = it.reduce((s, [, v]) => s + Math.abs(v), 0) || 1;
+    return `<div class="bd-ccbar" role="img" aria-label="Movimento por centro de custo">${it.map(([c, v], i) => `<i class="c${c === SEMCC ? 'x' : (centros.indexOf(c) % 8)}" style="width:${Math.max(1.5, Math.abs(v) / den * 100)}%" title="${esc(c)}: ${money(v)}"></i>`).join('')}</div>`;
+  }
+  async function balancete() {
+    if (S.bdPrevia) return balancetePrevia();
+    if (!S.bd || S.bd._bal !== (S.bdBal || '')) { S.bd = await api(A() + '/balancete-dominio' + (S.bdBal ? '?bal=' + enc(S.bdBal) : '')); S.bd._bal = S.bdBal || ''; }
+    const bd = S.bd;
+    if (!bd.balancetes.length) return `<div class="ct-vazio"><h2>Importe o balancete da Domínio</h2><p>Esta visão parte do <b>balancete da Domínio</b> (Excel), que é a fonte dos saldos. O Saldovera explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha) e separa por centro de custo. Importe o balancete no <b>Radar 360 › Balancete</b>.</p>
+      <p><a class="btn primary" href="/radar?c=${enc(S.cid)}">Ir para o Radar 360</a> <button type="button" class="btn ghost" id="bdPrevia">Ver a prévia do que o Saldovera já classificou</button></p></div>`;
+    const b = bd.balancete, q = (S.bdBusca || '').toLowerCase().trim(), cc = !!S.bdCc, visao = S.bdVisao || 'grupos';
+    const an = bd.linhas.filter(l => l.analitica), mov = an.reduce((s, l) => s + Math.abs(D(l.movimento)), 0), exp = an.reduce((s, l) => s + Math.min(Math.abs(D(l.explicado)), Math.abs(D(l.movimento))), 0);
+    const pct = mov ? Math.round(exp / mov * 100) : 0;
+    const per = `${dataBr(b.inicio)} a ${dataBr(b.fim)}`;
+    const topo = `<div class="ct-barra"><label>Balancete <select id="bdBal">${bd.balancetes.map(x => `<option value="${esc(x.id)}"${x.id === b.id ? ' selected' : ''}>${dataBr(x.inicio)} a ${dataBr(x.fim)}${x.nome ? ' · ' + esc(x.nome.slice(0, 40)) : ''}</option>`).join('')}</select></label>
+        <div class="seg bd-seg" role="group" aria-label="Visão"><button type="button" data-bdv="grupos" aria-pressed="${visao === 'grupos'}">Grupos gerenciais</button><button type="button" data-bdv="plano" aria-pressed="${visao === 'plano'}">Plano de contas</button></div>
+        <label class="ck"><input type="checkbox" id="bdCc"${cc ? ' checked' : ''}> Por centro de custo</label>
+        <input type="search" id="bdBusca" placeholder="Buscar conta ou grupo" value="${esc(S.bdBusca || '')}"><span class="esp"></span>
+        <span class="ct-selo ${bd.fecha ? 'ok' : 'bad'}">${bd.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'}</span>
+        <button type="button" class="btn ghost small" id="bdCsv">Baixar CSV</button><button type="button" class="btn link" id="bdPrevia">Prévia do Saldovera</button></div>
+      <div class="bd-kpis"><div><small>Período (Domínio)</small><b>${per}</b></div><div><small>Débitos</small><b class="num">${money(D(bd.debitos))}</b></div><div><small>Créditos</small><b class="num">${money(D(bd.creditos))}</b></div>
+        <div title="Quanto do movimento das contas analíticas o Saldovera já explica com lançamentos próprios (provisões, conciliação, folha)"><small>Explicado pelo Saldovera</small><b class="num">${pct}%</b><span class="bd-meter"><i style="width:${pct}%"></i></span></div></div>
+      <div class="ct-avisos">${bd.avisos.map(a => `<p>${esc(a)}</p>`).join('')}</div>`;
+    return topo + (visao === 'plano' ? bdPlano(bd, q, cc) : bdGrupos(bd, q, cc));
+  }
+  function bdGrupos(bd, q, cc) {
+    const dono = atribuir(bd), an = bd.linhas.filter(l => l.analitica), porClasse = Object.fromEntries(bd.linhas.map(l => [l.classe, l]));
+    const doItem = (gi, it) => an.filter(l => { const d = dono.get(l.classe); return d && d.gi === gi && d.it === it; });
+    const sem = an.filter(l => !dono.has(l.classe) && (D(l.atual) || D(l.debito) || D(l.credito)));
+    const chip = (it, ls, gi) => { const l = porClasse[it] || bd.linhas.find(x => x.conta === it) || { nome: it, classe: it, conta: '' };
+      const sal = somaL(ls, 'atual'), mv = somaL(ls, 'movimento');
+      if (q && !(`${l.conta} ${l.classe} ${l.nome}`.toLowerCase().includes(q))) return '';
+      return `<li class="bd-chip" draggable="true" data-it="${esc(it)}" data-gi="${gi}" tabindex="0" title="${esc(l.classe)} ${esc(l.nome)} — clique para a composição; arraste para outro grupo">
+        <span class="n"><b>${esc(l.nome || it)}</b><small>${esc(l.classe)}${l.conta && l.analitica ? ' · cód. ' + esc(l.conta) : ''}${!l.analitica && l.nome ? ` · ${ls.length} conta${ls.length === 1 ? '' : 's'}` : ''}</small></span>
+        <span class="v num${sal < 0 ? ' neg' : ''}">${money(sal)}<small class="${mv < 0 ? 'neg' : ''}">mov. ${money(mv)}</small></span>${cc ? barraCc(somaCc(ls), bd.centros) : ''}
+        <span class="bd-pe">${!l.analitica && l.nome && gi >= 0 ? `<button type="button" class="bd-abre" data-abre="${esc(it)}" data-gi="${gi}" title="Separar em contas menores dentro deste grupo">abrir contas</button>` : ''}<select class="bd-mv" aria-label="Mover ${esc(l.nome || it)} para outro grupo"><option value="">mover para…</option>${bd.grupos.map((g, k) => k === gi ? '' : `<option value="${k}">${esc(g.nome)}</option>`).join('')}${gi >= 0 ? '<option value="-1">Sem grupo</option>' : ''}</select></span></li>`; };
+    const card = (g, gi) => { const ls = an.filter(l => (dono.get(l.classe) || {}).gi === gi);
+      const ant = somaL(ls, 'anterior'), mv = somaL(ls, 'movimento'), at = somaL(ls, 'atual');
+      const chips = g.itens.map(it => chip(it, doItem(gi, it), gi)).join('');
+      if (q && !chips && !g.nome.toLowerCase().includes(q)) return '';
+      return `<section class="bd-g" data-gi="${gi}"><header><h3><button type="button" class="bd-nome" data-ren="${gi}" title="Renomear">${esc(g.nome)}</button></h3><button type="button" class="bd-x" data-delg="${gi}" aria-label="Excluir o grupo ${esc(g.nome)}" title="Excluir o grupo (as contas voltam para Sem grupo)">×</button></header>
+        <div class="bd-tot"><span><small>anterior</small>${money(ant)}</span><span class="${mv < 0 ? 'neg' : ''}"><small>movimento</small>${money(mv)}</span><span class="tot${at < 0 ? ' neg' : ''}"><small>saldo atual</small>${money(at)}</span></div>
+        ${cc ? barraCc(somaCc(ls), bd.centros) : ''}<ul class="bd-lista">${chips || '<li class="bd-vazio">Solte contas aqui</li>'}</ul>
+        <button type="button" class="btn link bd-comp" data-compg="${gi}">Composição do grupo →</button></section>`; };
+    const legenda = cc ? `<div class="bd-leg">${bd.centros.map(c => `<span><i class="c${c === SEMCC ? 'x' : (bd.centros.indexOf(c) % 8)}"></i>${esc(c)}</span>`).join('')}</div>` : '';
+    return `<div class="bd-acoes"><button type="button" class="btn ghost small" id="bdNovo">+ Novo grupo</button>${bd.grupos_padrao ? '<span class="muted small">Grupos sugeridos pelo plano (2º nível). Arraste contas para montar a sua visão: fica guardado para a empresa.</span>' : '<button type="button" class="btn link" id="bdPadrao">Voltar aos grupos sugeridos</button>'}</div>${legenda}
+      <div class="bd-board">${bd.grupos.map(card).join('')}
+        <section class="bd-g sem" data-gi="-1"><header><h3>Sem grupo</h3></header><div class="bd-tot"><span class="tot"><small>saldo atual</small>${money(somaL(sem, 'atual'))}</span></div>
+        <ul class="bd-lista">${sem.map(l => chip(l.classe, [l], -1)).join('') || '<li class="bd-vazio">Todas as contas estão em algum grupo</li>'}</ul></section></div>
+      <p class="muted small ct-info">Arraste uma conta (ou uma conta sintética inteira, com as filhas) para outro grupo, ou use "mover…". Os números são os da Domínio; o grupo só muda a apresentação.</p>`;
+  }
+  function bdPlano(bd, q, cc) {
+    const ab = S.bdAbertos = S.bdAbertos || new Set(bd.linhas.filter(l => l.nivel <= 1).map(l => l.classe));
+    const cs = cc ? bd.centros : [];
+    const vis = l => { if (q) return (`${l.conta} ${l.classe} ${l.nome}`).toLowerCase().includes(q); let p = l.pai; while (p) { if (!ab.has(p)) return false; p = (bd.linhas.find(x => x.classe === p) || {}).pai; } return true; };
+    const temFilho = new Set(bd.linhas.map(l => l.pai).filter(Boolean));
+    const rows = bd.linhas.filter(vis).filter(l => D(l.anterior) || D(l.debito) || D(l.credito) || D(l.atual) || !l.analitica).map(l => {
+      const mv = D(l.movimento), ex = D(l.explicado), p = mv ? Math.min(100, Math.round(Math.abs(ex) / Math.abs(mv) * 100)) : 0;
+      return `<tr data-cls="${esc(l.classe)}" class="${l.analitica ? '' : 'sint'}" tabindex="0"><td style="padding-left:${8 + (l.nivel - 1) * 14}px">${temFilho.has(l.classe) && !q ? `<button type="button" class="bd-tg" data-tg="${esc(l.classe)}" aria-expanded="${ab.has(l.classe)}" aria-label="${ab.has(l.classe) ? 'Recolher' : 'Expandir'}">${ab.has(l.classe) ? '▾' : '▸'}</button>` : '<span class="bd-tg0"></span>'}<span class="num muted">${esc(l.classe)}</span> ${esc(l.nome)}${l.analitica ? `<small class="muted"> · ${esc(l.conta)}</small>` : ''}</td>
+        <td class="v num">${money(D(l.anterior))}</td><td class="v num">${D(l.debito) ? money(D(l.debito)) : '<span class="z">—</span>'}</td><td class="v num">${D(l.credito) ? money(D(l.credito)) : '<span class="z">—</span>'}</td><td class="v num tot${D(l.atual) < 0 ? ' neg' : ''}">${money(D(l.atual))}</td>
+        <td class="v bd-exp">${mv ? `<span class="bd-meter s" title="${money(ex)} de ${money(mv)} explicados pelo Saldovera"><i style="width:${p}%"></i></span><small class="muted"> ${p}%</small>` : ''}</td>
+        ${cs.map(c => `<td class="v num">${(l.cc || {})[c] ? money(D(l.cc[c])) : '<span class="z">—</span>'}</td>`).join('')}</tr>`; }).join('');
+    return `<div class="ct-scroll bd-plano"><table class="ct-t ct-bal"><thead><tr><th>Conta</th><th class="v">Saldo anterior</th><th class="v">Débitos</th><th class="v">Créditos</th><th class="v">Saldo atual</th><th class="v">Explicado</th>${cs.map(c => `<th class="v bd-cch" title="${esc(c)}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="muted small ct-info">Saldo positivo = devedor; negativo = credor. ${cc ? 'Colunas de centro de custo: movimento do período; o que a Domínio tem e o Saldovera não identificou fica em "sem centro de custo". ' : ''}Clique numa conta para a composição.</p>`;
+  }
+  async function bdComposicao(titulo, ls) {
+    const bd = S.bd, mv = somaL(ls, 'movimento'), org = {}, cc = somaCc(ls);
+    ls.forEach(l => Object.entries(l.origens || {}).forEach(([k, v]) => { org[k] = (org[k] || 0) + D(v); }));
+    const barras = (o, cls) => { const it = Object.entries(o).filter(([, v]) => v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), mx = Math.max(1, ...it.map(([, v]) => Math.abs(v)));
+      return it.length ? `<ul class="ct-bars bd-bars">${it.map(([k, v]) => `<li${cls ? ` data-cc="${esc(k)}"` : ''}><span class="b-n">${esc(k)}</span><span class="b-t"><i class="${k === OUTROS || k === SEMCC ? 'outro' : ''}" style="width:${Math.max(1, Math.abs(v) / mx * 100)}%"></i></span><span class="b-v num${v < 0 ? ' neg' : ''}">${money(v)}</span></li>`).join('')}</ul>` : '<p class="muted small">Sem movimento no período.</p>'; };
+    $('detTit').textContent = titulo; $('detSub').textContent = `Balancete da Domínio de ${dataBr(bd.balancete.inicio)} a ${dataBr(bd.balancete.fim)}`;
+    $('detCorpo').innerHTML = `<div class="bd-ponte"><span><small>Saldo anterior</small><b class="num">${money(somaL(ls, 'anterior'))}</b></span><span class="op">+</span><span><small>Débitos</small><b class="num">${money(somaL(ls, 'debito'))}</b></span><span class="op">−</span><span><small>Créditos</small><b class="num">${money(somaL(ls, 'credito'))}</b></span><span class="op">=</span><span class="tot"><small>Saldo atual</small><b class="num">${money(somaL(ls, 'atual'))}</b></span></div>
+      <div class="bd-cols"><section><h4>De onde vem o movimento (${money(mv)})</h4>${barras(org)}</section><section><h4>Por centro de custo</h4>${barras(cc, true)}</section></div>
+      <h4>Lançamentos do Saldovera nesta composição</h4><div id="bdLanc" class="small muted">carregando…</div>`;
+    $('dlgDet').showModal();
+    try {
+      const contas = [...new Set(ls.map(l => l.conta))].join(','), r = await api(A() + '/balancete-dominio/composicao?bal=' + enc(bd.balancete.id) + '&conta=' + enc(contas));
+      $('bdLanc').className = '';
+      $('bdLanc').innerHTML = r.quantidade ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Origem</th><th>Conta</th><th>Centro de custo</th><th>Doc.</th><th>Histórico</th><th class="v">Valor</th></tr></thead><tbody>${r.lancamentos.map(x => `<tr><td>${dataBr(x.data)}</td><td>${esc(x.origem)}</td><td>${esc(x.conta)}</td><td>${esc(x.centro)}</td><td>${esc(x.doc)}</td><td class="small">${esc(x.historico)}</td><td class="v num${D(x.valor) < 0 ? ' neg' : ''}">${money(D(x.valor))}</td></tr>`).join('')}</tbody></table>`
+        : '<p class="muted small">O Saldovera não tem lançamentos nestas contas no período: todo o movimento veio de lançamentos feitos direto na Domínio.</p>';
+      $('detTot').textContent = `${r.quantidade.toLocaleString('pt-BR')} lançamento(s) do Saldovera · ${money(D(r.total))} · diferença para a Domínio: ${money(mv - D(r.total))}`;
+      $('detCsv').onclick = () => baixar(`composicao_${titulo.replace(/[^\w À-ÿ-]+/g, ' ').trim().slice(0, 40)}.csv`, [['Data', 'Origem', 'Conta', 'Centro de custo', 'Documento', 'Histórico', 'Valor'], ...r.lancamentos.map(x => [dataBr(x.data), x.origem, x.conta, x.centro, x.doc, x.historico, x.valor.replace('.', ',')])]);
+    } catch (e) { $('bdLanc').textContent = e.message; }
+  }
+  let bdT;
+  function bdSalvar() {
+    clearTimeout(bdT);
+    bdT = setTimeout(async () => { try { await api(A() + '/balancete-dominio/grupos', { method: 'POST', json: { grupos: S.bd.grupos.map(g => ({ nome: g.nome, itens: g.itens })) } }); S.bd.grupos_padrao = false; }
+      catch (e) { toast(e.message, true); S.bd = null; desenhar(); } }, 350);
+  }
+  function bdMover(it, de, para) {
+    const gs = S.bd.grupos;
+    if (de >= 0) gs[de].itens = gs[de].itens.filter(x => x !== it);
+    gs.forEach(g => { g.itens = g.itens.filter(x => !(x === it || x.startsWith(it + '.'))); });     // a sintética leva as filhas junto
+    if (para >= 0) gs[para].itens.push(it);
+    bdSalvar(); desenhar();
+  }
   function ligaBalancete(root) {
+    if (S.bdPrevia) { ligaPrevia(root); if ($('balMes')) root.querySelector('.ct-barra').insertAdjacentHTML('beforeend', '<button type="button" class="btn link" id="bdVoltar">Balancete da Domínio →</button>');
+      if ($('bdVoltar')) $('bdVoltar').onclick = () => { S.bdPrevia = false; desenhar(); }; return; }
+    if ($('bdPrevia')) $('bdPrevia').onclick = () => { S.bdPrevia = true; desenhar(); };
+    const bd = S.bd; if (!bd || !bd.balancetes.length) return;
+    $('bdBal').onchange = e => { S.bdBal = e.target.value; S.bdAbertos = null; desenhar(); };
+    root.querySelectorAll('[data-bdv]').forEach(b => b.onclick = () => { S.bdVisao = b.dataset.bdv; desenhar(); });
+    $('bdCc').onchange = e => { S.bdCc = e.target.checked; desenhar(); };
+    let tb; $('bdBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(() => { S.bdBusca = e.target.value; desenhar().then(() => { const b = $('bdBusca'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }); }, 250); };
+    $('bdCsv').onclick = () => { const cs = bd.centros; baixar(`balancete_${bd.balancete.fim}.csv`, [['Classificação', 'Código', 'Conta', 'Analítica', 'Saldo anterior', 'Débitos', 'Créditos', 'Saldo atual', 'Explicado pelo Saldovera', ...cs],
+      ...bd.linhas.map(l => [l.classe, l.conta, l.nome, l.analitica ? 'S' : 'N', ...['anterior', 'debito', 'credito', 'atual', 'explicado'].map(k => l[k].replace('.', ',')), ...cs.map(c => ((l.cc || {})[c] || '').replace('.', ','))])]); };
+    const linhaDe = cls => bd.linhas.find(l => l.classe === cls) || bd.linhas.find(l => l.conta === cls);
+    const anDe = it => bd.linhas.filter(l => l.analitica && (l.classe === it || l.classe.startsWith(it + '.') || l.conta === it));
+    root.querySelectorAll('[data-tg]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const k = b.dataset.tg; S.bdAbertos.has(k) ? S.bdAbertos.delete(k) : S.bdAbertos.add(k); desenhar(); });
+    root.querySelectorAll('.bd-plano tr[data-cls]').forEach(tr => { const abre = () => { const l = linhaDe(tr.dataset.cls); bdComposicao(`${l.classe} ${l.nome}`, l.analitica ? [l] : anDe(l.classe)); };
+      tr.onclick = abre; tr.onkeydown = e => { if (e.key === 'Enter') abre(); }; });
+    // grupos: clique, mover, arrastar e soltar
+    const dono = atribuir(bd);
+    root.querySelectorAll('.bd-chip').forEach(li => {
+      const it = li.dataset.it, gi = +li.dataset.gi;
+      const ls = gi < 0 ? anDe(it) : anDe(it).filter(l => { const d = dono.get(l.classe); return d && d.gi === gi && d.it === it; });
+      const abre = () => { const l = linhaDe(it) || {}; bdComposicao(`${l.classe || it} ${l.nome || ''}`.trim(), ls); };
+      li.onclick = e => { if (e.target.closest('select, button')) return; abre(); };
+      li.onkeydown = e => { if (e.key === 'Enter' && !e.target.closest('select')) abre(); };
+      li.querySelector('.bd-mv').onchange = e => { if (e.target.value !== '') bdMover(it, gi, +e.target.value); };
+      li.ondragstart = e => { e.dataTransfer.setData('text/plain', JSON.stringify({ it, gi })); e.dataTransfer.effectAllowed = 'move'; li.classList.add('arr'); };
+      li.ondragend = () => li.classList.remove('arr');
+    });
+    root.querySelectorAll('.bd-g').forEach(sec => {
+      sec.ondragover = e => { e.preventDefault(); sec.classList.add('alvo'); };
+      sec.ondragleave = e => { if (!sec.contains(e.relatedTarget)) sec.classList.remove('alvo'); };
+      sec.ondrop = e => { e.preventDefault(); sec.classList.remove('alvo'); try { const d = JSON.parse(e.dataTransfer.getData('text/plain')); if (d.gi !== +sec.dataset.gi) bdMover(d.it, d.gi, +sec.dataset.gi); } catch (_) {} };
+    });
+    root.querySelectorAll('[data-abre]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const it = b.dataset.abre, g = bd.grupos[+b.dataset.gi];
+      const filhas = bd.linhas.filter(l => l.pai === it).map(l => l.classe); if (!filhas.length) return;
+      g.itens.splice(g.itens.indexOf(it), 1, ...filhas.filter(f => !g.itens.includes(f))); bdSalvar(); desenhar(); });
+    root.querySelectorAll('[data-compg]').forEach(b => b.onclick = () => { const gi = +b.dataset.compg; bdComposicao(bd.grupos[gi].nome, bd.linhas.filter(l => l.analitica && (dono.get(l.classe) || {}).gi === gi)); });
+    root.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => { const g = bd.grupos[+b.dataset.ren], n = (prompt('Nome do grupo', g.nome) || '').trim(); if (n && n !== g.nome) { g.nome = n; bdSalvar(); desenhar(); } });
+    root.querySelectorAll('[data-delg]').forEach(b => b.onclick = () => { const gi = +b.dataset.delg; if (!confirm(`Excluir o grupo "${bd.grupos[gi].nome}"? As contas dele vão para "Sem grupo".`)) return; bd.grupos.splice(gi, 1); bdSalvar(); desenhar(); });
+    if ($('bdNovo')) $('bdNovo').onclick = () => { const n = (prompt('Nome do novo grupo (ex.: Custos assistenciais)') || '').trim(); if (!n) return;
+      if (bd.grupos.some(g => g.nome.toUpperCase() === n.toUpperCase())) { toast('Já existe um grupo com esse nome', true); return; } bd.grupos.push({ nome: n, itens: [] }); bdSalvar(); desenhar(); };
+    if ($('bdPadrao')) $('bdPadrao').onclick = async () => { if (!confirm('Voltar aos grupos sugeridos pelo plano de contas? Os grupos que você montou serão descartados.')) return;
+      await api(A() + '/balancete-dominio/grupos', { method: 'POST', json: { padrao: true } }); S.bd = null; desenhar(); };
+  }
+  function ligaPrevia(root) {
     if ($('balMes')) $('balMes').onchange = e => { S.balMes = e.target.value; desenhar(); };
     let tb; if ($('balBusca')) $('balBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(() => { S.balBusca = e.target.value; desenhar().then(() => { const b = $('balBusca'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }); }, 260); };
     if ($('balCsv')) $('balCsv').onclick = () => baixar(`balancete_gerencial_${S.balMes}.csv`, [['Conta', 'Nome', 'Classificação', 'Grupo', 'Abertura', 'Débitos', 'Créditos', 'Movimento', 'Saldo'], ...S.bal.linhas.map(l => [l.conta, l.nome, l.classe, l.grupo, ...['abertura', 'debito', 'credito', 'movimento', 'saldo'].map(k => l[k].replace('.', ','))])]);

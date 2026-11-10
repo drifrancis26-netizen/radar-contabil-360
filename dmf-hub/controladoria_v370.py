@@ -175,7 +175,7 @@ def fatos_xml(db, cid):
     import provisao_xml_v356 as X
     out = []
     try:
-        notas = [n for n in X._notas(db, cid) if not n.get('ignorada')]
+        notas = [n for n in X._notas(db, cid) if not n.get('ignorada') and not n.get('tambem_no_mv')]   # v3.0.72: sem duplicar o MV
     except Exception:
         return out
     for n in notas:
@@ -183,7 +183,7 @@ def fatos_xml(db, cid):
         cat = f'{sv.get("item", "")} {sv.get("descricao", "")}'.strip()
         out.append(_f(data=n.get('competencia') or n['emissao'], pessoa=n['fornecedor'], categoria=cat or n.get('modelo', ''),
                       tipo=n.get('modelo', ''), natureza=sv.get('grupo', '') if sv else '', doc=n['numero'],
-                      detalhe=(n.get('descricao') or '')[:160], valor=_dec(n['total'])))
+                      detalhe=(n.get('descricao') or '')[:160], valor=-_dec(n['total']) if n.get('devolucao') else _dec(n['total'])))
     return out
 
 
@@ -274,7 +274,7 @@ def fatos_contabil(db, cid):
     try:
         import provisao_xml_v356 as X
         lido, ns, regras, exc, imp, exp = X._estado(db, cid)
-        notas([(n, regras, exc, imp) for n in ns], 'Provisão (XML)')
+        notas([(n, regras, exc, imp) for n in ns if not n.get('tambem_no_mv')], 'Provisão (XML)')   # v3.0.72: MV × XML uma vez só
     except Exception:
         pass
     # conciliação aprovada: a data é a do movimento do extrato

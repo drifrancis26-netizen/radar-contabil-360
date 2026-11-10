@@ -689,3 +689,5 @@ from lote_zip_v369 import router as _lote_zip_router   # v3.0.69: zip no Importa
 app.include_router(_lote_zip_router)
 from controladoria_v370 import router as _ctrl_router   # v3.0.70: Controladoria (visão gerencial)
 app.include_router(_ctrl_router)
+from controladoria_balancete_v372 import router as _ctrl_bal_router   # v3.0.72: balancete da Domínio com composição e CC
+app.include_router(_ctrl_bal_router)
