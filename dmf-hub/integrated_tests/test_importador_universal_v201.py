@@ -156,6 +156,10 @@ def test_ofx_truncado_e_fitid_repetido_bloqueiam():
     dup = ok.replace('</STMTTRN>', '</STMTTRN><STMTTRN><DTPOSTED>20260902<TRNAMT>99.00<FITID>1</STMTTRN>', 1)
     with pytest.raises(Bloqueado, match='FITID'):
         process(dup.encode(), 'x.ofx', 'bank')
+    # v3.0.72.2: padrão Santander (FITID = CHECKNUM = código do tipo, repetido em transações diferentes) é lido
+    s1 = ok.replace('<FITID>1</STMTTRN>', '<FITID>1<CHECKNUM>1<MEMO>GETNET VISA</STMTTRN>')
+    san = s1.replace('</STMTTRN>', '</STMTTRN><STMTTRN><DTPOSTED>20260902<TRNAMT>99.00<FITID>1<CHECKNUM>1<MEMO>GETNET ELO</STMTTRN>', 1)
+    assert [r['referencia'] for r in process(san.encode(), 'x.ofx', 'bank')['rows']] == ['1', '1#2']
 
 
 def test_texto_com_formula_sai_seguro_na_exportacao():

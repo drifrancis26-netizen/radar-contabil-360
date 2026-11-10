@@ -491,6 +491,15 @@ def identify_document(raw,filename):
     return {'kind':'support','name':'PDF não reconhecido. Se for extrato ou financeiro, o agente Leitor pode aprender este layout (com IA ligada)','confidence':'INDEFINIDO','pode_ensinar':True}
 
 
+def _aviso_meses(rows):
+    """v3.0.72.2: OFX que passa do mês (ex.: Santander "JAN26" com 01 e 02/02) — avisa quantos movimentos são de cada mês."""
+    from collections import Counter
+    c=Counter(r['data'][:7] for r in rows)
+    if len(c)<2:return []
+    principal=c.most_common(1)[0][0]
+    resto=', '.join(f'{v} de {k[5:]}/{k[:4]}' for k,v in sorted(c.items()) if k!=principal)
+    return [f'O arquivo passa do mês: além de {principal[5:]}/{principal[:4]}, traz {resto}. Ao importar o extrato do mês seguinte, confira se esses movimentos não entram duas vezes.']
+
 def parse_bank_ofx(raw:bytes):
     """Leitor OFX 1.x/2.x de extrato bancário. Não cria lançamentos contábeis."""
     try:txt=raw.decode('utf-8-sig')
@@ -513,19 +522,32 @@ def parse_bank_ofx(raw:bytes):
         return m.group(1).strip() if m else ''
     account=tag(txt,'ACCTID');bankid=tag(txt,'BANKID')
     if not account:raise ValueError('OFX sem ACCTID: não é possível vincular a uma conta')
-    rows=[]; seen=set()
+    rows=[]; seen={}; seen_ident=set(); fitid_rep={}
     for chunk in re.findall(r'<STMTTRN>\s*(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|(?=</BANKTRANLIST>))',txt,re.I|re.S):
         dt,amount,fitid=tag(chunk,'DTPOSTED'),_amt(tag(chunk,'TRNAMT')),tag(chunk,'FITID')
         if not re.fullmatch(r'\d{8}(?:\d{6})?.*',dt):raise Bloqueado('Data OFX inválida')
         if not re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amount):raise Bloqueado(f'OFX com valor fora do padrão ("{tag(chunk,"TRNAMT")}" no movimento de {dt[:8]}): baixe o OFX de novo; nada foi importado.','dados')
         if not fitid:raise ValueError('Movimento sem FITID: não é possível garantir unicidade')
-        if fitid in seen:raise Bloqueado('FITID duplicado dentro do OFX: duas transações com o mesmo identificador. Baixe o extrato de novo ou confira com o banco.','arquivo')
-        seen.add(fitid)
+        # v3.0.72.2: o Santander repete o FITID em transações diferentes (ex.: "00027987" em todos os cartões GETNET do
+        #   mês). Só bloqueia se a transação for IDÊNTICA (mesma data, valor, histórico e documento) — aí é arquivo
+        #   duplicado de verdade. Transações diferentes com o mesmo FITID e o mesmo CHECKNUM recebem referência própria
+        #   (FITID#2, #3…); FITID igual com CHECKNUM diferente continua bloqueado (identificação conflitante).
+        ident=(dt[:8],amount,tag(chunk,'MEMO') or tag(chunk,'NAME'),tag(chunk,'CHECKNUM'),tag(chunk,'TRNTYPE'))
+        if ident in seen_ident:raise Bloqueado(f'Transação repetida dentro do OFX (FITID {fitid}, {dt[:8]}, {tag(chunk,"TRNAMT")}): o arquivo parece duplicado. Baixe o extrato de novo ou confira com o banco.','arquivo')
+        seen_ident.add(ident)
+        ref=fitid; chk=tag(chunk,'CHECKNUM')
+        if fitid in seen:
+            # só aceita quando o banco repete também o mesmo CHECKNUM (código do tipo de lançamento, padrão Santander);
+            # FITID igual com documento diferente é identificação conflitante: bloqueia
+            if not chk or chk!=seen[fitid]:
+                raise Bloqueado(f'FITID duplicado com valores distintos ({fitid}): duas transações com o mesmo identificador e documentos diferentes. Baixe o extrato de novo ou confira com o banco.','arquivo')
+            fitid_rep[fitid]=fitid_rep.get(fitid,1)+1; ref=f'{fitid}#{fitid_rep[fitid]}'
+        else:seen[fitid]=chk
         try:d=datetime.strptime(dt[:8],'%Y%m%d').strftime('%Y-%m-%d')
         except ValueError as e:raise ValueError('Data OFX inválida') from e
         val=dec(amount)
         rows.append({'data':d,'descricao':tag(chunk,'MEMO') or tag(chunk,'NAME') or tag(chunk,'TRNTYPE'),
-          'valor':br(val),'referencia':fitid,'natureza':'C' if val>=0 else 'D','conta_bancaria':account,
+          'valor':br(val),'referencia':ref,'fitid':fitid,'natureza':'C' if val>=0 else 'D','conta_bancaria':account,
           'bank_id_ofx':bankid,'estorno':'NAO','pagina':0})
     if not rows:raise ValueError('Nenhum movimento OFX reconhecido')
     # v1.9: saldo final informado pelo banco (LEDGERBAL), para conferir com o Balancete
@@ -540,7 +562,7 @@ def parse_bank_ofx(raw:bytes):
             try:saldo_final={'data':datetime.strptime(asof[:8],'%Y%m%d').strftime('%Y-%m-%d'),'valor':br(dec(amt))}
             except ValueError:saldo_final=None
     return {'kind':'bank','rows':rows,'metadata':{'saldo_final':saldo_final,'bank':'OFX','account':account,'bank_id_ofx':bankid,'compe':bankid,'cnpj':tag(txt,'TAXID'),'company_detected':tag(txt,'ORGNAME'),'branch':tag(txt,'BRANCHID'),'count':len(rows),
-            'start':min(r['data'] for r in rows),'end':max(r['data'] for r in rows),'warnings':['OFX: conferir a conta e natureza das transações; sinais seguem TRNAMT.']}}
+            'start':min(r['data'] for r in rows),'end':max(r['data'] for r in rows),'warnings':['OFX: conferir a conta e natureza das transações; sinais seguem TRNAMT.']+_aviso_meses(rows)+([f'O banco repetiu o FITID em {sum(v-1 for v in fitid_rep.values())} transações diferentes (comum no Santander): cada uma foi importada com referência própria.'] if fitid_rep else [])}}
 
 def _process_sem_cache(raw,filename,kind):
     if len(raw)>MAX_BYTES:raise ValueError('Arquivo ultrapassa 15 MB')

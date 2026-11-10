@@ -7,3 +7,13 @@
   das partes fechar com o banco ao centavo. Senão o botão é o "Desmembrar" comum, partindo do valor do banco.
 - Caso: Tortarelli, Caixa, 03/02/2026 — ENVIO TEV −4.345,72 e APLIC AUT −1.855,65 mostravam BIGRAF 6.166,05 + VTE 35,40.
 - Testes: integrated_tests/test_lote_so_mv_v3072_1.py (+2).
+
+## OFX do Santander com FITID repetido
+
+- O Santander grava o mesmo FITID (e o mesmo CHECKNUM) em transações diferentes: "00027987" em todos os cartões GETNET
+  do mês, "00010119" em três pagamentos a fornecedores do mesmo dia. O leitor bloqueava o arquivo inteiro ("FITID
+  duplicado"). Agora: mesmo FITID + mesmo CHECKNUM em transações diferentes = lido, com referência própria (FITID#2…);
+  FITID igual com CHECKNUM diferente continua bloqueado (caso T031 da bateria); transação idêntica repetida bloqueia.
+- Aviso quando o OFX passa do mês (ex.: "JAN26" com 65 movimentos de 01 e 02/02).
+- Caso real: EXT_SANT_PITUBA_JAN26.ofx, 802 movimentos, 120 FITID repetidos. Bateria universal 84/84.
+- Testes: integrated_tests/test_ofx_santander_fitid_v3072_2.py (3) e test_importador_universal_v201.py (ajustado).
