@@ -15,19 +15,26 @@
   }
   const PROVS = [['desligado', 'Desligada', 'Os agentes usam só as regras do Saldovera. Nada sai deste computador.'],
                  ['anthropic', 'Claude (Anthropic)', 'IA na nuvem, a mais capaz para contabilidade em português. Precisa de chave da API e internet.'],
+                 ['openai', 'OpenAI (GPT)', 'IA na nuvem da OpenAI. Na importação, o GPT sugere as colunas de um layout novo e o Saldovera confere. Precisa de chave da API e internet.'],
                  ['local', 'Modelo local', 'Ollama ou LM Studio rodando nesta máquina ou na rede do escritório. Os dados não saem do escritório; o resultado é mais fraco.']];
   function renderConexao() {
     const c = S.cfg;
     $('provs').innerHTML = PROVS.map(([k, t, d]) => `<label class="ag-prov"><input type="radio" name="prov" value="${k}" ${S.prov === k ? 'checked' : ''}><span><b>${esc(t)}</b><small>${esc(d)}</small></span></label>`).join('');
     $('provs').querySelectorAll('input').forEach(i => i.onchange = () => { S.prov = i.value; renderConexao(); });
-    const modelo = S.prov === c.provedor ? c.modelo : (S.prov === 'anthropic' ? 'claude-sonnet-5-5' : 'llama3.1');
+    const padrao = (c.modelos_padrao || {})[S.prov] || (S.prov === 'anthropic' ? 'claude-sonnet-5-5' : 'llama3.1');
+    const modelo = S.prov === c.provedor ? c.modelo : padrao;
+    const temChave = !!(c.chaves || {})[S.prov], doAmbiente = S.prov === c.provedor && c.chave_do_ambiente;
     $('campos').innerHTML = S.prov === 'anthropic' ? `
       <label class="field"><span class="lbl">Modelo</span><input id="fModelo" value="${esc(modelo)}" autocomplete="off"><small>Padrão: claude-sonnet-5-5 (bom e mais barato). Para pareceres mais finos: claude-opus-5-5.</small></label>
       <label class="field"><span class="lbl">Chave da API ${c.chave_configurada ? `<em>configurada ${esc(c.chave_final)}</em>` : ''}</span><input id="fChave" type="password" autocomplete="off" placeholder="${c.chave_configurada ? 'deixe em branco para manter a atual' : 'sk-ant-…'}" ${c.chave_do_ambiente ? 'disabled' : ''}><small>${c.chave_do_ambiente ? 'Chave definida pela variável DMF_IA_CHAVE deste computador.' : 'Fica guardada só neste computador, na pasta de dados do Saldovera. Para apagar, digite APAGAR.'}</small></label>`
+      : S.prov === 'openai' ? `
+      <label class="field"><span class="lbl">Modelo</span><input id="fModelo" value="${esc(modelo)}" autocomplete="off"><small>Padrão: ${esc(padrao)}. Use um modelo com saída estruturada (Structured Outputs) na Responses API; o Testar conexão confirma se a sua chave tem acesso a ele.</small></label>
+      <label class="field"><span class="lbl">Chave da API ${temChave ? '<em>Configurada</em>' : ''}</span><input id="fChave" type="password" autocomplete="new-password" placeholder="${temChave ? 'deixe em branco para manter a atual' : 'sk-…'}" ${doAmbiente ? 'disabled' : ''}><small>${doAmbiente ? 'Chave definida pela variável OPENAI_API_KEY do servidor.' : 'Escrita única: depois de salva, a chave não é mostrada de novo (só "Configurada"). Fica no servidor do Saldovera, fora do navegador. Para apagar, digite APAGAR. No servidor, prefira a variável OPENAI_API_KEY.'}</small></label>`
       : S.prov === 'local' ? `
       <label class="field"><span class="lbl">Endereço do servidor</span><input id="fUrl" value="${esc(c.url_local)}" autocomplete="off"><small>Ollama: http://127.0.0.1:11434 · LM Studio: http://127.0.0.1:1234</small></label>
       <label class="field"><span class="lbl">Modelo</span><input id="fModelo" value="${esc(modelo)}" autocomplete="off"></label>` : '';
     $('notaDados').innerHTML = S.prov === 'anthropic' ? 'Quando um agente com IA é usado, os dados necessários (números, históricos e nomes, com CNPJ/CPF escondidos se você marcar) vão para a Anthropic pela internet. Confira com o cliente e com a política de privacidade do escritório (LGPD). A IA só é usada em empresa autorizada abaixo.'
+      : S.prov === 'openai' ? 'Quando um agente com IA é usado, os dados necessários vão para a OpenAI pela internet (com CNPJ/CPF e contas escondidos se você marcar). Na importação, só o cabeçalho e poucas linhas do arquivo são enviados, e a tela mostra o trecho antes. Confira com o cliente e com a política de privacidade do escritório (LGPD). A IA só é usada em empresa autorizada abaixo.'
       : S.prov === 'local' ? 'Os dados vão só para o servidor informado acima.' : '';
     $('btnTestar').disabled = S.prov === 'desligado';
   }
@@ -72,7 +79,7 @@
   }
   async function carregarUso() {
     const r = await api('/api/v19/ia/chamadas');
-    const F = { pergunte_plano: 'Vero (entender a pergunta)', pergunte_resposta: 'Vero (escrever a resposta)', leitor_layout: 'Leitor de layouts', classificar: 'Classificador', mensagem_cliente: 'Mensagem ao cliente', analista_radar: 'Analista (Radar)', analista_demonstrativos: 'Analista (Demonstrativos)', teste: 'Teste de conexão' };
+    const F = { pergunte_plano: 'Vero (entender a pergunta)', pergunte_resposta: 'Vero (escrever a resposta)', leitor_layout: 'Leitor de layouts', mapa_colunas: 'Sugestão de colunas (importação)', classificar: 'Classificador', mensagem_cliente: 'Mensagem ao cliente', analista_radar: 'Analista (Radar)', analista_demonstrativos: 'Analista (Demonstrativos)', teste: 'Teste de conexão' };
     $('uso').innerHTML = r.chamadas.length ? `<div class="ag-scroll"><table class="ag-tab"><thead><tr><th>Quando</th><th>Agente</th><th>Empresa</th><th>Modelo</th><th class="v">Enviado</th><th class="v">Tokens</th><th>Resultado</th></tr></thead><tbody>${r.chamadas.map(c => `<tr><td>${esc(new Date(c.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${esc(F[c.ferramenta] || c.ferramenta)}</td><td>${esc(c.empresa || '—')}</td><td>${esc(c.modelo)}</td><td class="v">${(c.enviado || 0).toLocaleString('pt-BR')} car.</td><td class="v">${c.tokens_entrada != null ? (c.tokens_entrada + ' / ' + c.tokens_saida) : '—'}</td><td>${c.ok ? '<span class="ag-pill ok">ok</span>' : `<span class="ag-pill bad" title="${esc(c.erro)}">erro</span> <small>${esc(c.erro || '')}</small>`}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted small">Nenhuma chamada à IA ainda.</p>';
   }
@@ -88,8 +95,8 @@
     const st = (ok, txt) => `<span class="ag-st ${ok ? 'ok' : ''}">${ok ? '✓ ' : ''}${esc(txt)}</span>`;
     const conc = '/conciliar' + (cid() ? '?c=' + enc(cid()) : ''), radar = '/radar' + (cid() ? '?c=' + enc(cid()) : '');
     $('passos').innerHTML = `
-      <li><b>Escolha a IA e salve</b> ${st(pronta, pronta ? (c.provedor === 'anthropic' ? 'Claude conectado' : 'Modelo local configurado') : ligada ? 'falta a chave ou o endereço' : 'desligada')}
-        <p>No quadro "Conexão com a IA": <b>Claude (Anthropic)</b> com a chave da API (a chave fica só neste computador) ou um <b>modelo local</b> (Ollama/LM Studio). Clique em Salvar e depois em <b>Testar conexão</b>.</p></li>
+      <li><b>Escolha a IA e salve</b> ${st(pronta, pronta ? (c.provedor === 'anthropic' ? 'Claude conectado' : c.provedor === 'openai' ? 'OpenAI (GPT) conectada' : 'Modelo local configurado') : ligada ? 'falta a chave ou o endereço' : 'desligada')}
+        <p>No quadro "Conexão com a IA": <b>Claude (Anthropic)</b> ou <b>OpenAI (GPT)</b> com a chave da API (a chave fica só no Saldovera) ou um <b>modelo local</b> (Ollama/LM Studio). Clique em Salvar e depois em <b>Testar conexão</b>.</p></li>
       <li><b>Autorize esta empresa</b> ${st(disp, cid() ? (disp ? 'autorizada' : autor ? 'autorizada, mas a IA não está pronta' : 'não autorizada') : 'abra uma empresa')}
         <p>Cada empresa precisa de autorização própria, porque os dados dela vão para o provedor. Deixe <b>Esconder CNPJ, CPF e números de conta</b> marcado.</p></li>
       <li><b>Use os botões nas telas</b>
