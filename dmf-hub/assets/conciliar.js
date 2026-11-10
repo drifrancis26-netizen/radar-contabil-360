@@ -1176,7 +1176,9 @@ ${DARF_ATIVO ? `
 
   /* ---------- Lançamentos ---------- */
   const LAYER = { DARF: ['DARF', 'ok'], SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], LOTE: ['Desmembrado pelo financeiro', 'ok'], PENDENTE: ['Sem contrapartida', 'due'] };
-  const ehLote = x => !isDone(x) && (x.lote_fin || []).length > 1;
+  // v3.0.72.2: só é lote se as partes do financeiro somarem exatamente o valor do banco (centavos)
+  const somaCent = ps => ps.reduce((t, p) => t + Math.round(Math.abs(toNum(p.valor) || 0) * 100), 0);
+  const ehLote = x => !isDone(x) && (x.lote_fin || []).length > 1 && somaCent(x.lote_fin) === Math.round(Math.abs(toNum(x.amount) || 0) * 100);
   const loteFalta = x => ehLote(x) ? x.lote_fin.filter(p => !p.conta).length : 0;
   const isDone = x => x.decision.status === 'APROVADO';
   const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
@@ -1446,7 +1448,7 @@ ${DARF_ATIVO ? `
   const SIT_CLS = t => /^nota/.test(t) ? 'ok' : /^adiantamento/.test(t) ? 'adj' : t ? 'bad' : '';
   function loteFin(x) {
     const ps = x.lote_fin || [];
-    if (!ps.length) return '';
+    if (!ps.length || (ps.length > 1 && !ehLote(x) && !isDone(x))) return '';
     if (ps.length === 1) return ps[0].situacao ? `<span class="mks"><span class="mk ${SIT_CLS(ps[0].situacao)}">${esc(ps[0].situacao)}</span></span>` : '';
     const conta = p => p.conta ? `<span class="lf-ct"><b class="num">${esc(p.conta)}</b> ${esc(S.accNames[p.conta] || '')}</span>` : '<span class="lf-ct sem">sem conta</span>';
     const lin = ps.map(p => `<li><div class="lf-l1"><span class="lf-nome" title="${esc(p.pessoa || p.descricao)}">${esc(p.pessoa || p.descricao)}</span><span class="lf-v num">${money(p.valor)}</span></div>

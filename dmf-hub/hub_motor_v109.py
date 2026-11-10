@@ -547,6 +547,27 @@ def _links(r, fraw=None, lotes=True):
     return links
 
 
+def _travar_lotes(sugs):
+    # v3.0.72.2: trava do lote — partes do financeiro só aparecem no movimento se somarem exatamente o valor do banco e se
+    #   nenhuma linha do financeiro estiver em mais de um movimento (APLIC AUT e ENVIO TEV não dividem o mesmo BIGRAF)
+    _uso = defaultdict(int)
+    for s in sugs:
+        for p in s.get('lote_fin') or []:
+            _uso[p.get('linha')] += 1
+    for s in sugs:
+        lf = s.get('lote_fin') or []
+        if not lf:
+            continue
+        try:
+            ok = sum((abs(Decimal(str(p['valor']))) for p in lf), Decimal(0)) == abs(Decimal(str(s['amount'])))
+        except Exception:
+            ok = False
+        if not ok or any(_uso[p.get('linha')] > 1 for p in lf):
+            s.update(contra='', layer='PENDENTE', confidence='', status='PENDENTE', partes=[], lines=[], lote_fin=None,
+                     finance_rows=[], reason='As linhas do financeiro perto deste movimento não fecham com o valor do banco (ou já explicam outro '
+                                             'movimento): não são o mesmo pagamento. Classifique pelo extrato.')
+
+
 def memoria(db, cid, excluir=''):
     """v1.9 — aprendizado com o que o operador já aprovou em OUTROS extratos da empresa.
     Só entra a chave (sentido + histórico sem números) que sempre recebeu a MESMA conta; se a
@@ -706,6 +727,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
             FP.desmembrar_lotes(sugs, fraw, {j: _sub[k] for k, j in enumerate(_lotes)}, _cruz, bank[0])
     except Exception:
         import logging; logging.getLogger('saldovera').exception('Desmembrar lotes do financeiro')
+    _travar_lotes(sugs)
     # v3.0.72.1: trava final — nenhuma sugestão sai com lançamento que não some exatamente o valor do banco
     for s in sugs:
         ls = s.get('lines') or []

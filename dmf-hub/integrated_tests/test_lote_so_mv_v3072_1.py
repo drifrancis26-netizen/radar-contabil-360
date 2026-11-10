@@ -34,3 +34,27 @@ def test_lote_com_soma_diferente_do_banco_volta_para_o_extrato():
     FP.desmembrar_lotes([s], FRAW, {0: {'contra': '506'}, 1: {'contra': '492'}}, None, '889')
     assert s['layer'] == 'PENDENTE' and s['lines'] == [] and s['finance_rows'] == [] and not s.get('lote_fin')
     assert 'não são o mesmo pagamento' in s['reason'] and 'R$ 6.201,45' in s['reason']
+
+
+def _sug(row, amount, partes):
+    return {'bank_row': row, 'amount': amount, 'finance_rows': [p['linha'] for p in partes], 'layer': 'LOTE', 'contra': '',
+            'lines': [{'debit': '506', 'credit': '889', 'value': amount.lstrip('-'), 'history': 'x'}],
+            'lote_fin': partes, 'partes': [], 'reason': ''}
+
+
+def test_v3072_2_lote_que_nao_fecha_com_o_banco_nunca_sai_do_motor():
+    bigraf = [{'linha': 0, 'valor': '6166.05', 'conta': '506'}, {'linha': 1, 'valor': '35.40', 'conta': '492'}]
+    envio, aplic = _sug(0, '-4345.72', [dict(p) for p in bigraf]), _sug(1, '-1855.65', [dict(p) for p in bigraf])
+    M._travar_lotes([envio, aplic])
+    for s in (envio, aplic):
+        assert not s['lote_fin'] and s['lines'] == [] and s['finance_rows'] == [] and s['layer'] == 'PENDENTE'
+
+
+def test_v3072_2_lote_certo_continua_e_linha_repetida_cai():
+    ok = _sug(0, '-6201.45', [{'linha': 0, 'valor': '6166.05'}, {'linha': 1, 'valor': '35.40'}])
+    M._travar_lotes([ok])
+    assert len(ok['lote_fin']) == 2 and ok['lines']
+    a = _sug(0, '-6201.45', [{'linha': 0, 'valor': '6166.05'}, {'linha': 1, 'valor': '35.40'}])
+    b = _sug(1, '-6201.45', [{'linha': 0, 'valor': '6166.05'}, {'linha': 1, 'valor': '35.40'}])
+    M._travar_lotes([a, b])
+    assert not a['lote_fin'] and not b['lote_fin']
