@@ -53,6 +53,10 @@ class _GZipAssets:
             return await self.gz(scope, receive, send)
         return await self.app(scope, receive, send)
 app.add_middleware(_GZipAssets)
+# v3.0.73: importação que dá erro fica registrada (com cópia do envio) e queda nativa deixa rastro, em <dados>/diagnostico
+import diagnostico_v3073 as _DG
+app.add_middleware(_DG.RegistroErros)
+_DG.ligar_falhas_graves()
 app.mount('/assets',StaticFiles(directory=ROOT/'assets'),name='assets')
 
 @app.on_event('startup')
