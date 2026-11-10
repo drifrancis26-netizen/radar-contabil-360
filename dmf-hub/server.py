@@ -116,8 +116,18 @@ async def _json_quebrado(request:Request,exc):
     return JSONResponse({'detail':'Conteúdo enviado não é um JSON válido'},status_code=400)
 
 
+_ULTIMO_PEDIDO=[time.monotonic()]
+def _versao():
+    vs=[p.stem.replace('ATUALIZACAO_v','').replace('_LEIA_PRIMEIRO','').replace('_','.') for p in ROOT.glob('ATUALIZACAO_v*_LEIA_PRIMEIRO.txt')]
+    try:return max(vs,key=lambda v:tuple(int(x) for x in v.split('.') if x.isdigit())) if vs else ''
+    except Exception:return ''
+_VERSAO=_versao()
+
+
 @app.middleware('http')
 async def safety(request:Request,call_next):
+    if request.url.path not in ('/api/health','/favicon.ico'):
+        _ULTIMO_PEDIDO[0]=time.monotonic()
     host=request.headers.get('host','').split(':',1)[0].lower()
     servidor=_SV.servidor()
     # v2.1.0: modo local = só este computador; modo servidor = só os domínios configurados (SALDOVERA_HOSTS)
@@ -481,7 +491,9 @@ async def export(report_id:str,request:Request):
 
 @app.get('/api/health')
 async def health():
-    return {'status':'ok','engine':'0.1.0','auth':'login' if _SV.servidor() else 'local-only'}
+    # v3.0.72.6: 'ocioso_s' = segundos desde o último pedido de alguém (o vigia só atualiza com o sistema parado)
+    return {'status':'ok','engine':'0.1.0','auth':'login' if _SV.servidor() else 'local-only',
+            'ocioso_s':int(time.monotonic()-_ULTIMO_PEDIDO[0]),'versao':_VERSAO}
 
 if __name__=='__main__':
     import uvicorn

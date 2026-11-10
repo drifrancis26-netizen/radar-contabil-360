@@ -22,3 +22,6 @@ dist
 **/sources/
 **/backups/
 **/demo_data/
+
+# v3.0.72.6: pasta do vigia (zips e log locais)
+dmf-hub/atualizacao/

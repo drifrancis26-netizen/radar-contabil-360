@@ -13,10 +13,21 @@ STORE=Path(os.environ['DMF_DATA_DIR']) if os.environ.get('DMF_DATA_DIR') else Pa
 DB=STORE/'arquivos.db'
 SAFE_ID=re.compile(r'^[a-zA-Z0-9_-]{1,100}$')
 
+_WAL=False
+
 @contextmanager
 def _db():
  STORE.mkdir(parents=True,exist_ok=True)
  db=sqlite3.connect(str(DB),timeout=30)  # v1.9.10: espera o outro gravador em vez de 'database is locked'
+ global _WAL
+ if not _WAL:
+  # v3.0.72.6: WAL — quem lê não trava quem grava (equipe no modo online). Fica gravado no arquivo; as cópias usam a API de
+  #   backup do SQLite e o backup .zip já ignora -wal/-shm. Falhou (disco de rede)? segue no modo antigo.
+  try:db.execute('PRAGMA journal_mode=WAL')
+  except sqlite3.Error:pass
+  _WAL=True
+ try:db.execute('PRAGMA synchronous=NORMAL')
+ except sqlite3.Error:pass
  try:
   db.execute('CREATE TABLE IF NOT EXISTS companies (company_id TEXT PRIMARY KEY, cnpj TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL)')
   db.execute('''CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, kind TEXT NOT NULL,
