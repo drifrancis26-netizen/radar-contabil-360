@@ -68,6 +68,30 @@ IMOBILIZADO = 'IMOB'
 #   custo do equipamento (CPC 04, item 4: software sem o qual o equipamento não funciona); as demais têm conta própria.
 SOFTWARE = 'SOFT'
 OEM = 'OEM'
+# v3.0.72.4: tipos de imobilizado (cada um com a sua conta do plano). Só valem para o item que JÁ é possível imobilizado
+#   (bem durável acima de R$ 1.200 a unidade): a mesma posição 9018 é estoque na esponja e imobilizado no eletrocardiógrafo.
+#   Prefixo de NCM mais longo vence; o que não cair em nenhum tipo usa a conta geral do Imobilizado.
+SUBGRUPOS_IMOB = [
+    ('IMOB:INFO', 'Imobilizado · Computadores e periféricos', ['8471', '8473', '8443', '8517', '852852', '852862']),
+    ('IMOB:MED', 'Imobilizado · Equipamentos médico-hospitalares', ['9018', '9019', '9020', '9021', '9022', '9027', '9402', '8713', '842890', '841920']),
+    ('IMOB:MOV', 'Imobilizado · Móveis e utensílios', ['94']),
+    ('IMOB:ELE', 'Imobilizado · Eletrodomésticos e eletroeletrônicos', ['8415', '8418', '8450', '8451', '8508', '8509', '8516', '8519', '8521', '8528']),
+    ('IMOB:VEI', 'Imobilizado · Veículos', ['8701', '8702', '8703', '8704', '8711']),
+    ('IMOB:MAQ', 'Imobilizado · Máquinas, aparelhos e instrumentos (demais)', ['84', '85', '87', '90']),
+]
+
+
+def subgrupo_imob(item):
+    """Tipo de imobilizado do item pelo NCM (prefixo mais longo) ou '' quando não é possível imobilizado."""
+    if not possivel_imobilizado(item):
+        return ''
+    ncm = ''.join(c for c in str(item.get('ncm') or '') if c.isdigit())
+    melhor = ('', 0)
+    for k, _, prefs in SUBGRUPOS_IMOB:
+        for p in prefs:
+            if ncm.startswith(p) and len(p) > melhor[1]:
+                melhor = (k, len(p))
+    return melhor[0]
 _RE_SOFT = re.compile(r'\bLICEN[CS]|\bWINDOWS\b|\bOFFICE\b|SOFTWARE|ANTIVIRUS|\bCOA\b|\bOEM\b|ASSINATURA|SUBSCRI|\bSAAS\b')
 _RE_OEM = re.compile(r'\bOEM\b|\bCOA\b')
 _CAP_HARDWARE = {'84', '85', '87', '90', '94'}

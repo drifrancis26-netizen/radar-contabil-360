@@ -112,7 +112,7 @@ def test_grupos_rateiam_a_nota_pelos_itens_e_imobilizado_vem_antes_do_ncm(db):
     _importar([('a.xml', _nfe(1, [('DIPIRONA 500MG', '30049099', '5102', '10', '2.00', '20.00'), ('LUVA PROCEDIMENTO M', '40151900', '5102', '5', '16.00', '80.00')])),
                ('b.xml', _nfe(2, [('MONITOR MULTIPARAMETRO', '90181990', '6102', '1', '9800.00', '9800.00'), ('SERINGA 10ML', '90183119', '6102', '100', '0.50', '50.00')]))])
     g = {x['grupo']: x for x in P.rota_grupos('c1', None)['grupos']}
-    assert g['medicamentos']['valor'] == '20,00' and g['material_hospitalar']['itens'] == 2 and g['IMOB']['valor'] == '9.800,00'
+    assert g['medicamentos']['valor'] == '20,00' and g['material_hospitalar']['itens'] == 2 and g['IMOB:MED']['valor'] == '9.800,00'  # v3.0.72.4: por tipo
     for grupo, conta in (('medicamentos', '1101'), ('material_hospitalar', '1102'), ('IMOB', '1301')):
         asyncio.run(P.rota_grupos_salvar('c1', type('R', (), {'json': staticmethod(lambda grupo=grupo, conta=conta: _aw({'grupo': grupo, 'debito': conta}))})()))
     _, notas, *_ = P._estado(db, 'c1')

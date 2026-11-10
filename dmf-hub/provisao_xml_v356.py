@@ -508,8 +508,16 @@ def _aplicar_ncm(n, regras, por_item=None):
         return
     regras = regras or {}
     partes = NAT.ratear(n['total'], vals)
-    imob = regras.get(NAT.IMOBILIZADO)
-    equip = imob and any(NAT.possivel_imobilizado(i) for i in itens)
+    def conta_imob(i):            # v3.0.72.4: conta do TIPO de imobilizado; sem ela, a conta geral do Imobilizado
+        sg = NAT.subgrupo_imob(i)
+        if sg and sg in regras:
+            return sg, regras[sg]
+        if NAT.IMOBILIZADO in regras and NAT.possivel_imobilizado(i):
+            return NAT.IMOBILIZADO, regras[NAT.IMOBILIZADO]
+        return None, None
+    _eq = sorted((i for i in itens if conta_imob(i)[1]), key=lambda i: (NAT.subgrupo_imob(i) != 'IMOB:INFO', -i['valor']))
+    imob = conta_imob(_eq[0])[1] if _eq else None      # a licença OEM segue o computador da nota (ou o maior equipamento)
+    equip = bool(imob)
     grupos, resto = {}, Z
     for i, parte in zip(itens, partes):
         i['parte'] = parte
@@ -520,8 +528,9 @@ def _aplicar_ncm(n, regras, por_item=None):
                 pref, rg = NAT.OEM, regras[NAT.OEM]
             elif equip and NAT.eh_oem(i):                     # padrão: integra o custo do equipamento da nota
                 pref, rg = 'OEM_EQUIP', imob
-        if imob and NAT.possivel_imobilizado(i):      # v3.0.72: bem durável acima de R$ 1.200 a unidade
-            pref, rg = NAT.IMOBILIZADO, imob
+        _p, _r = conta_imob(i)                        # v3.0.72: bem durável acima de R$ 1.200 a unidade
+        if _r:
+            pref, rg = _p, _r
         manual = por_item.get(str(i.get('n')))
         if manual:
             pref, rg = 'ITEM', {'debito': manual}
@@ -1163,7 +1172,7 @@ def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', rep
 def grupo_do_item(i):
     """Grupo sugerido do item (pelo NCM; bem durável caro → imobilizado). Só rótulo e sugestão: quem decide é a conta."""
     if NAT.possivel_imobilizado(i):
-        return NAT.IMOBILIZADO
+        return NAT.subgrupo_imob(i) or NAT.IMOBILIZADO
     if NAT.eh_oem(i):
         return NAT.OEM
     if NAT.eh_software(i):
@@ -1177,7 +1186,7 @@ def grupo_do_item(i):
     return melhor[0]
 
 
-NOMES_GRUPO = {k: nome for k, nome, _ in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: 'Imobilizado (bem durável acima de R$ 1.200 a unidade)',
+NOMES_GRUPO = {k: nome for k, nome, _ in NAT.GRUPOS_NCM} | {k: nome for k, nome, _ in NAT.SUBGRUPOS_IMOB} | {NAT.IMOBILIZADO: 'Imobilizado · conta geral (tipo sem conta própria)',
                                                           NAT.SOFTWARE: 'Software e licenças (Office, antivírus, assinaturas)',
                                                           NAT.OEM: 'Licença OEM/COA (Windows do computador): sem conta, segue o equipamento da mesma nota',
                                                           '': 'Outros itens'}
@@ -1201,9 +1210,9 @@ def rota_grupos(company_id: str, req: Request, mes: str = ''):
             if len(x['exemplos']) < 4 and i['produto'] not in x['exemplos']:
                 x['exemplos'].append(i['produto'])
     mistas = sum(1 for n in notas if len({grupo_do_item(i) for i in n.get('itens') or []}) > 1)
-    prefs = {k: p for k, _, p in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO], NAT.OEM: [NAT.OEM], NAT.SOFTWARE: [NAT.SOFTWARE]}
+    prefs = {k: p for k, _, p in NAT.GRUPOS_NCM} | {k: [k] for k, _, _ in NAT.SUBGRUPOS_IMOB} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO], NAT.OEM: [NAT.OEM], NAT.SOFTWARE: [NAT.SOFTWARE]}
     out = []
-    for k in [k for k, _, _ in NAT.GRUPOS_NCM] + [NAT.IMOBILIZADO, NAT.OEM, NAT.SOFTWARE, '']:
+    for k in [k for k, _, _ in NAT.GRUPOS_NCM] + [k for k, _, _ in NAT.SUBGRUPOS_IMOB] + [NAT.IMOBILIZADO, NAT.OEM, NAT.SOFTWARE, '']:
         x = g.get(k)
         contas = sorted({regras[p]['debito'] for p in prefs.get(k, []) if p in regras}) if k else []
         if not x and not contas:
@@ -1222,10 +1231,10 @@ async def rota_grupos_salvar(company_id: str, req: Request):
     cid, _db = _ctx(req, company_id, True)
     o = await req.json()
     k = str(o.get('grupo') or '')
-    prefs = {g: p for g, _, p in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO], NAT.OEM: [NAT.OEM], NAT.SOFTWARE: [NAT.SOFTWARE]}
+    prefs = {g: p for g, _, p in NAT.GRUPOS_NCM} | {k: [k] for k, _, _ in NAT.SUBGRUPOS_IMOB} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO], NAT.OEM: [NAT.OEM], NAT.SOFTWARE: [NAT.SOFTWARE]}
     if k not in prefs:
         raise HTTPException(422, 'Grupo inválido')
-    destino = 'imobilizado' if k == NAT.IMOBILIZADO else ''
+    destino = 'imobilizado' if k.startswith(NAT.IMOBILIZADO) else ''
     agora = datetime.now(timezone.utc).isoformat(timespec='seconds')
     with _db() as db:
         _tabelas(db)

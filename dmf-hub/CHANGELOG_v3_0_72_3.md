@@ -10,3 +10,12 @@
 - "só nesta nota" em cada item: conta de um item apenas naquela nota, acima de todas as regras; vazio volta à regra.
 - Ordem de decisão do item: só nesta nota > imobilizado > licença (OEM/software) > NCM > conta do fornecedor.
 - Testes: integrated_tests/test_licenca_software_v3072_3.py (4).
+
+## v3.0.72.4 — Um tipo de imobilizado, uma conta
+
+- "Contas por grupo de itens" passa a ter uma conta para cada tipo de imobilizado: Computadores e periféricos (8471,
+  8473, 8443, 8517, monitores), Equipamentos médico-hospitalares (9018–9022, 9027, 9402, cadeira de rodas, elevador de
+  pacientes, esterilizador), Móveis e utensílios (94), Eletrodomésticos e eletroeletrônicos (ar, geladeira, TV…),
+  Veículos e Máquinas (demais 84/85/87/90). Só vale para o item que já é possível imobilizado (acima de R$ 1.200 a
+  unidade): a esponja 9018 de R$ 900 continua no estoque. Tipo sem conta usa a conta geral do Imobilizado.
+- A licença OEM segue a conta do computador da mesma nota.

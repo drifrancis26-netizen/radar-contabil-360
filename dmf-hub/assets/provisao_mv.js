@@ -118,7 +118,7 @@
   // v3.0.72.3: de onde veio a conta do item
   function origemConta(it) {
     const r = it.regra_ncm || '';
-    return r === 'ITEM' ? 'escolhida só nesta nota' : r === 'IMOB' ? 'grupo Imobilizado' : r === 'SOFT' ? 'grupo Software e licenças'
+    return r === 'ITEM' ? 'escolhida só nesta nota' : r === 'IMOB' ? 'grupo Imobilizado (conta geral)' : r.startsWith('IMOB:') ? 'grupo ' + (({ 'IMOB:INFO': 'Imobilizado · Computadores', 'IMOB:MED': 'Imobilizado · Equip. médico-hospitalares', 'IMOB:MOV': 'Imobilizado · Móveis', 'IMOB:ELE': 'Imobilizado · Eletrodomésticos', 'IMOB:VEI': 'Imobilizado · Veículos', 'IMOB:MAQ': 'Imobilizado · Máquinas (demais)' })[r] || 'Imobilizado') : r === 'SOFT' ? 'grupo Software e licenças'
       : r === 'OEM' ? 'grupo Licença OEM' : r === 'OEM_EQUIP' ? 'licença OEM do equipamento desta nota: integra o custo (CPC 04)' : `regra do NCM ${r}`;
   }
   // v3.0.72.3: conta de UM item só nesta nota (não cria regra para as próximas)
@@ -279,7 +279,7 @@
   async function detGrupos(d) {
     let g; try { g = await api(X() + '/grupos?mes=' + enc(S.mes || '')); } catch (e) { d.innerHTML = `<p class="aviso">${esc(e.message)}</p>`; return; }
     d.innerHTML = `<div class="card"><h2>Contas por grupo de itens</h2><p class="sub">Os itens de cada NF-e são separados pelo NCM: numa mesma nota, o medicamento vai para a conta de medicamentos e o material hospitalar para a de material, cada um com o seu valor (o total da nota é rateado pelos itens). <b>${plur(g.notas_com_mais_de_um_grupo, 'nota tem', 'notas têm')} itens de mais de um grupo</b>${S.mes ? ' em ' + nomeMes(S.mes) : ''}.</p>
-      <p class="small muted">O CFOP do XML é o do fornecedor (venda, remessa…): diz se há o que pagar, não se o item é estoque, consumo ou imobilizado. Por isso a separação é pelo NCM; o imobilizado é pelo valor da unidade (bem durável acima de R$ 1.200) e vale antes do NCM. Item sem grupo fica com a conta do fornecedor.</p>
+      <p class="small muted">O CFOP do XML é o do fornecedor (venda, remessa…): diz se há o que pagar, não se o item é estoque, consumo ou imobilizado. Por isso a separação é pelo NCM; o imobilizado é pelo valor da unidade (bem durável acima de R$ 1.200) e vale antes do NCM, com uma conta para cada tipo (computadores, equipamentos médico-hospitalares, móveis, eletrodomésticos, veículos, demais máquinas); tipo sem conta usa a conta geral do Imobilizado. A licença OEM do Windows segue o computador da mesma nota. Item sem grupo fica com a conta do fornecedor.</p>
       <div class="tbl-wrap"><table class="tbl mv-grp"><thead><tr><th>Grupo</th><th class="n">Itens</th><th class="n">Notas</th><th class="n">Valor</th><th>Conta de débito</th></tr></thead><tbody>
       ${g.grupos.map(x => `<tr><td><b>${esc(x.nome)}</b><span class="s" title="${esc(x.exemplos.join(' · '))}">${esc(x.exemplos.slice(0, 2).join(' · '))}</span></td><td class="n">${x.itens}</td><td class="n">${x.notas}</td><td class="n">${esc(x.valor)}</td>
         <td>${x.grupo ? `<div class="mv-grp-c"><input list="contas" data-grp="${esc(x.grupo)}" value="${esc(x.conta)}" placeholder="${x.contas_diferentes ? 'contas diferentes por NCM' : 'código da conta'}" aria-label="Conta de ${esc(x.nome)}"><button type="button" class="btn ghost sm" data-gs="${esc(x.grupo)}">Salvar</button></div><span class="s nm">${esc(x.conta_nome || '')}</span>` : '<span class="s">conta do fornecedor</span>'}</td></tr>`).join('')}
