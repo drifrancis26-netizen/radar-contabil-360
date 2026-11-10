@@ -476,6 +476,8 @@ def _tabelas(db):
                'dados TEXT, arquivo TEXT, em TEXT, PRIMARY KEY(company_id, chave))')
     db.execute('CREATE TABLE IF NOT EXISTS notas_xml_ncm_v363 (company_id TEXT, prefixo TEXT, debito TEXT, destino TEXT, em TEXT, '
                'PRIMARY KEY(company_id, prefixo))')     # v3.0.63: conta de débito por NCM (vale para qualquer fornecedor)
+    db.execute('CREATE TABLE IF NOT EXISTS notas_xml_item_v3723 (company_id TEXT, chave TEXT, item TEXT, debito TEXT, em TEXT, '
+               'PRIMARY KEY(company_id, chave, item))')     # v3.0.72.3: conta de um item só nesta nota
 
 
 DESTINOS = {'estoque': 'Estoque', 'consumo': 'Material de consumo', 'imobilizado': 'Imobilizado', 'despesa': 'Despesa'}
@@ -487,12 +489,16 @@ def regras_ncm(db, cid):
         'SELECT prefixo,debito,destino FROM notas_xml_ncm_v363 WHERE company_id=?', (cid,))}
 
 
-def _aplicar_ncm(n, regras):
+def _aplicar_ncm(n, regras, por_item=None):
     """v3.0.63: rateia o total da NF-e pelos itens e leva cada item à conta do seu NCM (prefixo mais longo). O que não
     tem regra de NCM fica com a conta do fornecedor (n['debito_resto']). Se os itens não fecham com a nota (> 1%),
-    a classificação por NCM não é usada (nada é presumido)."""
+    a classificação por NCM não é usada (nada é presumido).
+    v3.0.72.3 — ordem de decisão de cada item: (1) conta escolhida para o item SÓ NESTA NOTA; (2) imobilizado (bem durável
+    acima de R$ 1.200); (3) software/licença pela descrição: a licença OEM/COA que vem na mesma nota de um equipamento
+    imobilizado segue a conta do equipamento (CPC 04, item 4), as demais vão para a conta do grupo Software; (4) NCM."""
     itens = n.get('itens') or []
-    if not itens or not regras or n['total'] <= 0:
+    por_item = por_item or {}
+    if not itens or not (regras or por_item) or n['total'] <= 0:
         return
     vals = [i['valor'] for i in itens]
     soma = sum(vals, Z)
@@ -500,21 +506,43 @@ def _aplicar_ncm(n, regras):
         n['avisos'].append(f'Os itens do XML somam R$ {MV._br(soma)} e a nota R$ {MV._br(n["total"])}: a classificação por NCM não foi '
                            'usada nesta nota; vale a conta do fornecedor.')
         return
+    regras = regras or {}
     partes = NAT.ratear(n['total'], vals)
+    imob = regras.get(NAT.IMOBILIZADO)
+    equip = imob and any(NAT.possivel_imobilizado(i) for i in itens)
     grupos, resto = {}, Z
     for i, parte in zip(itens, partes):
         i['parte'] = parte
         pref, rg = NAT.regra_ncm(regras, i['ncm'])
-        if NAT.IMOBILIZADO in regras and NAT.possivel_imobilizado(i):      # v3.0.72: bem durável acima de R$ 1.200 a unidade
-            pref, rg = NAT.IMOBILIZADO, regras[NAT.IMOBILIZADO]
+        if NAT.eh_software(i):
+            pref, rg = (NAT.SOFTWARE, regras[NAT.SOFTWARE]) if NAT.SOFTWARE in regras else (None, None)
+            if NAT.eh_oem(i) and NAT.OEM in regras:          # conta própria escolhida para licença OEM
+                pref, rg = NAT.OEM, regras[NAT.OEM]
+            elif equip and NAT.eh_oem(i):                     # padrão: integra o custo do equipamento da nota
+                pref, rg = 'OEM_EQUIP', imob
+        if imob and NAT.possivel_imobilizado(i):      # v3.0.72: bem durável acima de R$ 1.200 a unidade
+            pref, rg = NAT.IMOBILIZADO, imob
+        manual = por_item.get(str(i.get('n')))
+        if manual:
+            pref, rg = 'ITEM', {'debito': manual}
         if rg:
             i['conta'], i['regra_ncm'] = rg['debito'], pref
             grupos[rg['debito']] = grupos.get(rg['debito'], Z) + parte
         else:
+            i.pop('conta', None); i.pop('regra_ncm', None)
             resto += parte
     if grupos:
         n['debitos_ncm'] = [{'conta': c, 'valor': v} for c, v in grupos.items()]
         n['debito_resto'] = resto
+
+
+def contas_por_item(db, cid):
+    """v3.0.72.3: {chave da nota: {nº do item: conta}} — conta escolhida para um item só nesta nota."""
+    _tabelas(db)
+    out = {}
+    for ch, it, deb in db.execute('SELECT chave,item,debito FROM notas_xml_item_v3723 WHERE company_id=?', (cid,)):
+        out.setdefault(ch, {})[str(it)] = deb
+    return out
 
 
 def _palavra(nome):
@@ -657,8 +685,9 @@ def _estado(db, cid):
     todas = _notas(db, cid)
     notas = [n for n in todas if not n.get('ignorada')]
     ncm = regras_ncm(db, cid)
+    pit = contas_por_item(db, cid)
     for n in notas:
-        _aplicar_ncm(n, ncm)
+        _aplicar_ncm(n, ncm, pit.get(n['chave']))
     _estado.ignoradas = [n for n in todas if n.get('ignorada')]
     _, _, regras, exc, imp, exp, _ = _fake_estado(db, cid)
     usa = _cfg_data(imp)
@@ -904,6 +933,28 @@ def _sugestoes(cod, todas, regras, plano):
     return out
 
 
+@router.post('/company/{company_id}/notas-xml/item')
+async def rota_item(company_id: str, req: Request):
+    """v3.0.72.3: {chave, item, debito} — conta de UM item SÓ NESTA NOTA (vale acima das regras de NCM e de grupo).
+    Débito vazio apaga e o item volta para a regra."""
+    cid, _db = _ctx(req, company_id, True)
+    o = await req.json()
+    ch, it = str(o.get('chave') or '').strip(), str(o.get('item') or '').strip()
+    if not ch or not it:
+        raise HTTPException(422, 'Informe a nota e o item')
+    with _db() as db:
+        _tabelas(db)
+        if not db.execute('SELECT 1 FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, ch)).fetchone():
+            raise HTTPException(404, 'Nota não encontrada')
+        deb = MV._conta_ok(db, cid, o.get('debito')) if str(o.get('debito') or '').strip() else ''
+        if deb:
+            db.execute('INSERT OR REPLACE INTO notas_xml_item_v3723 VALUES (?,?,?,?,?)',
+                       (cid, ch, it, deb, datetime.now(timezone.utc).isoformat(timespec='seconds')))
+        else:
+            db.execute('DELETE FROM notas_xml_item_v3723 WHERE company_id=? AND chave=? AND item=?', (cid, ch, it))
+    return {'saved': True, 'chave': ch, 'item': it, 'debito': deb}
+
+
 def _qtd(q):
     """Quantidade no padrão brasileiro, sem notação científica (50, 12,5, 0,375)."""
     q = Decimal(str(q or '0')).normalize()
@@ -921,7 +972,8 @@ def _itens_json_base(n):
              'ncm': i['ncm'], 'ncm_fmt': NAT.fmt_ncm(i['ncm']), 'capitulo': NAT.capitulo(i['ncm']), 'produto': i['produto'],
              'quantidade': _qtd(i['quantidade']),
              'unidade': i['unidade'], 'unitario': MV._br(i['unitario']), 'valor': MV._br(i.get('parte', i['valor'])),
-             'conta': i.get('conta', ''), 'regra_ncm': i.get('regra_ncm', ''), 'imobilizado': NAT.possivel_imobilizado(i)}
+             'conta': i.get('conta', ''), 'regra_ncm': i.get('regra_ncm', ''), 'imobilizado': NAT.possivel_imobilizado(i),
+             'software': NAT.eh_software(i), 'oem': NAT.eh_oem(i)}
             for i in n.get('itens') or []]
 
 
@@ -1112,6 +1164,10 @@ def grupo_do_item(i):
     """Grupo sugerido do item (pelo NCM; bem durável caro → imobilizado). Só rótulo e sugestão: quem decide é a conta."""
     if NAT.possivel_imobilizado(i):
         return NAT.IMOBILIZADO
+    if NAT.eh_oem(i):
+        return NAT.OEM
+    if NAT.eh_software(i):
+        return NAT.SOFTWARE
     ncm = _dig(i.get('ncm'))
     melhor = ('', 0)
     for k, _, prefs in NAT.GRUPOS_NCM:
@@ -1121,7 +1177,10 @@ def grupo_do_item(i):
     return melhor[0]
 
 
-NOMES_GRUPO = {k: nome for k, nome, _ in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: 'Imobilizado (bem durável acima de R$ 1.200 a unidade)', '': 'Outros itens'}
+NOMES_GRUPO = {k: nome for k, nome, _ in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: 'Imobilizado (bem durável acima de R$ 1.200 a unidade)',
+                                                          NAT.SOFTWARE: 'Software e licenças (Office, antivírus, assinaturas)',
+                                                          NAT.OEM: 'Licença OEM/COA (Windows do computador): sem conta, segue o equipamento da mesma nota',
+                                                          '': 'Outros itens'}
 
 
 @router.get('/company/{company_id}/notas-xml/grupos')
@@ -1142,9 +1201,9 @@ def rota_grupos(company_id: str, req: Request, mes: str = ''):
             if len(x['exemplos']) < 4 and i['produto'] not in x['exemplos']:
                 x['exemplos'].append(i['produto'])
     mistas = sum(1 for n in notas if len({grupo_do_item(i) for i in n.get('itens') or []}) > 1)
-    prefs = {k: p for k, _, p in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO]}
+    prefs = {k: p for k, _, p in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO], NAT.OEM: [NAT.OEM], NAT.SOFTWARE: [NAT.SOFTWARE]}
     out = []
-    for k in [k for k, _, _ in NAT.GRUPOS_NCM] + [NAT.IMOBILIZADO, '']:
+    for k in [k for k, _, _ in NAT.GRUPOS_NCM] + [NAT.IMOBILIZADO, NAT.OEM, NAT.SOFTWARE, '']:
         x = g.get(k)
         contas = sorted({regras[p]['debito'] for p in prefs.get(k, []) if p in regras}) if k else []
         if not x and not contas:
@@ -1163,7 +1222,7 @@ async def rota_grupos_salvar(company_id: str, req: Request):
     cid, _db = _ctx(req, company_id, True)
     o = await req.json()
     k = str(o.get('grupo') or '')
-    prefs = {g: p for g, _, p in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO]}
+    prefs = {g: p for g, _, p in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO], NAT.OEM: [NAT.OEM], NAT.SOFTWARE: [NAT.SOFTWARE]}
     if k not in prefs:
         raise HTTPException(422, 'Grupo inválido')
     destino = 'imobilizado' if k == NAT.IMOBILIZADO else ''

@@ -11,6 +11,7 @@ por quem recebe). Por isso:
     serviços que costumam ter retenção de INSS (cessão de mão de obra/empreitada, Lei 8.212/91, art. 31).
 Tudo aqui é sugestão ou aviso para o usuário decidir; nada é lançado sozinho.
 """
+import re
 from decimal import Decimal
 
 Z = Decimal('0')
@@ -62,6 +63,32 @@ GRUPOS_NCM = [
     ('combustivel', 'Combustíveis', ['2710']),
 ]
 IMOBILIZADO = 'IMOB'
+# v3.0.72.3: software e licenças (Windows, Office, antivírus, licença COA/OEM) — pela DESCRIÇÃO, porque o NCM não ajuda
+#   (a etiqueta COA do Windows vem como 4821 = etiqueta de papel). A licença OEM comprada junto com o computador integra o
+#   custo do equipamento (CPC 04, item 4: software sem o qual o equipamento não funciona); as demais têm conta própria.
+SOFTWARE = 'SOFT'
+OEM = 'OEM'
+_RE_SOFT = re.compile(r'\bLICEN[CS]|\bWINDOWS\b|\bOFFICE\b|SOFTWARE|ANTIVIRUS|\bCOA\b|\bOEM\b|ASSINATURA|SUBSCRI|\bSAAS\b')
+_RE_OEM = re.compile(r'\bOEM\b|\bCOA\b')
+_CAP_HARDWARE = {'84', '85', '87', '90', '94'}
+
+
+def _sem_acento(t):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD', str(t or '').upper()) if not unicodedata.combining(c))
+
+
+def eh_software(item):
+    """Item que é licença/software pela descrição. Equipamento (capítulos 84, 85, 87, 90, 94) que cita o Windows na
+    descrição ("NOTEBOOK ... WINDOWS 11") continua equipamento; mídia de software (8523) conta como software."""
+    ncm = ''.join(c for c in str(item.get('ncm') or '') if c.isdigit())
+    if ncm[:2] in _CAP_HARDWARE and ncm[:4] != '8523':
+        return False
+    return bool(_RE_SOFT.search(_sem_acento(item.get('produto'))))
+
+
+def eh_oem(item):
+    return eh_software(item) and bool(_RE_OEM.search(_sem_acento(item.get('produto'))))
 
 _CAPITULO = {'30': 'medicamentos', '84': 'máquinas e equipamentos', '85': 'máquinas e aparelhos elétricos', '87': 'veículos',
              '90': 'instrumentos e aparelhos (médicos, ópticos, de medida)', '94': 'móveis e mobiliário médico'}

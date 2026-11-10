@@ -174,3 +174,5 @@ body.modo-mv #selArq,body.modo-mv .topline .top-actions,body.modo-mv #vazio,body
 .mv-grp-c input{width:130px;height:30px;padding:0 8px;border:1px solid var(--line-strong);border-radius:var(--r-md);font:inherit;background:var(--surface);color:var(--ink)}
 .btn.sm{height:30px;padding:0 10px;font-size:var(--fs-sm)}
 #mvTipo{height:34px}
+/* v3.0.72.3: ações da conta do item */
+.mv-it-acoes{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:2px}

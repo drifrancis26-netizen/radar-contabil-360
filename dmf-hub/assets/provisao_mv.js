@@ -115,6 +115,35 @@
     };
     d.showModal(); setTimeout(() => $('ncmC').focus(), 30);
   }
+  // v3.0.72.3: de onde veio a conta do item
+  function origemConta(it) {
+    const r = it.regra_ncm || '';
+    return r === 'ITEM' ? 'escolhida só nesta nota' : r === 'IMOB' ? 'grupo Imobilizado' : r === 'SOFT' ? 'grupo Software e licenças'
+      : r === 'OEM' ? 'grupo Licença OEM' : r === 'OEM_EQUIP' ? 'licença OEM do equipamento desta nota: integra o custo (CPC 04)' : `regra do NCM ${r}`;
+  }
+  // v3.0.72.3: conta de UM item só nesta nota (não cria regra para as próximas)
+  function dlgItem(n, it) {
+    let d = $('itcDlg');
+    if (!d) {
+      d = document.createElement('dialog'); d.id = 'itcDlg'; d.className = 'dialog';
+      d.innerHTML = `<form method="dialog" id="itcF"><h2>Conta só nesta nota</h2><p class="small muted" id="itcP"></p>
+        <label class="fld">Conta de débito<input id="itcC" data-conta list="contas" placeholder="Código ou nome"><span class="nm" id="itcN"></span></label>
+        <p class="small muted">Vale só para este item desta nota, acima das regras de NCM e de grupo. Para as próximas notas, use as contas por grupo ou "conta por NCM". Deixe vazio para voltar à regra.</p>
+        <p id="itcE" class="err small" hidden></p><div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary">Salvar</button></div></form>`;
+      document.body.appendChild(d);
+      $('itcC').addEventListener('change', () => { $('itcN').textContent = nomeConta($('itcC').value.trim()); });
+    }
+    $('itcP').textContent = `${it.produto} · R$ ${it.valor} · NF ${n.numero || ''}`;
+    $('itcC').value = it.regra_ncm === 'ITEM' ? it.conta : ''; $('itcN').textContent = nomeConta($('itcC').value); $('itcE').hidden = true;
+    $('itcF').onsubmit = async ev => {
+      if (ev.submitter && ev.submitter.value === 'cancel') return;
+      ev.preventDefault();
+      try { await api(X() + '/item', { method: 'POST', json: { chave: n.chave, item: it.n, debito: $('itcC').value.trim() } });
+        d.close('ok'); toast($('itcC').value.trim() ? 'Conta do item salva só nesta nota.' : 'O item voltou para a regra.'); await abrir(S.sha, true);
+      } catch (e) { $('itcE').textContent = e.message; $('itcE').hidden = false; }
+    };
+    d.showModal(); setTimeout(() => $('itcC').focus(), 30);
+  }
   const fmtCnpj = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
   function natNota(n) {
     if (!XML) return '';
@@ -134,7 +163,8 @@
       ${n.itens.map((it, k) => `<tr><td>${esc(it.produto)}${it.imobilizado ? '<span class="chip warn" title="Acima de R$ 1.200 em capítulo de bens duráveis: confira se é imobilizado">possível imobilizado</span>' : ''}${it.grupo && !it.imobilizado ? `<span class="s">${esc(it.grupo)}</span>` : ''}</td>
         <td>${esc(it.ncm_fmt)}${it.capitulo ? `<span class="s">${esc(it.capitulo)}</span>` : ''}</td><td title="${esc(it.cfop_nome)}">${esc(it.cfop)}${it.cfop_tipo !== 'compra' ? `<span class="s">${esc(it.cfop_nome || it.cfop_tipo)}</span>` : ''}</td>
         <td class="n">${esc(it.quantidade)} ${esc(it.unidade)}</td><td class="n">${esc(it.unitario)}</td><td class="n">${esc(it.valor)}</td>
-        <td>${it.conta ? `${esc(it.conta)} · ${esc(nomeConta(it.conta))}<span class="s">regra do NCM ${esc(it.regra_ncm)}</span>` : '<span class="s">conta do fornecedor</span>'} <button type="button" class="lnk" data-ncm="${esc(n.chave)}|${k}">${it.conta ? 'trocar' : 'conta por NCM'}</button></td></tr>`).join('')}
+        <td>${it.conta ? `${esc(it.conta)} · ${esc(nomeConta(it.conta))}<span class="s">${esc(origemConta(it))}</span>` : `<span class="s">conta do fornecedor${it.software ? ' · defina a conta do grupo Software' : ''}</span>`}
+          <span class="mv-it-acoes">${it.regra_ncm === 'ITEM' ? '' : `<button type="button" class="lnk" data-ncm="${esc(n.chave)}|${k}">${it.conta && /^\d/.test(it.regra_ncm || '') ? 'trocar' : 'conta por NCM'}</button>`}<button type="button" class="lnk" data-itc="${esc(n.chave)}|${k}">${it.regra_ncm === 'ITEM' ? 'trocar só nesta nota' : 'só nesta nota'}</button></span></td></tr>`).join('')}
       </tbody></table></div></td></tr>`;
   }
 
@@ -422,6 +452,7 @@
     d.querySelectorAll('.mv-desc').forEach(p => p.addEventListener('click', () => p.classList.toggle('aberta')));
     d.querySelectorAll('[data-it]').forEach(b => b.addEventListener('click', () => { const v = d.querySelector(`[data-iv="${CSS.escape(b.dataset.it)}"]`); v.hidden = !v.hidden; }));
     d.querySelectorAll('[data-ncm]').forEach(b => b.addEventListener('click', () => { const [ch, k] = b.dataset.ncm.split('|'); const n = f.notas.find(x => x.chave === ch); if (n) dlgNcm(n.itens[+k]); }));
+    d.querySelectorAll('[data-itc]').forEach(b => b.addEventListener('click', () => { const [ch, k] = b.dataset.itc.split('|'); const n = f.notas.find(x => x.chave === ch); if (n) dlgItem(n, n.itens[+k]); }));
     const ltAll = $('ltAll');
     if (ltAll) {
       const cs = [...d.querySelectorAll('input.lt')];
