@@ -58,8 +58,9 @@ GRUPOS_NCM = [
     ('higiene_limpeza', 'Higiene e limpeza', ['3401', '3402', '3808', '4818', '9619']),
     ('rouparia', 'Rouparia e uniformes', ['61', '62', '6302']),
     ('manutencao', 'Manutenção e obras', ['25', '3208', '3209', '3210', '3214', '3917', '3922', '3925', '68', '69', '72', '73', '74', '76', '83',
-                                          '8481', '8536', '8544']),
-    ('escritorio', 'Escritório e informática (consumo)', ['4802', '4820', '4821', '8523']),
+                                          '8481', '8536', '8544',
+                                          '3506', '3824', '7009', '8202', '8203', '8204', '8205', '8207', '8301', '8302']),   # v3.0.72.9
+    ('escritorio', 'Escritório e informática (consumo)', ['4802', '4820', '4821', '8523', '4911', '9612']),
     ('combustivel', 'Combustíveis', ['2710']),
 ]
 IMOBILIZADO = 'IMOB'
@@ -114,7 +115,7 @@ def eh_software(item):
 def eh_oem(item):
     return eh_software(item) and bool(_RE_OEM.search(_sa(item.get('produto'))))
 
-_CAPITULO = {'30': 'medicamentos', '84': 'máquinas e equipamentos', '85': 'máquinas e aparelhos elétricos', '87': 'veículos',
+_CAPITULO = {'30': 'produtos farmacêuticos', '84': 'máquinas e equipamentos', '85': 'máquinas e aparelhos elétricos', '87': 'veículos',
              '90': 'instrumentos e aparelhos (médicos, ópticos, de medida)', '94': 'móveis e mobiliário médico'}
 _CAPITULOS_ATIVO = {'84', '85', '87', '88', '89', '90', '94'}
 
@@ -211,9 +212,19 @@ def possivel_imobilizado(item):
     return ncm[:2] in _CAPITULOS_ATIVO and unit > LIMITE_IMOBILIZADO
 
 
+# v3.0.72.9: o capítulo 30 é "produtos farmacêuticos", não só medicamentos — 3005 é curativo e 3006 é artigo farmacêutico
+#   (sutura, ostomia, gel, kit): material médico-hospitalar. O rótulo passa a ser o da POSIÇÃO (4 dígitos) quando conhecida.
+_POSICAO = {'3001': 'medicamentos (origem humana/animal)', '3002': 'vacinas, soros e hemoderivados', '3003': 'medicamentos',
+            '3004': 'medicamentos', '3005': 'curativos e material de penso', '3006': 'artigos farmacêuticos (sutura, ostomia, gel, kits)',
+            '9018': 'instrumentos e aparelhos médicos', '9019': 'aparelhos de terapia respiratória e massagem',
+            '9021': 'órteses, próteses e implantes', '9022': 'aparelhos de raios X', '9402': 'mobiliário médico-hospitalar',
+            '4015': 'luvas e vestuário de borracha', '4014': 'artigos de higiene de borracha', '2804': 'gases (oxigênio, nitrogênio)',
+            '8471': 'computadores e periféricos'}
+
+
 def capitulo(ncm):
     s = ''.join(c for c in str(ncm or '') if c.isdigit())
-    return _CAPITULO.get(s[:2], '')
+    return _POSICAO.get(s[:4]) or _CAPITULO.get(s[:2], '')
 
 
 def item_lc116(codigo):
