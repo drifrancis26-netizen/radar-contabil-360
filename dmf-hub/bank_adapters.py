@@ -201,7 +201,10 @@ def santander_ibpj(pages):
 
 
 # ---------------------------------------------------------------- Itaú (v1.9.3)
-ITAU_SALDO = re.compile(r'(?i)^SALDO\s+(ANTERIOR|TOTAL\s+DISPON[IÍ]VEL\s+DIA|DO\s+DIA|EM\s+CONTA\s+CORRENTE)\b')
+ITAU_SALDO = re.compile(r'(?i)^SALDO\s+(ANTERIOR|TOTAL\s+DISPON[IÍ]VEL\s+DIA|DO\s+DIA|EM\s+CONTA\s+CORRENTE|MOVIMENTA[ÇC][ÃA]O\s+CONTA|APLIC\.?\s*AUT\.?)\b')
+# v3.0.71.1: conta com aplicação automática ("Extrato Unificado"): APL/RES APLIC AUT são transferências entre a conta
+# corrente e a aplicação; o saldo da conta é "SALDO MOVIMENTAÇÃO CONTA" e o "SALDO TOTAL DISPONÍVEL DIA" é conta + aplicação.
+ITAU_TRANSF_APLIC = re.compile(r'(?i)^(APL|RES)\s+APLIC')
 _VAL = re.compile(r'^-?[\d.]+,\d{2}$')
 _DT = re.compile(r'^\d{2}/\d{2}/\d{4}$')
 
@@ -316,6 +319,15 @@ def itau_lancamentos(raw):
     avisos_saldo = []
     seen = Counter()
     corrente = None
+    # v3.0.71.1: com aplicação automática há duas provas por dia, as duas obrigatórias:
+    #   conta corrente: saldo anterior + todos os movimentos             = SALDO MOVIMENTAÇÃO CONTA
+    #   total:          saldo anterior + movimentos exceto APL/RES APLIC  = SALDO TOTAL DISPONÍVEL DIA
+    #   e no mesmo dia: SALDO TOTAL DISPONÍVEL DIA = MOVIMENTAÇÃO CONTA + APLIC. AUT.
+    # O saldo anterior impresso pode ser o da conta ou o total; a cadeia que não fechar no 1º dia é ancorada no 1º saldo
+    # impresso dela (a outra cadeia já conferiu aquele dia), e isso fica dito nos avisos.
+    com_aplic = bool(re.search(r'(?im)^\d{2}/\d{2}/\d{4}\s+SALDO\s+MOVIMENTA[ÇC][ÃA]O\s+CONTA', texto))
+    total, total_anc, total_pend, conta_ancorada, conf_total, ultimo_aplic = None, False, None, False, 0, None
+    no_dia = {}
     for it in itens:
         p = it['p']
         juntar = lambda k: ' '.join(' '.join(x[k]) for x in it['antes'] + [p] + it['depois'] if x[k]).strip()
@@ -327,8 +339,47 @@ def itau_lancamentos(raw):
             if len(v) != 1:
                 recusadas.append((it['pagina'], lanc[:60])); continue
             valor = dec(v[0])
-            if m.group(1).upper() == 'ANTERIOR':
-                abertura = {'data': data, 'valor': br(valor)}; corrente = valor
+            tipo = m.group(1).upper()
+            if com_aplic and tipo != 'ANTERIOR':
+                no_dia.setdefault(data, {})[tipo[:5]] = valor
+                if tipo.startswith('TOTAL'):
+                    if total is not None and total != valor:
+                        if not total_anc:            # 1º dia: pode ser que o saldo anterior seja o da conta; decide no MOVIMENTAÇÃO
+                            total_pend = (data, total, valor)
+                        else:
+                            falhas.append(f'{data} (saldo total): calculado {br(total)}, impresso {br(valor)}')
+                    elif total is not None:
+                        conf_total += 1
+                    total_anc = True
+                    total = valor
+                elif tipo.startswith('MOVIM'):
+                    conta_bate = corrente is None or corrente == valor
+                    if total_pend and total_pend[0] == data:
+                        if conta_bate and not conta_ancorada:
+                            avisos_saldo.append(f'O saldo anterior impresso é o da conta corrente; o saldo total (conta + aplicação) foi '
+                                                f'ancorado em {data} e conferido dia a dia a partir daí.')
+                        else:
+                            falhas.append(f'{data} (saldo total): calculado {br(total_pend[1])}, impresso {br(total_pend[2])}')
+                    elif not conta_bate:
+                        if not conta_ancorada and conf_total:
+                            avisos_saldo.append(f'O saldo anterior impresso é o saldo total (conta + aplicação); o saldo da conta corrente '
+                                                f'foi ancorado em {data} ({br(valor)}) e conferido dia a dia a partir daí.')
+                        else:
+                            falhas.append(f'{data} (conta corrente): calculado {br(corrente)}, impresso {br(valor)}')
+                    if conta_bate and corrente is not None:
+                        conferidos += 1
+                    total_pend = None
+                    conta_ancorada = True
+                    corrente = valor
+                    saldos.append({'data': data, 'valor': br(valor), 'pagina': it['pagina']})
+                else:
+                    ultimo_aplic = {'data': data, 'valor': br(valor)}
+                d = no_dia[data]
+                if {'TOTAL', 'MOVIM', 'APLIC'} <= set(d) and d['TOTAL'] != d['MOVIM'] + d['APLIC']:
+                    falhas.append(f'{data}: saldo total {br(d["TOTAL"])} ≠ conta {br(d["MOVIM"])} + aplicação {br(d["APLIC"])}')
+                continue
+            if tipo == 'ANTERIOR':
+                abertura = {'data': data, 'valor': br(valor)}; corrente = valor; total = valor
             else:
                 saldos.append({'data': data, 'valor': br(valor), 'pagina': it['pagina']})
                 if m.group(1).upper().startswith('EM') and corrente is not None and corrente != valor:
@@ -352,6 +403,8 @@ def itau_lancamentos(raw):
             recusadas.append((it['pagina'], f'{it["data"]} {lanc} valor zero'[:60])); continue
         if corrente is not None:
             corrente += valor
+        if com_aplic and total is not None and not ITAU_TRANSF_APLIC.match(lanc):
+            total += valor
         desc = lanc if not razao or razao.upper() in lanc.upper() else f'{lanc} - {razao}'
         fp = hashlib.sha256(f'{account_key(conta)}|{data}|{desc}|{valor}'.encode()).hexdigest(); seen[fp] += 1
         rows.append({'data': data, 'descricao': desc, 'favorecido': razao or re.sub(r'^(?:PIX (?:RECEBIDO|ENVIADO)|TED(?: RECEBIDA| ENVIADA)?)\s*', '', lanc, flags=re.I),
@@ -367,6 +420,11 @@ def itau_lancamentos(raw):
     fim = saldos[-1] if saldos else None
     avisos = [f'Saldos diários conferidos: {conferidos} de {len(saldos)} dias fecham com o saldo anterior + movimentos lidos.' if abertura
               else 'O extrato não traz o saldo anterior: os saldos diários não puderam ser conferidos linha a linha.']
+    if com_aplic:
+        avisos.append(f'Conta com aplicação automática: o saldo da conta corrente é o "SALDO MOVIMENTAÇÃO CONTA"; o saldo total '
+                      f'(conta + aplicação) também foi conferido em {plur(conf_total, "dia", "dias")}. APL/RES APLIC AUT são transferências para a aplicação.'
+                      + (f' Saldo em aplicação automática em {ultimo_aplic["data"][8:]}/{ultimo_aplic["data"][5:7]}/{ultimo_aplic["data"][:4]}: '
+                         f'{ultimo_aplic["valor"]} (confira com a conta de aplicação no balancete).' if ultimo_aplic else ''))
     avisos += avisos_saldo
     if soltas:
         avisos.append(f'{plur(soltas, "trecho", "trechos")} de texto fora da tabela foram ignorados (cabeçalho, rodapé ou quebra de página).')
