@@ -118,7 +118,7 @@
   // v3.0.72.3: de onde veio a conta do item
   function origemConta(it) {
     const r = it.regra_ncm || '';
-    return r === 'ITEM' ? 'escolhida só nesta nota' : r === 'IMOB' ? 'grupo Imobilizado (conta geral)' : r.startsWith('IMOB:') ? 'grupo ' + (({ 'IMOB:INFO': 'Imobilizado · Computadores', 'IMOB:MED': 'Imobilizado · Equip. médico-hospitalares', 'IMOB:MOV': 'Imobilizado · Móveis', 'IMOB:ELE': 'Imobilizado · Eletrodomésticos', 'IMOB:VEI': 'Imobilizado · Veículos', 'IMOB:MAQ': 'Imobilizado · Máquinas (demais)' })[r] || 'Imobilizado') : r === 'SOFT' ? 'grupo Software e licenças'
+    return r === 'ITEM' ? 'escolhida só nesta nota' : r === 'PROD' ? 'lembrada para este produto do fornecedor' : r === 'IMOB' ? 'grupo Imobilizado (conta geral)' : r.startsWith('IMOB:') ? 'grupo ' + (({ 'IMOB:INFO': 'Imobilizado · Computadores', 'IMOB:MED': 'Imobilizado · Equip. médico-hospitalares', 'IMOB:MOV': 'Imobilizado · Móveis', 'IMOB:ELE': 'Imobilizado · Eletrodomésticos', 'IMOB:VEI': 'Imobilizado · Veículos', 'IMOB:MAQ': 'Imobilizado · Máquinas (demais)' })[r] || 'Imobilizado') : r === 'SOFT' ? 'grupo Software e licenças'
       : r === 'OEM' ? 'grupo Licença OEM' : r === 'OEM_EQUIP' ? 'licença OEM do equipamento desta nota: integra o custo (CPC 04)' : `regra do NCM ${r}`;
   }
   // v3.0.72.3: conta de UM item só nesta nota (não cria regra para as próximas)
@@ -128,17 +128,19 @@
       d = document.createElement('dialog'); d.id = 'itcDlg'; d.className = 'dialog';
       d.innerHTML = `<form method="dialog" id="itcF"><h2>Conta só nesta nota</h2><p class="small muted" id="itcP"></p>
         <label class="fld">Conta de débito<input id="itcC" data-conta list="contas" placeholder="Código ou nome"><span class="nm" id="itcN"></span></label>
+        <label class="chk small"><input type="checkbox" id="itcS"> Usar também nas próximas notas deste produto deste fornecedor</label>
         <p class="small muted">Vale só para este item desta nota, acima das regras de NCM e de grupo. Para as próximas notas, use as contas por grupo ou "conta por NCM". Deixe vazio para voltar à regra.</p>
         <p id="itcE" class="err small" hidden></p><div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary">Salvar</button></div></form>`;
       document.body.appendChild(d);
       $('itcC').addEventListener('change', () => { $('itcN').textContent = nomeConta($('itcC').value.trim()); });
     }
     $('itcP').textContent = `${it.produto} · R$ ${it.valor} · NF ${n.numero || ''}`;
-    $('itcC').value = it.regra_ncm === 'ITEM' ? it.conta : ''; $('itcN').textContent = nomeConta($('itcC').value); $('itcE').hidden = true;
+    $('itcS').checked = it.regra_ncm === 'PROD';
+    $('itcC').value = it.regra_ncm === 'ITEM' || it.regra_ncm === 'PROD' ? it.conta : ''; $('itcN').textContent = nomeConta($('itcC').value); $('itcE').hidden = true;
     $('itcF').onsubmit = async ev => {
       if (ev.submitter && ev.submitter.value === 'cancel') return;
       ev.preventDefault();
-      try { await api(X() + '/item', { method: 'POST', json: { chave: n.chave, item: it.n, debito: $('itcC').value.trim() } });
+      try { await api(X() + '/item', { method: 'POST', json: { chave: n.chave, item: it.n, debito: $('itcC').value.trim(), sempre: $('itcS').checked } });
         d.close('ok'); toast($('itcC').value.trim() ? 'Conta do item salva só nesta nota.' : 'O item voltou para a regra.'); await abrir(S.sha, true);
       } catch (e) { $('itcE').textContent = e.message; $('itcE').hidden = false; }
     };
@@ -160,7 +162,7 @@
   function itensLinha(n) {
     if (!XML || !(n.itens || []).length) return '';
     return `<tr class="mv-itens-tr" hidden data-iv="${esc(n.chave)}"><td colspan="8"><div class="mv-itens"><table class="tbl"><thead><tr><th>Produto</th><th>NCM</th><th>CFOP</th><th class="n">Qtde</th><th class="n">Unitário</th><th class="n">Valor</th><th>Conta</th></tr></thead><tbody>
-      ${n.itens.map((it, k) => `<tr><td>${esc(it.produto)}${it.imobilizado ? '<span class="chip warn" title="Acima de R$ 1.200 em capítulo de bens duráveis: confira se é imobilizado">possível imobilizado</span>' : ''}${it.grupo && !it.imobilizado ? `<span class="s">${esc(it.grupo)}</span>` : ''}</td>
+      ${n.itens.map((it, k) => `<tr><td>${esc(it.produto)}${it.imobilizado ? '<span class="chip warn" title="Acima de R$ 1.200 em capítulo de bens duráveis: confira se é imobilizado">possível imobilizado</span>' : ''}${it.consumo_peca ? '<span class="chip" title="Descartável, acessório ou peça de reposição: mesmo caro, não é imobilizado (CPC 27, itens 7 e 8). Se for um bem, use só nesta nota.">consumo ou peça</span>' : ''}${it.grupo && !it.imobilizado ? `<span class="s">${esc(it.grupo)}</span>` : ''}</td>
         <td>${esc(it.ncm_fmt)}${it.capitulo ? `<span class="s">${esc(it.capitulo)}</span>` : ''}</td><td title="${esc(it.cfop_nome)}">${esc(it.cfop)}${it.cfop_tipo !== 'compra' ? `<span class="s">${esc(it.cfop_nome || it.cfop_tipo)}</span>` : ''}</td>
         <td class="n">${esc(it.quantidade)} ${esc(it.unidade)}</td><td class="n">${esc(it.unitario)}</td><td class="n">${esc(it.valor)}</td>
         <td>${it.conta ? `${esc(it.conta)} · ${esc(nomeConta(it.conta))}<span class="s">${esc(origemConta(it))}</span>` : `<span class="s">conta do fornecedor${it.software ? ' · defina a conta do grupo Software' : ''}</span>`}

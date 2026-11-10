@@ -69,3 +69,16 @@ def test_v3072_4_cada_tipo_de_imobilizado_tem_a_sua_conta():
     assert c['4'] == ('81', 'IMOB:MED') and c['5'] == ('51', '9018') and c['6'] == ('81', 'IMOB:MED')
     assert c['7'] == ('82', 'IMOB:MOV') and c['8'] == ('89', 'IMOB')          # TV: tipo sem conta → conta geral
     assert n['debito_resto'] == Decimal('284.70')
+
+
+def test_v3072_5_descartavel_caro_nao_e_imobilizado_e_produto_lembrado():
+    esp = item(1, ncm='90189099', prod='ESPONJA SILVER MÉDIA', q='1', vun='2685.41', vprod='2685.41')
+    bomba = item(2, ncm='90189099', prod='BOMBA ULTA', q='1', vun='14000.00', vprod='14000.00')
+    n = _nota(esp, bomba, total='16685.41')
+    i = {x['n']: x for x in n['itens']}
+    assert not NAT.possivel_imobilizado(i['1']) and NAT.eh_consumo_ou_peca(i['1']) and NAT.possivel_imobilizado(i['2'])
+    X._aplicar_ncm(n, {'IMOB:MED': {'debito': '81'}, '9018': {'debito': '51'}})
+    assert _contas(n) == {'1': ('51', '9018'), '2': ('81', 'IMOB:MED')}
+    n = _nota(esp, bomba, total='16685.41')
+    X._aplicar_ncm(n, {'IMOB:MED': {'debito': '81'}}, None, {(n['fornecedor_cod'], 'ESPONJA SILVER MEDIA'): '52'})
+    assert _contas(n)['1'] == ('52', 'PROD')

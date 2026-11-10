@@ -478,6 +478,8 @@ def _tabelas(db):
                'PRIMARY KEY(company_id, prefixo))')     # v3.0.63: conta de débito por NCM (vale para qualquer fornecedor)
     db.execute('CREATE TABLE IF NOT EXISTS notas_xml_item_v3723 (company_id TEXT, chave TEXT, item TEXT, debito TEXT, em TEXT, '
                'PRIMARY KEY(company_id, chave, item))')     # v3.0.72.3: conta de um item só nesta nota
+    db.execute('CREATE TABLE IF NOT EXISTS notas_xml_produto_v3725 (company_id TEXT, fornecedor TEXT, produto TEXT, debito TEXT, em TEXT, '
+               'PRIMARY KEY(company_id, fornecedor, produto))')     # v3.0.72.5: conta lembrada por produto do fornecedor
 
 
 DESTINOS = {'estoque': 'Estoque', 'consumo': 'Material de consumo', 'imobilizado': 'Imobilizado', 'despesa': 'Despesa'}
@@ -489,7 +491,7 @@ def regras_ncm(db, cid):
         'SELECT prefixo,debito,destino FROM notas_xml_ncm_v363 WHERE company_id=?', (cid,))}
 
 
-def _aplicar_ncm(n, regras, por_item=None):
+def _aplicar_ncm(n, regras, por_item=None, por_prod=None):
     """v3.0.63: rateia o total da NF-e pelos itens e leva cada item à conta do seu NCM (prefixo mais longo). O que não
     tem regra de NCM fica com a conta do fornecedor (n['debito_resto']). Se os itens não fecham com a nota (> 1%),
     a classificação por NCM não é usada (nada é presumido).
@@ -498,7 +500,8 @@ def _aplicar_ncm(n, regras, por_item=None):
     imobilizado segue a conta do equipamento (CPC 04, item 4), as demais vão para a conta do grupo Software; (4) NCM."""
     itens = n.get('itens') or []
     por_item = por_item or {}
-    if not itens or not (regras or por_item) or n['total'] <= 0:
+    por_prod = por_prod or {}
+    if not itens or not (regras or por_item or por_prod) or n['total'] <= 0:
         return
     vals = [i['valor'] for i in itens]
     soma = sum(vals, Z)
@@ -531,6 +534,9 @@ def _aplicar_ncm(n, regras, por_item=None):
         _p, _r = conta_imob(i)                        # v3.0.72: bem durável acima de R$ 1.200 a unidade
         if _r:
             pref, rg = _p, _r
+        lembrada = por_prod.get((n.get('fornecedor_cod'), NAT.chave_produto(i.get('produto'))))
+        if lembrada:                                  # v3.0.72.5: conta que o operador já escolheu para este produto do fornecedor
+            pref, rg = 'PROD', {'debito': lembrada}
         manual = por_item.get(str(i.get('n')))
         if manual:
             pref, rg = 'ITEM', {'debito': manual}
@@ -695,8 +701,9 @@ def _estado(db, cid):
     notas = [n for n in todas if not n.get('ignorada')]
     ncm = regras_ncm(db, cid)
     pit = contas_por_item(db, cid)
+    ppr = {(f, p): d for f, p, d in db.execute('SELECT fornecedor,produto,debito FROM notas_xml_produto_v3725 WHERE company_id=?', (cid,))}
     for n in notas:
-        _aplicar_ncm(n, ncm, pit.get(n['chave']))
+        _aplicar_ncm(n, ncm, pit.get(n['chave']), ppr)
     _estado.ignoradas = [n for n in todas if n.get('ignorada')]
     _, _, regras, exc, imp, exp, _ = _fake_estado(db, cid)
     usa = _cfg_data(imp)
@@ -953,9 +960,20 @@ async def rota_item(company_id: str, req: Request):
         raise HTTPException(422, 'Informe a nota e o item')
     with _db() as db:
         _tabelas(db)
-        if not db.execute('SELECT 1 FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, ch)).fetchone():
+        row = db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, ch)).fetchone()
+        if not row:
             raise HTTPException(404, 'Nota não encontrada')
         deb = MV._conta_ok(db, cid, o.get('debito')) if str(o.get('debito') or '').strip() else ''
+        if o.get('sempre'):        # v3.0.72.5: vale para este produto deste fornecedor nas próximas notas (vazio esquece)
+            nota = json.loads(row[0])
+            prod = next((NAT.chave_produto(i.get('produto')) for i in nota.get('itens') or [] if str(i.get('n')) == it), '')
+            if prod and deb:
+                db.execute('INSERT OR REPLACE INTO notas_xml_produto_v3725 VALUES (?,?,?,?,?)',
+                           (cid, nota.get('fornecedor_cod'), prod, deb, datetime.now(timezone.utc).isoformat(timespec='seconds')))
+            elif prod:
+                db.execute('DELETE FROM notas_xml_produto_v3725 WHERE company_id=? AND fornecedor=? AND produto=?', (cid, nota.get('fornecedor_cod'), prod))
+            db.execute('DELETE FROM notas_xml_item_v3723 WHERE company_id=? AND chave=? AND item=?', (cid, ch, it))
+            return {'saved': True, 'chave': ch, 'item': it, 'debito': deb, 'sempre': True}
         if deb:
             db.execute('INSERT OR REPLACE INTO notas_xml_item_v3723 VALUES (?,?,?,?,?)',
                        (cid, ch, it, deb, datetime.now(timezone.utc).isoformat(timespec='seconds')))
@@ -982,7 +1000,8 @@ def _itens_json_base(n):
              'quantidade': _qtd(i['quantidade']),
              'unidade': i['unidade'], 'unitario': MV._br(i['unitario']), 'valor': MV._br(i.get('parte', i['valor'])),
              'conta': i.get('conta', ''), 'regra_ncm': i.get('regra_ncm', ''), 'imobilizado': NAT.possivel_imobilizado(i),
-             'software': NAT.eh_software(i), 'oem': NAT.eh_oem(i)}
+             'software': NAT.eh_software(i), 'oem': NAT.eh_oem(i),
+             'consumo_peca': NAT.eh_consumo_ou_peca(i) and _dig(i['ncm'])[:2] in NAT._CAPITULOS_ATIVO and i['unitario'] > NAT.LIMITE_IMOBILIZADO}
             for i in n.get('itens') or []]
 
 

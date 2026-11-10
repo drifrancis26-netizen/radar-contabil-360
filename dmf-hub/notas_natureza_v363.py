@@ -97,7 +97,7 @@ _RE_OEM = re.compile(r'\bOEM\b|\bCOA\b')
 _CAP_HARDWARE = {'84', '85', '87', '90', '94'}
 
 
-def _sem_acento(t):
+def _sa(t):
     import unicodedata
     return ''.join(c for c in unicodedata.normalize('NFD', str(t or '').upper()) if not unicodedata.combining(c))
 
@@ -108,11 +108,11 @@ def eh_software(item):
     ncm = ''.join(c for c in str(item.get('ncm') or '') if c.isdigit())
     if ncm[:2] in _CAP_HARDWARE and ncm[:4] != '8523':
         return False
-    return bool(_RE_SOFT.search(_sem_acento(item.get('produto'))))
+    return bool(_RE_SOFT.search(_sa(item.get('produto'))))
 
 
 def eh_oem(item):
-    return eh_software(item) and bool(_RE_OEM.search(_sem_acento(item.get('produto'))))
+    return eh_software(item) and bool(_RE_OEM.search(_sa(item.get('produto'))))
 
 _CAPITULO = {'30': 'medicamentos', '84': 'máquinas e equipamentos', '85': 'máquinas e aparelhos elétricos', '87': 'veículos',
              '90': 'instrumentos e aparelhos (médicos, ópticos, de medida)', '94': 'móveis e mobiliário médico'}
@@ -186,11 +186,28 @@ def operacao(itens):
     return {'tipo': t, 'cfops': cfops, 'texto': ' · '.join(nome_cfop(c) for c in cfops)}
 
 
+_RE_CONSUMO = re.compile(r'ESPONJA|\bRESERV|REFIL|DESCARTAV|CURATIVO|\bKIT\b|\bCABO|FILTRO|ELETRODO|CATETER|\bSONDA|LAMINA|'
+                         r'BATERIA|TONER|CARTUCHO|\bPECA|\bPLACA\b|REPOSICAO|\bCANULA|CIRCUITO|\bSENSOR')
+
+
+def eh_consumo_ou_peca(item):
+    """Descartável, acessório ou peça de reposição pela descrição (esponja de terapia a vácuo, kit de cabos, placa): mesmo
+    caro e com NCM de aparelho, é estoque/consumo ou manutenção (CPC 27, itens 7 e 8), não imobilizado."""
+    return bool(_RE_CONSUMO.search(_sa(item.get('produto'))))
+
+
+def chave_produto(texto):
+    """Descrição do produto normalizada (sem acento, espaços simples) para lembrar a conta escolhida."""
+    return ' '.join(_sa(texto).split())[:120]
+
+
 def possivel_imobilizado(item):
     """Item de capítulo de bens duráveis (máquinas, aparelhos, veículos, instrumentos, móveis) com valor unitário acima de
     R$ 1.200: sugere conferir se é imobilizado. Só aviso."""
     ncm = ''.join(c for c in str(item.get('ncm') or '') if c.isdigit())
     unit = item.get('unitario') or Z
+    if eh_consumo_ou_peca(item):       # v3.0.72.5: CPC 27, itens 7 e 8 — descartável e peça de reposição não são ativo
+        return False
     return ncm[:2] in _CAPITULOS_ATIVO and unit > LIMITE_IMOBILIZADO
 
 

@@ -19,3 +19,12 @@
   Veículos e Máquinas (demais 84/85/87/90). Só vale para o item que já é possível imobilizado (acima de R$ 1.200 a
   unidade): a esponja 9018 de R$ 900 continua no estoque. Tipo sem conta usa a conta geral do Imobilizado.
 - A licença OEM segue a conta do computador da mesma nota.
+
+## v3.0.72.5 — Menos cliques e menos falso imobilizado
+
+- Descartável, acessório e peça de reposição (esponja, reservatório, refil, kit, cabo, filtro, placa, bateria…) não são
+  mais "possível imobilizado", mesmo acima de R$ 1.200 e com NCM de aparelho (CPC 27, itens 7 e 8): seguem a regra do
+  NCM/grupo (estoque, consumo, manutenção). A tela marca "consumo ou peça".
+- "só nesta nota" ganhou "Usar também nas próximas notas deste produto deste fornecedor": a conta fica lembrada por
+  fornecedor + descrição do produto e vale acima dos grupos (abaixo só da escolha feita na própria nota).
+- Ordem: só nesta nota > produto lembrado > imobilizado por tipo > licença > NCM > conta do fornecedor.
