@@ -17,3 +17,7 @@
 - Aviso quando o OFX passa do mês (ex.: "JAN26" com 65 movimentos de 01 e 02/02).
 - Caso real: EXT_SANT_PITUBA_JAN26.ofx, 802 movimentos, 120 FITID repetidos. Bateria universal 84/84.
 - Testes: integrated_tests/test_ofx_santander_fitid_v3072_2.py (3) e test_importador_universal_v201.py (ajustado).
+- Transação idêntica no mesmo dia (ex.: dois "PAGAMENTO A FORNECEDORES" de 585,00 em 20/02, mesmo FITID 00010220): o
+  Santander não informa o favorecido, então pagamentos diferentes saem iguais. Aceita só quando o arquivo comprova que o
+  banco usa o FITID como código (FITID repetido em transações diferentes); a linha vem marcada "conferir" e a importação
+  avisa. Em banco com FITID único, transação idêntica continua bloqueada.

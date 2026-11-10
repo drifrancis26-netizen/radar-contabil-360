@@ -13,6 +13,7 @@ from xml.etree import ElementTree as ET
 from typing import Any
 import pdfplumber
 # v2.0.1: o importador universal decide entre "revisão" (pode ser válido, precisa de pessoa) e "bloqueio" (inconsistente)
+from texto_pt import plur
 from importador_universal import RevisaoNecessaria, Bloqueado, ArquivoIlegivel, abrir_erro
 
 MAX_BYTES=15*1024*1024
@@ -522,7 +523,7 @@ def parse_bank_ofx(raw:bytes):
         return m.group(1).strip() if m else ''
     account=tag(txt,'ACCTID');bankid=tag(txt,'BANKID')
     if not account:raise ValueError('OFX sem ACCTID: não é possível vincular a uma conta')
-    rows=[]; seen={}; seen_ident=set(); fitid_rep={}
+    rows=[]; seen={}; seen_ident=set(); fitid_rep={}; identicas=[]; fitid_dif=False
     for chunk in re.findall(r'<STMTTRN>\s*(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|(?=</BANKTRANLIST>))',txt,re.I|re.S):
         dt,amount,fitid=tag(chunk,'DTPOSTED'),_amt(tag(chunk,'TRNAMT')),tag(chunk,'FITID')
         if not re.fullmatch(r'\d{8}(?:\d{6})?.*',dt):raise Bloqueado('Data OFX inválida')
@@ -533,7 +534,9 @@ def parse_bank_ofx(raw:bytes):
         #   duplicado de verdade. Transações diferentes com o mesmo FITID e o mesmo CHECKNUM recebem referência própria
         #   (FITID#2, #3…); FITID igual com CHECKNUM diferente continua bloqueado (identificação conflitante).
         ident=(dt[:8],amount,tag(chunk,'MEMO') or tag(chunk,'NAME'),tag(chunk,'CHECKNUM'),tag(chunk,'TRNTYPE'))
-        if ident in seen_ident:raise Bloqueado(f'Transação repetida dentro do OFX (FITID {fitid}, {dt[:8]}, {tag(chunk,"TRNAMT")}): o arquivo parece duplicado. Baixe o extrato de novo ou confira com o banco.','arquivo')
+        repetida=ident in seen_ident
+        if repetida:identicas.append((fitid,dt[:8],tag(chunk,'TRNAMT'),ident[2]))
+        elif fitid in seen:fitid_dif=True        # o banco usa o FITID como código do tipo, não como identificador único
         seen_ident.add(ident)
         ref=fitid; chk=tag(chunk,'CHECKNUM')
         if fitid in seen:
@@ -548,8 +551,14 @@ def parse_bank_ofx(raw:bytes):
         val=dec(amount)
         rows.append({'data':d,'descricao':tag(chunk,'MEMO') or tag(chunk,'NAME') or tag(chunk,'TRNTYPE'),
           'valor':br(val),'referencia':ref,'fitid':fitid,'natureza':'C' if val>=0 else 'D','conta_bancaria':account,
-          'bank_id_ofx':bankid,'estorno':'NAO','pagina':0})
+          'bank_id_ofx':bankid,'estorno':'NAO','pagina':0,**({'conferir':'Transação igual a outra do mesmo dia no OFX (o Santander não diz o favorecido): confira no extrato'} if repetida else {})})
     if not rows:raise ValueError('Nenhum movimento OFX reconhecido')
+    # v3.0.72.2: transação idêntica (mesma data, valor, histórico e FITID) só é aceita quando o banco comprovadamente usa
+    #   o FITID como código do tipo (Santander: "PAGAMENTO A FORNECEDORES 3670..." de 585,00 para dois fornecedores no
+    #   mesmo dia). Em banco com FITID único, continua bloqueada: o arquivo parece duplicado.
+    if identicas and not fitid_dif:
+        f0=identicas[0]
+        raise Bloqueado(f'Transação repetida dentro do OFX (FITID {f0[0]}, {f0[1]}, {f0[2]}): o arquivo parece duplicado. Baixe o extrato de novo ou confira com o banco.','arquivo')
     # v1.9: saldo final informado pelo banco (LEDGERBAL), para conferir com o Balancete
     saldo_final=None
     lb=re.search(r'<LEDGERBAL>(.*?)(?:</LEDGERBAL>|(?=<AVAILBAL>)|(?=</STMTRS>))',txt,re.I|re.S)
@@ -562,7 +571,7 @@ def parse_bank_ofx(raw:bytes):
             try:saldo_final={'data':datetime.strptime(asof[:8],'%Y%m%d').strftime('%Y-%m-%d'),'valor':br(dec(amt))}
             except ValueError:saldo_final=None
     return {'kind':'bank','rows':rows,'metadata':{'saldo_final':saldo_final,'bank':'OFX','account':account,'bank_id_ofx':bankid,'compe':bankid,'cnpj':tag(txt,'TAXID'),'company_detected':tag(txt,'ORGNAME'),'branch':tag(txt,'BRANCHID'),'count':len(rows),
-            'start':min(r['data'] for r in rows),'end':max(r['data'] for r in rows),'warnings':['OFX: conferir a conta e natureza das transações; sinais seguem TRNAMT.']+_aviso_meses(rows)+([f'O banco repetiu o FITID em {sum(v-1 for v in fitid_rep.values())} transações diferentes (comum no Santander): cada uma foi importada com referência própria.'] if fitid_rep else [])}}
+            'start':min(r['data'] for r in rows),'end':max(r['data'] for r in rows),'warnings':['OFX: conferir a conta e natureza das transações; sinais seguem TRNAMT.']+_aviso_meses(rows)+([f'{plur(len(identicas),"transação igual","transações iguais")} a outra do mesmo dia (mesmo valor e histórico, ex.: {identicas[0][1][6:]}/{identicas[0][1][4:6]} {identicas[0][2]} {identicas[0][3][:40]}). O Santander não informa o favorecido: confira no extrato se foram mesmo pagamentos separados.'] if identicas else [])+([f'O banco repetiu o FITID em {sum(v-1 for v in fitid_rep.values())} transações diferentes (comum no Santander): cada uma foi importada com referência própria.'] if fitid_rep else [])}}
 
 def _process_sem_cache(raw,filename,kind):
     if len(raw)>MAX_BYTES:raise ValueError('Arquivo ultrapassa 15 MB')

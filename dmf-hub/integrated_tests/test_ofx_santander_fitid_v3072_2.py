@@ -33,3 +33,13 @@ def test_fitid_igual_com_documento_diferente_continua_bloqueado():
     raw = raw.replace(b'<CHECKNUM>B00001\n<MEMO>SISPAG', b'<CHECKNUM>FOLHA09\n<MEMO>SISPAG')
     with pytest.raises(H.Bloqueado, match='FITID duplicado'):
         H.parse_bank_ofx(raw)
+
+
+def test_santander_dois_pagamentos_iguais_no_mesmo_dia_sao_lidos_com_aviso():
+    raw = _ofx([('20260220', '2785,85', '00027987', 'GETNET-VISA'), ('20260220', '295,86', '00027987', 'GETNET-ELO'),
+                ('20260220', '-585,00', '00010220', 'PAGAMENTO A FORNECEDORES 3670.4904634705'),
+                ('20260220', '-585,00', '00010220', 'PAGAMENTO A FORNECEDORES 3670.4904634705')])
+    r = H.parse_bank_ofx(raw)
+    assert len(r['rows']) == 4 and len({x['referencia'] for x in r['rows']}) == 4
+    assert r['rows'][3].get('conferir') and not r['rows'][2].get('conferir')
+    assert any('a outra do mesmo dia' in w for w in r['metadata']['warnings'])
