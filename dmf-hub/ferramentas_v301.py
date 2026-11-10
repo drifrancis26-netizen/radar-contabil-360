@@ -24,6 +24,7 @@ FERRAMENTAS = [
     ('radar', 'Radar 360', ('/radar',), (r'^/api/v12/company/[^/]+/radar',)),
     ('razao', 'Razão', ('/razao',), (r'^/api/v14/company/[^/]+/(razao|contas-balancete)',)),
     ('demonstrativos', 'Demonstrativos', ('/demonstrativos',), (r'^/api/v13/company/[^/]+/(balanco|dre)',)),
+    ('controladoria', 'Controladoria', ('/controladoria',), (r'^/api/v22/company/[^/]+/controladoria',)),
     ('provisao', 'Provisões do SPED Fiscal', ('/provisao',), (r'^/api/v22/company/[^/]+/sped-provisao',)),
     ('apuracao', 'Apuração IRPJ e CSLL', ('/apuracao',), (r'^/api/v20/company/[^/]+/apuracao',)),
     ('fiscal', 'Fiscal × Contábil', ('/fiscal', '/fiscal-antigo'), (r'^/api/v20/company/[^/]+/fiscal/',)),

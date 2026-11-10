@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controladoria · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/controladoria.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="controladoria"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Controladoria</h1>
+    <div class="ct-periodo" id="periodo" hidden>
+      <label>De <select id="pDe" aria-label="Mês inicial"></select></label>
+      <label>até <select id="pAte" aria-label="Mês final"></select></label>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="btnAtualizar">Atualizar</button>
+    </div>
+  </header>
+  <nav class="ct-tabs" id="tabs" aria-label="Visões da controladoria">
+    <button type="button" data-tab="painel">Painel</button>
+    <button type="button" data-tab="explorar">Explorar</button>
+    <button type="button" data-tab="balancete">Balancete gerencial</button>
+    <button type="button" data-tab="fontes">Fontes</button>
+  </nav>
+  <main class="ct-main" id="main" aria-live="polite"><p class="muted">Juntando o que já está importado…</p></main>
+</div>
+<dialog id="dlgDet" class="ct-dlg" aria-labelledby="detTit">
+  <form method="dialog">
+    <header><h2 id="detTit">Composição</h2><button class="ct-x" value="cancel" aria-label="Fechar">×</button></header>
+    <div id="detSub" class="muted small"></div>
+    <div id="detCorpo" class="ct-det-corpo"></div>
+    <footer><span id="detTot" class="muted small"></span><button type="button" class="btn ghost" id="detCsv">Baixar CSV</button><button class="btn primary" value="cancel">Fechar</button></footer>
+  </form>
+</dialog>
+<div class="ct-pop" id="pop" hidden></div>
+<div class="ct-tip" id="tip" role="tooltip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/controladoria.js"></script>
+</body>
+</html>

@@ -1,0 +1,439 @@
+/* Saldovera — Controladoria (v3.0.70). Lê os "fatos" gerenciais do servidor (centavos inteiros) e cruza tudo no navegador:
+   Painel (indicadores e variações), Explorar (tabela móvel: arraste os campos), Balancete gerencial e Fontes. Só leitura. */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id), enc = encodeURIComponent;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const S = { cid: (window.DMF || {}).cid || new URLSearchParams(location.search).get('c') || '', csrf: '', F: {}, meses: [], mes: '', tab: 'painel',
+              visoes: [], pv: null, abertos: new Set(), bal: null, fontes: null };
+  const IX = { mes: 0, data: 1, centro: 2, pessoa: 3, categoria: 4, tipo: 5, natureza: 6, conta: 7, doc: 8, detalhe: 9, valor: 10 };
+  const FIXOS = { mes: 'Mês', data: 'Dia', doc: 'Documento', conta: 'Conta contábil' };
+  const CUSTO = 'Entra no custo';
+  const NF = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = c => (c < 0 ? '−' : '') + NF.format(Math.abs(c) / 100);
+  const curto = c => { const a = Math.abs(c) / 100, s = c < 0 ? '−' : ''; return a >= 1e6 ? s + (a / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mi' : a >= 1e4 ? s + (a / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : s + NF.format(a); };
+  const MESES = ['', 'jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const nomeMes = m => /^\d{4}-\d{2}$/.test(m) ? `${MESES[+m.slice(5)]}/${m.slice(2, 4)}` : m;
+  const dataBr = d => /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d;
+  const rot = (dim, v) => dim === 'mes' ? nomeMes(v) : dim === 'data' ? dataBr(v) : (v || '(sem informação)');
+  const A = () => '/api/v22/company/' + enc(S.cid) + '/controladoria';
+  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; t.onclick = () => { t.hidden = true; }; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3600); };
+
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    if (opts.method && opts.method !== 'GET') headers['x-dmf-csrf'] = S.csrf;
+    if (opts.json !== undefined) { headers['content-type'] = 'application/json'; opts = { ...opts, body: JSON.stringify(opts.json) }; }
+    const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
+    if ((r.status === 401 || r.status === 403) && !opts._rep) {
+      try { S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(x => x.json())).csrf; } catch (_) {}
+      return api(path, { ...opts, _rep: true });
+    }
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir a operação');
+    return b;
+  }
+
+  /* ---------- dados ---------- */
+  const val = (f, row, dim) => S.F[f].dic[row[IX[dim]]];
+  const dimsDe = f => { const d = S.F[f].dims; return ['mes', ...Object.keys(d), ...(f === 'compras' || f === 'contabil' ? ['conta'] : []), 'doc', 'data'].filter((x, i, a) => a.indexOf(x) === i); };
+  const rotDim = (f, d) => FIXOS[d] || (S.F[f].dims[d]) || d;
+  const temFonte = f => S.F[f] && S.F[f].rows.length;
+  function soma(f, filtro, dim) {              // Map chave -> centavos
+    const m = new Map(); if (!temFonte(f)) return m;
+    for (const r of S.F[f].rows) { if (filtro && !filtro(r)) continue; const k = dim ? val(f, r, dim) : ''; m.set(k, (m.get(k) || 0) + r[IX.valor]); }
+    return m;
+  }
+
+  async function carregar() {
+    $('main').innerHTML = '<p class="muted">Juntando o que já está importado…</p>';
+    const de = $('pDe').value, ate = $('pAte').value;
+    const d = await api(A() + '/fatos' + (de || ate ? `?de=${enc(de)}&ate=${enc(ate)}` : ''));
+    S.F = d.fontes; S.pend = d.pendentes_contabil;
+    S.meses = [...new Set(Object.values(S.F).flatMap(x => x.meses))].sort();
+    if (!S.mes || !S.meses.includes(S.mes)) S.mes = S.meses[S.meses.length - 1] || '';
+    S.bal = null;
+  }
+  async function periodoInicial() {
+    const f = await api(A() + '/fontes'); S.fontes = f;
+    const ms = f.meses, opts = ms.map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
+    $('pDe').innerHTML = opts; $('pAte').innerHTML = opts;
+    if (ms.length) { $('pDe').value = ms[Math.max(0, ms.length - 12)]; $('pAte').value = ms[ms.length - 1]; $('periodo').hidden = false; }
+  }
+
+  /* ---------- composição (diálogo de detalhe) ---------- */
+  function detalhe(titulo, sub, f, rows) {
+    const d = S.F[f].dims, cols = ['data', 'centro', 'pessoa', 'categoria', 'tipo', 'natureza', 'doc', 'detalhe'].filter(c => rows.some(r => val(f, r, c)));
+    const ord = [...rows].sort((a, b) => Math.abs(b[IX.valor]) - Math.abs(a[IX.valor]));
+    const tot = rows.reduce((s, r) => s + r[IX.valor], 0), LIM = 400;
+    $('detTit').textContent = titulo; $('detSub').textContent = sub || '';
+    $('detCorpo').innerHTML = `<table class="ct-t ct-det"><thead><tr>${cols.map(c => `<th>${esc(rotDim(f, c) === c ? (c === 'detalhe' ? 'Detalhe' : c) : rotDim(f, c))}</th>`).join('')}<th class="v">Valor</th></tr></thead>
+      <tbody>${ord.slice(0, LIM).map(r => `<tr>${cols.map(c => `<td${c === 'detalhe' || c === 'natureza' ? ' class="small"' : ''}>${esc(c === 'data' ? dataBr(val(f, r, c)) : val(f, r, c))}</td>`).join('')}<td class="v num${r[IX.valor] < 0 ? ' neg' : ''}">${money(r[IX.valor])}</td></tr>`).join('')}</tbody></table>`;
+    $('detTot').textContent = `${rows.length.toLocaleString('pt-BR')} linha${rows.length === 1 ? '' : 's'} · total ${money(tot)}` + (rows.length > LIM ? ` · mostrando as ${LIM} maiores (o CSV traz todas)` : '');
+    $('detCsv').onclick = () => baixar(titulo.replace(/[^\w À-ÿ-]+/g, ' ').trim().slice(0, 60) + '.csv',
+      [[...cols.map(c => rotDim(f, c)), 'Valor'], ...ord.map(r => [...cols.map(c => val(f, r, c)), (r[IX.valor] / 100).toFixed(2).replace('.', ',')])]);
+    $('dlgDet').showModal();
+  }
+  function baixar(nome, linhas) {
+    const csv = '﻿' + linhas.map(l => l.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ---------- variação ---------- */
+  function delta(atual, antes, inverso) {       // inverso: subir é ruim (gasto)
+    if (antes == null) return '<span class="ct-dl nd">sem mês anterior</span>';
+    const d = atual - antes; if (!d) return '<span class="ct-dl nd">= igual</span>';
+    const pct = antes ? Math.abs(d / antes * 100) : null, sobe = d > 0;
+    return `<span class="ct-dl ${sobe === !!inverso ? 'ruim' : 'bom'}" title="mês anterior: ${money(antes)}">${sobe ? '▲' : '▼'} ${curto(Math.abs(d))}${pct != null ? ` (${pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)` : ''}</span>`;
+  }
+  function spark(serie, mesAtual) {             // colunas finas, uma cor; o mês em foco fica cheio
+    const max = Math.max(1, ...serie.map(([, v]) => Math.abs(v))), w = 9, g = 3, H = 34;
+    return `<svg class="ct-spark" width="${serie.length * (w + g)}" height="${H}" role="img" aria-label="Evolução mensal">${serie.map(([m, v], i) => {
+      const h = Math.max(2, Math.round(Math.abs(v) / max * (H - 2)));
+      return `<rect x="${i * (w + g)}" y="${H - h}" width="${w}" height="${h}" rx="2" class="${m === mesAtual ? 'on' : ''}"><title>${nomeMes(m)}: ${money(v)}</title></rect>`;
+    }).join('')}</svg>`;
+  }
+
+  /* ---------- Painel ---------- */
+  const KPIS = [
+    ['folha', 'Custo da folha', 'proventos + FGTS', m => soma('folha', r => val('folha', r, 'detalhe') === CUSTO && val('folha', r, 'mes') === m).get('') || 0, true, 'folha_cc'],
+    ['compras', 'Compras e serviços', 'notas provisionadas (MV + XML)', m => (soma('compras', r => val('compras', r, 'mes') === m).get('') || 0) + (soma('notas_xml', r => val('notas_xml', r, 'mes') === m).get('') || 0), true, 'compras_setor'],
+    ['financeiro', 'Pago no financeiro', 'saídas do relatório financeiro', m => -(soma('financeiro', r => r[IX.valor] < 0 && val('financeiro', r, 'mes') === m).get('') || 0), true, 'fin_fav'],
+    ['extratos', 'Saídas nos bancos', 'débitos dos extratos', m => -(soma('extratos', r => r[IX.valor] < 0 && val('extratos', r, 'mes') === m).get('') || 0), true, 'ext_hist'],
+    ['extratos', 'Entradas nos bancos', 'créditos dos extratos', m => soma('extratos', r => r[IX.valor] > 0 && val('extratos', r, 'mes') === m).get('') || 0, false, 'ext_ent'],
+  ];
+  const temMes = (f, m) => temFonte(f) && S.F[f].meses.includes(m);
+  const fontesDoKpi = k => k === 'compras' ? ['compras', 'notas_xml'] : [k];
+  function barras(titulo, sub, f, filtro, dim, preset, abs) {
+    const m = soma(f, filtro, dim); if (!m.size) return '';
+    let itens = [...m].map(([k, v]) => [k, abs ? Math.abs(v) : v]).filter(([, v]) => v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    const total = itens.reduce((s, [, v]) => s + v, 0), TOP = 8, resto = itens.slice(TOP);
+    const max = Math.max(1, ...itens.map(([, v]) => Math.abs(v)));
+    const lin = ([k, v], outros) => `<li ${outros ? '' : `data-bar="${esc(k)}"`} tabindex="${outros ? -1 : 0}" title="${esc(rot(dim, k))}: ${money(v)}${total ? ` · ${(v / total * 100).toFixed(1).replace('.', ',')}% do total` : ''}">
+        <span class="b-n">${esc(outros ? `Outros (${resto.length})` : rot(dim, k))}</span><span class="b-t"><i style="width:${Math.max(1, Math.abs(v) / max * 100)}%"${outros ? ' class="o"' : ''}></i></span><span class="b-v num">${curto(v)}</span><span class="b-p num">${total ? (v / total * 100).toFixed(0) + '%' : ''}</span></li>`;
+    return `<section class="ct-card" data-f="${f}" data-dim="${dim}"><header><div><h3>${esc(titulo)}</h3><small>${esc(sub)} · total ${money(total)}</small></div>${preset ? `<button type="button" class="btn link" data-preset="${preset}">Explorar →</button>` : ''}</header>
+      <ul class="ct-bars">${itens.slice(0, TOP).map(x => lin(x)).join('')}${resto.length ? lin(['', resto.reduce((s, [, v]) => s + v, 0)], true) : ''}</ul></section>`;
+  }
+  function painel() {
+    if (!S.meses.length) return vazio();
+    const m = S.mes, i = S.meses.indexOf(m), ant = i > 0 ? S.meses[i - 1] : null, noMes = f => r => val(f, r, 'mes') === m;
+    const cards = KPIS.map(([f, nome, sub, fn, inv, preset]) => {
+      const tem = fontesDoKpi(f).some(x => temMes(x, m)); if (!fontesDoKpi(f).some(temFonte)) return '';
+      const v = fn(m), va = ant && fontesDoKpi(f).some(x => temMes(x, ant)) ? fn(ant) : null;
+      return `<article class="ct-kpi${tem ? '' : ' sem'}"><small>${esc(nome)}</small><b class="num">${tem ? money(v) : '—'}</b>
+        <div class="k-l">${tem ? delta(v, va, inv) : '<span class="ct-dl nd">sem dados em ' + nomeMes(m) + '</span>'}${spark(S.meses.map(x => [x, fn(x)]), m)}</div>
+        <footer><span>${esc(sub)}</span><button type="button" class="btn link" data-preset="${preset}">Abrir</button></footer></article>`;
+    }).join('');
+    const evol = `<section class="ct-card wide"><header><div><h3>Evolução mensal</h3><small>os mesmos indicadores, mês a mês; a última coluna compara ${nomeMes(m)} com o mês anterior</small></div></header>
+      <div class="ct-scroll"><table class="ct-t"><thead><tr><th>Indicador</th>${S.meses.map(x => `<th class="v${x === m ? ' foco' : ''}">${nomeMes(x)}</th>`).join('')}<th class="v">Variação</th></tr></thead><tbody>
+      ${KPIS.filter(([f]) => fontesDoKpi(f).some(temFonte)).map(([f, nome, , fn, inv]) => `<tr><th>${esc(nome)}</th>${S.meses.map(x => `<td class="v num${x === m ? ' foco' : ''}">${fontesDoKpi(f).some(y => temMes(y, x)) ? money(fn(x)) : '—'}</td>`).join('')}<td class="v">${ant && fontesDoKpi(f).some(y => temMes(y, m)) && fontesDoKpi(f).some(y => temMes(y, ant)) ? delta(fn(m), fn(ant), inv) : ''}</td></tr>`).join('')}
+      </tbody></table></div></section>`;
+    const blocos = [
+      barras('Folha por centro de custo', `custo de ${nomeMes(m)}`, 'folha', r => noMes('folha')(r) && val('folha', r, 'detalhe') === CUSTO, 'centro', 'folha_cc'),
+      barras('Custo da folha por natureza', `salários, adicionais, férias, rescisões e FGTS de ${nomeMes(m)}`, 'folha', r => noMes('folha')(r) && val('folha', r, 'detalhe') === CUSTO, 'natureza', 'folha_nat'),
+      barras('Compras e serviços por setor', `notas do MV de ${nomeMes(m)}`, 'compras', noMes('compras'), 'centro', 'compras_setor'),
+      barras('Compras por conta / estoque do MV', `para onde o MV mandou em ${nomeMes(m)}`, 'compras', noMes('compras'), 'categoria', 'compras_conta'),
+      barras('Maiores fornecedores', `notas do MV de ${nomeMes(m)}`, 'compras', noMes('compras'), 'pessoa', 'compras_forn'),
+      barras('Serviços e notas dos XML', `por fornecedor em ${nomeMes(m)}`, 'notas_xml', noMes('notas_xml'), 'pessoa', 'xml_forn'),
+      barras('Pagamentos por favorecido', `saídas do financeiro em ${nomeMes(m)}`, 'financeiro', r => noMes('financeiro')(r) && r[IX.valor] < 0, 'pessoa', 'fin_fav', true),
+      barras('Saídas dos bancos por histórico', `extratos de ${nomeMes(m)}`, 'extratos', r => noMes('extratos')(r) && r[IX.valor] < 0, 'categoria', 'ext_hist', true),
+    ].join('');
+    return `<div class="ct-barra"><label>Mês em foco <select id="mesFoco">${S.meses.map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${nomeMes(x)}</option>`).join('')}</select></label>
+        <span class="muted small">${ant ? `Variações contra ${nomeMes(ant)}.` : 'Importe mais de um mês para ver variações.'} Clique numa barra para ver a composição.</span></div>
+      <div class="ct-kpis">${cards}</div><div class="ct-grid">${evol}${blocos}</div>`;
+  }
+  const vazio = () => `<div class="ct-vazio"><h2>Ainda não há dados para a controladoria</h2><p>A controladoria usa o que já está importado nesta empresa: notas do MV e dos XML (Provisões), relatório financeiro e extratos (Conciliação), e a folha por centro de custo, que entra pela aba <b>Fontes</b>.</p><button type="button" class="btn primary" data-ir="fontes">Ir para Fontes</button></div>`;
+
+  /* ---------- Explorar: tabela móvel ---------- */
+  const PRESETS = {
+    folha_cc: ['Folha: custo por centro de custo', { fonte: 'folha', linhas: ['centro', 'pessoa'], coluna: 'mes', filtros: { detalhe: [CUSTO] } }],
+    folha_nat: ['Folha: natureza × centro de custo', { fonte: 'folha', linhas: ['natureza', 'categoria'], coluna: 'centro', filtros: { detalhe: [CUSTO] } }],
+    folha_emp: ['Folha: por empregado e rubrica', { fonte: 'folha', linhas: ['pessoa', 'categoria'], coluna: 'tipo', filtros: {} }],
+    compras_setor: ['Compras: setor × conta do MV', { fonte: 'compras', linhas: ['centro', 'categoria', 'pessoa'], coluna: 'mes', filtros: {} }],
+    compras_conta: ['Compras: conta do MV × fornecedor', { fonte: 'compras', linhas: ['categoria', 'pessoa'], coluna: 'mes', filtros: {} }],
+    compras_forn: ['Compras: maiores fornecedores', { fonte: 'compras', linhas: ['pessoa', 'doc'], coluna: 'mes', filtros: {} }],
+    xml_forn: ['XML: fornecedor × serviço', { fonte: 'notas_xml', linhas: ['pessoa', 'categoria'], coluna: 'mes', filtros: {} }],
+    fin_fav: ['Financeiro: pago por favorecido', { fonte: 'financeiro', linhas: ['pessoa', 'categoria'], coluna: 'mes', filtros: { tipo: ['Saída'] } }],
+    ext_hist: ['Extratos: saídas por histórico', { fonte: 'extratos', linhas: ['categoria', 'centro'], coluna: 'mes', filtros: { tipo: ['Saída'] } }],
+    ext_ent: ['Extratos: entradas por histórico', { fonte: 'extratos', linhas: ['categoria', 'centro'], coluna: 'mes', filtros: { tipo: ['Entrada'] } }],
+    cont_grupo: ['Contábil: grupo › conta (débito − crédito)', { fonte: 'contabil', linhas: ['natureza', 'categoria'], coluna: 'mes', filtros: {} }],
+    cont_cc: ['Contábil: centro de custo × conta', { fonte: 'contabil', linhas: ['centro', 'categoria'], coluna: 'mes', filtros: { tipo: ['Débito'] } }],
+  };
+  const padrao = c => ({ fonte: 'folha', linhas: [], coluna: 'mes', medida: 'soma', filtros: {}, busca: '', pct: false, vari: true, ordem: null, ...JSON.parse(JSON.stringify(c || {})) });
+  const chavePv = () => 'sv.ctrl.pv.' + S.cid;
+  function abrirPreset(k) { S.pv = padrao(PRESETS[k][1]); S.pv.nome = PRESETS[k][0]; if (!temFonte(S.pv.fonte)) { const f = Object.keys(S.F).find(temFonte); if (f) S.pv = padrao({ fonte: f, linhas: [dimsDe(f)[1]] }); } S.abertos = new Set(); ir('explorar'); }
+  const guardarPv = () => { try { localStorage.setItem(chavePv(), JSON.stringify(S.pv)); } catch (_) {} };
+  function pvInicial() {
+    try { const g = JSON.parse(localStorage.getItem(chavePv()) || 'null'); if (g && temFonte(g.fonte)) return padrao(g); } catch (_) {}
+    const f = ['folha', 'compras', 'notas_xml', 'financeiro', 'extratos', 'contabil'].find(temFonte);
+    const k = Object.keys(PRESETS).find(x => PRESETS[x][1].fonte === f);
+    return padrao(k ? PRESETS[k][1] : { fonte: f || 'folha' });
+  }
+  function linhasFiltradas(pv, semDim) {
+    const f = pv.fonte, fs = Object.entries(pv.filtros || {}).filter(([d, vs]) => d !== semDim && vs && vs.length).map(([d, vs]) => [IX[d], new Set(vs.map(v => S.F[f].dic.indexOf(v)))]);
+    const q = (pv.busca || '').trim().toLowerCase(), dic = S.F[f].dic;
+    return S.F[f].rows.filter(r => fs.every(([i, set]) => set.has(r[i])) && (!q || [2, 3, 4, 6, 8, 9].some(i => (dic[r[i]] || '').toLowerCase().includes(q))));
+  }
+  function cubo(pv) {
+    const f = pv.fonte, rows = linhasFiltradas(pv), col = pv.coluna, niveis = pv.linhas;
+    const raiz = { k: '', kids: new Map(), c: new Map(), s: 0, n: 0 }, colTot = new Map();
+    for (const r of rows) {
+      const ck = col ? val(f, r, col) : '', v = r[IX.valor];
+      colTot.set(ck, (colTot.get(ck) || 0) + v);
+      let no = raiz;
+      for (let i = 0; i <= niveis.length; i++) {
+        no.s += v; no.n++;
+        const c = no.c.get(ck) || [0, 0]; c[0] += v; c[1]++; no.c.set(ck, c);
+        if (i === niveis.length) break;
+        const k = val(f, r, niveis[i]); let fi = no.kids.get(k);
+        if (!fi) { fi = { k, kids: new Map(), c: new Map(), s: 0, n: 0 }; no.kids.set(k, fi); }
+        no = fi;
+      }
+    }
+    let cols = [...colTot.keys()];
+    if (col === 'mes' || col === 'data') cols.sort(); else cols.sort((a, b) => Math.abs(colTot.get(b)) - Math.abs(colTot.get(a)));
+    const LIM = 14; let outros = null;
+    if (col && cols.length > LIM && col !== 'mes') { outros = new Set(cols.slice(LIM)); cols = cols.slice(0, LIM); }
+    return { raiz, cols, outros, rows };
+  }
+  const med = (pv, c) => !c ? 0 : pv.medida === 'qtd' ? c[1] : pv.medida === 'media' ? (c[1] ? Math.round(c[0] / c[1]) : 0) : c[0];
+  const fmt = (pv, v) => pv.medida === 'qtd' ? v.toLocaleString('pt-BR') : money(v);
+  function celOutros(no, outros) { let s = 0, n = 0; for (const k of outros) { const c = no.c.get(k); if (c) { s += c[0]; n += c[1]; } } return [s, n]; }
+  function explorar() {
+    if (!Object.keys(S.F).some(temFonte)) return vazio();
+    const pv = S.pv = S.pv || pvInicial(), f = pv.fonte, dims = dimsDe(f);
+    pv.linhas = pv.linhas.filter(d => dims.includes(d)); if (pv.coluna && !dims.includes(pv.coluna)) pv.coluna = '';
+    const livres = dims.filter(d => !pv.linhas.includes(d) && d !== pv.coluna);
+    const chip = (d, zona) => `<span class="ct-chip${(pv.filtros[d] || []).length ? ' filt' : ''}" draggable="true" data-dim="${d}" data-zona="${zona}" title="Arraste para Linhas ou Colunas">
+        <b data-add="${d}">${esc(rotDim(f, d))}</b><button type="button" data-filtro="${d}" title="Filtrar ${esc(rotDim(f, d))}" aria-label="Filtrar ${esc(rotDim(f, d))}">▾${(pv.filtros[d] || []).length ? `<i>${pv.filtros[d].length}</i>` : ''}</button>${zona !== 'livre' ? `<button type="button" data-tira="${d}" aria-label="Tirar ${esc(rotDim(f, d))}">×</button>` : ''}</span>`;
+    const { raiz, cols, outros, rows } = cubo(pv);
+    const colsR = [...cols, ...(outros ? ['\u0000outros'] : [])];
+    const cel = (no, ck) => ck === '\u0000outros' ? celOutros(no, outros) : no.c.get(ck);
+    const totCol = ck => med(pv, cel(raiz, ck)), totGeral = med(pv, [raiz.s, raiz.n]);
+    const ordCol = pv.ordem;
+    const filhos = (no, nivel) => {
+      const dim = pv.linhas[nivel]; let ks = [...no.kids.values()];
+      const chave = n => ordCol && ordCol.col !== '\u0000tot' ? med(pv, cel(n, ordCol.col)) : med(pv, [n.s, n.n]);
+      if (ordCol && ordCol.col === '\u0000rot' || (!ordCol && (dim === 'mes' || dim === 'data'))) ks.sort((a, b) => String(a.k).localeCompare(String(b.k), 'pt-BR', { numeric: true }) * ((ordCol || {}).dir || 1));
+      else ks.sort((a, b) => (Math.abs(chave(b)) - Math.abs(chave(a))) * ((ordCol || {}).dir === 1 ? -1 : 1));
+      return ks;
+    };
+    const linhasHtml = [], achat = [];
+    const desenha = (no, nivel, caminho) => {
+      for (const fi of filhos(no, nivel)) {
+        const cam = [...caminho, fi.k], id = cam.join('\u0001'), temFilho = nivel < pv.linhas.length - 1, aberto = S.abertos.has(id) || S.tudoAberto;
+        const tot = med(pv, [fi.s, fi.n]);
+        let antes = null;
+        const tds = colsR.map((ck, i) => {
+          const v = med(pv, cel(fi, ck)), tc = totCol(ck);
+          let extra = '';
+          if (pv.pct && pv.medida === 'soma' && tc) extra += `<small>${(v / tc * 100).toFixed(1).replace('.', ',')}%</small>`;
+          if (pv.vari && pv.coluna === 'mes' && i > 0 && pv.medida !== 'qtd' && (v || antes)) { const d = v - antes; if (d) extra += `<small class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '▲' : '▼'} ${antes ? Math.abs(d / antes * 100).toFixed(0) + '%' : 'novo'}</small>`; }
+          antes = v;
+          return `<td class="v num${v < 0 ? ' neg' : ''}" data-cel="${esc(id)}" data-col="${esc(ck)}">${v ? fmt(pv, v) : '<span class="z">—</span>'}${extra}</td>`;
+        }).join('');
+        linhasHtml.push(`<tr class="n${nivel}" data-id="${esc(id)}"><th style="--n:${nivel}">${temFilho ? `<button type="button" class="tg" data-tg="${esc(id)}" aria-expanded="${aberto}">${aberto ? '▾' : '▸'}</button>` : '<i class="tg0"></i>'}<span title="${esc(rot(pv.linhas[nivel], fi.k))}">${esc(rot(pv.linhas[nivel], fi.k))}</span></th>${tds}${pv.coluna ? `<td class="v num tot${tot < 0 ? ' neg' : ''}" data-cel="${esc(id)}" data-col="\u0000tot">${fmt(pv, tot)}</td>` : ''}</tr>`);
+        achat.push([nivel, cam, colsR.map(ck => med(pv, cel(fi, ck))), tot]);
+        if (temFilho && aberto) desenha(fi, nivel + 1, cam);
+      }
+    };
+    if (pv.linhas.length) desenha(raiz, 0, []);
+    S._achat = achat; S._colsR = colsR;
+    const th = (ck, r) => `<th class="v ord${ordCol && ordCol.col === ck ? ' on' : ''}" data-ord="${esc(ck)}" title="Ordenar por esta coluna">${esc(r)}${ordCol && ordCol.col === ck ? (ordCol.dir === 1 ? ' ↑' : ' ↓') : ''}</th>`;
+    const cab = `<tr><th class="ord${ordCol && ordCol.col === '\u0000rot' ? ' on' : ''}" data-ord="\u0000rot">${pv.linhas.map(d => esc(rotDim(f, d))).join(' › ') || '—'}</th>${colsR.map(ck => th(ck, ck === '\u0000outros' ? `Outros (${outros.size})` : pv.coluna ? rot(pv.coluna, ck) : (pv.medida === 'qtd' ? 'Quantidade' : pv.medida === 'media' ? 'Média' : 'Valor'))).join('')}${pv.coluna ? th('\u0000tot', 'Total') : ''}</tr>`;
+    const pe = `<tr class="pe"><th>Total${pv.medida === 'media' ? ' (média geral)' : ''}</th>${colsR.map(ck => `<td class="v num">${fmt(pv, totCol(ck))}</td>`).join('')}${pv.coluna ? `<td class="v num tot">${fmt(pv, totGeral)}</td>` : ''}</tr>`;
+    const filtrosAtivos = Object.entries(pv.filtros).filter(([, v]) => v && v.length);
+    const visOpts = `<option value="">Visões…</option><optgroup label="Prontas">${Object.entries(PRESETS).filter(([, [, c]]) => temFonte(c.fonte)).map(([k, [n]]) => `<option value="p:${k}">${esc(n)}</option>`).join('')}</optgroup>${S.visoes.length ? `<optgroup label="Salvas por você">${S.visoes.map(v => `<option value="s:${esc(v.id)}">${esc(v.nome)}</option>`).join('')}</optgroup>` : ''}`;
+    return `<div class="ct-ex">
+      <aside class="ct-lado">
+        <label class="fld">Fonte<select id="pvFonte">${Object.keys(S.F).filter(temFonte).map(k => `<option value="${k}"${k === f ? ' selected' : ''}>${esc(S.F[k].nome)}</option>`).join('')}</select></label>
+        <label class="fld">Visões<select id="pvVis">${visOpts}</select></label>
+        <div class="ct-zona" data-zona="livre"><h4>Campos <small>arraste, ou clique para pôr em Linhas</small></h4><div class="chips">${livres.map(d => chip(d, 'livre')).join('') || '<span class="muted small">todos os campos estão em uso</span>'}</div></div>
+        <div class="ct-zona alvo" data-zona="linhas"><h4>Linhas <small>a ordem é a hierarquia</small></h4><div class="chips">${pv.linhas.map(d => chip(d, 'linhas')).join('') || '<span class="muted small">solte um campo aqui</span>'}</div></div>
+        <div class="ct-zona alvo" data-zona="coluna"><h4>Colunas <small>um campo</small></h4><div class="chips">${pv.coluna ? chip(pv.coluna, 'coluna') : '<span class="muted small">sem colunas: só o total</span>'}</div></div>
+        <label class="fld">Medida<select id="pvMed"><option value="soma"${pv.medida === 'soma' ? ' selected' : ''}>Soma do valor</option><option value="qtd"${pv.medida === 'qtd' ? ' selected' : ''}>Quantidade de linhas</option><option value="media"${pv.medida === 'media' ? ' selected' : ''}>Média por linha</option></select></label>
+        <label class="chk"><input type="checkbox" id="pvVar"${pv.vari ? ' checked' : ''}> Variação contra o mês anterior</label>
+        <label class="chk"><input type="checkbox" id="pvPct"${pv.pct ? ' checked' : ''}> % do total da coluna</label>
+        <div class="ct-salvar"><input id="pvNome" placeholder="Nome da visão" maxlength="80" value="${esc(pv.nome && !Object.values(PRESETS).some(([n]) => n === pv.nome) ? pv.nome : '')}"><button type="button" class="btn ghost small" id="pvSalvar">Salvar visão</button>${pv.id ? `<button type="button" class="btn link" id="pvExcluir">Excluir</button>` : ''}</div>
+      </aside>
+      <section class="ct-tab">
+        <div class="ct-barra"><input type="search" id="pvBusca" placeholder="Buscar nome, rubrica, fornecedor, documento…" value="${esc(pv.busca)}">
+          ${filtrosAtivos.map(([d, vs]) => `<span class="ct-f">${esc(rotDim(f, d))}: ${vs.length === 1 ? esc(rot(d, vs[0])) : vs.length + ' valores'}<button type="button" data-limpa="${d}" aria-label="Tirar filtro">×</button></span>`).join('')}
+          <span class="esp"></span><button type="button" class="btn link" id="pvAbrir">${S.tudoAberto ? 'Recolher tudo' : 'Expandir tudo'}</button><button type="button" class="btn ghost small" id="pvCsv">Baixar CSV</button></div>
+        <p class="muted small ct-info">${rows.length.toLocaleString('pt-BR')} linha${rows.length === 1 ? '' : 's'} de ${esc(S.F[f].nome)}${pv.linhas.length ? '' : ' — arraste um campo para <b>Linhas</b> para começar'}. Clique num valor para ver do que ele é feito.</p>
+        <div class="ct-scroll"><table class="ct-t ct-pv"><thead>${cab}</thead><tbody>${linhasHtml.join('') || ''}</tbody><tfoot>${pe}</tfoot></table></div>
+      </section></div>`;
+  }
+  function popFiltro(dim, btn) {
+    const pv = S.pv, f = pv.fonte, base = linhasFiltradas(pv, dim), m = new Map();
+    for (const r of base) { const k = val(f, r, dim); m.set(k, (m.get(k) || 0) + r[IX.valor]); }
+    const sel = new Set(pv.filtros[dim] || []), ord = [...m].sort((a, b) => dim === 'mes' ? a[0].localeCompare(b[0]) : Math.abs(b[1]) - Math.abs(a[1]));
+    const p = $('pop');
+    p.innerHTML = `<header><b>${esc(rotDim(f, dim))}</b><input type="search" placeholder="buscar" id="popQ"></header><div class="pop-ac"><button type="button" class="btn link" id="popTodos">Todos</button><button type="button" class="btn link" id="popNada">Nenhum</button></div>
+      <ul>${ord.slice(0, 500).map(([k, v]) => `<li><label><input type="checkbox" value="${esc(k)}"${!sel.size || sel.has(k) ? ' checked' : ''}> <span>${esc(rot(dim, k))}</span><small class="num">${curto(v)}</small></label></li>`).join('')}</ul>
+      <footer><button type="button" class="btn ghost small" id="popFechar">Cancelar</button><button type="button" class="btn primary small" id="popOk">Aplicar</button></footer>`;
+    const r = btn.getBoundingClientRect(); p.hidden = false;
+    p.style.left = Math.min(window.innerWidth - p.offsetWidth - 12, Math.max(8, r.left)) + 'px'; p.style.top = Math.min(window.innerHeight - p.offsetHeight - 12, r.bottom + 6) + 'px';
+    const cbs = () => [...p.querySelectorAll('li input')];
+    p.querySelector('#popQ').oninput = e => { const q = e.target.value.toLowerCase(); p.querySelectorAll('li').forEach(li => { li.hidden = !!q && !li.textContent.toLowerCase().includes(q); }); };
+    p.querySelector('#popTodos').onclick = () => cbs().forEach(c => { if (!c.closest('li').hidden) c.checked = true; });
+    p.querySelector('#popNada').onclick = () => cbs().forEach(c => { if (!c.closest('li').hidden) c.checked = false; });
+    p.querySelector('#popFechar').onclick = () => { p.hidden = true; };
+    p.querySelector('#popOk').onclick = () => { const on = cbs().filter(c => c.checked).map(c => c.value); if (!on.length || on.length === cbs().length) delete pv.filtros[dim]; else pv.filtros[dim] = on; p.hidden = true; desenhar(); };
+    p.querySelector('#popQ').focus();
+  }
+  function moverDim(dim, zona, antesDe) {
+    const pv = S.pv; pv.linhas = pv.linhas.filter(d => d !== dim); if (pv.coluna === dim) pv.coluna = '';
+    if (zona === 'linhas') { if (pv.linhas.length >= 4) { toast('No máximo 4 níveis nas linhas', true); return; } const i = antesDe ? pv.linhas.indexOf(antesDe) : -1; if (i >= 0) pv.linhas.splice(i, 0, dim); else pv.linhas.push(dim); }
+    if (zona === 'coluna') pv.coluna = dim;
+    pv.ordem = null; pv.nome = ''; pv.id = ''; S.abertos = new Set(); desenhar();
+  }
+  function ligaExplorar(root) {
+    const pv = S.pv, f = pv.fonte;
+    $('pvFonte').onchange = e => { const k = Object.keys(PRESETS).find(x => PRESETS[x][1].fonte === e.target.value); S.pv = padrao(k ? PRESETS[k][1] : { fonte: e.target.value }); S.abertos = new Set(); desenhar(); };
+    $('pvVis').onchange = e => { const v = e.target.value; if (v.startsWith('p:')) abrirPreset(v.slice(2)); else if (v.startsWith('s:')) { const x = S.visoes.find(y => y.id === v.slice(2)); if (x) { S.pv = padrao(x.config); S.pv.id = x.id; S.pv.nome = x.nome; S.abertos = new Set(); if (!temFonte(S.pv.fonte)) toast('Esta visão usa uma fonte sem dados no período', true); else desenhar(); } } };
+    $('pvMed').onchange = e => { pv.medida = e.target.value; desenhar(); };
+    $('pvVar').onchange = e => { pv.vari = e.target.checked; desenhar(); };
+    $('pvPct').onchange = e => { pv.pct = e.target.checked; desenhar(); };
+    let tb; $('pvBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(() => { pv.busca = e.target.value; desenhar(); const b = $('pvBusca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 260); };
+    $('pvAbrir').onclick = () => { S.tudoAberto = !S.tudoAberto; if (!S.tudoAberto) S.abertos = new Set(); desenhar(); };
+    $('pvCsv').onclick = () => {
+      const cab = [...pv.linhas.map(d => rotDim(f, d)), ...S._colsR.map(ck => ck === '\u0000outros' ? 'Outros' : pv.coluna ? rot(pv.coluna, ck) : 'Valor'), ...(pv.coluna ? ['Total'] : [])];
+      const todas = []; const guard = S.tudoAberto; S.tudoAberto = true; explorar(); S.tudoAberto = guard;
+      const n = v => pv.medida === 'qtd' ? v : (v / 100).toFixed(2).replace('.', ',');
+      for (const [nivel, cam, vs, tot] of S._achat) todas.push([...pv.linhas.map((d, i) => i < cam.length ? rot(d, cam[i]) : ''), ...vs.map(n), ...(pv.coluna ? [n(tot)] : [])]);
+      baixar(`controladoria_${f}.csv`, [cab, ...todas]); explorar();
+    };
+    $('pvSalvar').onclick = async () => {
+      const nome = $('pvNome').value.trim(); if (!nome) { toast('Dê um nome à visão', true); $('pvNome').focus(); return; }
+      const { id, nome: _n, ...cfg } = pv;
+      try { const r = await api(A() + '/visoes', { method: 'POST', json: { id: pv.id || '', nome, config: cfg } }); pv.id = r.id; pv.nome = r.nome; S.visoes = (await api(A() + '/visoes')).visoes; toast('Visão salva'); desenhar(); } catch (e) { toast(e.message, true); }
+    };
+    if ($('pvExcluir')) $('pvExcluir').onclick = async () => { try { await api(A() + '/visoes/' + enc(pv.id), { method: 'DELETE' }); S.visoes = S.visoes.filter(v => v.id !== pv.id); pv.id = ''; pv.nome = ''; toast('Visão excluída'); desenhar(); } catch (e) { toast(e.message, true); } };
+    root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { const z = b.closest('[data-zona]').dataset.zona; if (z === 'livre') moverDim(b.dataset.add, 'linhas'); });
+    root.querySelectorAll('[data-tira]').forEach(b => b.onclick = () => moverDim(b.dataset.tira, 'livre'));
+    root.querySelectorAll('[data-filtro]').forEach(b => b.onclick = e => { e.stopPropagation(); popFiltro(b.dataset.filtro, b); });
+    root.querySelectorAll('[data-limpa]').forEach(b => b.onclick = () => { delete pv.filtros[b.dataset.limpa]; desenhar(); });
+    root.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const id = b.dataset.tg; if (S.tudoAberto) { S.tudoAberto = false; S.abertos = new Set(S._achat.map(a => a[1].join('\u0001'))); } S.abertos.has(id) ? S.abertos.delete(id) : S.abertos.add(id); desenhar(); });
+    root.querySelectorAll('[data-ord]').forEach(h => h.onclick = () => { const c = h.dataset.ord; pv.ordem = pv.ordem && pv.ordem.col === c ? (pv.ordem.dir === -1 ? { col: c, dir: 1 } : null) : { col: c, dir: c === '\u0000rot' ? 1 : -1 }; desenhar(); });
+    root.querySelectorAll('.ct-chip').forEach(c => { c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.dim); e.dataTransfer.effectAllowed = 'move'; c.classList.add('arr'); }; c.ondragend = () => c.classList.remove('arr'); });
+    root.querySelectorAll('.ct-zona').forEach(z => {
+      z.ondragover = e => { e.preventDefault(); z.classList.add('sobre'); }; z.ondragleave = () => z.classList.remove('sobre');
+      z.ondrop = e => { e.preventDefault(); z.classList.remove('sobre'); const d = e.dataTransfer.getData('text/plain'); if (!d) return; const alvo = e.target.closest('.ct-chip'); moverDim(d, z.dataset.zona, alvo && alvo.dataset.dim !== d ? alvo.dataset.dim : null); };
+    });
+    root.querySelectorAll('td[data-cel]').forEach(td => td.onclick = () => {
+      const cam = td.dataset.cel.split('\u0001'), ck = td.dataset.col;
+      const { outros } = cubo(pv);
+      const rs = linhasFiltradas(pv).filter(r => cam.every((k, i) => val(f, r, pv.linhas[i]) === k) && (ck === '\u0000tot' || !pv.coluna ? true : ck === '\u0000outros' ? outros.has(val(f, r, pv.coluna)) : val(f, r, pv.coluna) === ck));
+      if (rs.length) detalhe(cam.map((k, i) => rot(pv.linhas[i], k)).join(' › '), `${S.F[f].nome}${pv.coluna && ck !== '\u0000tot' ? ' · ' + rotDim(f, pv.coluna) + ': ' + (ck === '\u0000outros' ? 'outros' : rot(pv.coluna, ck)) : ''}`, f, rs);
+    });
+    guardarPv();
+  }
+
+  /* ---------- Balancete gerencial ---------- */
+  const D = s => Math.round(parseFloat(s) * 100);
+  async function balancete() {
+    const m = S.balMes && S.meses.includes(S.balMes) ? S.balMes : (S.balMes = S.mes);
+    if (!m) return vazio();
+    if (!S.bal || S.bal.mes !== m) S.bal = await api(A() + '/balancete?mes=' + enc(m));
+    const b = S.bal, q = (S.balBusca || '').toLowerCase();
+    const ls = b.linhas.filter(l => !q || (l.conta + ' ' + l.nome).toLowerCase().includes(q));
+    const grupos = new Map(); for (const l of ls) { if (!grupos.has(l.grupo)) grupos.set(l.grupo, []); grupos.get(l.grupo).push(l); }
+    const sm = (xs, k) => xs.reduce((s, l) => s + D(l[k]), 0);
+    const lin = l => { const mov = D(l.movimento), ant = D(l.mov_mes_anterior);
+      return `<tr data-conta="${esc(l.conta)}" tabindex="0" title="Origem: ${esc(Object.entries(l.origens).map(([k, v]) => `${k} ${money(D(v))}`).join(' · ') || 'sem movimento no mês')}"><td class="num">${esc(l.conta)}</td><td>${esc(l.nome || '⚠ conta fora do plano')}<small class="muted"> ${esc(l.classe)}</small></td>
+        <td class="v num">${D(l.abertura) ? money(D(l.abertura)) : '<span class="z">—</span>'}</td><td class="v num">${D(l.debito) ? money(D(l.debito)) : '<span class="z">—</span>'}</td><td class="v num">${D(l.credito) ? money(D(l.credito)) : '<span class="z">—</span>'}</td>
+        <td class="v num${mov < 0 ? ' neg' : ''}">${money(mov)}</td><td class="v num tot${D(l.saldo) < 0 ? ' neg' : ''}">${money(D(l.saldo))}</td><td class="v">${ant || mov ? delta(mov, ant || null, false).replace('ruim', 'neu').replace('bom', 'neu') : ''}</td></tr>`; };
+    const corpo = [...grupos].map(([g, xs]) => `<tr class="grp"><th colspan="2">${esc(g)}</th><td class="v num">${money(sm(xs, 'abertura'))}</td><td class="v num">${money(sm(xs, 'debito'))}</td><td class="v num">${money(sm(xs, 'credito'))}</td><td class="v num">${money(sm(xs, 'movimento'))}</td><td class="v num tot">${money(sm(xs, 'saldo'))}</td><td></td></tr>${xs.map(lin).join('')}`).join('');
+    return `<div class="ct-barra"><label>Mês <select id="balMes">${S.meses.map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${nomeMes(x)}</option>`).join('')}</select></label>
+        <input type="search" id="balBusca" placeholder="Buscar conta" value="${esc(S.balBusca || '')}"><span class="esp"></span>
+        <span class="ct-selo ${b.fecha ? 'ok' : 'bad'}">${b.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'} · ${money(D(b.debitos))}</span><button type="button" class="btn ghost small" id="balCsv">Baixar CSV</button></div>
+      <div class="ct-avisos">${b.avisos.map(a => `<p>${esc(a)}</p>`).join('')}
+        ${b.pendentes && b.pendentes.notas ? `<p class="warn">Fora do balancete: ${b.pendentes.notas} nota${b.pendentes.notas === 1 ? '' : 's'} ainda sem classificação completa (${money(D(b.pendentes.valor))}, todos os meses) — classifique em Provisões.</p>` : ''}
+        ${D(b.folha_fora) ? `<p class="warn">Fora do balancete: custo da folha de ${nomeMes(m)} (${money(D(b.folha_fora))}) — a folha entra pela integração da Domínio, não por aqui.</p>` : ''}</div>
+      ${ls.length ? `<div class="ct-scroll"><table class="ct-t ct-bal"><thead><tr><th>Conta</th><th>Nome</th><th class="v">Abertura</th><th class="v">Débitos</th><th class="v">Créditos</th><th class="v">Movimento</th><th class="v">Saldo</th><th class="v">Mov. × mês ant.</th></tr></thead><tbody>${corpo}</tbody>
+        <tfoot><tr class="pe"><th colspan="2">Total</th><td class="v num">${money(sm(ls, 'abertura'))}</td><td class="v num">${money(sm(ls, 'debito'))}</td><td class="v num">${money(sm(ls, 'credito'))}</td><td class="v num">${money(sm(ls, 'movimento'))}</td><td class="v num tot">${money(sm(ls, 'saldo'))}</td><td></td></tr></tfoot></table></div>
+        <p class="muted small ct-info">Saldo positivo = devedor; negativo = credor. Clique numa conta para ver a composição do movimento do mês.</p>`
+        : '<p class="muted ct-info">Nada classificado neste mês ainda. O balancete gerencial se forma com as provisões (MV e XML) com conta definida e a conciliação aprovada.</p>'}`;
+  }
+  function ligaBalancete(root) {
+    if ($('balMes')) $('balMes').onchange = e => { S.balMes = e.target.value; desenhar(); };
+    let tb; if ($('balBusca')) $('balBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(() => { S.balBusca = e.target.value; desenhar().then(() => { const b = $('balBusca'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }); }, 260); };
+    if ($('balCsv')) $('balCsv').onclick = () => baixar(`balancete_gerencial_${S.balMes}.csv`, [['Conta', 'Nome', 'Classificação', 'Grupo', 'Abertura', 'Débitos', 'Créditos', 'Movimento', 'Saldo'], ...S.bal.linhas.map(l => [l.conta, l.nome, l.classe, l.grupo, ...['abertura', 'debito', 'credito', 'movimento', 'saldo'].map(k => l[k].replace('.', ','))])]);
+    root.querySelectorAll('tr[data-conta]').forEach(tr => tr.onclick = () => {
+      if (!temFonte('contabil')) return;
+      const rs = S.F.contabil.rows.filter(r => val('contabil', r, 'conta') === tr.dataset.conta && val('contabil', r, 'mes') === S.balMes);
+      if (rs.length) detalhe(`${tr.dataset.conta} ${tr.children[1].firstChild.textContent}`, `Composição do movimento de ${nomeMes(S.balMes)} (débito +, crédito −)`, 'contabil', rs); else toast('Sem movimento classificado nesta conta no mês');
+    });
+  }
+
+  /* ---------- Fontes ---------- */
+  async function fontes() {
+    const f = S.fontes = await api(A() + '/fontes'), ms = f.meses;
+    const ONDE = { folha: 'importe aqui embaixo', compras: 'Provisões › Notas do MV', notas_xml: 'Provisões › XML', financeiro: 'Conciliação › Importar financeiro', extratos: 'Conciliação › Importar extrato', contabil: 'vem das provisões com conta e da conciliação aprovada' };
+    return `<div class="ct-fontes">
+      <section class="ct-card wide"><header><div><h3>O que já está disponível</h3><small>linhas por fonte e mês — a controladoria só enxerga o que foi importado</small></div></header>
+        <div class="ct-scroll"><table class="ct-t"><thead><tr><th>Fonte</th>${ms.map(m => `<th class="v">${nomeMes(m)}</th>`).join('')}<th>De onde vem</th></tr></thead><tbody>
+        ${f.fontes.map(x => `<tr><th>${esc(x.nome)}</th>${ms.map(m => `<td class="v num">${x.por_mes[m] ? x.por_mes[m].toLocaleString('pt-BR') : '<span class="z">—</span>'}</td>`).join('')}<td class="small muted">${esc(ONDE[x.chave] || '')}</td></tr>`).join('')}</tbody></table></div></section>
+      <section class="ct-card"><header><div><h3>Folha por centro de custo</h3><small>Domínio Folha › Relatórios › Movimentos, com quebra por centro de custo (PDF). Um arquivo por competência; reimportar substitui.</small></div></header>
+        <label class="ct-drop" id="folhaDrop"><input type="file" id="folhaArq" accept=".pdf" multiple hidden><b>Escolher ou soltar o PDF da folha</b><span>o arquivo só entra se os totais de cada empregado, centro de custo e da empresa fecharem</span></label>
+        <div id="folhaMsg" class="small"></div>
+        ${f.folhas.length ? `<table class="ct-t"><thead><tr><th>Competência</th><th class="v">Pessoas</th><th class="v">Centros</th><th class="v">Proventos</th><th class="v">FGTS</th><th class="v">Custo gerencial</th><th></th></tr></thead><tbody>
+          ${f.folhas.map(x => `<tr><th>${nomeMes(x.competencia)}</th><td class="v num">${x.empregados}</td><td class="v num">${x.centros}</td><td class="v num">${money(D(x.proventos))}</td><td class="v num">${money(D(x.fgts))}</td><td class="v num tot">${money(D(x.custo))}</td><td class="v"><button type="button" class="btn link" data-exfolha="${x.competencia}">Excluir</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nenhuma folha importada ainda.</p>'}
+      </section></div>`;
+  }
+  function ligaFontes(root) {
+    const inp = $('folhaArq'), drop = $('folhaDrop'); if (!inp) return;
+    const sobe = async files => {
+      const msg = $('folhaMsg'); msg.innerHTML = '';
+      for (const file of files) {
+        const fd = new FormData(); fd.append('file', file);
+        try { const r = await api(A() + '/folha', { method: 'POST', body: fd });
+          msg.innerHTML += `<p class="ok">✓ ${esc(file.name)}: folha de ${nomeMes(r.competencia)} ${r.mesmo_arquivo ? 'já estava importada' : r.substituiu ? 'substituída' : 'importada'} — ${esc(r.avisos[0])}</p>`;
+        } catch (e) { msg.innerHTML += `<p class="err">✕ ${esc(file.name)}: ${esc(e.message)}</p>`; }
+      }
+      const guarda = msg.innerHTML; await periodoInicial(); await carregar(); await desenhar(); if ($('folhaMsg')) $('folhaMsg').innerHTML = guarda;
+    };
+    inp.onchange = () => inp.files.length && sobe([...inp.files]);
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('sobre'); }; drop.ondragleave = () => drop.classList.remove('sobre');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('sobre'); const fs = [...e.dataTransfer.files].filter(f => /\.pdf$/i.test(f.name)); if (fs.length) sobe(fs); };
+    root.querySelectorAll('[data-exfolha]').forEach(b => b.onclick = async () => { if (!confirm(`Excluir a folha de ${nomeMes(b.dataset.exfolha)} da controladoria?`)) return; try { await api(A() + '/folha/' + enc(b.dataset.exfolha), { method: 'DELETE' }); await periodoInicial(); await carregar(); desenhar(); } catch (e) { toast(e.message, true); } });
+  }
+
+  /* ---------- casca ---------- */
+  function ir(tab) { S.tab = tab; history.replaceState(null, '', location.pathname + location.search + '#' + tab); desenhar(); }
+  async function desenhar() {
+    const main = $('main'); $('pop').hidden = true;
+    document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
+    try {
+      main.className = 'ct-main t-' + S.tab;
+      main.innerHTML = S.tab === 'explorar' ? explorar() : S.tab === 'balancete' ? await balancete() : S.tab === 'fontes' ? await fontes() : painel();
+    } catch (e) { main.innerHTML = `<div class="ct-vazio"><h2>Não foi possível montar esta visão</h2><p>${esc(e.message)}</p><button type="button" class="btn ghost" id="denovo">Tentar de novo</button></div>`; $('denovo').onclick = desenhar; return; }
+    if (S.tab === 'explorar' && $('pvFonte')) ligaExplorar(main);
+    if (S.tab === 'balancete') ligaBalancete(main);
+    if (S.tab === 'fontes') ligaFontes(main);
+    if ($('mesFoco')) $('mesFoco').onchange = e => { S.mes = e.target.value; desenhar(); };
+    main.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => abrirPreset(b.dataset.preset));
+    main.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => ir(b.dataset.ir));
+    main.querySelectorAll('li[data-bar]').forEach(li => { const abre = () => { const c = li.closest('[data-f]'), f = c.dataset.f, dim = c.dataset.dim, k = li.dataset.bar, t = c.querySelector('h3').textContent;
+      let rs = S.F[f].rows.filter(r => val(f, r, 'mes') === S.mes && val(f, r, dim) === k);
+      if (/custo|centro de custo/i.test(t) && f === 'folha') rs = rs.filter(r => val(f, r, 'detalhe') === CUSTO);
+      if (f === 'financeiro' || f === 'extratos') rs = rs.filter(r => r[IX.valor] < 0);
+      detalhe(rot(dim, k), `${t} · ${nomeMes(S.mes)}`, f, rs); }; li.onclick = abre; li.onkeydown = e => { if (e.key === 'Enter') abre(); }; });
+  }
+  async function iniciar() {
+    try {
+      S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+      await periodoInicial(); await carregar();
+      try { S.visoes = (await api(A() + '/visoes')).visoes; } catch (_) {}
+      const h = location.hash.slice(1); if (['painel', 'explorar', 'balancete', 'fontes'].includes(h)) S.tab = h;
+      await desenhar();
+    } catch (e) { $('main').innerHTML = `<div class="ct-vazio"><h2>Não foi possível abrir a controladoria</h2><p>${esc(e.message)}</p></div>`; }
+  }
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => ir(b.dataset.tab));
+  $('btnAtualizar').onclick = async () => { await periodoInicial(); await carregar(); desenhar(); toast('Dados atualizados'); };
+  const mudaPeriodo = async () => { if ($('pDe').value > $('pAte').value) $('pAte').value = $('pDe').value; await carregar(); desenhar(); };
+  $('pDe').onchange = mudaPeriodo; $('pAte').onchange = mudaPeriodo;
+  document.addEventListener('click', e => { const p = $('pop'); if (!p.hidden && !p.contains(e.target) && !e.target.closest('[data-filtro]')) p.hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('pop').hidden = true; });
+  iniciar();
+})();

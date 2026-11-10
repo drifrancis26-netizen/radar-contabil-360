@@ -59,3 +59,11 @@ Para testes com PDFs externos, conferir `DMF_TEST_DOCUMENTS` nos testes e fornec
 ## Pendências e regras
 
 SIEG real desativado; IA externa (v1.9.6, a pedido do usuário) é opcional e vem desligada: exige provedor + chave nesta máquina e autorização por empresa, com mascaramento de CNPJ/CPF e registro de uso, e só sugere/escreve (nunca aprova nem lança); sem autenticação multiusuário. v1.9.8: controle de documentos da carteira (local, por computador) e auditoria da ECD a partir do TXT (erro comprovado / alerta / não verificado; não substitui o PGE e não altera o arquivo). Não há atestado de conciliação integral. Preservar Decimal, sinais, plano por empresa, originais e aprovação humana. Movimentos não substituem saldos. As sugestões recebidas de revisão externa precisam ser verificadas contra v1.0.5: não presumir que uma ação solicitada já está implementada. Aplicar uma mudança de cada vez com teste e retorno possível pelo Git. Não alterar o deploy Vercel como parte de uma melhoria local do Hub.
+
+
+## v3.0.64 – v3.0.70 (nov/2026)
+- v3.0.64/66: SISPAG e outros lotes do banco desmembrados pelo financeiro (uma conta por linha); Fornecedores pago × em aberto pelas provisões (`fornecedores_pagos_v364`).
+- v3.0.65/67: contas a pagar por vencimento e zip de vários meses (`financeiro_v326`), leitura rápida conferida pelos totais.
+- v3.0.68: um financeiro para várias contas bancárias (`financeiro_compartilhado_v368`).
+- v3.0.69: extratos BB (Consultas), Banco do Nordeste e Santander IBPJ com prova de saldo; partes emendadas; zip no lote (`extratos_v369`, `lote_zip_v369`).
+- v3.0.70: Controladoria (`controladoria_v370`, `folha_cc_v370`, `controladoria.html`): base gerencial única, painel, tabela móvel, balancete gerencial. Ver CHANGELOG_v3_0_70.md.

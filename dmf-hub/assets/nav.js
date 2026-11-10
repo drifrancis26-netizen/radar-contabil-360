@@ -16,7 +16,7 @@
   const q = c => '?c=' + encodeURIComponent(c);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const TOOLS = [['painel', 'Painel', '/empresa'], ['conciliar', 'Conciliação', '/conciliar'], ['radar', 'Radar 360', '/radar'],
-                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['apuracao', 'Apuração', '/apuracao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['provisao', 'Provisões', '/provisao'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
+                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['controladoria', 'Controladoria', '/controladoria'], ['apuracao', 'Apuração', '/apuracao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['provisao', 'Provisões', '/provisao'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
   // v3.0.30 (hospital): aba Hospital (controladoria hospitalar) só na empresa do hospital e só para administrador; o servidor confirma
   if (el && el.dataset.active === 'hospital') TOOLS.splice(1, 0, ['hospital', 'Hospital', '/hospital']);
   // cada aba fica presa à própria empresa: o endereço sempre leva ?c= (outra aba aberta com outra
