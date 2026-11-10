@@ -507,7 +507,21 @@ def fiscal_delete(company_id: str, report_id: str, req: Request):
 
 # ------------------------------------------------------------------ lançamentos
 
-def _links(r):
+# v3.0.72.1: só o financeiro do MV identifica um lote (SISPAG com a referência de cada linha) e permite desmembrar a saída do
+# banco. Contas a pagar (Tortarelli e outros) e planilhas de movimentação: cruzamento 1 para 1 com o extrato; o que não tiver
+# par fica com o movimento do banco, como antes. O valor do lançamento é sempre o do banco.
+FONTES_COM_LOTE = ('MV_EXTRATO_BANCARIO',)
+
+
+def _pessoa_fin(f):
+    return re.sub(r'\s+', ' ', str(f.get('pessoa') or f.get('favorecido') or f.get('fornecedor') or f.get('descricao') or '')).strip().upper()
+
+
+def _links(r, fraw=None, lotes=True):
+    """Movimento do banco → linhas do financeiro que o explicam.
+    lotes=False: um movimento do banco só herda várias linhas do financeiro se forem todas do MESMO favorecido (dois títulos
+    pagos juntos); grupo de pessoas diferentes não vincula. N:M no mesmo dia (vários do banco × vários do financeiro) nunca
+    vincula: cada movimento do banco herdaria pessoas e valores que não são dele."""
     links = defaultdict(list)
     for x in r.get('strong', []) + r.get('review', []):
         # par rejeitado pelo operador no confronto não pode orientar a contrapartida
@@ -515,17 +529,21 @@ def _links(r):
             continue
         links[x['bank_row']].append(x['finance_row'])
     for g in r.get('groups', []):
-        links[g['bank_row']] += list(g.get('finance_rows', []))
+        fs = list(g.get('finance_rows', []))
+        if not lotes and fraw is not None and len({_pessoa_fin(fraw[j]) for j in fs if 0 <= j < len(fraw)}) > 1:
+            continue
+        links[g['bank_row']] += fs
     for x in r.get('residual', []):
         if x.get('tipo') == 'LOTE_DO_DIA':      # dezenas de pessoas num débito: não vira "pessoa" do movimento
             continue
         if x.get('vincula') is False:          # v3.0.32: sinal invertido / digitação são só aviso
             continue
         if len(x['bank_rows']) == 1:
-            links[x['bank_rows'][0]] += list(x['finance_rows'])
-        else:   # N:M no mesmo dia: cada movimento do banco herda as pessoas do grupo
-            for b in x['bank_rows']:
-                links[b] += list(x['finance_rows'])
+            fs = list(x['finance_rows'])
+            if not lotes and fraw is not None and len({_pessoa_fin(fraw[j]) for j in fs if 0 <= j < len(fraw)}) > 1:
+                continue
+            links[x['bank_rows'][0]] += fs
+        # v3.0.72.1: N:M no mesmo dia não vincula (antes cada movimento do banco herdava todas as pessoas do grupo)
     return links
 
 
@@ -590,7 +608,10 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     if not bank or not bank[0]:
         raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
     braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
-    fraw = json.loads(db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()[0])
+    _fr = db.execute('SELECT rows_json,metadata_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()
+    fraw = json.loads(_fr[0])
+    _fonte_fin = str((json.loads(_fr[1] or '{}') or {}).get('source') or '')
+    _com_lote = _fonte_fin in FONTES_COM_LOTE
     # v3.0.64: financeiro do MV: favorecido e operação saem do histórico ("REF. A COMPRA/SERV. DE ...")
     try:
         from mv_extrato_v301 import completar_mv
@@ -664,14 +685,14 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                         filiais.append((str(x.get('data', ''))[:10], cents(x['valor']), ocnpj, onome))
                     except Exception:
                         continue
-    vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r)
+    vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r, fraw, _com_lote)
     sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
     # v3.0.66: saída do banco que junta várias linhas do financeiro (SISPAG DIVERSOS): cada linha é classificada
     #   sozinha (fornecedor pelas notas/provisões, regra, memória) e o movimento vira um lançamento por linha
     try:
         _lotes = sorted({j for s in sugs if len(s.get('finance_rows') or []) > 1 for j in s['finance_rows'] if 0 <= j < len(fraw)})
-        if _lotes and not virtual:
+        if _lotes and not virtual and _com_lote:
             _fl = [fraw[j] for j in _lotes]
             _sub = classificar(_fl, bank[0], {k: [k] for k in range(len(_fl))}, _fl, params, parties, Partes(clientes),
                                Partes(fornecedores), rules, [], {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=[])
@@ -685,6 +706,19 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
             FP.desmembrar_lotes(sugs, fraw, {j: _sub[k] for k, j in enumerate(_lotes)}, _cruz, bank[0])
     except Exception:
         import logging; logging.getLogger('saldovera').exception('Desmembrar lotes do financeiro')
+    # v3.0.72.1: trava final — nenhuma sugestão sai com lançamento que não some exatamente o valor do banco
+    for s in sugs:
+        ls = s.get('lines') or []
+        if not ls:
+            continue
+        try:
+            alvo = abs(Decimal(str(s['amount'])))
+            deb = sum((Decimal(str(l['value'])) for l in ls), Decimal(0))
+        except Exception:
+            alvo, deb = None, None
+        if alvo is None or deb != alvo:
+            s.update(contra='', layer='PENDENTE', confidence='', status='PENDENTE', partes=[], lines=[], lote_fin=None,
+                     reason='A sugestão não fechava com o valor do banco e foi descartada; classifique o movimento pelo extrato.')
     # v1.9.3 — movimento que é um lote do dia (SISPAG etc.): explica em vez de "sem par no financeiro"
     # v3.0.32 — o porquê da sugestão do confronto aparece no movimento (data próxima, tarifa, sinal, digitação…)
     ROT = {'DATA_PROXIMA': 'Data próxima no financeiro', 'NOME_NO_HISTORICO': 'Nome no histórico', 'DIFERENCA_TARIFA': 'Possível tarifa/desconto',

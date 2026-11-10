@@ -283,10 +283,11 @@ def desmembrar_lotes(sugs, fraw, sub, cruz, conta_banco):
         banco, soma = abs(_d(s['amount'])), sum((_d(x['valor']) for x in partes), Z)
         if banco != soma:
             if abs(banco - soma) > CENTAVOS:
-                s['lote_fin'] = partes
-                s.update(contra='', layer='LOTE', confidence='', status='PENDENTE', partes=[], lines=[],
-                         reason=f'Lote de {len(partes)} lançamentos do financeiro, mas eles somam R$ {_br(soma)} e o banco '
-                                f'R$ {_br(banco)}: confira antes de desmembrar.')
+                # v3.0.72.1: não é lote deste movimento — não mostra as linhas do financeiro como se fossem dele, não
+                # desmembra; o movimento segue pelo banco (o valor é sempre o do extrato)
+                s.update(contra='', layer='PENDENTE', confidence='', status='PENDENTE', partes=[], lines=[], lote_fin=None,
+                         finance_rows=[], reason=f'O financeiro tem {len(partes)} lançamentos perto deste movimento, mas eles somam '
+                                                 f'R$ {_br(soma)} e o banco R$ {_br(banco)}: não são o mesmo pagamento. Classifique pelo extrato.')
                 continue
             maior = max(partes, key=lambda x: _d(x['valor']))           # centavos do banco ficam na maior parte
             maior['valor'] = str(_d(maior['valor']) + banco - soma)
