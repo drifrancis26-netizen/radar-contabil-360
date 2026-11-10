@@ -436,6 +436,7 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
   }
   (async function init() {
     S.cid = (window.DMF && window.DMF.cid) || new URLSearchParams(location.search).get('c') || '';
+    { const l = document.getElementById('lnkCtrl'); if (l && S.cid) l.href = '/controladoria?c=' + encodeURIComponent(S.cid); }
     const v = location.hash.slice(1); if (RENDER[v]) S.view = v;
     try { S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf; if (window.DMF) window.DMF.token = S.csrf; } catch (_) { }
     carregar(false);

@@ -1,4 +1,4 @@
-/* Saldovera — Controladoria (v3.0.70). Lê os "fatos" gerenciais do servidor (centavos inteiros) e cruza tudo no navegador:
+/* Saldovera — Controladoria (v3.0.71: + orçamento e encargos/contas da folha). Lê os "fatos" gerenciais do servidor (centavos inteiros) e cruza tudo no navegador:
    Painel (indicadores e variações), Explorar (tabela móvel: arraste os campos), Balancete gerencial e Fontes. Só leitura. */
 (function () {
   'use strict';
@@ -95,7 +95,7 @@
 
   /* ---------- Painel ---------- */
   const KPIS = [
-    ['folha', 'Custo da folha', 'proventos + FGTS', m => soma('folha', r => val('folha', r, 'detalhe') === CUSTO && val('folha', r, 'mes') === m).get('') || 0, true, 'folha_cc'],
+    ['folha', 'Custo da folha', 'proventos + FGTS (+ encargos estimados, se configurados)', m => soma('folha', r => val('folha', r, 'detalhe') === CUSTO && val('folha', r, 'mes') === m).get('') || 0, true, 'folha_cc'],
     ['compras', 'Compras e serviços', 'notas provisionadas (MV + XML)', m => (soma('compras', r => val('compras', r, 'mes') === m).get('') || 0) + (soma('notas_xml', r => val('notas_xml', r, 'mes') === m).get('') || 0), true, 'compras_setor'],
     ['financeiro', 'Pago no financeiro', 'saídas do relatório financeiro', m => -(soma('financeiro', r => r[IX.valor] < 0 && val('financeiro', r, 'mes') === m).get('') || 0), true, 'fin_fav'],
     ['extratos', 'Saídas nos bancos', 'débitos dos extratos', m => -(soma('extratos', r => r[IX.valor] < 0 && val('extratos', r, 'mes') === m).get('') || 0), true, 'ext_hist'],
@@ -349,7 +349,7 @@
         <span class="ct-selo ${b.fecha ? 'ok' : 'bad'}">${b.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'} · ${money(D(b.debitos))}</span><button type="button" class="btn ghost small" id="balCsv">Baixar CSV</button></div>
       <div class="ct-avisos">${b.avisos.map(a => `<p>${esc(a)}</p>`).join('')}
         ${b.pendentes && b.pendentes.notas ? `<p class="warn">Fora do balancete: ${b.pendentes.notas} nota${b.pendentes.notas === 1 ? '' : 's'} ainda sem classificação completa (${money(D(b.pendentes.valor))}, todos os meses) — classifique em Provisões.</p>` : ''}
-        ${D(b.folha_fora) ? `<p class="warn">Fora do balancete: custo da folha de ${nomeMes(m)} (${money(D(b.folha_fora))}) — a folha entra pela integração da Domínio, não por aqui.</p>` : ''}</div>
+        ${D(b.folha_fora) ? `<p class="warn">Fora do balancete: ${money(D(b.folha_fora))} da folha de ${nomeMes(m)} em naturezas sem conta configurada — defina débito e crédito em <a href="#fontes" data-ir="fontes">Fontes › Encargos e contas da folha</a> (ou deixe de fora, se a folha já chega pela integração da Domínio).</p>` : ''}</div>
       ${ls.length ? `<div class="ct-scroll"><table class="ct-t ct-bal"><thead><tr><th>Conta</th><th>Nome</th><th class="v">Abertura</th><th class="v">Débitos</th><th class="v">Créditos</th><th class="v">Movimento</th><th class="v">Saldo</th><th class="v">Mov. × mês ant.</th></tr></thead><tbody>${corpo}</tbody>
         <tfoot><tr class="pe"><th colspan="2">Total</th><td class="v num">${money(sm(ls, 'abertura'))}</td><td class="v num">${money(sm(ls, 'debito'))}</td><td class="v num">${money(sm(ls, 'credito'))}</td><td class="v num">${money(sm(ls, 'movimento'))}</td><td class="v num tot">${money(sm(ls, 'saldo'))}</td><td></td></tr></tfoot></table></div>
         <p class="muted small ct-info">Saldo positivo = devedor; negativo = credor. Clique numa conta para ver a composição do movimento do mês.</p>`
@@ -379,9 +379,77 @@
         <div id="folhaMsg" class="small"></div>
         ${f.folhas.length ? `<table class="ct-t"><thead><tr><th>Competência</th><th class="v">Pessoas</th><th class="v">Centros</th><th class="v">Proventos</th><th class="v">FGTS</th><th class="v">Custo gerencial</th><th></th></tr></thead><tbody>
           ${f.folhas.map(x => `<tr><th>${nomeMes(x.competencia)}</th><td class="v num">${x.empregados}</td><td class="v num">${x.centros}</td><td class="v num">${money(D(x.proventos))}</td><td class="v num">${money(D(x.fgts))}</td><td class="v num tot">${money(D(x.custo))}</td><td class="v"><button type="button" class="btn link" data-exfolha="${x.competencia}">Excluir</button></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Nenhuma folha importada ainda.</p>'}
-      </section></div>`;
+      </section>${await cfgCard()}</div>`;
+  }
+  async function cfgCard() {
+    let c; try { c = S.cfg = await api(A() + '/config'); } catch (e) { return ''; }
+    const contas = `<datalist id="ctContas">${c.plano.map(p => `<option value="${esc(p.conta)}">${esc(p.classe + ' ' + p.nome)}</option>`).join('')}</datalist>`;
+    const nomeConta = k => { const p = c.plano.find(x => x.conta === k); return p ? p.nome : (k ? '⚠ fora do plano' : ''); };
+    return `<section class="ct-card wide" id="cfgFolha"><header><div><h3>Encargos e contas da folha</h3><small>o relatório de movimentos não traz INSS patronal, RAT, terceiros nem provisões — informe os percentuais da empresa e eles entram no custo como <b>estimados</b>. Em branco ou zero, nada é estimado.</small></div></header>
+      <div class="ct-cfg-pct">${Object.entries(c.encargos_nomes).map(([k, n]) => `<label>${esc(n.replace(/ \(estimad[oa]\)/, ''))}<span><input type="text" inputmode="decimal" data-pct="${k}" value="${D(c.encargos[k]) ? esc(String(c.encargos[k]).replace('.', ',')) : ''}" placeholder="0"> %</span></label>`).join('')}
+        <label class="ck"><input type="checkbox" id="cfgSobreProv"${c.encargos_sobre_provisoes ? ' checked' : ''}> Encargos (INSS + RAT + terceiros + FGTS 8%) também sobre as provisões</label></div>
+      <details${Object.keys(c.contas_folha).length ? ' open' : ''}><summary>Levar a folha ao balancete gerencial (contas por natureza)</summary>
+        <p class="muted small">Só as naturezas com débito <b>e</b> crédito entram no balancete gerencial. Se a folha já chega pela integração da Domínio, deixe em branco para não contar duas vezes.</p>
+        ${contas}<div class="ct-scroll"><table class="ct-t ct-cfg"><thead><tr><th>Natureza</th><th>Débito</th><th>Crédito</th></tr></thead><tbody>
+        ${c.naturezas.map(n => { const m = c.contas_folha[n] || {}; return `<tr data-nat="${esc(n)}"><th>${esc(n)}</th>${['debito', 'credito'].map(l => `<td><input list="ctContas" data-lado="${l}" value="${esc(m[l] || '')}" placeholder="conta" aria-label="${esc(n)} — ${l}"><small class="muted">${esc(nomeConta(m[l] || ''))}</small></td>`).join('')}</tr>`; }).join('')}
+        </tbody></table></div></details>
+      <footer class="ct-cfg-pe"><span id="cfgMsg" class="small"></span><button type="button" class="btn primary" id="cfgSalvar">Salvar</button></footer></section>`;
+  }
+  async function salvarCfg() {
+    const enc_ = {}; document.querySelectorAll('[data-pct]').forEach(i => { enc_[i.dataset.pct] = (i.value || '0').replace(',', '.'); });
+    const cf = {}; document.querySelectorAll('#cfgFolha tr[data-nat]').forEach(tr => { const d = tr.querySelector('[data-lado=debito]').value.trim(), c = tr.querySelector('[data-lado=credito]').value.trim(); if (d || c) cf[tr.dataset.nat] = { debito: d, credito: c }; });
+    const inc = Object.entries(cf).filter(([, m]) => !m.debito || !m.credito).map(([n]) => n);
+    try {
+      await api(A() + '/config', { method: 'POST', json: { encargos: enc_, encargos_sobre_provisoes: $('cfgSobreProv').checked, contas_folha: cf } });
+      await carregar(); await desenhar(); toast('Configuração salva' + (inc.length ? ` — ${inc.join(', ')} sem débito ou crédito: fica fora do balancete` : ''));
+    } catch (e) { const m = $('cfgMsg'); if (m) { m.className = 'small err'; m.textContent = e.message; } }
+  }
+
+  /* ---------- Orçamento ---------- */
+  async function orcamentoTab() {
+    const m = S.orcMes && S.meses.includes(S.orcMes) ? S.orcMes : (S.orcMes = S.mes);
+    if (!m) return vazio();
+    const o = S.orc = await api(A() + '/orcamento?mes=' + enc(m));
+    const outros = o.meses_com_orcamento.filter(x => x !== m);
+    const bloco = ind => { const ls = o.linhas.filter(l => l.indicador === ind);
+      const tr = ls.reduce((s, l) => s + D(l.realizado), 0), to = ls.reduce((s, l) => s + (l.orcado == null ? 0 : D(l.orcado)), 0);
+      return `<section class="ct-card wide"><header><div><h3>${esc(o.indicadores[ind])}</h3><small>${ind === 'folha' ? 'custo gerencial da folha (proventos + FGTS + encargos estimados)' : 'notas do MV pelo setor do rateio'} · realizado ${money(tr)}${to ? ` · orçado ${money(to)}` : ''}</small></div></header>
+        ${ls.length ? `<div class="ct-scroll"><table class="ct-t ct-orc"><thead><tr><th>Centro / setor</th><th class="v">Orçado</th><th class="v">Realizado</th><th class="v">Diferença</th><th class="v">% usado</th></tr></thead><tbody>
+        ${ls.map(l => { const dif = l.diferenca == null ? null : D(l.diferenca), p = l.pct == null ? null : +l.pct;
+          return `<tr><th>${esc(l.centro)}</th><td class="v"><input class="num" inputmode="decimal" data-orc="${ind}" data-cc="${esc(l.centro)}" value="${l.orcado == null ? '' : esc(NF.format(D(l.orcado) / 100))}" placeholder="—" aria-label="Orçado ${esc(l.centro)}"></td>
+            <td class="v num">${money(D(l.realizado))}</td><td class="v num${dif > 0 ? ' neg' : ''}">${dif == null ? '' : money(dif)}</td>
+            <td class="v">${p == null ? '' : `<span class="ct-dl ${p > 100 ? 'ruim' : p >= 90 ? 'neu' : 'bom'}">${String(p).replace('.', ',')}%</span>`}</td></tr>`; }).join('')}
+        </tbody></table></div>` : '<p class="muted small ct-info">Sem realizado neste mês.</p>'}
+        <p class="muted small ct-info"><button type="button" class="btn link" data-novocc="${ind}">+ centro sem realizado</button></p></section>`; };
+    return `<div class="ct-barra"><label>Mês <select id="orcMes">${S.meses.map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${nomeMes(x)}</option>`).join('')}</select></label>
+        ${outros.length ? `<label>Copiar de <select id="orcCopia"><option value="">—</option>${outros.map(x => `<option value="${x}">${nomeMes(x)}</option>`).join('')}</select></label>` : ''}
+        <span class="esp"></span><span class="muted small">Acima de 100% = gastou mais que o orçado.</span><button type="button" class="btn primary small" id="orcSalvar">Salvar orçamento</button></div>
+      <div class="ct-grid">${bloco('folha')}${bloco('compras')}</div>`;
+  }
+  const numBr = v => { v = String(v || '').trim().replace(/\s/g, ''); if (!v) return ''; if (v.includes(',')) return v.replace(/\./g, '').replace(',', '.'); return /^\d{1,3}(\.\d{3})+$/.test(v) ? v.replace(/\./g, '') : v; };   // "25.000" = vinte e cinco mil
+  function ligaOrcamento(root) {
+    $('orcMes').onchange = e => { S.orcMes = e.target.value; desenhar(); };
+    if ($('orcCopia')) $('orcCopia').onchange = async e => { if (!e.target.value) return; if (!confirm(`Substituir o orçamento de ${nomeMes(S.orcMes)} pelo de ${nomeMes(e.target.value)}?`)) { e.target.value = ''; return; }
+      try { await api(A() + '/orcamento', { method: 'POST', json: { mes: S.orcMes, copiar_de: e.target.value } }); toast('Orçamento copiado'); desenhar(); } catch (er) { toast(er.message, true); } };
+    root.querySelectorAll('[data-novocc]').forEach(b => b.onclick = () => { const n = (prompt('Nome do centro de custo / setor') || '').trim(); if (!n) return;
+      const tb = b.closest('section').querySelector('tbody') || (() => { b.closest('section').querySelector('.ct-info').insertAdjacentHTML('beforebegin', '<div class="ct-scroll"><table class="ct-t ct-orc"><tbody></tbody></table></div>'); return b.closest('section').querySelector('tbody'); })();
+      tb.insertAdjacentHTML('beforeend', `<tr><th>${esc(n)}</th><td class="v"><input class="num" inputmode="decimal" data-orc="${b.dataset.novocc}" data-cc="${esc(n)}" placeholder="0,00"></td><td class="v num">${money(0)}</td><td></td><td></td></tr>`); tb.lastElementChild.querySelector('input').focus(); });
+    $('orcSalvar').onclick = async () => {
+      const linhas = [...root.querySelectorAll('[data-orc]')].filter(i => i.value.trim()).map(i => ({ indicador: i.dataset.orc, centro: i.dataset.cc, valor: numBr(i.value) }));
+      try { const r = await api(A() + '/orcamento', { method: 'POST', json: { mes: S.orcMes, linhas } }); toast(`Orçamento de ${nomeMes(S.orcMes)} salvo (${r.gravadas} linha${r.gravadas === 1 ? '' : 's'})`); desenhar(); } catch (e) { toast(e.message, true); }
+    };
+  }
+  async function cardOrcPainel() {
+    const g = document.querySelector('.t-painel .ct-grid'); if (!g || !S.mes) return;
+    let o; try { o = await api(A() + '/orcamento?mes=' + enc(S.mes)); } catch (_) { return; }
+    const ls = o.linhas.filter(l => l.orcado != null); if (!ls.length || !document.querySelector('.t-painel .ct-grid')) return;
+    const top = ls.filter(l => l.pct != null).sort((a, b) => +b.pct - +a.pct).slice(0, 8);
+    g.insertAdjacentHTML('afterbegin', `<section class="ct-card"><header><div><h3>Orçado × realizado</h3><small>${nomeMes(S.mes)} · centros que mais consumiram o orçamento</small></div><button type="button" class="btn link" data-ir="orcamento">Abrir →</button></header>
+      <ul class="ct-bars">${top.map(l => `<li title="${esc(l.centro)}: realizado ${money(D(l.realizado))} de ${money(D(l.orcado))}"><span class="b-n">${esc(l.centro)} <small class="muted">${l.indicador === 'folha' ? 'folha' : 'compras'}</small></span><span class="b-t"><i style="width:${Math.min(100, Math.max(1, +l.pct))}%"${+l.pct > 100 ? ' class="acima"' : ''}></i></span><span class="b-v num">${curto(D(l.realizado))}</span><span class="b-p num">${String(l.pct).replace('.', ',')}%</span></li>`).join('')}</ul></section>`);
+    g.querySelector('[data-ir="orcamento"]').onclick = () => ir('orcamento');
   }
   function ligaFontes(root) {
+    if ($('cfgSalvar')) $('cfgSalvar').onclick = salvarCfg;
     const inp = $('folhaArq'), drop = $('folhaDrop'); if (!inp) return;
     const sobe = async files => {
       const msg = $('folhaMsg'); msg.innerHTML = '';
@@ -406,11 +474,13 @@
     document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
     try {
       main.className = 'ct-main t-' + S.tab;
-      main.innerHTML = S.tab === 'explorar' ? explorar() : S.tab === 'balancete' ? await balancete() : S.tab === 'fontes' ? await fontes() : painel();
+      main.innerHTML = S.tab === 'explorar' ? explorar() : S.tab === 'balancete' ? await balancete() : S.tab === 'fontes' ? await fontes() : S.tab === 'orcamento' ? await orcamentoTab() : painel();
     } catch (e) { main.innerHTML = `<div class="ct-vazio"><h2>Não foi possível montar esta visão</h2><p>${esc(e.message)}</p><button type="button" class="btn ghost" id="denovo">Tentar de novo</button></div>`; $('denovo').onclick = desenhar; return; }
     if (S.tab === 'explorar' && $('pvFonte')) ligaExplorar(main);
     if (S.tab === 'balancete') ligaBalancete(main);
     if (S.tab === 'fontes') ligaFontes(main);
+    if (S.tab === 'orcamento' && $('orcMes')) ligaOrcamento(main);
+    if (S.tab === 'painel') cardOrcPainel();
     if ($('mesFoco')) $('mesFoco').onchange = e => { S.mes = e.target.value; desenhar(); };
     main.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => abrirPreset(b.dataset.preset));
     main.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => ir(b.dataset.ir));
@@ -424,8 +494,9 @@
     try {
       S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
       await periodoInicial(); await carregar();
+      fetch('/api/v330/hospital/ativo?c=' + enc(S.cid), { credentials: 'same-origin' }).then(r => r.json()).then(h => { if (h && h.ativo) { const l = $('hospLink'); l.querySelector('a').href = '/hospital?c=' + enc(S.cid); l.hidden = false; } }).catch(() => {});
       try { S.visoes = (await api(A() + '/visoes')).visoes; } catch (_) {}
-      const h = location.hash.slice(1); if (['painel', 'explorar', 'balancete', 'fontes'].includes(h)) S.tab = h;
+      const h = location.hash.slice(1); if (['painel', 'explorar', 'balancete', 'orcamento', 'fontes'].includes(h)) S.tab = h;
       await desenhar();
     } catch (e) { $('main').innerHTML = `<div class="ct-vazio"><h2>Não foi possível abrir a controladoria</h2><p>${esc(e.message)}</p></div>`; }
   }

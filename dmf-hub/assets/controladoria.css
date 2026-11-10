@@ -155,3 +155,18 @@
 .ct-tab,.ct-lado{min-width:0}
 .ct-card .ct-t tbody th{white-space:nowrap}
 @media (max-width:1000px){.ct-periodo{flex-wrap:wrap}.ct-salvar input{flex:1 1 120px}.ct-barra .esp{display:none}}
+
+/* v3.0.71: encargos/contas da folha, orçamento, link do hospital */
+.ct-cfg-pct{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;margin:4px 0 12px}
+.ct-cfg-pct label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-2,#555)}
+.ct-cfg-pct label span{display:flex;align-items:center;gap:4px}
+.ct-cfg-pct input[type=text]{width:72px;text-align:right}
+.ct-cfg-pct label.ck{flex-direction:row;align-items:center;gap:6px;flex-basis:100%}
+.ct-cfg td input{width:150px}
+.ct-cfg td small{display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-cfg-pe{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:10px}
+.ct-card details summary{cursor:pointer;font-weight:600;margin:6px 0}
+.ct-orc input{width:130px;text-align:right}
+.ct-bars i.acima{background:var(--bad,#b4442c)}
+.ct-hosp{max-width:1200px;margin:14px auto 28px;padding:0 16px}
+@media (max-width:640px){.ct-cfg td input,.ct-orc input{width:100%}}

@@ -51,6 +51,9 @@ def _agora():
 def _tabelas(db):
     db.execute('''CREATE TABLE IF NOT EXISTS ctrl_folha_v370 (company_id TEXT NOT NULL, competencia TEXT NOT NULL, sha TEXT NOT NULL,
                   nome TEXT NOT NULL, em TEXT NOT NULL, dados TEXT NOT NULL, PRIMARY KEY(company_id, competencia))''')
+    db.execute('''CREATE TABLE IF NOT EXISTS ctrl_cfg_v371 (company_id TEXT PRIMARY KEY, dados TEXT NOT NULL, em TEXT NOT NULL)''')
+    db.execute('''CREATE TABLE IF NOT EXISTS ctrl_orc_v371 (company_id TEXT NOT NULL, mes TEXT NOT NULL, indicador TEXT NOT NULL,
+                  centro TEXT NOT NULL, valor TEXT NOT NULL, em TEXT NOT NULL, PRIMARY KEY(company_id, mes, indicador, centro))''')
     db.execute('''CREATE TABLE IF NOT EXISTS ctrl_visoes_v370 (company_id TEXT NOT NULL, id TEXT NOT NULL, nome TEXT NOT NULL,
                   config TEXT NOT NULL, em TEXT NOT NULL, PRIMARY KEY(company_id, id))''')
 
@@ -83,12 +86,56 @@ def _f(mes='', data='', centro='', pessoa='', categoria='', tipo='', natureza=''
 
 # ------------------------------------------------------------------ fontes
 
-def fatos_folha(db, cid):
+# v3.0.71: encargos patronais e provisões que o relatório de movimentos não traz — ESTIMADOS por percentual que o
+# operador informa (base: proventos que entram no custo, por empregado). Sem percentual, nada é estimado.
+ENCARGOS = (('inss', 'INSS patronal (estimado)'), ('rat', 'RAT/FAP (estimado)'), ('terceiros', 'Terceiros/Sistema S (estimado)'),
+            ('ferias', 'Provisão de férias + 1/3 (estimada)'), ('decimo', 'Provisão de 13º (estimada)'))
+NAT_FOLHA_CONTABIL = ('Salários', 'Adicionais e gratificações', 'Férias', '13º salário', 'Rescisão', 'FGTS',
+                      'Desconto INSS', 'Desconto IRRF', 'Desconto adiantamento', 'Outros descontos') + tuple(n for _, n in ENCARGOS) \
+    + ('Encargos sobre provisões (estimado)',)
+CFG_PADRAO = {'encargos': {k: '0' for k, _ in ENCARGOS}, 'encargos_sobre_provisoes': False, 'contas_folha': {}}
+
+
+def config(db, cid):
+    _tabelas(db)
+    r = db.execute('SELECT dados FROM ctrl_cfg_v371 WHERE company_id=?', (cid,)).fetchone()
+    c = json.loads(json.dumps(CFG_PADRAO))
+    if r:
+        g = json.loads(r[0])
+        c['encargos'].update({k: str(v) for k, v in (g.get('encargos') or {}).items() if k in c['encargos']})
+        c['encargos_sobre_provisoes'] = bool(g.get('encargos_sobre_provisoes'))
+        c['contas_folha'] = {k: v for k, v in (g.get('contas_folha') or {}).items() if k in NAT_FOLHA_CONTABIL}
+    return c
+
+
+def fatos_folha(db, cid, cfg=None):
+    cfg = cfg or config(db, cid)
+    pct = {k: _dec(v) for k, v in cfg['encargos'].items() if _dec(v) > 0}
     out = []
     for comp, blob in db.execute('SELECT competencia,dados FROM ctrl_folha_v370 WHERE company_id=?', (cid,)):
+        base = {}
         for l in json.loads(blob)['linhas']:
             out.append(_f(mes=comp, data=comp + '-01', centro=l['cc'], pessoa=l['empregado'], categoria=l['rubrica'], tipo=l['tipo'],
                           natureza=l['natureza'], detalhe=CUSTO if l['custo'] else FORA, valor=_dec(l['valor'])))
+            if l['custo'] and l['natureza'] != 'FGTS':
+                k = (l['cc'], l['empregado'])
+                base[k] = base.get(k, Z) + _dec(l['valor'])
+        if not pct:
+            continue
+        for (cc, emp), b in base.items():
+            for k, nome in ENCARGOS:
+                if k in pct:
+                    v = (b * pct[k] / 100).quantize(Decimal('0.01'))
+                    if v:
+                        out.append(_f(mes=comp, data=comp + '-01', centro=cc, pessoa=emp, categoria=f'{nome} {pct[k]}%', tipo='Encargo (estimado)',
+                                      natureza=nome, detalhe=CUSTO, valor=v))
+            if cfg.get('encargos_sobre_provisoes') and (pct.get('ferias') or pct.get('decimo')):
+                prov = b * (pct.get('ferias', Z) + pct.get('decimo', Z)) / 100
+                taxa = pct.get('inss', Z) + pct.get('rat', Z) + pct.get('terceiros', Z) + Decimal('8')     # + FGTS 8%
+                v = (prov * taxa / 100).quantize(Decimal('0.01'))
+                if v:
+                    out.append(_f(mes=comp, data=comp + '-01', centro=cc, pessoa=emp, categoria=f'Encargos sobre provisões {taxa}%',
+                                  tipo='Encargo (estimado)', natureza='Encargos sobre provisões (estimado)', detalhe=CUSTO, valor=v))
     return out
 
 
@@ -248,6 +295,25 @@ def fatos_contabil(db, cid):
                 if c:
                     out.append(_f(data=data, pessoa='Conciliação bancária', categoria=nome(str(c)), tipo='Débito' if lado == 'D' else 'Crédito',
                                   natureza=grupo(str(c)), conta=str(c), detalhe=(l.get('history') or '')[:140], valor=v if lado == 'D' else -v))
+    # v3.0.71: folha gerencial (com encargos estimados) nas naturezas que têm conta de débito e crédito configuradas
+    cfg = config(db, cid)
+    mapa = {k: v for k, v in cfg['contas_folha'].items() if v.get('debito') and v.get('credito')}
+    sem = {}
+    for f in fatos_folha(db, cid, cfg):
+        if f['natureza'] not in NAT_FOLHA_CONTABIL or not f['valor']:
+            continue
+        m = mapa.get(f['natureza'])
+        if not m:
+            if f['detalhe'] == CUSTO:                       # custo da folha que ficou fora do balancete
+                sem[f['mes']] = sem.get(f['mes'], Z) + f['valor']
+            continue
+        orig = 'Folha (estimado)' if f['tipo'] == 'Encargo (estimado)' else 'Folha'
+        v = abs(f['valor'])
+        for lado, c in (('D', m['debito']), ('C', m['credito'])):
+            out.append(_f(mes=f['mes'], data=f['data'], centro=f['centro'], pessoa=orig, categoria=nome(c),
+                          tipo='Débito' if lado == 'D' else 'Crédito', natureza=grupo(c), conta=c,
+                          detalhe=f'{f["natureza"]} · {f["pessoa"]}'[:140], valor=v if lado == 'D' else -v))
+    fatos_contabil.folha_sem_conta = {k: str(v) for k, v in sem.items()}
     fatos_contabil.pendentes = {'notas': pend['notas'], 'valor': str(pend['valor'])}
     return out
 
@@ -348,12 +414,13 @@ def balancete(db, cid, mes):
     linhas.sort(key=lambda l: ([int(p) if p.isdigit() else 0 for p in l['classe'].split('.')] if l['classe'] else [9999], l['conta']))
     td = sum((_dec(l['debito']) for l in linhas), Z)
     tc = sum((_dec(l['credito']) for l in linhas), Z)
-    folha = [f for f in fatos_folha(db, cid) if f['mes'] == mes]
+    folha_sem = getattr(fatos_contabil, 'folha_sem_conta', {}).get(mes, '0')
     return {'mes': mes, 'linhas': linhas, 'debitos': str(td), 'creditos': str(tc), 'fecha': td == tc,
             'saldo_anterior_de': ant_data, 'pendentes': getattr(fatos_contabil, 'pendentes', {'notas': 0, 'valor': '0'}),
-            'folha_fora': str(sum((f['valor'] for f in folha if f['detalhe'] == CUSTO), Z)),
+            'folha_fora': folha_sem,
             'avisos': ['Balancete GERENCIAL: soma o que o Saldovera já classificou (provisões do MV e dos XML + conciliação aprovada). '
-                       'Não substitui o balancete da Domínio: o que ainda não foi classificado, a folha e os lançamentos manuais não estão aqui.']
+                       'Não substitui o balancete da Domínio: o que ainda não foi classificado e os lançamentos manuais não estão aqui; '
+                       'a folha só entra nas naturezas com contas configuradas (e os encargos, quando informados, são ESTIMADOS).']
                       + ([f'Saldo de abertura: balancete importado que termina em {ant_data[8:]}/{ant_data[5:7]}/{ant_data[:4]}.'] if ant_data
                          else ['Sem balancete anterior importado: os saldos mostram só o movimento do mês.'])}
 
@@ -492,3 +559,136 @@ def rota_visao_excluir(company_id: str, vid: str, req: Request):
         _tabelas(db)
         db.execute('DELETE FROM ctrl_visoes_v370 WHERE company_id=? AND id=?', (cid, vid))
     return {'excluida': True}
+
+
+# ------------------------------------------------------------------ v3.0.71: configuração (encargos, contas da folha) e orçamento
+
+def _pct(v):
+    d = _dec(str(v).replace('%', '').strip() or '0')
+    if d < 0 or d > 100:
+        raise HTTPException(422, 'Percentual de encargo fora de 0 a 100')
+    return str(d)
+
+
+@router.get(API + '/config')
+def rota_config(company_id: str, req: Request):
+    import notas_mv_v353 as MV
+    cid, _db = _ctx(req, company_id)
+    with _db() as db:
+        c = config(db, cid)
+        plano = MV._plano(db, cid)
+    contas = sorted(((k, (v or {}).get('description', ''), str((v or {}).get('class_code') or '')) for k, v in plano.items()),
+                    key=lambda x: ([int(p) if p.isdigit() else 0 for p in x[2].split('.')] if x[2] else [9999], x[0]))
+    return {**c, 'naturezas': list(NAT_FOLHA_CONTABIL), 'encargos_nomes': dict(ENCARGOS),
+            'plano': [{'conta': k, 'nome': n, 'classe': cl} for k, n, cl in contas]}
+
+
+@router.post(API + '/config')
+async def rota_config_salvar(company_id: str, req: Request):
+    import notas_mv_v353 as MV
+    cid, _db = _ctx(req, company_id, True)
+    obj = await req.json()
+    with _db() as db:
+        _tabelas(db)
+        c = config(db, cid)
+        plano = MV._plano(db, cid)
+        if 'encargos' in obj:
+            c['encargos'] = {k: _pct((obj['encargos'] or {}).get(k, '0')) for k, _ in ENCARGOS}
+        if 'encargos_sobre_provisoes' in obj:
+            c['encargos_sobre_provisoes'] = bool(obj['encargos_sobre_provisoes'])
+        if 'contas_folha' in obj:
+            novo = {}
+            for nat, m in (obj['contas_folha'] or {}).items():
+                if nat not in NAT_FOLHA_CONTABIL or not isinstance(m, dict):
+                    continue
+                d, cr = str(m.get('debito') or '').strip(), str(m.get('credito') or '').strip()
+                for x in (d, cr):
+                    if x and x not in plano:
+                        raise HTTPException(422, f'Conta {x} não existe no plano desta empresa ({nat})')
+                    if x and (plano[x] or {}).get('analytical') is False:
+                        raise HTTPException(422, f'Conta {x} é sintética; use uma conta analítica ({nat})')
+                if d and cr and d == cr:
+                    raise HTTPException(422, f'{nat}: débito e crédito na mesma conta')
+                if d or cr:
+                    novo[nat] = {'debito': d, 'credito': cr}
+            c['contas_folha'] = novo
+        db.execute('INSERT OR REPLACE INTO ctrl_cfg_v371 VALUES (?,?,?)', (cid, json.dumps(c, ensure_ascii=False), _agora()))
+    return {'salvo': True, **c}
+
+
+INDICADORES = {'folha': 'Custo da folha', 'compras': 'Compras e serviços'}
+
+
+def realizado(db, cid, mes):
+    """Realizado por centro: custo gerencial da folha (com encargos estimados) e compras do MV, no mês."""
+    r = {'folha': {}, 'compras': {}}
+    for f in fatos_folha(db, cid):
+        if f['mes'] == mes and f['detalhe'] == CUSTO:
+            r['folha'][f['centro']] = r['folha'].get(f['centro'], Z) + f['valor']
+    for f in fatos_compras(db, cid):
+        if f['mes'] == mes:
+            r['compras'][f['centro'] or '(sem setor)'] = r['compras'].get(f['centro'] or '(sem setor)', Z) + f['valor']
+    return r
+
+
+def orcamento(db, cid, mes):
+    _tabelas(db)
+    orc = {'folha': {}, 'compras': {}}
+    for ind, cc, v in db.execute('SELECT indicador,centro,valor FROM ctrl_orc_v371 WHERE company_id=? AND mes=?', (cid, mes)):
+        if ind in orc:
+            orc[ind][cc] = _dec(v)
+    real = realizado(db, cid, mes)
+    out = []
+    for ind in INDICADORES:
+        for cc in sorted(set(orc[ind]) | set(real[ind])):
+            o, rl = orc[ind].get(cc), real[ind].get(cc, Z)
+            out.append({'indicador': ind, 'centro': cc, 'orcado': None if o is None else str(o), 'realizado': str(rl),
+                        'diferenca': None if o is None else str(rl - o),
+                        'pct': None if not o else str((rl / o * 100).quantize(Decimal('0.1')))})
+    meses = [m for (m,) in db.execute('SELECT DISTINCT mes FROM ctrl_orc_v371 WHERE company_id=? ORDER BY mes', (cid,))]
+    return {'mes': mes, 'linhas': out, 'indicadores': INDICADORES, 'meses_com_orcamento': meses}
+
+
+@router.get(API + '/orcamento')
+def rota_orcamento(company_id: str, req: Request, mes: str = ''):
+    cid, _db = _ctx(req, company_id)
+    if not re.fullmatch(r'\d{4}-\d{2}', mes or ''):
+        raise HTTPException(422, 'Informe o mês (AAAA-MM)')
+    with _db() as db:
+        return orcamento(db, cid, mes)
+
+
+@router.post(API + '/orcamento')
+async def rota_orcamento_salvar(company_id: str, req: Request):
+    """Grava o orçado do mês (substitui o mês inteiro). {mes, linhas:[{indicador, centro, valor}]} ou {mes, copiar_de}."""
+    cid, _db = _ctx(req, company_id, True)
+    obj = await req.json()
+    mes = str(obj.get('mes') or '')
+    if not re.fullmatch(r'\d{4}-\d{2}', mes):
+        raise HTTPException(422, 'Informe o mês (AAAA-MM)')
+    with _db() as db:
+        _tabelas(db)
+        if obj.get('copiar_de'):
+            lin = [{'indicador': i, 'centro': c, 'valor': v} for i, c, v in db.execute(
+                'SELECT indicador,centro,valor FROM ctrl_orc_v371 WHERE company_id=? AND mes=?', (cid, str(obj['copiar_de'])))]
+            if not lin:
+                raise HTTPException(404, 'O mês de origem não tem orçamento')
+        else:
+            lin = obj.get('linhas') or []
+        if len(lin) > 2000:
+            raise HTTPException(422, 'Orçamento grande demais (máx. 2000 linhas)')
+        novas = []
+        for l in lin:
+            ind, cc = str(l.get('indicador') or ''), re.sub(r'\s+', ' ', str(l.get('centro') or '')).strip()[:120]
+            bruto = str(l.get('valor') if l.get('valor') is not None else '').strip()
+            if ind not in INDICADORES or not cc or not bruto:
+                continue
+            if not re.fullmatch(r'-?[\d.]*,?\d+|-?\d+(\.\d+)?', bruto):
+                raise HTTPException(422, f'Valor inválido em {cc}: {bruto[:20]}')
+            v = _dec(bruto.replace('.', '') if re.fullmatch(r'\d{1,3}(\.\d{3})+', bruto) else bruto)   # "25.000" = 25 mil
+            if v < 0:
+                raise HTTPException(422, f'Orçado negativo em {cc}')
+            novas.append((cid, mes, ind, cc, str(v), _agora()))
+        db.execute('DELETE FROM ctrl_orc_v371 WHERE company_id=? AND mes=?', (cid, mes))
+        db.executemany('INSERT OR REPLACE INTO ctrl_orc_v371 VALUES (?,?,?,?,?,?)', novas)
+        return {**orcamento(db, cid, mes), 'salvo': True, 'gravadas': len(novas)}
