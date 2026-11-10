@@ -58,7 +58,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
 
   /* ---------------- início ---------------- */
   async function bootstrap() { S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf; }
-  async function boot() { await bootstrap(); await loadCompanies((window.DMF && window.DMF.cid) || recall('cid')); }
+  async function boot() { await bootstrap(); api('/api/v19/ia/config').then(c => { S.iaProv = c.provedor; }).catch(() => {}); await loadCompanies((window.DMF && window.DMF.cid) || recall('cid')); }
   async function loadCompanies(want) {
     S.companies = (await api('/api/v4/companies')).companies || [];
     const sel = $('company');
@@ -740,14 +740,19 @@ ${DARF_ATIVO ? `
       ${ensinar ? '<p class="small muted">Mostre ao Saldovera onde estão as colunas neste mesmo arquivo. Ele confere saldo e totais antes de aceitar e guarda o modelo para os próximos meses.</p>' : h.acao ? `<p class="small fail-acao">${esc(h.acao)}</p>` : ''}
       ${h.detalhe ? `<details class="fail-det"><summary>Ver detalhes</summary><p class="small">${esc(h.detalhe)}</p></details>` : ''}</div></div>
       <div class="row-actions">${ensinar ? '<button type="button" class="btn brand small" data-act="ensinar">Ensinar a ler este arquivo</button>' : `<button type="button" class="btn primary small" data-act="outro">Escolher outro arquivo</button>`}
-      ${ensinar ? '<button type="button" class="btn ghost small" data-act="ia" title="Usa a IA configurada em Agentes">Tentar com IA</button>' : ''}<button type="button" class="btn link muted-link" data-act="back">Voltar</button></div>`;
+      ${ensinar ? `<button type="button" class="btn ghost small" data-act="ia" title="Usa a IA configurada em Agentes">${S.iaProv === 'openai' ? 'Tentar leitura com GPT' : 'Tentar com IA'}</button>` : ''}<button type="button" class="btn link muted-link" data-act="back">Voltar</button></div>`;
     part(kind, 'body').querySelector('[data-act=back]').onclick = () => { S.busy[kind] = false; back(); };
     const outro = part(kind, 'body').querySelector('[data-act=outro]');
     if (outro) outro.onclick = () => { S.busy[kind] = false; part(kind, 'file').click(); };
     const en = part(kind, 'body').querySelector('[data-act=ensinar]');
     if (en) en.onclick = () => window.SVEnsinar.abrir({ cid: S.cid, kind, file, api,
       aoConcluir: nome => { toast(`Modelo "${nome}" salvo. Lendo o arquivo…`); preview(kind, file); } });
-    const ia = part(kind, 'body').querySelector('[data-act=ia]'); if (ia) ia.onclick = () => ensinarLayout(kind, file);
+    // v3.0.72: com a OpenAI selecionada, o GPT sugere o mapa de colunas dentro do assistente (revisão + prévia + provas);
+    //   Claude e modelo local continuam no fluxo da receita, como antes
+    const ia = part(kind, 'body').querySelector('[data-act=ia]');
+    if (ia) ia.onclick = () => S.iaProv === 'openai'
+      ? window.SVEnsinar.abrir({ cid: S.cid, kind, file, api, ia: true, aoConcluir: nome => { toast(`Modelo "${nome}" salvo. Lendo o arquivo…`); preview(kind, file); } })
+      : ensinarLayout(kind, file);
     S.busy[kind] = false;
   }
   async function ensinarLayout(kind, file) {

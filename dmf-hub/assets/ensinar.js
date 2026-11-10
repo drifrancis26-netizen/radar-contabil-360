@@ -66,6 +66,7 @@
         const a = r.abas[0]; aplicarSugestaoAba(a);
       }
       desenhar();
+      carregarIA(!!o.ia);
     } catch (e) {
       D.querySelector('#svEnsDoc').innerHTML = `<div class="sv-ens-erro" role="alert"><b>${esc(e.titulo || 'Não foi possível abrir o arquivo')}</b><p>${esc(e.message)}</p></div>`;
     }
@@ -162,7 +163,7 @@
       L.innerHTML = `<div class="sv-ens-guia"><h3>1. Onde começa a tabela?</h3>
         <p>No documento, clique na <b>linha de títulos das colunas</b> (por exemplo “Data · Histórico · Valor · Saldo”) e escolha “Esta é a linha de cabeçalho”.</p>
         <p class="small muted">Linhas de saldo e totais não são movimentos: o Saldovera usa esses números só para conferir a leitura.</p></div>`;
-      return;
+      iaBloco(); return;
     }
     const l = linha(st.cab);
     L.innerHTML = `<div class="sv-ens-bloco"><h3>1. O que é cada coluna</h3>
@@ -174,7 +175,7 @@
       </div>${blocoPrevia()}`;
     L.querySelectorAll('select[data-col]').forEach(s => s.onchange = () => { st.campos[+s.dataset.col] = s.value; invalidar(); ladoPdf(); });
     L.querySelector('#svEnsMulti').onchange = e => { st.multilinha = e.target.checked; invalidar(); ladoPdf(); };
-    ligarPrevia(mapaPdf);
+    ligarPrevia(mapaPdf); iaBloco();
   }
 
   // ------------------------------------------------------------------ planilha / CSV / TXT
@@ -229,6 +230,50 @@
     L.querySelectorAll('input[name=svEnsCab]').forEach(r => r.onchange = () => { st.semCab = r.value === '0'; if (st.semCab) st.campos = Array.from({ length: a.colunas }, (_, j) => palpiteSemCab(a, j)); invalidar(); desenhar(); });
     L.querySelectorAll('select[data-col]').forEach(s => s.onchange = () => { st.campos[+s.dataset.col] = s.value; invalidar(); desenhar(); });
     if (st.semCab || st.cab != null) ligarPrevia(mapaTabela);
+    iaBloco();
+  }
+
+  // ------------------------------------------------------------------ v3.0.72: sugestão das colunas pela IA (GPT, Claude ou local)
+  // A IA só sugere o papel de cada coluna; a leitura e as provas continuam sendo as do Saldovera. O que é enviado
+  // (cabeçalho e poucas linhas) aparece antes do envio. Se a IA falhar, o mapeamento manual continua como está.
+  const NOME_IA = { openai: 'GPT', anthropic: 'Claude', local: 'modelo local' };
+  const urlIA = () => `/api/v21/company/${encodeURIComponent(st.cid)}/ensinar/${st.sessao}/ia`;
+  async function carregarIA(abrir) {
+    const sessao = st.sessao;
+    try { const r = await st.api(urlIA()); if (st.sessao !== sessao) return; st.ia = { ...r, aberto: abrir && r.disponivel, msg: abrir && !r.disponivel ? r.motivo : '' }; }
+    catch (_) { st.ia = null; }
+    iaBloco();
+  }
+  function iaBloco() {
+    const L = D.querySelector('#svEnsLado'); if (!L || !st) return;
+    const velho = L.querySelector('.sv-ens-ia'); if (velho) velho.remove();
+    const ia = st.ia; if (!ia || ia.provedor === 'desligado') return;
+    const nome = NOME_IA[ia.provedor] || 'IA', am = ia.amostra || { linhas: [] };
+    const el = document.createElement('div'); el.className = 'sv-ens-bloco sv-ens-ia';
+    el.innerHTML = `<div class="sv-ens-h"><h3>Sugestão do ${esc(nome)}</h3>${ia.disponivel ? `<button type="button" class="btn ghost small" id="svEnsIa" ${ia.ocupado ? 'disabled' : ''}>${ia.ocupado ? '<span class="spinner" aria-hidden="true"></span>Consultando…' : ia.aberto ? 'Fechar' : `Sugerir colunas com ${esc(nome)}`}</button>` : ''}</div>
+      ${!ia.disponivel ? `<p class="small muted">${esc(ia.motivo)} O mapeamento manual funciona normalmente.</p>` : ''}
+      ${ia.msg ? `<p class="small ${ia.erro ? 'sv-ens-falta' : 'sv-ens-ia-ok'}" role="status">${esc(ia.msg)}</p>` : ''}
+      ${ia.disponivel && ia.aberto ? `<p class="small">Será enviado ao ${esc(nome)} (${esc(ia.modelo)}) <b>só este trecho</b>: ${am.linhas.length} linha(s) do início do arquivo${ia.mascarado ? ', com CNPJ, CPF e números de conta escondidos' : ''}. Ele devolve apenas o papel de cada coluna; quem lê o arquivo e confere saldo e totais é o Saldovera.</p>
+        <div class="sv-ens-ia-am" tabindex="0" role="region" aria-label="Trecho que será enviado"><table><tbody>${am.linhas.map(l => `<tr><th scope="row">${l.n + 1}</th>${l.celulas.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <div class="row-actions"><button type="button" class="btn brand small" id="svEnsIaEnviar">Enviar este trecho e sugerir</button></div>` : ''}`;
+    L.prepend(el);
+    const b = el.querySelector('#svEnsIa'); if (b) b.onclick = () => { ia.aberto = !ia.aberto; iaBloco(); };
+    const env = el.querySelector('#svEnsIaEnviar'); if (env) env.onclick = pedirIA;
+  }
+  async function pedirIA() {
+    const ia = st.ia, sessao = st.sessao, nome = NOME_IA[ia.provedor] || 'IA';
+    ia.ocupado = true; ia.aberto = false; ia.msg = ''; ia.erro = false; iaBloco();
+    let r;
+    try { r = await st.api(urlIA(), { method: 'POST', json: {} }); }
+    catch (e) { r = { ok: false, erro: e.message }; }
+    if (!st || st.sessao !== sessao) return;
+    ia.ocupado = false;
+    if (!r.ok) { ia.erro = true; ia.msg = `${r.erro} Você pode marcar as colunas manualmente ou tentar de novo.`; iaBloco(); return; }
+    const s = r.sugestao;
+    if (st.est.formato === 'pdf') { st.cab = s.cabecalho_linha; st.campos = s.campos.slice(); st.multilinha = s.multilinha; st.pagina = paginaDaLinha(s.cabecalho_linha); }
+    else { st.semCab = s.cabecalho_linha == null; st.cab = s.cabecalho_linha; const n = abaAtual().colunas; st.campos = s.campos.slice(0, n).concat(Array(Math.max(0, n - s.campos.length)).fill('ignorar')); }
+    ia.erro = false; ia.msg = `Sugestão do ${nome} aplicada. Confira cada coluna, ajuste o que for preciso e veja a prévia: nada foi lido nem gravado ainda.`;
+    invalidar(); desenhar();
   }
 
   // ------------------------------------------------------------------ prévia e salvar

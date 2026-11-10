@@ -105,3 +105,12 @@
   .sv-ens-col{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){.sv-ens[open]{animation:none}}
+
+/* v3.0.72: sugestão das colunas pela IA */
+.sv-ens-ia{border-left:3px solid var(--brand,#0b4a5a)}
+.sv-ens-ia-ok{color:var(--pos,#1b7a4b)}
+.sv-ens-ia-am{max-height:180px;overflow:auto;border:1px solid var(--line,#ddd);border-radius:var(--r-md,8px);margin:6px 0 10px}
+.sv-ens-ia-am table{border-collapse:collapse;font-size:12px;width:100%}
+.sv-ens-ia-am th,.sv-ens-ia-am td{padding:3px 8px;border-bottom:1px solid var(--line,#eee);white-space:nowrap;text-align:left}
+.sv-ens-ia-am th{color:var(--muted,#777);font-weight:500;font-variant-numeric:tabular-nums}
+.sv-ens-ia{padding-left:12px}

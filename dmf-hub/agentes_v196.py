@@ -72,7 +72,7 @@ def ia_teste(req: Request, company_id: str = ''):
             t = IA.perguntar(db, None, 'teste', 'Responda apenas com a palavra OK.', 'Teste de conexão.', max_tokens=10, timeout=60, consentimento=False)
         except IA.IAIndisponivel as e:
             raise HTTPException(502, str(e))
-    return {'ok': True, 'resposta': t.strip()[:40], 'modelo': cfg['modelo']}
+    return {'ok': True, 'resposta': t.strip()[:40], 'modelo': cfg['modelo'], 'provedor': cfg['provedor']}
 
 
 @router.get('/company/{company_id}/ia')
