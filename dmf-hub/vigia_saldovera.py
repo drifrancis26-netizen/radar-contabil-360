@@ -210,6 +210,9 @@ def main():
     if 'onedrive' in str(RAIZ).lower():
         log('[ATENÇÃO] O Saldovera está dentro do OneDrive: a sincronização deixa o sistema lento para a equipe. '
             'Instale em C:\\Saldovera.')
+    if saude(2):                       # v3.0.72.7: já tem um Saldovera aberto (outra janela): não abre outro
+        print('O Saldovera online já está aberto em outra janela. Esta pode ser fechada.', flush=True)
+        return
     log(f'Vigia iniciado em {RAIZ}. Para atualizar, coloque o Saldovera_ATUAL.zip em {PASTA}.')
     proc = abrir()
     falhas = 0
