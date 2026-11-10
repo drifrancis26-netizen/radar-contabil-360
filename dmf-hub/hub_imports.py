@@ -265,6 +265,8 @@ def parse_finance_pdf(data, filename):
             'count':sum(len(p['itens']) for p in ps),'hash':lido['hash'],
             'warnings':[f'Relatório com {len(lido["secoes"])} contas: importe por Conciliação › "Importar arquivos do mês" (ou solte o arquivo na tela).']}}
     if first and 'Extrato de Movimentação Financeira' in first[0] and 'GERENTE MAX' in first[0].upper():
+        from finance_gerente_max import eh_varias_contas, parse_gerente_max_contas     # v3.0.72.8: várias contas num PDF
+        if eh_varias_contas(_pags):return parse_gerente_max_contas(data)
         return parse_gerente_max(data)
     from mv_extrato_v301 import e_extrato_mv, ler_extrato_mv      # v3.0.1: financeiro do MV (SOULMV Controle Bancário)
     if first and e_extrato_mv(first[0]):

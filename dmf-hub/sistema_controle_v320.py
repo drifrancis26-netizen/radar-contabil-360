@@ -266,6 +266,12 @@ def sugerir_conta(p: dict, bancos: list, guardados: dict):
     g = guardados.get(p['chave_secao'])
     if g and g in existentes:
         return g, 'Vínculo guardado da importação anterior.'
+    # v3.0.72.8: número da conta impresso no nome da seção ("... C.C13004875-0") igual ao da conta cadastrada
+    num = re.sub(r'\D', '', str(p.get('numero') or '')).lstrip('0')
+    if len(num) >= 5:
+        iguais = [b[0] for b in bancos if len(b) > 4 and re.sub(r'\D', '', str(b[4] or '')).lstrip('0') == num]
+        if len(iguais) == 1:
+            return iguais[0], 'Mesmo número de conta do relatório; confira antes de importar.'
     alvo = _tokens(p['conta'])
     banco = next((c for w, c in _BANCOS.items() if w in alvo), '')
     loja = alvo - set(_BANCOS) - {'PAGAR', 'ME'} if banco else alvo
