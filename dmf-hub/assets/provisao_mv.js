@@ -9,12 +9,13 @@
   const enc = encodeURIComponent;
   const brData = iso => iso ? iso.split('-').reverse().join('/') : '';
   const plur = (n, a, b) => `${Number(n).toLocaleString('pt-BR')} ${Number(n) === 1 ? a : b}`;
-  const S = { csrf: '', cid: '', sha: '', res: null, sel: '', contas: [], det: null, q: '', so: false, mes: '' };
+  const S = { csrf: '', cid: '', sha: '', res: null, sel: '', contas: [], det: null, q: '', so: false, mes: '', tipo: '' };
   // v3.0.63: filtro da visão do MV — só mercadoria e/ou um mês (lista, números, fornecedor e TXT seguem o que está na tela)
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const nomeMes = m => `${MESES[+m.slice(5, 7) - 1]}/${m.slice(0, 4)}`;
-  const filtroQs = () => XML ? '' : `so_nfe=${$('mvSoNfe').checked ? 1 : 0}&mes=${encodeURIComponent(S.mes || '')}`;
-  const chaveMes = () => 'sv.mv.mes.' + S.cid;
+  // v3.0.72: no XML também — mês e tipo (mercadoria, serviço, frete); números, lista e fornecedor seguem o filtro
+  const filtroQs = () => XML ? `mes=${encodeURIComponent(S.mes || '')}&tipo=${encodeURIComponent(S.tipo || '')}` : `so_nfe=${$('mvSoNfe').checked ? 1 : 0}&mes=${encodeURIComponent(S.mes || '')}`;
+  const chaveMes = () => 'sv.' + (XML ? 'xml' : 'mv') + '.mes.' + S.cid;
   let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.title = 'Clique para fechar'; t.onclick = () => { t.hidden = true; }; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3800); };
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
@@ -130,7 +131,7 @@
   function itensLinha(n) {
     if (!XML || !(n.itens || []).length) return '';
     return `<tr class="mv-itens-tr" hidden data-iv="${esc(n.chave)}"><td colspan="8"><div class="mv-itens"><table class="tbl"><thead><tr><th>Produto</th><th>NCM</th><th>CFOP</th><th class="n">Qtde</th><th class="n">Unitário</th><th class="n">Valor</th><th>Conta</th></tr></thead><tbody>
-      ${n.itens.map((it, k) => `<tr><td>${esc(it.produto)}${it.imobilizado ? '<span class="chip warn" title="Acima de R$ 1.200 em capítulo de bens duráveis: confira se é imobilizado">possível imobilizado</span>' : ''}</td>
+      ${n.itens.map((it, k) => `<tr><td>${esc(it.produto)}${it.imobilizado ? '<span class="chip warn" title="Acima de R$ 1.200 em capítulo de bens duráveis: confira se é imobilizado">possível imobilizado</span>' : ''}${it.grupo && !it.imobilizado ? `<span class="s">${esc(it.grupo)}</span>` : ''}</td>
         <td>${esc(it.ncm_fmt)}${it.capitulo ? `<span class="s">${esc(it.capitulo)}</span>` : ''}</td><td title="${esc(it.cfop_nome)}">${esc(it.cfop)}${it.cfop_tipo !== 'compra' ? `<span class="s">${esc(it.cfop_nome || it.cfop_tipo)}</span>` : ''}</td>
         <td class="n">${esc(it.quantidade)} ${esc(it.unidade)}</td><td class="n">${esc(it.unitario)}</td><td class="n">${esc(it.valor)}</td>
         <td>${it.conta ? `${esc(it.conta)} · ${esc(nomeConta(it.conta))}<span class="s">regra do NCM ${esc(it.regra_ncm)}</span>` : '<span class="s">conta do fornecedor</span>'} <button type="button" class="lnk" data-ncm="${esc(n.chave)}|${k}">${it.conta ? 'trocar' : 'conta por NCM'}</button></td></tr>`).join('')}
@@ -167,28 +168,35 @@
 
   async function abrir(sha, manterSel) {
     S.sha = sha; if (!XML) $('mvArq').value = sha;
-    if (!XML && !S.mes) { try { S.mes = localStorage.getItem(chaveMes()) || ''; } catch (_) {} }
-    S.res = await api(XML ? X() : A() + '/' + sha + '?' + filtroQs());
-    if (!XML) {
+    if (!S.mes) { try { S.mes = localStorage.getItem(chaveMes()) || ''; } catch (_) {} }
+    const url = () => (XML ? X() + '?' : A() + '/' + sha + '?') + filtroQs();
+    S.res = await api(url());
+    {
       const ms = (S.res.meses_todos || []).slice().reverse();
-      if (S.mes && !ms.includes(S.mes)) { S.mes = ''; S.res = await api(A() + '/' + sha + '?' + filtroQs()); }
+      if (S.mes && !ms.includes(S.mes)) { S.mes = ''; S.res = await api(url()); }
       $('mvMes').innerHTML = '<option value="">Todos os meses</option>' + ms.map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
       $('mvMes').value = S.mes; $('mvMes').hidden = ms.length < 2;
+      $('mvTipo').hidden = !XML; $('mvTipo').value = S.tipo;
     }
     if (XML) { $('mvData').value = S.res.data || 'emissao'; $('mvData').hidden = !S.res.notas; }
+    if (XML && !S.res.notas && (S.mes || S.tipo)) {           // filtro sem notas: mostra o painel vazio do filtro, não a tela inicial
+      $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = false; $('mvWork').hidden = true; $('mvGerar').hidden = true;
+      $('mvKpis').innerHTML = `<div class="kpi emp"><b>Nenhuma nota</b><span>${S.tipo ? esc($('mvTipo').selectedOptions[0].textContent.toLowerCase()) : 'notas'}${S.mes ? ' de ' + nomeMes(S.mes) : ''} na provisão</span></div>`;
+      return;
+    }
     if (XML && !S.res.notas) { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true; return; }
     $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = false;
     const fs = S.res.fornecedores;
-    if (!manterSel || !(S.sel === 'imp' || S.sel === 'ncm' || S.sel === 'cmv' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
+    if (!manterSel || !(S.sel === 'imp' || S.sel === 'ncm' || S.sel === 'cmv' || S.sel === 'conf' || S.sel === 'grp' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
     kpis(); lista(); await detalhe();
   }
 
   function kpis() {
     const r = S.res;
     $('mvKpis').innerHTML = `<div class="kpi emp"><b>${esc(r.empresa)}</b><span>${XML && r.data === 'competencia' ? 'competência' : 'emissão'} de ${brData(r.inicio)} a ${brData(r.fim)}</span></div>
-      <div class="kpi"><b>${r.notas}</b><span>${!XML && r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? `notas${r.filtro.so_nfe ? ' de mercadoria' : ''}${r.filtro.mes ? ' de ' + nomeMes(r.filtro.mes) : ''}${r.servico_ocultas ? ` · ${r.servico_ocultas} de serviço ocultas` : ''}` : ''}${XML ? esc(Object.entries(r.modelos || {}).map(([m, q]) => q + ' ' + m).join(' · ') || 'notas') + (r.canceladas ? ` · ${r.canceladas} canceladas` : '') + (r.ignoradas - (r.canceladas || 0) ? ` · ${r.ignoradas - (r.canceladas || 0)} fora` : '') : (r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? '' : 'notas')}</span></div><div class="kpi"><b>${r.prontas}</b><span>prontas para a Domínio</span></div>
+      <div class="kpi"><b>${r.notas}</b><span>${!XML && r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? `notas${r.filtro.so_nfe ? ' de mercadoria' : ''}${r.filtro.mes ? ' de ' + nomeMes(r.filtro.mes) : ''}${r.servico_ocultas ? ` · ${r.servico_ocultas} de serviço ocultas` : ''}` : ''}${XML ? (S.mes ? nomeMes(S.mes) + ': ' : '') + esc(Object.entries(r.modelos || {}).map(([m, q]) => q + ' ' + m).join(' · ') || 'notas') + (r.devolucoes ? ` · ${plur(r.devolucoes, 'devolução', 'devoluções')}` : '') + (r.canceladas ? ` · ${r.canceladas} canceladas` : '') + (r.ignoradas - (r.canceladas || 0) ? ` · ${r.ignoradas - (r.canceladas || 0)} fora` : '') : (r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? '' : 'notas')}</span></div><div class="kpi"><b>${r.prontas}</b><span>prontas para a Domínio</span></div>
       <div class="kpi"><b class="${r.revisar ? 'no' : 'ok'}">${r.revisar}</b><span>faltando conta ou a revisar</span></div>
-      <div class="kpi"><b>${r.exportadas}</b><span>já foram para a Domínio</span></div><div class="kpi"><b>R$ ${esc(r.total)}</b><span>total das notas</span></div>`;
+      <div class="kpi"><b>${r.exportadas}</b><span>já foram para a Domínio</span></div><div class="kpi"><b>R$ ${esc(r.total)}</b><span>total das notas${XML && (S.mes || S.tipo) ? ' do filtro' : ''}${XML ? ' na provisão' : ''}</span></div>`;
   }
 
   function lista() {
@@ -197,6 +205,10 @@
         <span class="ch"><span class="chip ${falt ? 'warn' : 'prov'}">${falt ? plur(falt, 'imposto sem conta', 'impostos sem conta') : 'Configurado'}</span></span></button>
       ${!XML ? `<button type="button" class="item" data-s="cmv" aria-current="${S.sel === 'cmv'}"><span class="cf">#</span><span class="nm">Estoques do MV na Domínio</span><span class="vl"></span>
         <span class="ch"><span class="chip">${r.contas_mv ? plur(r.contas_mv, 'regra', 'regras') : 'opcional'}</span></span></button>` : ''}
+      ${XML ? `<button type="button" class="item" data-s="conf" aria-current="${S.sel === 'conf'}"><span class="cf">✓</span><span class="nm">Conferência com o SIEG</span><span class="vl"></span>
+        <span class="ch"><span class="chip">${plur(r.notas + r.ignoradas, 'nota lida', 'notas lidas')}</span></span></button>
+        <button type="button" class="item" data-s="grp" aria-current="${S.sel === 'grp'}"><span class="cf">≡</span><span class="nm">Contas por grupo de itens (mercadorias)</span><span class="vl"></span>
+        <span class="ch"><span class="chip">medicamento, material, imobilizado…</span></span></button>` : ''}
       ${XML ? `<button type="button" class="item" data-s="ncm" aria-current="${S.sel === 'ncm'}"><span class="cf">#</span><span class="nm">Contas por NCM (mercadorias)</span><span class="vl"></span>
         <span class="ch"><span class="chip">${r.ncm_regras ? plur(r.ncm_regras, 'regra', 'regras') : 'opcional'}</span></span></button>` : ''}
       <div class="grp"><span>Fornecedores</span><span>${r.fornecedores.length}</span></div>
@@ -215,6 +227,42 @@
     filtra();
   }
 
+  // v3.0.72: os números do XML separados por mês e tipo — o mesmo recorte do painel do SIEG — e o que ficou fora, com o motivo
+  function detConf(d) {
+    const r = S.res, num = s => +String(s).replace(/\./g, '').replace(',', '.'), br = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const chave = x => x.mes + '|' + x.modelo, linhas = {};
+    [['prov', r.totais], ['fora', r.totais_fora], ['canc', r.totais_canceladas]].forEach(([k, l]) => (l || []).forEach(x => {
+      const o = linhas[chave(x)] = linhas[chave(x)] || { mes: x.mes, modelo: x.modelo }; o[k] = x; }));
+    const ls = Object.values(linhas).filter(o => !S.mes || o.mes === S.mes).sort((a, b) => a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : a.modelo < b.modelo ? -1 : 1);
+    const c = (o, k) => o[k] ? `${o[k].notas}<span class="s">R$ ${esc(o[k].valor)}${k === 'prov' && o[k].liquido !== o[k].valor ? `<br>provisão: R$ ${esc(o[k].liquido)}${o[k].devolucoes !== '0,00' ? ` (devoluções ${esc(o[k].devolucoes)})` : ' (menos desconto)'}` : ''}</span>` : '—';
+    const tot = o => ['prov', 'fora', 'canc'].reduce((s, k) => s + (o[k] ? o[k].notas : 0), 0), totv = o => ['prov', 'fora', 'canc'].reduce((s, k) => s + (o[k] ? num(o[k].valor) : 0), 0);
+    d.innerHTML = `<div class="card"><h2>Conferência com o SIEG</h2><p class="sub">Compare a coluna <b>Lidas</b> com o painel "Visão geral dos XMLs" do SIEG no mesmo mês. Os valores são o bruto de cada XML, somado como no SIEG. Na provisão, o desconto incondicionado sai e a devolução entra negativa (linha de baixo). CT-e só entra quando a empresa é a tomadora do frete (quem paga).</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mês</th><th>Tipo</th><th class="n">Lidas</th><th class="n">Na provisão</th><th class="n">Fora (nada a pagar)</th><th class="n">Canceladas</th></tr></thead><tbody>
+      ${ls.map(o => `<tr><td>${nomeMes(o.mes)}</td><td>${esc(o.modelo)}</td><td class="n"><b>${tot(o)}</b><span class="s">R$ ${br(totv(o))}</span></td><td class="n">${c(o, 'prov')}</td><td class="n">${c(o, 'fora')}</td><td class="n">${c(o, 'canc')}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${(r.fora_motivos || []).length ? `<h3 class="mv-sub">Por que ficaram fora${S.mes || S.tipo ? ' (no filtro)' : ''}</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Motivo</th><th class="n">Notas</th><th class="n">Valor</th></tr></thead><tbody>
+        ${r.fora_motivos.map(m => `<tr><td>${esc(m.motivo)}</td><td class="n">${m.notas}</td><td class="n">${esc(m.valor)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="small muted">Nota fora por CFOP pode ser incluída na provisão pelo fornecedor (botão da nota), se houver cobrança.</p>` : ''}
+      <p class="small muted">CT-e em que a empresa é remetente ou destinatária, mas não paga o frete, não entra (aparece na importação como "outro tomador").</p></div>`;
+  }
+
+  async function detGrupos(d) {
+    let g; try { g = await api(X() + '/grupos?mes=' + enc(S.mes || '')); } catch (e) { d.innerHTML = `<p class="aviso">${esc(e.message)}</p>`; return; }
+    d.innerHTML = `<div class="card"><h2>Contas por grupo de itens</h2><p class="sub">Os itens de cada NF-e são separados pelo NCM: numa mesma nota, o medicamento vai para a conta de medicamentos e o material hospitalar para a de material, cada um com o seu valor (o total da nota é rateado pelos itens). <b>${plur(g.notas_com_mais_de_um_grupo, 'nota tem', 'notas têm')} itens de mais de um grupo</b>${S.mes ? ' em ' + nomeMes(S.mes) : ''}.</p>
+      <p class="small muted">O CFOP do XML é o do fornecedor (venda, remessa…): diz se há o que pagar, não se o item é estoque, consumo ou imobilizado. Por isso a separação é pelo NCM; o imobilizado é pelo valor da unidade (bem durável acima de R$ 1.200) e vale antes do NCM. Item sem grupo fica com a conta do fornecedor.</p>
+      <div class="tbl-wrap"><table class="tbl mv-grp"><thead><tr><th>Grupo</th><th class="n">Itens</th><th class="n">Notas</th><th class="n">Valor</th><th>Conta de débito</th></tr></thead><tbody>
+      ${g.grupos.map(x => `<tr><td><b>${esc(x.nome)}</b><span class="s" title="${esc(x.exemplos.join(' · '))}">${esc(x.exemplos.slice(0, 2).join(' · '))}</span></td><td class="n">${x.itens}</td><td class="n">${x.notas}</td><td class="n">${esc(x.valor)}</td>
+        <td>${x.grupo ? `<div class="mv-grp-c"><input list="contas" data-grp="${esc(x.grupo)}" value="${esc(x.conta)}" placeholder="${x.contas_diferentes ? 'contas diferentes por NCM' : 'código da conta'}" aria-label="Conta de ${esc(x.nome)}"><button type="button" class="btn ghost sm" data-gs="${esc(x.grupo)}">Salvar</button></div><span class="s nm">${esc(x.conta_nome || '')}</span>` : '<span class="s">conta do fornecedor</span>'}</td></tr>`).join('')}
+      </tbody></table></div><p class="small muted">Salvar cria as regras por NCM do grupo (veja e ajuste uma a uma em "Contas por NCM"). Campo vazio e Salvar remove.</p></div>`;
+    d.querySelectorAll('[data-gs]').forEach(b => b.addEventListener('click', async () => {
+      const inp = d.querySelector(`[data-grp="${b.dataset.gs}"]`);
+      try { const r = await api(X() + '/grupos', { method: 'POST', json: { grupo: b.dataset.gs, debito: inp.value.trim() } });
+        toast(r.debito ? `Conta ${r.debito} para o grupo (${plur(r.prefixos, 'regra de NCM', 'regras de NCM')}).` : 'Regras do grupo removidas.'); await abrir(S.sha, true); }
+      catch (e) { toast(e.message, true); }
+    }));
+    d.querySelectorAll('[data-grp]').forEach(i => i.addEventListener('change', () => { const s = i.closest('td').querySelector('.nm'); if (s) s.textContent = nomeConta(i.value.trim()); }));
+  }
+
   async function detNcm(d) {
     let r; try { r = await api(X() + '/ncm'); } catch (e) { d.innerHTML = `<p class="aviso">${esc(e.message)}</p>`; return; }
     d.innerHTML = `<div class="card"><h2>Contas por NCM</h2><p class="sub">Para mercadorias (NF-e). O CFOP do fornecedor diz se há o que pagar (venda, bonificação, comodato, conserto); se o item é <b>estoque, material de consumo ou imobilizado</b> depende do uso na empresa, e o NCM é o que identifica o item. A conta do NCM vale em todas as notas, de qualquer fornecedor; o que não tiver regra usa a conta do fornecedor.</p>
@@ -231,10 +279,12 @@
     const d = $('mvDet');
     if (S.sel === 'imp') return detImp(d);
     if (S.sel === 'ncm') return detNcm(d);
+    if (S.sel === 'conf') return detConf(d);
+    if (S.sel === 'grp') return detGrupos(d);
     if (S.sel === 'cmv') return detCmv(d);
     if (!S.sel) { d.innerHTML = ''; return; }
     try {
-      S.det = await api(XML ? X() + '/fornecedor/' + enc(S.sel) : A() + '/' + S.sha + '/fornecedor/' + enc(S.sel) + '?' + filtroQs());
+      S.det = await api(XML ? X() + '/fornecedor/' + enc(S.sel) + '?' + filtroQs() : A() + '/' + S.sha + '/fornecedor/' + enc(S.sel) + '?' + filtroQs());
       detForn(d, S.det);
     } catch (e) {      // v3.0.63: nunca deixar o painel em branco — dizer o que houve e oferecer tentar de novo
       d.innerHTML = `<div class="card"><h2>Não foi possível abrir este fornecedor</h2><p class="aviso">${esc(e.message || 'Erro ao carregar')}</p>
@@ -435,7 +485,8 @@
     catch (e) { toast(e.message, true); }
   });
   $('mvArq').addEventListener('change', () => abrir($('mvArq').value));
-  $('mvMes').addEventListener('change', () => { S.mes = $('mvMes').value; try { localStorage.setItem(chaveMes(), S.mes); } catch (_) {} if (S.sha && !XML) abrir(S.sha); });
+  $('mvMes').addEventListener('change', () => { S.mes = $('mvMes').value; try { localStorage.setItem(chaveMes(), S.mes); } catch (_) {} if (XML || S.sha) abrir(S.sha, true); });
+  $('mvTipo').addEventListener('change', () => { S.tipo = $('mvTipo').value; if (XML) abrir('', true); });
   $('mvSoNfe').addEventListener('change', () => { if (S.sha && !XML) abrir(S.sha, true); });
   $('mvData').addEventListener('change', async () => {
     try { await api(X() + '/data', { method: 'POST', json: { data: $('mvData').value } }); toast($('mvData').value === 'competencia' ? 'Lançamentos pela data de competência.' : 'Lançamentos pela data de emissão.'); await abrir('', true); }
@@ -445,7 +496,7 @@
   function rotulos() {
     $('mvFile').accept = XML ? '.zip,.xml' : '.pdf'; $('mvFile').multiple = XML;
     $('mvFileL').firstChild.textContent = XML ? 'Importar XML (.zip ou .xml)' : 'Importar relatório do MV (.pdf)';
-    $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; if (XML) $('mvMes').hidden = true; $('mvArq').hidden = true; $('mvData').hidden = true;
+    $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvMes').hidden = true; $('mvTipo').hidden = true; S.mes = ''; S.tipo = ''; $('mvArq').hidden = true; $('mvData').hidden = true;
     $('mvGerar').textContent = 'Gerar TXT da Domínio'; $('mvDlgOk').textContent = 'Gerar TXT';
     $('mvVazio').innerHTML = XML ? $('mvVazioXml').innerHTML : vazioMv;
     $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true;
@@ -474,7 +525,7 @@
     d.showModal();
   });
   $('mvGerar').addEventListener('click', () => {
-    const r = S.res, m = (!XML && S.mes) || r.meses[r.meses.length - 1] || r.fim.slice(0, 7);
+    const r = S.res, m = S.mes || r.meses[r.meses.length - 1] || r.fim.slice(0, 7);
     $('mvIni').value = m + '-01'; $('mvFim').value = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
     $('mvRep').checked = false; $('mvDlgE').hidden = true;
     api(A()).then(l => { if (l.cc) $('mvCc').value = l.cc; }).catch(() => {});
@@ -486,7 +537,7 @@
     const ini = $('mvIni').value, fim = $('mvFim').value;
     if (!ini || !fim || fim < ini) { $('mvDlgE').textContent = 'Informe o período.'; $('mvDlgE').hidden = false; return; }
     try {
-      const r = await fetch((XML ? X() + '/dominio.txt?' : A() + '/' + S.sha + '/dominio.csv?' + filtroQs().replace(/&mes=[^&]*/, '') + '&') + `inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}&cc=${$('mvCc').value}`, { credentials: 'same-origin', cache: 'no-store' });
+      const r = await fetch((XML ? X() + '/dominio.txt?' + (S.tipo ? 'tipo=' + enc(S.tipo) + '&' : '') : A() + '/' + S.sha + '/dominio.csv?' + filtroQs().replace(/&mes=[^&]*/, '') + '&') + `inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}&cc=${$('mvCc').value}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) { const b = await r.json().catch(() => ({})); $('mvDlgE').textContent = b.detail || 'Não foi possível gerar.'; $('mvDlgE').hidden = false; return; }
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'notas.csv';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);

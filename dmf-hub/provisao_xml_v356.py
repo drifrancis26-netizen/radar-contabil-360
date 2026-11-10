@@ -30,7 +30,7 @@ router = APIRouter(prefix='/api/v22')
 Z = Decimal('0')
 MAX_XML = 2 * 1024 * 1024
 MAX_ARQ = 5000
-VERSAO_LEITURA = 364      # v3.0.63: nota guardada por versão anterior é atualizada ao importar o XML de novo
+VERSAO_LEITURA = 372      # v3.0.63: nota guardada por versão anterior é atualizada ao importar o XML de novo
 
 
 def _l(tag):
@@ -128,7 +128,9 @@ def _nfse_nacional(r):
 
 
 def _nfse_abrasf(r):
-    inf = _ou(_no(r, 'Nfse/InfNfse'), lambda: _no(r, 'InfNfse'))
+    # v3.0.72: ConsultarNfseResposta/ListaNfse/CompNfse/Nfse/InfNfse (Salvador e outras) além de CompNfse/Nfse e Nfse
+    inf = _ou(_no(r, 'Nfse/InfNfse'), lambda: _ou(_no(r, 'InfNfse'), lambda: _ou(_no(r, 'ListaNfse/CompNfse/Nfse/InfNfse'),
+                                                                               lambda: _no(r, 'CompNfse/Nfse/InfNfse'))))
     if inf is None:
         raise ValueError('NFS-e ABRASF sem InfNfse')
     v = _ou(_no(inf, 'Servico/Valores'), lambda: _no(inf, 'DeclaracaoPrestacaoServico/InfDeclaracaoPrestacaoServico/Servico/Valores'))
@@ -433,6 +435,20 @@ def ler_pacote(raw: bytes, nome: str):
     else:
         itens.append((nome, raw))
     notas, erros, eventos = [], [], []
+    # v3.0.72: um XML de consulta da prefeitura pode trazer várias notas (ListaNfse com vários CompNfse): uma por vez
+    separados = []
+    for fn, b in itens:
+        if b is not None and b.count(b'CompNfse>') > 2 and b'ListaNfse' in b[:4000]:
+            try:
+                r = ET.fromstring(b)
+                lista = [c for c in r.iter() if _l(c.tag) == 'CompNfse']
+                if len(lista) > 1:
+                    separados += [(f'{fn}#{k + 1}', ET.tostring(c)) for k, c in enumerate(lista)]
+                    continue
+            except ET.ParseError:
+                pass
+        separados.append((fn, b))
+    itens = separados
     for fn, b in itens:
         if b is None:
             erros.append({'arquivo': fn, 'erro': 'XML acima de 2 MB'}); continue
@@ -489,6 +505,8 @@ def _aplicar_ncm(n, regras):
     for i, parte in zip(itens, partes):
         i['parte'] = parte
         pref, rg = NAT.regra_ncm(regras, i['ncm'])
+        if NAT.IMOBILIZADO in regras and NAT.possivel_imobilizado(i):      # v3.0.72: bem durável acima de R$ 1.200 a unidade
+            pref, rg = NAT.IMOBILIZADO, regras[NAT.IMOBILIZADO]
         if rg:
             i['conta'], i['regra_ncm'] = rg['debito'], pref
             grupos[rg['debito']] = grupos.get(rg['debito'], Z) + parte
@@ -558,6 +576,8 @@ def _notas(db, cid):
             for c in ('valor', 'unitario', 'quantidade'):
                 i[c] = Decimal(str(i.get(c) or '0'))
         _separar_descricao(n)
+        if n.get('modelo') == 'NF-e' and n.get('itens'):      # v3.0.72: natureza pelo CFOP sempre com as regras atuais
+            n['operacao'] = NAT.operacao(n['itens'])
         k = (str(n['numero']).lstrip('0'), _palavra(n['fornecedor']))
         if k in sug and not n['rateio'][0]['setor']:
             n['rateio'][0]['setor'], n['rateio'][0]['setor_nome'] = sug[k]
@@ -706,17 +726,65 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
             'cancelamentos': len(eventos)}
 
 
+TIPOS = {'mercadoria': 'NF-e', 'servico': 'NFS-e', 'frete': 'CT-e'}
+
+
+def _filtrar(ns, mes='', tipo=''):
+    """v3.0.72: só um mês (pela data em uso: emissão ou competência) e/ou um tipo (mercadoria, serviço, frete)."""
+    return [n for n in ns if (not mes or (n.get('emissao') or '')[:7] == mes) and (not tipo or n.get('modelo') == TIPOS.get(tipo))]
+
+
+def _totais(ns):
+    """Quantidade e valor por mês e tipo: o mesmo número do painel do SIEG, separado do que entra na provisão."""
+    t = {}
+    for n in ns:
+        k = ((n.get('emissao') or '')[:7], n['modelo'])
+        q, v, liq, d = t.get(k, (0, Z, Z, Z))
+        bruto = n.get('original') or n['total']
+        t[k] = (q + 1, v + bruto, liq + (-n['total'] if n.get('devolucao') else n['total']), d + (n['total'] if n.get('devolucao') else Z))
+    # valor = valor bruto de cada XML, somado como no SIEG; liquido = o que a provisão movimenta (menos desconto
+    # incondicionado, devolução negativa)
+    return [{'mes': m, 'modelo': mo, 'notas': q, 'valor': MV._br(v), 'devolucoes': MV._br(d), 'liquido': MV._br(liq)}
+            for (m, mo), (q, v, liq, d) in sorted(t.items())]
+
+
+def _motivos(ns):
+    """Notas fora da provisão agrupadas pelo motivo (CFOP de remessa, comodato, valor zero, repetida…), com valor."""
+    g = {}
+    for n in ns:
+        m = re.sub(r'\s*\(.*$', '', n.get('motivo_fora') or 'Fora da provisão (escolha sua)')
+        op = (n.get('operacao') or {}).get('texto')
+        if m.startswith('Nada a pagar pelo CFOP') and op:
+            m = f'CFOP {op}: nada a pagar'
+        q, v = g.get(m, (0, Z))
+        g[m] = (q + 1, v + n['total'])
+    return [{'motivo': m, 'notas': q, 'valor': MV._br(v)} for m, (q, v) in sorted(g.items(), key=lambda x: -x[1][1])]
+
+
 @router.get('/company/{company_id}/notas-xml')
-def rota_resumo(company_id: str, req: Request):
+def rota_resumo(company_id: str, req: Request, mes: str = '', tipo: str = ''):
     cid, _db = _ctx(req, company_id)
+    mes = mes if re.fullmatch(r'\d{4}-\d{2}', mes or '') else ''
+    tipo = tipo if tipo in TIPOS else ''
     with _db() as db:
-        lido, notas, regras, exc, imp, exp = _estado(db, cid)
+        lido, todas, regras, exc, imp, exp = _estado(db, cid)
+        ign_todas = _estado.ignoradas
+        notas, ign = _filtrar(todas, mes, tipo), _filtrar(ign_todas, mes, tipo)
+        meses = sorted({(n.get('emissao') or '')[:7] for n in todas + ign_todas if n.get('emissao')})
+        base = {'meses_todos': meses, 'filtro': {'mes': mes, 'tipo': tipo}, 'tipos': TIPOS,
+                'totais': _totais(todas), 'totais_fora': _totais([n for n in ign_todas if not n.get('cancelada')]),
+                'totais_canceladas': _totais([n for n in ign_todas if n.get('cancelada')]),
+                'fora_motivos': _motivos([n for n in _filtrar(ign_todas, mes, tipo) if not n.get('cancelada')])}
         if not notas:
-            return {'notas': 0, 'ignoradas': len(_estado.ignoradas)}
+            return {'notas': 0, 'ignoradas': len(ign), **base}
+        if mes:
+            lido = {**lido, 'inicio': mes + '-01', 'fim': max(n['emissao'] for n in notas)}
         r = MV.resumo(lido, notas, regras, exc, imp, exp, MV._plano(db, cid))
         r['ncm_regras'] = len(regras_ncm(db, cid))
-    r['ignoradas'] = len(_estado.ignoradas)
-    r['canceladas'] = sum(1 for n in _estado.ignoradas if n.get('cancelada'))
+    r.update(base)
+    r['ignoradas'] = len(ign)
+    r['canceladas'] = sum(1 for n in ign if n.get('cancelada'))
+    r['devolucoes'] = sum(1 for n in notas if n.get('devolucao'))
     r['modelos'] = {m: sum(1 for n in notas if n['modelo'] == m) for m in sorted({n['modelo'] for n in notas})}
     r['data'] = _cfg_data(imp)
     r['sem_setor'] = sum(1 for n in notas if not MV._regra_da_nota(n, regras, exc).get('setor') and not n['rateio'][0]['setor'])
@@ -828,7 +896,11 @@ def _qtd(q):
     return f'{int(inteiro):,}'.replace(',', '.') + (',' + dec if dec else '')
 
 
-def _itens_json(n):
+def _itens_json(n):  # v3.0.72: + grupo do item
+    return [dict(x, grupo=NOMES_GRUPO.get(grupo_do_item(i), '')) for x, i in zip(_itens_json_base(n), n.get('itens') or [])]
+
+
+def _itens_json_base(n):
     return [{'n': i['n'], 'cfop': NAT.fmt_cfop(i['cfop']), 'cfop_nome': NAT.NOMES.get(NAT.d3(i['cfop']), ''), 'cfop_tipo': NAT.tipo_cfop(i['cfop']),
              'ncm': i['ncm'], 'ncm_fmt': NAT.fmt_ncm(i['ncm']), 'capitulo': NAT.capitulo(i['ncm']), 'produto': i['produto'],
              'quantidade': _qtd(i['quantidade']),
@@ -838,14 +910,15 @@ def _itens_json(n):
 
 
 @router.get('/company/{company_id}/notas-xml/fornecedor/{cod}')
-def rota_fornecedor(company_id: str, cod: str, req: Request):
+def rota_fornecedor(company_id: str, cod: str, req: Request, mes: str = '', tipo: str = ''):
     cid, _db = _ctx(req, company_id)
     with _db() as db:
         lido, notas, regras, exc, imp, exp = _estado(db, cid)
         plano = MV._plano(db, cid)
         setores = MV._setores([MV._des(n) for (b,) in db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,))
                                for n in json.loads(b)['notas']]) if db.execute('SELECT 1 FROM notas_mv_arquivos_v353 WHERE company_id=? LIMIT 1', (cid,)).fetchone() else []
-    ns = [n for n in notas + _estado.ignoradas if n['fornecedor_cod'] == cod]
+    tipo = tipo if tipo in TIPOS else ''
+    ns = _filtrar([n for n in notas + _estado.ignoradas if n['fornecedor_cod'] == cod], mes if re.fullmatch(r'\d{4}-\d{2}', mes or '') else '', tipo)
     if not ns:
         raise HTTPException(404, 'Fornecedor sem notas')
     sug = _sugestoes(cod, notas + _estado.ignoradas, regras, plano)
@@ -980,7 +1053,7 @@ def rota_apagar(company_id: str, chave: str, req: Request):
 
 
 @router.get('/company/{company_id}/notas-xml/dominio.txt')
-def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, cc: str = ''):
+def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, cc: str = '', tipo: str = ''):
     cid, _db = _ctx(req, company_id)
     if not (re.fullmatch(r'\d{4}-\d{2}-\d{2}', inicio) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim)) or fim < inicio:
         raise HTTPException(422, 'Informe o período (data inicial e final)')
@@ -990,6 +1063,7 @@ def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', rep
         modo = MV.modo_cc(db, cid, cc)
     analitica = lambda c: not plano or (c in plano and plano[c].get('analytical'))
     sel, pend, ja = [], [], 0
+    notas = _filtrar(notas, '', tipo if tipo in TIPOS else '')      # v3.0.72: só o tipo filtrado na tela
     for n in sorted((n for n in notas if inicio <= n['emissao'] <= fim), key=lambda n: (n['emissao'], n['numero'])):
         if n['chave'] in exp and not repetir:
             ja += 1; continue
@@ -1014,3 +1088,76 @@ def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', rep
     return Response(body, media_type='text/plain; charset=windows-1252',
                     headers={'Content-Disposition': f'attachment; filename="{arq}.txt"', 'X-DMF-Notas': str(len(sel)),
                              'X-DMF-Ja-Exportados': str(ja), 'X-DMF-Linhas': str(MV.arquivo_dominio.linhas)})
+
+
+# ------------------------------------------------------------------ v3.0.72: contas por GRUPO de itens (NCM)
+
+def grupo_do_item(i):
+    """Grupo sugerido do item (pelo NCM; bem durável caro → imobilizado). Só rótulo e sugestão: quem decide é a conta."""
+    if NAT.possivel_imobilizado(i):
+        return NAT.IMOBILIZADO
+    ncm = _dig(i.get('ncm'))
+    melhor = ('', 0)
+    for k, _, prefs in NAT.GRUPOS_NCM:
+        for p in prefs:
+            if ncm.startswith(p) and len(p) > melhor[1]:
+                melhor = (k, len(p))
+    return melhor[0]
+
+
+NOMES_GRUPO = {k: nome for k, nome, _ in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: 'Imobilizado (bem durável acima de R$ 1.200 a unidade)', '': 'Outros itens'}
+
+
+@router.get('/company/{company_id}/notas-xml/grupos')
+def rota_grupos(company_id: str, req: Request, mes: str = ''):
+    """Itens das NF-e na provisão por grupo: quantos, quanto, em quantas notas, e a conta já definida (regra de NCM)."""
+    cid, _db = _ctx(req, company_id)
+    with _db() as db:
+        _, notas, *_ = _estado(db, cid)
+        regras = regras_ncm(db, cid)
+        plano = MV._plano(db, cid)
+    notas = _filtrar(notas, mes if re.fullmatch(r'\d{4}-\d{2}', mes or '') else '', 'mercadoria')
+    g = {}
+    for n in notas:
+        for i in n.get('itens') or []:
+            k = grupo_do_item(i)
+            x = g.setdefault(k, {'itens': 0, 'valor': Z, 'notas': set(), 'exemplos': []})
+            x['itens'] += 1; x['valor'] += i.get('parte') or i['valor']; x['notas'].add(n['chave'])
+            if len(x['exemplos']) < 4 and i['produto'] not in x['exemplos']:
+                x['exemplos'].append(i['produto'])
+    mistas = sum(1 for n in notas if len({grupo_do_item(i) for i in n.get('itens') or []}) > 1)
+    prefs = {k: p for k, _, p in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO]}
+    out = []
+    for k in [k for k, _, _ in NAT.GRUPOS_NCM] + [NAT.IMOBILIZADO, '']:
+        x = g.get(k)
+        contas = sorted({regras[p]['debito'] for p in prefs.get(k, []) if p in regras}) if k else []
+        if not x and not contas:
+            continue
+        out.append({'grupo': k, 'nome': NOMES_GRUPO[k], 'itens': x['itens'] if x else 0, 'valor': MV._br(x['valor']) if x else '0,00',
+                    'notas': len(x['notas']) if x else 0, 'exemplos': x['exemplos'] if x else [], 'prefixos': prefs.get(k, []),
+                    'conta': contas[0] if len(contas) == 1 else '', 'contas_diferentes': len(contas) > 1,
+                    'conta_nome': (plano.get(contas[0]) or {}).get('description', '') if len(contas) == 1 else ''})
+    return {'grupos': out, 'notas_com_mais_de_um_grupo': mistas, 'notas': len(notas)}
+
+
+@router.post('/company/{company_id}/notas-xml/grupos')
+async def rota_grupos_salvar(company_id: str, req: Request):
+    """{grupo, debito}: grava a conta para todos os prefixos de NCM do grupo (regra por NCM, a mesma tela de NCM edita uma a
+    uma). Regras de NCM mais específicas que o usuário já criou (6 ou 8 dígitos) continuam valendo. Débito vazio apaga."""
+    cid, _db = _ctx(req, company_id, True)
+    o = await req.json()
+    k = str(o.get('grupo') or '')
+    prefs = {g: p for g, _, p in NAT.GRUPOS_NCM} | {NAT.IMOBILIZADO: [NAT.IMOBILIZADO]}
+    if k not in prefs:
+        raise HTTPException(422, 'Grupo inválido')
+    destino = 'imobilizado' if k == NAT.IMOBILIZADO else ''
+    agora = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    with _db() as db:
+        _tabelas(db)
+        deb = MV._conta_ok(db, cid, o.get('debito'))
+        for p in prefs[k]:
+            if deb:
+                db.execute('INSERT OR REPLACE INTO notas_xml_ncm_v363 VALUES (?,?,?,?,?)', (cid, p, deb, destino, agora))
+            else:
+                db.execute('DELETE FROM notas_xml_ncm_v363 WHERE company_id=? AND prefixo=?', (cid, p))
+    return {'saved': True, 'grupo': k, 'debito': deb, 'prefixos': len(prefs[k])}

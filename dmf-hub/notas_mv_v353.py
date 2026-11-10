@@ -184,15 +184,12 @@ def ler(raw: bytes) -> dict:
 # ------------------------------------------------------------------ lançamentos
 
 def historico(n):
-    """'NF 954 J. OLIVEIRA COMERCIO LTDA' + a descrição do MV quando ela diz algo além disso, + observações úteis."""
-    base = f'{ {"NFS-e": "NFS-e", "CT-e": "CT-e"}.get(n.get("modelo"), "NF")} {n["numero"]} {n["fornecedor"]}'
-    d = re.sub(r'\s+', ' ', n.get('descricao') or '').strip()
-    generica = re.fullmatch(r'REF\.? A COMPRA/SERV\.? DE .*', d, re.I) and n['numero'].lstrip('0') in d
-    partes = [('DEVOLUÇÃO ' if n['devolucao'] else '') + base] + ([] if (not d or generica or 'DEVOLU' in d.upper()) else [d])
-    obs = re.sub(r'\s+', ' ', n.get('observacoes') or '').strip()
-    if obs and not re.fullmatch(r'n[oã]o? especificado|\d+ - .*(VISTA|DIAS?|PARCELA).*', obs, re.I):   # condição de pagamento não vai
-        partes.append(obs)
-    return ' - '.join(partes)[:200]
+    """v3.0.72: histórico padrão e curto das provisões: "VALOR REF. NF 954 - J. OLIVEIRA COMERCIO LTDA"
+    (NFS-e, CT-e e devolução no mesmo formato). A descrição do serviço fica na tela para classificar, fora do histórico."""
+    doc = {'NFS-e': 'NFS-e', 'CT-e': 'CT-e'}.get(n.get('modelo'), 'NF')
+    num = str(n.get('numero') or '').strip()
+    forn = re.sub(r'\s+', ' ', str(n.get('fornecedor') or '')).strip()
+    return f'{"DEVOLUÇÃO" if n.get("devolucao") else "VALOR"} REF. {doc} {num} - {forn}'[:120]
 
 
 def lancamentos(n, regra, impostos_cfg):
@@ -238,7 +235,8 @@ def _fechar(n, linhas, cred, impostos_cfg, hist):
         c = (impostos_cfg or {}).get(k, '')
         if not c:
             return None, f'Falta a conta de {k} a recolher' + (f' ({i["tipo"]} entra na CSRF)' if k != i['tipo'] else '')
-        linhas.append({'lado': 'C', 'conta': c, 'valor': i['valor'], 'cc': '', 'hist': (f'{i["nome"]}' + ('' if 'RETID' in i['nome'].upper() else ' RETIDO') + f' - {hist}')[:200]})
+        linhas.append({'lado': 'C', 'conta': c, 'valor': i['valor'], 'cc': '', 'hist': (f'{i["nome"]}' + ('' if 'RETID' in i['nome'].upper() else ' RETIDO')
+                                                                                + ' ' + re.sub(r'^(VALOR|DEVOLUÇÃO) ', '', hist))[:120]})
     if n['devolucao']:
         for l in linhas:
             l['lado'] = 'C' if l['lado'] == 'D' else 'D'

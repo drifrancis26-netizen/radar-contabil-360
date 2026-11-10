@@ -73,7 +73,7 @@ def test_devolucao_invertida():
     ls, _ = N.lancamentos(n, {'debito': '339', 'credito': '109'}, {})
     ws = openpyxl.load_workbook(io.BytesIO(N.planilha([(n, ls)]))).active
     r = list(ws.iter_rows(min_row=2, values_only=True))[0]
-    assert (r[1], r[2], r[9]) == (109, 339, 36) and N.historico(n).startswith('DEVOLUÇÃO NF 8534')
+    assert (r[1], r[2], r[9]) == (109, 339, 36) and N.historico(n) == 'DEVOLUÇÃO REF. NF 8534 - DMF SERVICOS LTDA'
 
 
 def test_csv_separado_por_virgula():
@@ -83,7 +83,7 @@ def test_csv_separado_por_virgula():
     raw = N.planilha_csv([(n, ls)])
     rows = list(csv.reader(io.StringIO(raw.decode('cp1252'))))
     assert rows[0][0] == 'Data' and len(rows[0]) == 10
-    assert rows[1] == ['01/09/2026', '', '109', '16939,45', '', 'NF 8534 DMF SERVICOS LTDA', '1', '', '', '']
+    assert rows[1] == ['01/09/2026', '', '109', '16939,45', '', 'VALOR REF. NF 8534 - DMF SERVICOS LTDA', '1', '', '', '']
     assert b'"16939,45"' in raw and rows[3][1] == '339' and rows[3][8] == '36'
 
 
@@ -107,6 +107,6 @@ def test_arquivo_dominio_leiaute_11758_v356():
     ls, _ = N.lancamentos(n, {'debito': '339', 'credito': '109', 'setor': '36'}, {'ISS': '700'})
     linhas = N.arquivo_dominio([(n, ls)]).decode('cp1252').split('\r\n')
     assert linhas[-1] == '' and N.arquivo_dominio.linhas == 3
-    assert linhas[0] == '01/09/2026;;109;16939,45;;NF 8534 DMF SERVICOS LTDA;1;;;'
-    assert linhas[1] == '01/09/2026;;700;891,55;;ISS - TERCEIROS RETIDO - NF 8534 DMF SERVICOS LTDA;;;;'
-    assert linhas[2] == '01/09/2026;339;;17831,00;;NF 8534 DMF SERVICOS LTDA;;;36;'
+    assert linhas[0] == '01/09/2026;;109;16939,45;;VALOR REF. NF 8534 - DMF SERVICOS LTDA;1;;;'
+    assert linhas[1] == '01/09/2026;;700;891,55;;ISS - TERCEIROS RETIDO REF. NF 8534 - DMF SERVICOS LTDA;;;;'
+    assert linhas[2] == '01/09/2026;339;;17831,00;;VALOR REF. NF 8534 - DMF SERVICOS LTDA;;;36;'

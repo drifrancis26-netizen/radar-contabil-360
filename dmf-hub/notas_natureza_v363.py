@@ -17,10 +17,11 @@ Z = Decimal('0')
 LIMITE_IMOBILIZADO = Decimal('1200.00')        # RIR/2018 (Decreto 9.580/2018), art. 313; Lei 12.973/2014
 
 _FAIXAS = {
-    'compra': ['101-125', '251-258', '301-307', '351-360', '401-405', '551', '651-656', '922', '932', '933'],
-    'remessa': ['116', '117', '414', '415', '657', '663-667', '901-917', '920', '921', '923-925', '934'],
+    'compra': ['101-125', '251-258', '301-307', '351-360', '401-405', '551', '651-656', '922', '929', '932', '933'],
+    # v3.0.72: 918/919 são devoluções de CONSIGNAÇÃO (a mercadoria veio em 5.917, sem cobrança): não reduzem o que se deve
+    'remessa': ['116', '117', '414', '415', '657', '663-667', '901-917', '918', '919', '920', '921', '923-925', '934'],
     'transferencia': ['151-156', '208', '209', '408', '409', '552', '557', '658', '659'],
-    'devolucao': ['201-207', '210', '410-413', '553', '555', '556', '660-662', '918', '919'],
+    'devolucao': ['201-207', '210', '410-413', '553', '555', '556', '660-662'],
     'outras': ['949'],
 }
 _TIPO = {}
@@ -41,7 +42,26 @@ NOMES = {
     '923': 'remessa por conta e ordem de terceiros', '934': 'remessa para depósito', '949': 'outra saída não especificada',
     '152': 'transferência entre estabelecimentos', '409': 'transferência com ST', '557': 'transferência de material de consumo',
     '552': 'transferência de bem do ativo', '202': 'devolução de compra', '411': 'devolução de compra com ST',
+    '114': 'venda de mercadoria recebida em consignação', '929': 'venda registrada também em cupom fiscal (ECF)',
+    '918': 'devolução de mercadoria em consignação', '919': 'devolução simbólica de mercadoria em consignação',
 }
+
+# v3.0.72: grupos de NCM para classificar os ITENS da NF-e (hospital): cada grupo vira regras de NCM (prefixo → conta), e a
+# nota é dividida pelos itens (medicamento numa conta, material hospitalar em outra). "imobilizado" não é por NCM: vale para
+# o item de bem durável acima de R$ 1.200 a unidade (possivel_imobilizado) e tem prioridade sobre o NCM.
+GRUPOS_NCM = [
+    ('medicamentos', 'Medicamentos', ['3001', '3002', '3003', '3004']),
+    ('material_hospitalar', 'Material médico-hospitalar', ['3005', '3006', '3822', '4014', '4015', '9018', '9019', '9020', '9021', '9022', '9025']),
+    ('gases', 'Gases medicinais', ['2804', '2811']),
+    ('nutricao', 'Alimentação e nutrição', ['02', '03', '04', '07', '08', '09', '10', '11', '15', '16', '17', '18', '19', '20', '21', '22']),
+    ('higiene_limpeza', 'Higiene e limpeza', ['3401', '3402', '3808', '4818', '9619']),
+    ('rouparia', 'Rouparia e uniformes', ['61', '62', '6302']),
+    ('manutencao', 'Manutenção e obras', ['25', '3208', '3209', '3210', '3214', '3917', '3922', '3925', '68', '69', '72', '73', '74', '76', '83',
+                                          '8481', '8536', '8544']),
+    ('escritorio', 'Escritório e informática (consumo)', ['4802', '4820', '4821', '8523']),
+    ('combustivel', 'Combustíveis', ['2710']),
+]
+IMOBILIZADO = 'IMOB'
 
 _CAPITULO = {'30': 'medicamentos', '84': 'máquinas e equipamentos', '85': 'máquinas e aparelhos elétricos', '87': 'veículos',
              '90': 'instrumentos e aparelhos (médicos, ópticos, de medida)', '94': 'móveis e mobiliário médico'}
