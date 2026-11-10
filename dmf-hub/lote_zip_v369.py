@@ -21,14 +21,27 @@ MAX_ARQUIVOS = 60
 MAX_DESCOMPACTADO = 120 * 1024 * 1024
 
 
-def _arquivos(raw: bytes):
+def _arquivos(raw: bytes, nivel: int = 0):
     try:
         z = zipfile.ZipFile(io.BytesIO(raw))
     except zipfile.BadZipFile as e:
         raise ValueError('Zip inválido ou corrompido') from e
     with z:
-        infos = [i for i in z.infolist() if not i.is_dir() and not i.filename.startswith('__MACOSX')
-                 and not i.filename.rsplit('/', 1)[-1].startswith('.') and i.filename.lower().endswith(EXT)]
+        todos = [i for i in z.infolist() if not i.is_dir() and not i.filename.startswith('__MACOSX')
+                 and not i.filename.rsplit('/', 1)[-1].startswith('.')]
+        infos = [i for i in todos if i.filename.lower().endswith(EXT)]
+        dentro = [i for i in todos if i.filename.lower().endswith('.zip')]
+        if dentro and nivel == 0:            # v3.0.71: zip dentro de zip (um nível): abre também
+            if sum(i.file_size for i in dentro + infos) > MAX_DESCOMPACTADO:
+                raise ValueError('O zip descompactado passa de 120 MB; separe em mais de um zip')
+            fora = [(i.filename.rsplit('/', 1)[-1], z.read(i)) for i in infos]
+            for i in dentro:
+                fora += _arquivos(z.read(i), 1)
+            if not fora:
+                raise ValueError('O zip não tem extrato nem relatório (PDF, OFX, planilha ou CSV)')
+            if len(fora) > MAX_ARQUIVOS:
+                raise ValueError(f'O zip tem {len(fora)} arquivos; o limite é {MAX_ARQUIVOS}')
+            return sorted(fora, key=lambda x: x[0])
         if not infos:
             raise ValueError('O zip não tem extrato nem relatório (PDF, OFX, planilha ou CSV)')
         if len(infos) > MAX_ARQUIVOS:

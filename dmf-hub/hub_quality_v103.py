@@ -68,12 +68,13 @@ async def inspect_finance(company_id: str, req: Request):
             if info['codigo']=='interno':
                 import logging;logging.getLogger('saldovera').exception('Erro interno na leitura do financeiro (ref %s)',info.get('referencia'))
             extra=[]
+            if info['codigo']=='tipo_errado':raw=b''      # não precisa de amostra: o tipo já foi reconhecido
             try:
                 if f.filename.lower().endswith('.xlsx'): extra=xlsx_rows(raw)[:10]
                 elif f.filename.lower().endswith('.csv'): extra=csv_rows(raw)[:10]
-                elif f.filename.lower().endswith('.pdf'): extra=[{'page':i+1,'text':(t or '')[:350]} for i,t in enumerate(_pdf_text(raw)[:3])]
+                elif f.filename.lower().endswith('.pdf'): extra=[{'page':i+1,'text':(t or '')[:350]} for i,t in enumerate(_pdf_text(raw,3)[:3])]
             except Exception:pass
-            return {'valid':False,'reason':info['mensagem'],'codigo':info['codigo'],'pode_ensinar':info['pode_ensinar'],'titulo':info['titulo'],'sample':[[str(v)[:90] for v in row[:12]] if isinstance(row,list) else row for row in extra],
+            return {'valid':False,'reason':info['mensagem'],'codigo':info['codigo'],'detectado':info.get('detectado',''),'pode_ensinar':info['pode_ensinar'],'titulo':info['titulo'],'sample':[[str(v)[:90] for v in row[:12]] if isinstance(row,list) else row for row in extra],
               'instructions':'Confira data de pagamento/baixa, identificador do título, valor e escopo. Se a leitura não for homologada, nenhum registro será salvo.'}
         r=result.get('rows') or []
         return {'valid':True,'metadata':result.get('metadata') or {},'sample':r[:15],

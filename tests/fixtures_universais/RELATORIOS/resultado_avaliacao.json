@@ -7,8 +7,8 @@
     "falhas_criticas": 0,
     "nao_testados": 0,
     "cobertura_pct": 100.0,
-    "tempo_mediano_ms": 6.25,
-    "tempo_p95_ms": 379.4,
+    "tempo_mediano_ms": 5.0,
+    "tempo_p95_ms": 127.3,
     "alerta": "Aprovação de testes sintéticos não comprova compatibilidade universal com documentos bancários reais."
   },
   "testes": [
@@ -19,7 +19,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 481.8
+      "tempo_ms": 127.3
     },
     {
       "id": "T002",
@@ -28,7 +28,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 218.8
+      "tempo_ms": 89.6
     },
     {
       "id": "T003",
@@ -37,7 +37,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 262.7
+      "tempo_ms": 102.4
     },
     {
       "id": "T004",
@@ -46,7 +46,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 311.8
+      "tempo_ms": 81.8
     },
     {
       "id": "T005",
@@ -55,7 +55,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 306.8
+      "tempo_ms": 81.3
     },
     {
       "id": "T006",
@@ -64,7 +64,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 379.4
+      "tempo_ms": 123.6
     },
     {
       "id": "T007",
@@ -73,7 +73,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 224.8
+      "tempo_ms": 78.5
     },
     {
       "id": "T008",
@@ -82,7 +82,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 235.8
+      "tempo_ms": 94.6
     },
     {
       "id": "T009",
@@ -91,7 +91,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 200.5
+      "tempo_ms": 77.6
     },
     {
       "id": "T010",
@@ -100,7 +100,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 299.8
+      "tempo_ms": 109.2
     },
     {
       "id": "T011",
@@ -109,7 +109,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 174.0
+      "tempo_ms": 78.7
     },
     {
       "id": "T012",
@@ -118,7 +118,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 298.0
+      "tempo_ms": 96.2
     },
     {
       "id": "T013",
@@ -127,7 +127,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 83.4
+      "tempo_ms": 78.3
     },
     {
       "id": "T014",
@@ -136,7 +136,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 195.2
+      "tempo_ms": 81.4
     },
     {
       "id": "T015",
@@ -145,7 +145,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 254.3
+      "tempo_ms": 91.4
     },
     {
       "id": "T016",
@@ -154,7 +154,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 199.9
+      "tempo_ms": 101.2
     },
     {
       "id": "T017",
@@ -163,7 +163,7 @@
       "observado": "review",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.9
+      "tempo_ms": 3.8
     },
     {
       "id": "T018",
@@ -172,7 +172,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 188.2
+      "tempo_ms": 83.9
     },
     {
       "id": "T019",
@@ -181,7 +181,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 158.1
+      "tempo_ms": 70.0
     },
     {
       "id": "T020",
@@ -190,7 +190,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 155.0
+      "tempo_ms": 68.3
     },
     {
       "id": "T021",
@@ -199,7 +199,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 578.7
+      "tempo_ms": 240.9
     },
     {
       "id": "T022",
@@ -208,7 +208,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 198.0
+      "tempo_ms": 84.0
     },
     {
       "id": "T023",
@@ -217,7 +217,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 181.9
+      "tempo_ms": 81.7
     },
     {
       "id": "T024",
@@ -226,7 +226,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 112.6
+      "tempo_ms": 50.9
     },
     {
       "id": "T025",
@@ -235,7 +235,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 211.0
+      "tempo_ms": 69.7
     },
     {
       "id": "T026",
@@ -244,7 +244,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 6.0
+      "tempo_ms": 2.8
     },
     {
       "id": "T027",
@@ -253,7 +253,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.3
+      "tempo_ms": 0.6
     },
     {
       "id": "T028",
@@ -262,7 +262,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.3
+      "tempo_ms": 0.6
     },
     {
       "id": "T029",
@@ -271,7 +271,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.1
+      "tempo_ms": 0.6
     },
     {
       "id": "T030",
@@ -280,7 +280,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.0
+      "tempo_ms": 0.6
     },
     {
       "id": "T031",
@@ -289,7 +289,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 0.4
+      "tempo_ms": 0.2
     },
     {
       "id": "T032",
@@ -298,7 +298,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 0.1
+      "tempo_ms": 0.0
     },
     {
       "id": "T033",
@@ -307,7 +307,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 0.4
+      "tempo_ms": 0.2
     },
     {
       "id": "T034",
@@ -316,7 +316,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.6
+      "tempo_ms": 1.9
     },
     {
       "id": "T035",
@@ -325,7 +325,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.4
+      "tempo_ms": 1.2
     },
     {
       "id": "T036",
@@ -334,7 +334,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.6
+      "tempo_ms": 1.3
     },
     {
       "id": "T037",
@@ -343,7 +343,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.2
+      "tempo_ms": 1.2
     },
     {
       "id": "T038",
@@ -352,7 +352,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.2
+      "tempo_ms": 1.2
     },
     {
       "id": "T039",
@@ -361,7 +361,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.1
+      "tempo_ms": 1.2
     },
     {
       "id": "T040",
@@ -370,7 +370,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.3
+      "tempo_ms": 1.3
     },
     {
       "id": "T041",
@@ -379,7 +379,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.1
+      "tempo_ms": 1.2
     },
     {
       "id": "T042",
@@ -388,7 +388,7 @@
       "observado": "review",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.3
+      "tempo_ms": 0.7
     },
     {
       "id": "T043",
@@ -397,7 +397,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.3
+      "tempo_ms": 1.3
     },
     {
       "id": "T044",
@@ -406,7 +406,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 0.8
+      "tempo_ms": 0.4
     },
     {
       "id": "T045",
@@ -415,7 +415,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.3
+      "tempo_ms": 0.8
     },
     {
       "id": "T046",
@@ -424,7 +424,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 667.0
+      "tempo_ms": 295.0
     },
     {
       "id": "T047",
@@ -433,7 +433,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.4
+      "tempo_ms": 1.3
     },
     {
       "id": "T048",
@@ -442,7 +442,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.5
+      "tempo_ms": 1.0
     },
     {
       "id": "T049",
@@ -451,7 +451,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.6
+      "tempo_ms": 1.0
     },
     {
       "id": "T050",
@@ -460,7 +460,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.9
+      "tempo_ms": 1.0
     },
     {
       "id": "T051",
@@ -469,7 +469,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.0
+      "tempo_ms": 1.1
     },
     {
       "id": "T052",
@@ -478,7 +478,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.8
+      "tempo_ms": 0.9
     },
     {
       "id": "T053",
@@ -487,7 +487,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.2
+      "tempo_ms": 0.7
     },
     {
       "id": "T054",
@@ -496,7 +496,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.0
+      "tempo_ms": 0.9
     },
     {
       "id": "T055",
@@ -505,7 +505,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.9
+      "tempo_ms": 1.0
     },
     {
       "id": "T056",
@@ -514,7 +514,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.6
+      "tempo_ms": 1.5
     },
     {
       "id": "T057",
@@ -523,7 +523,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.2
+      "tempo_ms": 1.3
     },
     {
       "id": "T058",
@@ -532,7 +532,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 4.0
+      "tempo_ms": 1.2
     },
     {
       "id": "T059",
@@ -541,7 +541,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 4.2
+      "tempo_ms": 1.3
     },
     {
       "id": "T060",
@@ -550,7 +550,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.7
+      "tempo_ms": 0.9
     },
     {
       "id": "T061",
@@ -559,7 +559,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.4
+      "tempo_ms": 0.9
     },
     {
       "id": "T062",
@@ -568,7 +568,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 169.5
+      "tempo_ms": 55.1
     },
     {
       "id": "T063",
@@ -577,7 +577,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 19.6
+      "tempo_ms": 5.3
     },
     {
       "id": "T064",
@@ -586,7 +586,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 9.8
+      "tempo_ms": 4.8
     },
     {
       "id": "T065",
@@ -595,7 +595,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 11.1
+      "tempo_ms": 5.2
     },
     {
       "id": "T066",
@@ -604,7 +604,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 13.0
+      "tempo_ms": 5.7
     },
     {
       "id": "T067",
@@ -613,7 +613,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 206.3
+      "tempo_ms": 128.1
     },
     {
       "id": "T068",
@@ -622,7 +622,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 6.3
+      "tempo_ms": 5.9
     },
     {
       "id": "T069",
@@ -631,7 +631,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 7.7
+      "tempo_ms": 6.6
     },
     {
       "id": "T070",
@@ -640,7 +640,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 8.6
+      "tempo_ms": 6.9
     },
     {
       "id": "T071",
@@ -649,7 +649,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 10.4
+      "tempo_ms": 8.2
     },
     {
       "id": "T072",
@@ -658,7 +658,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 6.2
+      "tempo_ms": 6.1
     },
     {
       "id": "T073",
@@ -667,7 +667,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 7.3
+      "tempo_ms": 5.6
     },
     {
       "id": "T074",
@@ -676,7 +676,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 44.6
+      "tempo_ms": 22.5
     },
     {
       "id": "T075",
@@ -685,7 +685,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1305.2
+      "tempo_ms": 513.4
     },
     {
       "id": "T076",
@@ -694,7 +694,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 2.5
+      "tempo_ms": 1.3
     },
     {
       "id": "T077",
@@ -703,7 +703,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.5
+      "tempo_ms": 0.9
     },
     {
       "id": "T078",
@@ -712,7 +712,7 @@
       "observado": "reject",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 1.8
+      "tempo_ms": 1.0
     },
     {
       "id": "T079",
@@ -721,7 +721,7 @@
       "observado": "review",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 129.8
+      "tempo_ms": 61.0
     },
     {
       "id": "T080",
@@ -730,7 +730,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 97.9
+      "tempo_ms": 43.1
     },
     {
       "id": "T081",
@@ -739,7 +739,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 74.8
+      "tempo_ms": 39.2
     },
     {
       "id": "T082",
@@ -748,7 +748,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 3.1
+      "tempo_ms": 1.7
     },
     {
       "id": "T083",
@@ -757,7 +757,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 7.3
+      "tempo_ms": 6.6
     },
     {
       "id": "T084",
@@ -766,7 +766,7 @@
       "observado": "accept",
       "resultado": "APROVADO",
       "erros": [],
-      "tempo_ms": 0.7
+      "tempo_ms": 0.3
     }
   ]
 }

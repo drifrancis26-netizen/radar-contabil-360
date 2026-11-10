@@ -145,7 +145,7 @@ def _pdf_text(raw,primeiras=None):
         _TEXTO_PDF[chave]=list(pages)
         while len(_TEXTO_PDF)>4:_TEXTO_PDF.popitem(last=False)
     txt='\n'.join(pages)
-    if len(txt.strip())<70:raise RevisaoNecessaria('PDF sem texto extraível (imagem digitalizada): requer OCR supervisionado, não habilitado. Nada foi importado.')
+    if len(txt.strip())<70:raise RevisaoNecessaria('PDF sem texto (imagem digitalizada ou foto): o Saldovera não lê imagem. Baixe o extrato de novo pelo internet banking em PDF (não escaneado) ou use o OFX. Nada foi importado.','ocr')
     return pages
 
 def parse_bank_pdf(raw):
@@ -236,6 +236,13 @@ def parse_finance_pdf(data, filename):
     # Layout homologado: Gerente MAX - Caixa / Extrato de Movimentação Financeira.
     # Nunca roteie este relatório financeiro como extrato bancário de origem.
     from finance_gerente_max import parse_gerente_max
+    import financeiro_v326 as _F
+    try:
+        from bancos_v3031 import texto_paginas as _tp
+        _p1='\n'.join(_tp(data,1))
+    except Exception:_p1=''
+    if _F.eh_contas_pagar(_p1):               # v3.0.71: 1ª página rápida basta para reconhecer; a leitura é conferida pelos totais
+        return _F.resultado_contas_pagar(_F.ler_contas_pagar_rapido(data,_pdf_text))
     import sistema_controle_v320 as _SC       # v3.0.20: Extrato Bancário · Analítico (várias contas num PDF)
     _rap=_SC.paginas_rapidas(data)
     _pags=_rap if _rap else _pdf_text(data);first=_pags[:1]
@@ -461,6 +468,10 @@ def identify_document(raw,filename):
     if 'EXTRATO DE MOVIMENTAÇÃO FINANCEIRA' in text and 'GERENTE MAX' in text:
         return {'kind':'finance','name':'Gerente MAX - Extrato de Movimentação Financeira','confidence':'LAYOUT HOMOLOGADO'}
     if 'RELAÇÃO GERAL DOS LÍQUIDOS' in text or 'RELACAO GERAL DOS LIQUIDOS' in text:return {'kind':'payroll','name':'Líquidos da folha PDF','confidence':'CABEÇALHO'}
+    from mv_extrato_v301 import e_extrato_mv as _emv
+    if _emv(text):return {'kind':'finance','name':'Financeiro do MV (Extrato Bancário Conciliado)','confidence':'CABEÇALHO'}   # v3.0.71
+    import folha_cc_v370 as _FCC
+    if _FCC.eh_folha_cc(text):return {'kind':'folha_cc','name':'Folha por centro de custo — importe em Controladoria › Fontes','confidence':'CABEÇALHO'}
     if 'COMPARATIVO DE MOVIMENTO' in text:return {'kind':'movement','name':'Comparativo de Movimento Domínio','confidence':'CABEÇALHO'}
     if 'RESUMO POR ACUMULADOR' in text:return {'kind':'fiscal','name':'Resumo por Acumulador Domínio','confidence':'CABEÇALHO'}
     if 'BALANCETE' in text:
@@ -495,6 +506,7 @@ def parse_bank_ofx(raw:bytes):
     # v1.9.5: Bradesco grava TRNAMT/BALAMT com vírgula decimal ("22000,00", "-21418,54")
     def _amt(a):
         a=a.strip()
+        if re.fullmatch(r'[+-]?\d{1,3}(?:\.\d{3})+,\d{1,2}',a):a=a.replace('.','')      # v3.0.71: "-1.234,56"
         return a.replace(',','.') if re.fullmatch(r'[+-]?\d+,\d{1,2}',a) else a
     def tag(block,key):
         m=re.search(r'<'+key+r'>\s*([^<\r\n]+)',block,re.I)
@@ -505,7 +517,7 @@ def parse_bank_ofx(raw:bytes):
     for chunk in re.findall(r'<STMTTRN>\s*(.*?)(?:</STMTTRN>|(?=<STMTTRN>)|(?=</BANKTRANLIST>))',txt,re.I|re.S):
         dt,amount,fitid=tag(chunk,'DTPOSTED'),_amt(tag(chunk,'TRNAMT')),tag(chunk,'FITID')
         if not re.fullmatch(r'\d{8}(?:\d{6})?.*',dt):raise Bloqueado('Data OFX inválida')
-        if not re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amount):raise ValueError('TRNAMT não monetário/exato')
+        if not re.fullmatch(r'[+-]?\d+(?:\.\d{1,2})?',amount):raise Bloqueado(f'OFX com valor fora do padrão ("{tag(chunk,"TRNAMT")}" no movimento de {dt[:8]}): baixe o OFX de novo; nada foi importado.','dados')
         if not fitid:raise ValueError('Movimento sem FITID: não é possível garantir unicidade')
         if fitid in seen:raise Bloqueado('FITID duplicado dentro do OFX: duas transações com o mesmo identificador. Baixe o extrato de novo ou confira com o banco.','arquivo')
         seen.add(fitid)
@@ -546,19 +558,31 @@ def _process_sem_cache(raw,filename,kind):
             import extratos_v369 as _E369
             return _E369.juntar(_F.pdfs_do_zip(raw))
         if kind!='finance':raise ValueError('Zip só é aceito como financeiro (contas a pagar) ou extrato em partes')
+        if not _F.zip_e_contas_pagar(raw):
+            raise ValueError('Este zip não é de contas a pagar (parece ter extratos ou outros relatórios). Solte-o em '
+                             'Conciliação › "Importar arquivos do mês": cada arquivo é separado e vai para o lugar certo.')
         return _F.resultado_pacote(_F.ler_pacote(raw))
+    if raw.startswith(b'PK\x03\x04') or raw.startswith(b'PK\x05\x06'):
+        import zipfile as _zf                 # v3.0.71: zip que não é planilha nem traz PDF: diz o que fazer
+        try:
+            with _zf.ZipFile(io.BytesIO(raw)) as _z:_ns=_z.namelist()
+        except Exception:_ns=None
+        if _ns is not None and '[Content_Types].xml' not in _ns:
+            raise ValueError('Este zip não traz PDF de extrato ou de relatório. Solte-o em Conciliação › "Importar arquivos do mês" '
+                             '(ele abre zips, inclusive zip dentro de zip) ou envie os arquivos soltos.')
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
     if ext in ('.ofx','.qfx') and kind=='bank':return parse_bank_ofx(raw)
+    if ext in ('.ofx','.qfx'):raise TipoErrado('bank',kind,'OFX')        # v3.0.71: OFX é sempre extrato
     if ext not in ('.pdf','.csv','.xlsx','.txt'):
         raise ValueError('Formato aceito: PDF nativo, OFX, CSV, TXT, XLSX ou XLS')
     if ext=='.txt' and kind not in ('bank','finance'):
         raise ValueError('TXT só é aceito como extrato bancário ou relatório financeiro')
     if ext=='.pdf':
-        detected=identify_document(raw,filename)['kind']
-        if detected in ('bank','finance','payroll','fiscal','movement','balancete','plan') and detected!=kind:
-            raise ValueError(f'Arquivo identificado como {detected}, mas tipo selecionado foi {kind}. Escolha a fonte correta antes de enviar.')
+        _idn=identify_document(raw,filename);detected=_idn['kind']
+        if detected in ('bank','finance','payroll','fiscal','movement','balancete','plan','folha_cc','diario_titulos','razao','notas') and detected!=kind:
+            raise TipoErrado(detected,kind,_idn.get('name') or '')
         if kind=='bank':return parse_bank_pdf(raw)
         if kind=='balancete':return parse_balancete_pdf(raw)
         if kind=='finance':
@@ -612,6 +636,24 @@ def _process_sem_cache(raw,filename,kind):
 import copy as _copy, hashlib as _hashlib, threading as _threading, time as _time
 from collections import OrderedDict as _OrderedDict
 _CACHE=_OrderedDict();_CACHE_LOCK=_threading.Lock();_CACHE_MAX=32;_CACHE_TTL=20*60
+
+_NOMES_TIPO={'bank':('um extrato bancário','extrato bancário'),'finance':('um relatório financeiro','relatório financeiro'),
+            'payroll':('a folha (líquidos)','folha'),'fiscal':('um relatório fiscal','relatório fiscal'),
+            'movement':('o Comparativo de Movimento','Comparativo de Movimento'),'balancete':('um balancete','balancete'),
+            'plan':('um plano de contas','plano de contas'),'folha_cc':('a folha por centro de custo','folha'),
+            'diario_titulos':('o Diário de Títulos','Diário de Títulos'),'razao':('o Razão','Razão'),'notas':('notas da Domínio','notas')}
+_ONDE_TIPO={'bank':'no quadro "Extrato"','finance':'no quadro "Financeiro"','folha_cc':'em Controladoria › Fontes',
+            'diario_titulos':'solto na tela da Conciliação (fora dos quadros)','balancete':'no Radar 360','plan':'em Cadastro › Plano de contas'}
+class TipoErrado(ValueError):
+    """v3.0.71: o arquivo é de outro tipo. A mensagem diz o que ele é e onde vai; a tela usa .detectado para oferecer
+    "Importar como …" sem o operador ter de adivinhar."""
+    def __init__(self,detectado,pedido,nome=''):
+        self.detectado,self.pedido=detectado,pedido
+        o=_NOMES_TIPO.get(detectado,(detectado,detectado))[0];p=_NOMES_TIPO.get(pedido,(pedido,pedido))[1]
+        nome=re.sub(r'\s+[—-]\s+importe.*$','',nome or '',flags=re.I)
+        super().__init__(f'Este arquivo é {o}{f" ({nome})" if nome and nome.lower() not in o.lower() else ""}, não {p}. '
+                         f'Importe-o {_ONDE_TIPO.get(detectado,"no lugar desse tipo")}.')
+
 
 def process(raw,filename,kind):
     key=(_hashlib.sha256(raw).hexdigest(),PurePath(str(filename or '')).suffix.lower(),kind)

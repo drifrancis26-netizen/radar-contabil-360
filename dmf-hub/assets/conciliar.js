@@ -42,7 +42,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const body = await r.json().catch(() => ({ detail: 'Resposta inválida do servidor' }));
     if (r.status === 403 && /sess/i.test(String(body.detail))) await bootstrap();
     if (!r.ok) { const d = body.detail; const e = new Error(typeof d === 'string' ? d : (d && d.mensagem) || 'Não foi possível concluir a operação'); e.status = r.status;
-      if (d && typeof d === 'object') { e.codigo = d.codigo; e.pode_ensinar = !!d.pode_ensinar; e.titulo = d.titulo; } throw e; }
+      if (d && typeof d === 'object') { e.codigo = d.codigo; e.pode_ensinar = !!d.pode_ensinar; e.titulo = d.titulo; e.detectado = d.detectado; } throw e; }
     return body;
   }
   let toastTimer;
@@ -784,11 +784,20 @@ ${DARF_ATIVO ? `
           toast('Este relatório traz várias contas: abrindo a importação de vários arquivos para você escolher a conta de cada uma.');
           return importarLote([file]);
         }
-        if (!r.valid) { const e = new Error(r.reason || 'Leitura não homologada para este arquivo.'); if (r.codigo) { e.codigo = r.codigo; e.pode_ensinar = !!r.pode_ensinar; e.titulo = r.titulo; } throw e; }
+        if (!r.valid) { const e = new Error(r.reason || 'Leitura não homologada para este arquivo.'); if (r.codigo) { e.codigo = r.codigo; e.pode_ensinar = !!r.pode_ensinar; e.titulo = r.titulo; e.detectado = r.detectado; } throw e; }
         meta = r.metadata || {}; count = r.rows_count || 0; }
       renderPreview(kind, file, meta, count, sha);
     } catch (e) {
+      // v3.0.71: arquivo de outro tipo — leva direto para o quadro certo (o leitor do outro tipo confere tudo de novo)
+      if (e.codigo === 'tipo_errado' && (e.detectado === 'bank' || e.detectado === 'finance') && e.detectado !== kind && !file._trocado) {
+        S.busy[kind] = false; renderSummary(kind); file._trocado = true;
+        toast(`Este arquivo é ${e.detectado === 'bank' ? 'um extrato bancário' : 'um relatório financeiro'}: levei para o quadro ${e.detectado === 'bank' ? '"Extrato"' : '"Financeiro"'}.`);
+        return preview(e.detectado, file);
+      }
       failBody(kind, e, () => renderSummary(kind), file);
+      if (e.codigo === 'tipo_errado' && /folha por centro de custo/i.test(e.message)) {
+        part(kind, 'body').querySelector('.row-actions').insertAdjacentHTML('afterbegin', `<a class="btn primary small" href="/controladoria?c=${enc(S.cid)}#fontes">Abrir Controladoria › Fontes</a>`);
+      }
       // cadastro com número errado: oferece corrigir pelo número que o extrato mostra
       const m = /o (?:PDF|extrato) identifica ([\w.\/-]+), mas o cadastro selecionado é ([\w.\/-]+)/.exec(e.message || '');
       const b = (S.detail.banks || []).find(x => x.id === S.bankId);
@@ -2023,13 +2032,17 @@ ${DARF_ATIVO ? `
         visto[k] = x; x.usar = true;
       }
     };
-    $('loteCancel').onclick = () => { S.loteCancelado = true; };
+    const lendo = new Set();                 // v3.0.71: leituras em andamento (Cancelar interrompe; prazo evita espera sem fim)
+    $('loteCancel').onclick = () => { S.loteCancelado = true; lendo.forEach(c => c.abort('cancelado')); };
     S.loteCancelado = false; S.loteRodando = false; S.loteFeito = false; $('loteCancel').textContent = 'Cancelar';
     desenhar(); if (!dlg.open) dlg.showModal();
     const fila = L.map((x, i) => i);
     const worker = async () => { while (fila.length && !S.loteCancelado) { const i = fila.shift(), x = L[i];
-      try { const f = new FormData(); f.append('file', x.file); x.r = await api('/api/v18/company/' + enc(S.cid) + '/lote/identificar', { method: 'POST', body: f }); x.bank = x.r.bank_id || ''; }
-      catch (e) { x.r = { erro: e.message }; }
+      const ctl = new AbortController(); lendo.add(ctl);
+      const prazo = setTimeout(() => ctl.abort('prazo'), 240000);
+      try { const f = new FormData(); f.append('file', x.file); x.r = await api('/api/v18/company/' + enc(S.cid) + '/lote/identificar', { method: 'POST', body: f, signal: ctl.signal }); x.bank = x.r.bank_id || ''; }
+      catch (e) { x.r = { erro: ctl.signal.aborted ? (ctl.signal.reason === 'prazo' ? 'A leitura passou de 4 minutos e foi interrompida. Tente este arquivo sozinho; se for um PDF muito grande, emita em períodos menores.' : 'Leitura cancelada.') : e.message }; }
+      finally { clearTimeout(prazo); lendo.delete(ctl); }
       if (x.r && x.r.tipo === 'diario_titulos') {   // v3.0.39: guarda o Diário de Títulos à parte (não é movimento)
         x.st = 'pronto'; x.usar = false; x.r.fora = 'Diário de Títulos: guardado para complementar os históricos'; salvarDiario(x.file); desenhar(); continue;
       }
