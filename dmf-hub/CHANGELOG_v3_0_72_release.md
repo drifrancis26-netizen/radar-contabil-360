@@ -6,7 +6,7 @@
 - NFS-e de Salvador em "ConsultarNfseResposta/ListaNfse" (inclusive com várias notas no mesmo XML) agora é lida. Antes, 2 de
   148 notas de setembro ficavam de fora (R$ 37.114,93), entre elas a da DMF.
 - CFOP 1.918/1.919 (devolução de CONSIGNAÇÃO) sai da provisão: a mercadoria veio em 5.917, sem cobrança. Antes entrava
-  como devolução e reduzia o fornecedor (R$ 24.302,10 em setembro, HL MED). CFOP 5.929 (venda também em cupom) é compra.
+  como devolução e reduzia o fornecedor (R$ 24.302,10 em setembro: 3 notas da HL MED e da Prime Medical). CFOP 5.929 (venda também em cupom) é compra.
 - Histórico padrão e curto: "VALOR REF. NF 954 - FORNECEDOR" (NFS-e, CT-e e devolução no mesmo formato; retenção:
   "ISS RETIDO REF. NFS-e ..."). A descrição do serviço continua na tela para classificar.
 - Filtro por mês e por tipo (mercadorias, serviços, fretes): números, lista, fornecedor e TXT seguem o filtro.
