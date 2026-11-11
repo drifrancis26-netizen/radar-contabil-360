@@ -1,5 +1,5 @@
-SALDOVERA v3.0.100 — ATUALIZAÇÃO
-11/11/2026 · inclui tudo da v3.0.20 até a v3.0.100 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.101 — ATUALIZAÇÃO
+11/11/2026 · inclui tudo da v3.0.20 até a v3.0.101 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.101) Relatório financeiro ou extrato com CNPJ de outra empresa do Saldovera não bloqueia mais: aparece o aviso e, se o usuário marcar que conferiu, importa (fica registrado quem confirmou)
 0. (v3.0.100) Controladoria lê o balancete do Radar 360 e usa só Balancete + Razão; aba Imobilizado com os produtos da nota; aviso de lançamento repetido no Razão; gráfico Da receita ao resultado sem rótulos sobrepostos; ativo não circulante 1.3 no patrimônio; relatório financeiro com conta/CNPJ diferente pede confirmação em vez de recusar
 0. (v3.0.99) Controladoria: CAPEX × OPEX por regras e composição pelo Razão; Balancete PDF da Domínio; link de convite com o endereço público
 0. (v3.0.98) Contas novas conferidas com o plano reimportado da Domínio (corrige códigos tomados por outras contas); plano PDF lê nomes longos
