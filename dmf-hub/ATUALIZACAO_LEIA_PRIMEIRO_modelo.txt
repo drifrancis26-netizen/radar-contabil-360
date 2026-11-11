@@ -1,5 +1,5 @@
-SALDOVERA v3.0.98 — ATUALIZAÇÃO
-11/11/2026 · inclui tudo da v3.0.20 até a v3.0.98 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.99 — ATUALIZAÇÃO
+11/11/2026 · inclui tudo da v3.0.20 até a v3.0.99 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.99) Controladoria: CAPEX × OPEX por regras e composição pelo Razão; Balancete PDF da Domínio; link de convite com o endereço público
 0. (v3.0.98) Contas novas conferidas com o plano reimportado da Domínio (corrige códigos tomados por outras contas); plano PDF lê nomes longos
 0. (v3.0.97) Provisões: lista de contas sem centro de custo na Domínio (só elas vão sem o setor no TXT).
 0. (v3.0.96) Botão 'Atualizar agora' na tela Usuários (administrador): instala na hora a atualização que está esperando.
