@@ -303,3 +303,5 @@ html{scroll-padding-top:100px}      /* foco e âncoras não ficam escondidos atr
 .sv-skip{position:absolute;left:12px;top:-60px;z-index:100;padding:10px 14px;border-radius:var(--r-md);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-2,0 2px 8px rgba(0,0,0,.2));font-weight:600}
 .sv-skip:focus{top:8px}
 main:focus{outline:none}
+.ab-aud{display:inline-flex;align-items:center;height:30px;padding:0 12px;margin-right:6px;border:1px solid #F2A541;border-radius:999px;color:#F2A541;font-size:var(--fs-sm);font-weight:600;text-decoration:none;white-space:nowrap}
+.ab-aud:hover,.ab-aud:focus-visible{background:#F2A541;color:#0B3440}

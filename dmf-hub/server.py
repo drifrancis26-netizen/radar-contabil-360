@@ -150,6 +150,11 @@ async def safety(request:Request,call_next):
         mesma=(origin==str(request.base_url).rstrip('/')) or (servidor and origin==f'https://{host}')
         if not ok_host or not mesma:
             return JSONResponse({'detail':'Origem não autorizada'},status_code=403)
+    # v3.0.76: Saldovera Auditor — portão próprio (auditor_acesso) antes de tudo, inclusive dos arquivos /assets/auditor*
+    _aud=_AUD.e_rota_auditor(request.url.path)
+    if _aud:
+        _recusa=_AUD.portao(request)
+        if _recusa is not None:return _recusa
     _u=_SV.usuario_da_sessao(request) if servidor and not _SV.livre(request.url.path) else None
     if _u and _u.get('trocar_senha') and request.url.path not in _SV.SO_COM_SENHA_PROVISORIA:
         if request.url.path.startswith('/api/'):
@@ -171,7 +176,7 @@ async def safety(request:Request,call_next):
         volta=request.url.path+(('?'+request.url.query) if request.url.query else '')
         return RedirectResponse('/entrar?volta='+quote(volta,safe=''),status_code=303,headers={'Cache-Control':'no-store'})
     liberar_depois=None
-    if servidor and _u and not _SV.livre(request.url.path):
+    if servidor and _u and not _SV.livre(request.url.path) and not _aud:   # Auditor: o portão acima já decidiu
         # v3.0.1: membro da equipe só enxerga as empresas liberadas pelo administrador e as que ele cadastrou
         import acesso_v301 as _AC
         recusa,liberar_depois=await _AC.checar(request,_u)
@@ -710,3 +715,5 @@ from controladoria_balancete_v372 import router as _ctrl_bal_router   # v3.0.72:
 app.include_router(_ctrl_bal_router)
 from layouts_fila_v374 import router as _layouts_router   # v3.0.74: fila de layouts novos (aprovar/recusar)
 app.include_router(_layouts_router)
+import auditor_v376 as _AUD                                  # v3.0.76: Saldovera Auditor (/auditor)
+app.include_router(_AUD.router)

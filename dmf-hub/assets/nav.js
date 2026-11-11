@@ -115,6 +115,12 @@
       definir(c) { const novo = Object.assign(this.ler(), c || {}); try { sessionStorage.setItem(chave, JSON.stringify(novo)); } catch (_) {} pintar(c || {}); return novo; }
     };
   })();
+  /* v3.0.76: atalho do Saldovera Auditor só para quem tem auditor_acesso (para os demais a rota nem existe: 404) */
+  fetch('/api/auditor/acesso', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !j.ok || el.querySelector('.ab-aud')) return;
+    const a = document.createElement('a'); a.className = 'ab-aud'; a.href = '/auditor'; a.textContent = 'Auditor'; a.title = 'Saldovera Auditor';
+    const ref = document.getElementById('abTheme'); if (ref) ref.before(a); else el.appendChild(a);
+  }).catch(() => {});
   /* v3.0.1: ferramentas desligadas pelo administrador somem da barra e dos atalhos do Painel (o servidor também recusa) */
   fetch('/api/v21/minhas-ferramentas', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     const off = new Set((j && j.bloqueadas) || []); if (!off.size) return;
