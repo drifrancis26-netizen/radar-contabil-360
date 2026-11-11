@@ -77,6 +77,8 @@ main.rz{max-width:1560px;padding-top:28px;padding-bottom:140px}
 .r{text-align:right}
 .list{list-style:none;margin:0;padding:0;max-height:calc(100vh - 330px);min-height:240px;overflow:auto;overscroll-behavior:contain}
 .row{padding:9px 16px;border-bottom:1px solid var(--line);cursor:pointer;position:relative;user-select:none}
+/* v3.0.87: o navegador só calcula o desenho das linhas visíveis (Razão com milhares de lançamentos) */
+.row{content-visibility:auto;contain-intrinsic-size:auto 58px}
 .row:hover{background:var(--surface-2)}
 .row .ck{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--line-strong);background:var(--surface);display:grid;place-items:center;color:#fff;font-size:12px;line-height:1}
 .row[aria-selected="true"]{background:var(--brand-soft)}

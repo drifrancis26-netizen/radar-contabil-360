@@ -1571,6 +1571,7 @@ ${DARF_ATIVO ? `
   /* ---------- ações ---------- */
   function wirePanel() {
     const p = $('panel');
+    wireBarra(p);
     p.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { S.lfilter = b.dataset.lf; S.lpicked.clear(); S.editing = null; renderPanel(); });
     p.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; S.kf = ''; try { localStorage.setItem('dmf.conciliar.view', S.view); } catch (_) {} renderPanel(); });
     p.querySelectorAll('[data-gtog]').forEach(b => b.onclick = () => { const g = S._vg[+b.dataset.gtog]; if (!g) return; S.gopen.has(g.key) ? S.gopen.delete(g.key) : S.gopen.add(g.key); S.kf = 'g:' + b.dataset.gtog; renderPanel(); });
@@ -1578,21 +1579,12 @@ ${DARF_ATIVO ? `
     p.querySelectorAll('[data-gok]').forEach(b => b.onclick = () => aprovarGrupo(+b.dataset.gok));
     p.querySelectorAll('input[id^=gacc]').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && $('acctPop').hidden) aprovarGrupo(+i.id.slice(4)); }));
     p.querySelectorAll('[data-kf]').forEach(r => r.addEventListener('mousedown', () => { if (S.kf !== r.dataset.kf) { p.querySelectorAll('.kf').forEach(e => e.classList.remove('kf')); r.classList.add('kf'); S.kf = r.dataset.kf; } }));
-    const ul = $('undoLast'); if (ul) ul.onclick = desfazer;
     p.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => agente(b.dataset.ag));
     p.querySelectorAll('[data-lpick]').forEach(cb => cb.onchange = () => { const k = +cb.dataset.lpick; cb.checked ? S.lpicked.add(k) : S.lpicked.delete(k); syncBtn(); });
     const la = $('lpAll'); if (la) la.onchange = () => { p.querySelectorAll('[data-lpick]').forEach(cb => { cb.checked = la.checked; const k = +cb.dataset.lpick; la.checked ? S.lpicked.add(k) : S.lpicked.delete(k); }); syncBtn(); };
-    const ap = $('approvePicked'); if (ap) ap.onclick = () => approveRows([...S.lpicked].filter(r => !isDone(byRow(r))));
     const ar = $('approveReady'); if (ar) ar.onclick = () => {
       approveRows((S._vis || []).filter(x => !isDone(x) && contaEfetiva(x)).map(x => x.bank_row));   // também o que está dentro de grupos fechados
     };
-    const bf = $('bulkFill'); if (bf) bf.onclick = () => {
-      const v = ($('bulkAcc').value || '').trim(); if (!v) { toast('Escolha a conta para preencher.', true); $('bulkAcc').focus(); return; }
-      let n = 0; for (const r of S.lpicked) { const x = byRow(r); if (x && !isDone(x)) { S.draft[r] = v; n++; } }
-      renderPanel(); toast(`Conta ${v} preenchida em ${plur(n, 'lançamento', 'lançamentos')}. Confira e aprove.`);
-    };
-    p.querySelectorAll('#pickClear').forEach(b => b.onclick = () => { S.lpicked.clear(); renderPanel(); });
-    const up = $('unapprovePicked'); if (up) up.onclick = () => unapproveRows([...S.lpicked].filter(r => isDone(byRow(r))));
     p.querySelectorAll('[data-unapprove]').forEach(b => b.onclick = () => unapproveOne(+b.dataset.unapprove));
     p.querySelectorAll('[data-split]').forEach(b => b.onclick = () => openSplit(+b.dataset.split));
     p.querySelectorAll('[data-export]').forEach(b => b.onclick = () => download(b.dataset.export, b));
@@ -1616,7 +1608,36 @@ ${DARF_ATIVO ? `
     p.querySelectorAll('[data-del-rule]').forEach(b => b.onclick = async () => { try { await api(M() + '/rules/' + enc(b.dataset.delRule), { method: 'DELETE' }); toast('Regra removida.'); await reloadAll(); } catch (e) { toast(e.message, true); } });
   }
   const byRow = r => S.motor.items.find(i => i.bank_row === r);
-  function syncBtn() { renderPanel(); }
+  // v3.0.87: botões da barra de seleção (religados também quando só a barra é redesenhada)
+  function wireBarra(p) {
+    const ul = $('undoLast'); if (ul) ul.onclick = desfazer;
+    const ap = $('approvePicked'); if (ap) ap.onclick = () => approveRows([...S.lpicked].filter(r => !isDone(byRow(r))));
+    p.querySelectorAll('#pickClear').forEach(b => b.onclick = () => { S.lpicked.clear(); renderPanel(); });
+    const up = $('unapprovePicked'); if (up) up.onclick = () => unapproveRows([...S.lpicked].filter(r => isDone(byRow(r))));
+    const bf = $('bulkFill'); if (bf) bf.onclick = () => {
+      const v = ($('bulkAcc').value || '').trim(); if (!v) { toast('Escolha a conta para preencher.', true); $('bulkAcc').focus(); return; }
+      let n = 0; for (const r of S.lpicked) { const x = byRow(r); if (x && !isDone(x)) { S.draft[r] = v; n++; } }
+      renderPanel(); toast(`Conta ${v} preenchida em ${plur(n, 'lançamento', 'lançamentos')}. Confira e aprove.`);
+    };
+  }
+  /* v3.0.87: marcar uma linha só muda o "selecionar todos" e a barra de seleção. Redesenhar a tabela inteira custava
+     1,5 s por clique num extrato de 900 linhas num PC comum. Na visão agrupada a marca do grupo também depende da
+     seleção: lá continua o redesenho completo. */
+  function syncBtn() {
+    const p = $('panel'), bar = p.querySelector('.actbar');
+    if (S.tab !== 'lanc' || S.view === 'grupos' || !bar || !S.motor || !S._vis) { renderPanel(); return; }
+    const L = S.motor.items, vis = S._vis;
+    const selectable = S.lfilter === 'apr' ? vis.filter(isDone) : vis.filter(x => !isDone(x));
+    const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
+    const pickedDone = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && isDone(x); });
+    const la = $('lpAll'); if (la) la.checked = !!(selectable.length && selectable.every(x => S.lpicked.has(x.bank_row)));
+    const t = document.createElement('div'); t.innerHTML = barraAcao(pickedOpen, pickedDone);
+    const nova = t.firstElementChild, foco = document.activeElement && bar.contains(document.activeElement);
+    const digitada = $('bulkAcc') ? $('bulkAcc').value : '';
+    bar.replaceWith(nova); wireBarra(p);
+    if (digitada && $('bulkAcc')) $('bulkAcc').value = digitada;   // a conta já digitada não some ao marcar outra linha
+    if (foco && $('bulkAcc')) $('bulkAcc').focus();
+  }
   async function decide(action, items) {
     for (let i = 0; i < items.length; i += 5000) await api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action, items: items.slice(i, i + 5000) } });
   }

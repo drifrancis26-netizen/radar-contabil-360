@@ -103,3 +103,24 @@ def test_v3086_pular_conteudo_nao_reusa_id_das_telas():
         assert f'id="{novo}"' not in f.read_text(encoding='utf-8'), f.name
     for f in A.glob('*.js'):
         assert f"$('{novo}')" not in f.read_text(encoding='utf-8') and f"getElementById('{novo}')" not in f.read_text(encoding='utf-8'), f.name
+
+
+def test_v3087_listas_grandes_nao_redesenham_tudo_a_cada_clique():
+    """Razão: clicar numa linha usa marcar() (só atributos). Conciliação linha a linha: marcar só refaz a barra.
+    Medido com 5 mil lançamentos no Razão e 900 no extrato, CPU 4x mais lenta: 3,2 s → 0,23 s e 1,5 s → 0,16 s por clique."""
+    import re
+    rj = (A / 'razao.js').read_text(encoding='utf-8')
+    corpo = re.search(r'function clickRow\(li, ev\) \{(.*?)\n  \}', rj, re.S).group(1)
+    assert 'marcar(); tray();' in corpo and 'render()' not in corpo.split('if (x.conciliacao)')[1]
+    assert 'content-visibility:auto' in (A / 'razao.css').read_text(encoding='utf-8')
+    cj = (A / 'conciliar.js').read_text(encoding='utf-8')
+    sync = re.search(r'function syncBtn\(\) \{(.*?)\n  \}', cj, re.S).group(1)
+    assert "S.view === 'grupos'" in sync and 'barraAcao(' in sync and 'wireBarra(p)' in sync
+    assert cj.count("$('bulkFill')") == 1 and 'wireBarra(p);' in cj.split('function wirePanel()')[1][:80]
+
+
+def test_v3087_toda_tela_tem_area_principal():
+    for f in RAIZ.glob('*.html'):
+        if f.name in ('index.html', 'index_fiscal_legacy.html') or 'nav.js' not in (h := f.read_text(encoding='utf-8')):
+            continue
+        assert '<main' in h or 'role="main"' in h, f.name

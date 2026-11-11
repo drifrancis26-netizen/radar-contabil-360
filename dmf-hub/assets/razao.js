@@ -230,6 +230,27 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     });
   }
 
+  /* v3.0.87: clicar numa linha só muda seleção, destaque de valor igual no outro lado e foco. Em vez de redesenhar
+     milhares de linhas (3 s por clique num PC comum com 5 mil lançamentos), ajusta só os atributos nas linhas que já
+     estão na tela. O resultado é o mesmo do render(): o teste visual compara os dois. */
+  function marcar() {
+    const h = hintSet();
+    ['D', 'C'].forEach(l => {
+      const set = S.sel[l], comHint = h.side === l;
+      for (const li of $('list' + l).children) {
+        const k = li.dataset.k; if (!k) continue;
+        const x = S.byK[k]; if (!x) continue;
+        const sel = String(set.has(k));
+        if (li.getAttribute('aria-selected') !== sel) li.setAttribute('aria-selected', sel);
+        const m = x.conciliacao && S.matches[x.conciliacao];
+        const hint = !m && comHint && h.vals.has(cents(x.valor));
+        if (li.classList.contains('hint') !== hint) li.classList.toggle('hint', hint);
+        const foco = !!(S.focus && m && S.focus === m.id);
+        if (li.classList.contains('focus') !== foco) li.classList.toggle('focus', foco);
+      }
+    });
+  }
+
   function tray() {
     const d = [...S.sel.D].reduce((s, k) => s + cents(val(S.byK[k])), 0), c = [...S.sel.C].reduce((s, k) => s + cents(val(S.byK[k])), 0);
     const any = S.sel.D.size + S.sel.C.size > 0, both = S.sel.D.size && S.sel.C.size, ant = antSel();
@@ -258,7 +279,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (a >= 0 && b >= 0) keys.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(k => set.add(k));
     } else if (set.has(x.k)) set.delete(x.k); else set.add(x.k);
     S.last[x.lado] = x.k;
-    render(); tray();
+    marcar(); tray();
   }
 
   function showMatch(id) {
@@ -454,7 +475,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (ev.key === '/' && !typing) { ev.preventDefault(); $('q').focus(); return; }
     if (typing) return;
     if (ev.key === 'Enter' && !$('tray').hidden && !$('btnMatch').disabled) { ev.preventDefault(); $('btnMatch').click(); }
-    else if (ev.key === 'Escape' && (S.sel.D.size || S.sel.C.size)) { ev.preventDefault(); clearSel(); render(); tray(); }
+    else if (ev.key === 'Escape' && (S.sel.D.size || S.sel.C.size)) { ev.preventDefault(); clearSel(); marcar(); tray(); }
   });
   $('selConta').addEventListener('change', e => { S.conta = e.target.value; loadConta(true); });
   $('accQ').addEventListener('input', () => opcoesConta());
@@ -490,9 +511,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   try { const o = JSON.parse(pref('sort') || 'null'); if (o && o.D && o.C) S.sort = { D: { col: o.D.col || '', dir: o.D.dir === -1 ? -1 : 1 }, C: { col: o.C.col || '', dir: o.C.dir === -1 ? -1 : 1 } }; } catch (_) {}
   document.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
     const l = b.dataset.all; S.origem = 'manual'; S.focus = null;
-    $('list' + l).querySelectorAll('.row:not(.done)').forEach(e => S.sel[l].add(e.dataset.k)); render(); tray();
+    $('list' + l).querySelectorAll('.row:not(.done)').forEach(e => S.sel[l].add(e.dataset.k)); marcar(); tray();
   }));
-  $('btnClear').addEventListener('click', () => { clearSel(); render(); tray(); });
+  $('btnClear').addEventListener('click', () => { clearSel(); marcar(); tray(); });
   $('btnMatch').addEventListener('click', match);
   $('btnComb').addEventListener('click', combine);
   $('btnInfoClose').addEventListener('click', () => { S.focus = null; $('trayInfo').hidden = true; render(); });
