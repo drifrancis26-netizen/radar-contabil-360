@@ -259,3 +259,18 @@
 .ct-card header h3{font:600 19px/1.25 var(--display)}
 .ct-bars li{border-radius:8px;transition:background-color .12s}
 .ct-bars li[data-bar]:hover{background:var(--brand-soft);cursor:pointer}
+/* v3.0.99: natureza gerencial (CAPEX × OPEX) e Razão na composição */
+.bd-nat{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
+.bd-nat button[data-nat]{font:inherit;font-size:13px;padding:5px 12px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);cursor:pointer}
+.bd-nat button[data-nat] b{font-weight:600;margin-left:4px}.bd-nat button[data-nat] small{color:var(--muted)}
+.bd-nat button[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-ink);font-weight:600}
+.bd-natinfo{margin:2px 0 8px}
+.bd-meses{display:flex;flex-wrap:wrap;gap:6px 16px;margin:4px 0 8px}
+.bd-ok{color:var(--ok,#067647)}
+#dlgNat{width:min(780px,94vw)}#dlgNat .nat-g{display:grid;grid-template-columns:2fr 1fr 2fr;gap:10px;margin:10px 0}
+#dlgNat label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2)}
+#dlgNat input,#dlgNat select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+#dlgNat .nat-ac button{border:0;background:none;cursor:pointer;font-size:15px;padding:2px 6px;color:var(--muted)}
+#dlgNat footer{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+@media (max-width:640px){#dlgNat .nat-g{grid-template-columns:1fr}}
+#dlgNat form>*:not(header){margin-left:20px;margin-right:20px}#dlgNat .nat-t{width:calc(100% - 40px)}#dlgNat footer{padding-bottom:16px}

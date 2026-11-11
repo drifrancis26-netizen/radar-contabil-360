@@ -389,10 +389,29 @@
     const den = it.reduce((s, [, v]) => s + Math.abs(v), 0) || 1;
     return `<div class="bd-ccbar" role="img" aria-label="Movimento por centro de custo">${it.map(([c, v], i) => `<i class="c${c === SEMCC ? 'x' : (centros.indexOf(c) % 8)}" style="width:${Math.max(1.5, Math.abs(v) / den * 100)}%" title="${esc(c)}: ${money(v)}"></i>`).join('')}</div>`;
   }
+  /* v3.0.99: natureza gerencial (CAPEX × OPEX…): mostra só o movimento do período que cai na natureza escolhida */
+  function vistaNat(bd) {
+    const sel = S.bdNat; if (!sel) return bd;
+    const an = bd.linhas.map(l => { if (!l.analitica) return l; const m = D((l.nat || {})[sel] || 0) / 100;
+      return { ...l, anterior: '0', movimento: String(m), atual: String(m), debito: String(m > 0 ? m : 0), credito: String(m < 0 ? -m : 0), explicado: '0', cc: (l.nat_cc || {})[sel] || {}, origens: {} }; });
+    const folhas = an.filter(l => l.analitica);
+    const linhas = an.map(l => { if (l.analitica) return l; const fs = folhas.filter(f => f.classe.startsWith(l.classe + '.'));
+      const sm = k => String(fs.reduce((t, f) => t + D(f[k]), 0) / 100); const cc = {}; fs.forEach(f => Object.entries(f.cc).forEach(([k, v]) => { cc[k] = String((D(cc[k] || 0) + D(v)) / 100); }));
+      return { ...l, anterior: '0', movimento: sm('movimento'), atual: sm('atual'), debito: sm('debito'), credito: sm('credito'), explicado: '0', cc, origens: {} }; });
+    return { ...bd, linhas };
+  }
+  function natBarra(bd) {
+    const n = bd.natureza; if (!n) return '';
+    const tot = n.totais || {}, all = Object.values(tot).reduce((t, v) => t + D(v), 0);
+    return `<div class="bd-nat" role="group" aria-label="Natureza gerencial"><span class="small muted">Natureza</span>
+      <button type="button" data-nat="" aria-pressed="${!S.bdNat}">Tudo</button>${n.naturezas.map(k => `<button type="button" data-nat="${esc(k)}" aria-pressed="${S.bdNat === k}">${esc(k)} <b class="num">${money(D(tot[k] || 0))}</b>${all ? `<small> ${Math.round(D(tot[k] || 0) / all * 100)}%</small>` : ''}</button>`).join('')}
+      <button type="button" class="btn link" id="bdNatCfg">Regras${n.sugerido ? ' (sugeridas)' : ''}</button></div>
+      ${S.bdNat ? `<p class="small muted bd-natinfo">Mostrando só o movimento do período classificado como <b>${esc(S.bdNat)}</b> (contas de gasto: ${esc((n.escopo || []).join(', '))} e as citadas nas regras). Saldos de balanço não se dividem por natureza.</p>` : ''}`;
+  }
   async function balancete() {
     if (S.bdPrevia) return balancetePrevia();
     if (!S.bd || S.bd._bal !== (S.bdBal || '')) { S.bd = await api(A() + '/balancete-dominio' + (S.bdBal ? '?bal=' + enc(S.bdBal) : '')); S.bd._bal = S.bdBal || ''; }
-    const bd = S.bd;
+    const bd = vistaNat(S.bd);
     if (!bd.balancetes.length) return `<div class="ct-vazio"><h2>Importe o balancete da Domínio</h2><p>Esta visão parte do <b>balancete da Domínio</b> (Excel), que é a fonte dos saldos. O Saldovera explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha) e separa por centro de custo. Importe o balancete no <b>Radar 360 › Balancete</b>.</p>
       <p><a class="btn primary" href="/radar?c=${enc(S.cid)}">Ir para o Radar 360</a> <button type="button" class="btn ghost" id="bdPrevia">Ver a prévia do que o Saldovera já classificou</button></p></div>`;
     const b = bd.balancete, q = (S.bdBusca || '').toLowerCase().trim(), cc = !!S.bdCc, visao = S.bdVisao || 'grupos';
@@ -407,7 +426,8 @@
         <button type="button" class="btn ghost small" id="bdCsv">Baixar CSV</button><button type="button" class="btn link" id="bdPrevia">Prévia do Saldovera</button></div>
       <div class="bd-kpis"><div><small>Período (Domínio)</small><b>${per}</b></div><div><small>Débitos</small><b class="num">${money(D(bd.debitos))}</b></div><div><small>Créditos</small><b class="num">${money(D(bd.creditos))}</b></div>
         <div title="Quanto do movimento das contas analíticas o Saldovera já explica com lançamentos próprios (provisões, conciliação, folha)"><small>Explicado pelo Saldovera</small><b class="num">${pct}%</b><span class="bd-meter"><i style="width:${pct}%"></i></span></div></div>
-      <div class="ct-avisos">${bd.avisos.map(a => `<p>${esc(a)}</p>`).join('')}</div>`;
+      ${natBarra(bd)}
+      <div class="ct-avisos">${bd.avisos.map(a => `<p>${esc(a)}</p>`).join('')}${bd.razao_contas ? '' : '<p>Importe o <b>Razão</b> da Domínio do mesmo período (tela Razão) para ver, ao clicar numa conta, os lançamentos que formam o saldo.</p>'}</div>`;
     return topo + (visao === 'plano' ? bdPlano(bd, q, cc) : bdGrupos(bd, q, cc));
   }
   function bdGrupos(bd, q, cc) {
@@ -458,16 +478,66 @@
     $('detTit').textContent = titulo; $('detSub').textContent = `Balancete da Domínio de ${dataBr(bd.balancete.inicio)} a ${dataBr(bd.balancete.fim)}`;
     $('detCorpo').innerHTML = `<div class="bd-ponte"><span><small>Saldo anterior</small><b class="num">${money(somaL(ls, 'anterior'))}</b></span><span class="op">+</span><span><small>Débitos</small><b class="num">${money(somaL(ls, 'debito'))}</b></span><span class="op">−</span><span><small>Créditos</small><b class="num">${money(somaL(ls, 'credito'))}</b></span><span class="op">=</span><span class="tot"><small>Saldo atual</small><b class="num">${money(somaL(ls, 'atual'))}</b></span></div>
       <div class="bd-cols"><section><h4>De onde vem o movimento (${money(mv)})</h4>${barras(org)}</section><section><h4>Por centro de custo</h4>${barras(cc, true)}</section></div>
+      <h4>Lançamentos da Domínio (Razão)</h4><div id="bdRazao" class="small muted">carregando…</div>
       <h4>Lançamentos do Saldovera nesta composição</h4><div id="bdLanc" class="small muted">carregando…</div>`;
     $('dlgDet').showModal();
     try {
       const contas = [...new Set(ls.map(l => l.conta))].join(','), r = await api(A() + '/balancete-dominio/composicao?bal=' + enc(bd.balancete.id) + '&conta=' + enc(contas));
+      razaoHtml(r.razao, ls);
       $('bdLanc').className = '';
-      $('bdLanc').innerHTML = r.quantidade ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Origem</th><th>Conta</th><th>Centro de custo</th><th>Doc.</th><th>Histórico</th><th class="v">Valor</th></tr></thead><tbody>${r.lancamentos.map(x => `<tr><td>${dataBr(x.data)}</td><td>${esc(x.origem)}</td><td>${esc(x.conta)}</td><td>${esc(x.centro)}</td><td>${esc(x.doc)}</td><td class="small">${esc(x.historico)}</td><td class="v num${D(x.valor) < 0 ? ' neg' : ''}">${money(D(x.valor))}</td></tr>`).join('')}</tbody></table>`
+      $('bdLanc').innerHTML = r.quantidade ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Origem</th><th>Conta</th><th>Centro de custo</th><th>Natureza</th><th>Doc.</th><th>Histórico</th><th class="v">Valor</th></tr></thead><tbody>${r.lancamentos.map(x => `<tr><td>${dataBr(x.data)}</td><td>${esc(x.origem)}</td><td>${esc(x.conta)}</td><td>${esc(x.centro)}</td><td>${esc(x.natureza || '')}</td><td>${esc(x.doc)}</td><td class="small">${esc(x.historico)}</td><td class="v num${D(x.valor) < 0 ? ' neg' : ''}">${money(D(x.valor))}</td></tr>`).join('')}</tbody></table>`
         : '<p class="muted small">O Saldovera não tem lançamentos nestas contas no período: todo o movimento veio de lançamentos feitos direto na Domínio.</p>';
       $('detTot').textContent = `${r.quantidade.toLocaleString('pt-BR')} lançamento(s) do Saldovera · ${money(D(r.total))} · diferença para a Domínio: ${money(mv - D(r.total))}`;
       $('detCsv').onclick = () => baixar(`composicao_${titulo.replace(/[^\w À-ÿ-]+/g, ' ').trim().slice(0, 40)}.csv`, [['Data', 'Origem', 'Conta', 'Centro de custo', 'Documento', 'Histórico', 'Valor'], ...r.lancamentos.map(x => [dataBr(x.data), x.origem, x.conta, x.centro, x.doc, x.historico, x.valor.replace('.', ',')])]);
     } catch (e) { $('bdLanc').textContent = e.message; }
+  }
+  function razaoHtml(rz, ls) {
+    const el = $('bdRazao'); if (!el) return;
+    if (!rz || !rz.lancamentos) { el.innerHTML = '<p class="muted small">Razão da Domínio não importado para estas contas. Importe o Razão do período na tela <a href="/razao?c=' + enc(S.cid) + '">Razão</a> para ver aqui os lançamentos que formam o saldo.</p>'; return; }
+    const bal = Object.fromEntries(S.bd.linhas.filter(l => l.analitica).map(l => [l.conta, l]));
+    const conf = Object.entries(rz.contas).map(([c, x]) => { const b = bal[c] || {}; const ok = D(x.debito) === D(b.debito || 0) && D(x.credito) === D(b.credito || 0);
+      return { c, ok, x, b }; });
+    const todos = conf.every(k => k.ok), faltam = ls.filter(l => !rz.contas[l.conta]).length;
+    const meses = {}; rz.lancamentos.forEach(x => { const m = x.data.slice(0, 7); meses[m] = (meses[m] || 0) + (x.lado === 'D' ? 1 : -1) * D(x.valor); });
+    let sd = conf.reduce((t, k) => t + D(k.x.saldo_anterior), 0);
+    el.className = '';
+    el.innerHTML = `<p class="${todos ? 'bd-ok' : 'warn'} small">${todos ? '✓ O Razão confere com o balancete (débitos e créditos do período).' : '⚠ O Razão não bate com o balancete em: ' + conf.filter(k => !k.ok).map(k => `${esc(k.c)} (Razão D ${money(D(k.x.debito))} C ${money(D(k.x.credito))} × balancete D ${money(D(k.b.debito || 0))} C ${money(D(k.b.credito || 0))})`).join('; ') + '. Confira se o Razão é do mesmo período.'}${faltam ? ` ${faltam} conta(s) sem Razão importado.` : ''}</p>
+      <div class="bd-meses small">${Object.entries(meses).sort().map(([m, v]) => `<span>${nomeMes(m)} <b class="num${v < 0 ? ' neg' : ''}">${money(v)}</b></span>`).join('')}</div>
+      <table class="ct-t ct-det"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th><th>C. part.</th><th class="v">Débito</th><th class="v">Crédito</th><th class="v">Saldo</th></tr></thead><tbody>
+      <tr class="muted"><td></td><td></td><td>Saldo anterior</td><td></td><td></td><td></td><td class="v num">${money(sd)}</td></tr>
+      ${rz.lancamentos.map(x => { sd += (x.lado === 'D' ? 1 : -1) * D(x.valor); return `<tr><td>${dataBr(x.data)}</td><td>${esc(x.conta)}</td><td class="small">${esc(x.historico)}</td><td>${esc(x.contrapartida)}</td><td class="v num">${x.lado === 'D' ? money(D(x.valor)) : ''}</td><td class="v num">${x.lado === 'C' ? money(D(x.valor)) : ''}</td><td class="v num${sd < 0 ? ' neg' : ''}">${money(sd)}</td></tr>`; }).join('')}</tbody></table>
+      ${rz.cortado ? '<p class="small muted">Mostrando os 3.000 primeiros lançamentos.</p>' : ''}
+      <p><button type="button" class="btn ghost small" id="bdRzCsv">Baixar o Razão desta composição (CSV)</button></p>`;
+    $('bdRzCsv').onclick = () => baixar('razao_composicao.csv', [['Data', 'Conta', 'Histórico', 'Contrapartida', 'Débito', 'Crédito'], ...rz.lancamentos.map(x => [dataBr(x.data), x.conta, x.historico, x.contrapartida, x.lado === 'D' ? x.valor.replace('.', ',') : '', x.lado === 'C' ? x.valor.replace('.', ',') : ''])]);
+  }
+  /* v3.0.99: regras da natureza gerencial (ordem importa: a primeira que casa vence) */
+  function natRegras() {
+    const n = JSON.parse(JSON.stringify(S.bd.natureza)); let d = $('dlgNat');
+    if (!d) { d = document.createElement('dialog'); d.id = 'dlgNat'; d.className = 'ct-dlg'; document.body.appendChild(d); }
+    const desenha = () => {
+      d.innerHTML = `<form method="dialog"><header><h2>Natureza gerencial (CAPEX × OPEX)</h2><button class="ct-x" value="cancel" aria-label="Fechar">×</button></header>
+        <p class="small muted">Cada lançamento de gasto ganha uma natureza pela <b>primeira regra que casar</b> (de cima para baixo). Centro de custo vem do Saldovera (setor das notas, folha); conta pode ser o código reduzido (1099) ou o começo da classificação (1.3, 4.2.1.01.02). O que não casar vai para a natureza padrão.</p>
+        <div class="nat-g"><label>Naturezas (separe por vírgula)<input id="natL" value="${esc(n.naturezas.join(', '))}"></label>
+          <label>Padrão<select id="natP">${n.naturezas.map(k => `<option${k === n.padrao ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
+          <label>Contas de gasto (começo da classificação)<input id="natE" value="${esc((n.escopo || []).join(', '))}"></label></div>
+        <table class="ct-t nat-t"><thead><tr><th>#</th><th>Quando</th><th>Valor</th><th>Natureza</th><th></th></tr></thead><tbody>${n.regras.map((r, i) => `<tr data-i="${i}"><td>${i + 1}</td>
+          <td><select data-k="tipo"><option value="centro"${r.tipo === 'centro' ? ' selected' : ''}>Centro de custo é</option><option value="conta"${r.tipo === 'conta' ? ' selected' : ''}>Conta é / começa com</option></select></td>
+          <td><input data-k="valor" value="${esc(r.valor)}" size="14"></td><td><select data-k="natureza">${n.naturezas.map(k => `<option${k === r.natureza ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></td>
+          <td class="nat-ac"><button type="button" data-up="${i}" aria-label="Subir">↑</button><button type="button" data-del="${i}" aria-label="Excluir">×</button></td></tr>`).join('')}</tbody></table>
+        <p><button type="button" class="btn ghost small" id="natAdd">+ Regra</button> <button type="button" class="btn link" id="natPad">Voltar ao sugerido</button></p>
+        <p id="natErr" class="err small" hidden></p>
+        <footer><button class="btn ghost" value="cancel">Cancelar</button><button type="button" class="btn primary" id="natOk">Salvar</button></footer></form>`;
+      const ler = () => { n.naturezas = $('natL').value.split(',').map(x => x.trim()).filter(Boolean); n.padrao = $('natP').value; n.escopo = $('natE').value.split(/[,\s]+/).filter(Boolean);
+        d.querySelectorAll('tr[data-i]').forEach(tr => { const r = n.regras[+tr.dataset.i]; tr.querySelectorAll('[data-k]').forEach(x => { r[x.dataset.k] = x.value.trim(); }); }); };
+      $('natL').onchange = () => { ler(); desenha(); };
+      $('natAdd').onclick = () => { ler(); n.regras.push({ tipo: 'centro', valor: '', natureza: n.naturezas[n.naturezas.length - 1] || n.padrao }); desenha(); };
+      d.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { ler(); n.regras.splice(+b.dataset.del, 1); desenha(); });
+      d.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { ler(); const i = +b.dataset.up; if (i > 0) [n.regras[i - 1], n.regras[i]] = [n.regras[i], n.regras[i - 1]]; desenha(); });
+      $('natPad').onclick = async () => { await api(A() + '/natureza', { method: 'POST', json: { padrao: true } }); d.close(); S.bd = null; S.bdNat = ''; desenhar(); };
+      $('natOk').onclick = async () => { ler(); try { await api(A() + '/natureza', { method: 'POST', json: { naturezas: n.naturezas, padrao: n.padrao, escopo: n.escopo, regras: n.regras.filter(r => r.valor) } });
+        d.close(); S.bd = null; if (!n.naturezas.includes(S.bdNat)) S.bdNat = ''; desenhar(); toast('Regras salvas'); } catch (e) { $('natErr').textContent = e.message; $('natErr').hidden = false; } };
+    };
+    desenha(); d.showModal();
   }
   let bdT;
   function bdSalvar() {
@@ -486,7 +556,10 @@
     if (S.bdPrevia) { ligaPrevia(root); if ($('balMes')) root.querySelector('.ct-barra').insertAdjacentHTML('beforeend', '<button type="button" class="btn link" id="bdVoltar">Balancete da Domínio →</button>');
       if ($('bdVoltar')) $('bdVoltar').onclick = () => { S.bdPrevia = false; desenhar(); }; return; }
     if ($('bdPrevia')) $('bdPrevia').onclick = () => { S.bdPrevia = true; desenhar(); };
-    const bd = S.bd; if (!bd || !bd.balancetes.length) return;
+    if (!S.bd || !S.bd.balancetes.length) return;
+    const bd = vistaNat(S.bd);
+    root.querySelectorAll('[data-nat]').forEach(b => b.onclick = () => { S.bdNat = b.dataset.nat; desenhar(); });
+    if ($('bdNatCfg')) $('bdNatCfg').onclick = natRegras;
     $('bdBal').onchange = e => { S.bdBal = e.target.value; S.bdAbertos = null; desenhar(); };
     root.querySelectorAll('[data-bdv]').forEach(b => b.onclick = () => { S.bdVisao = b.dataset.bdv; desenhar(); });
     $('bdCc').onchange = e => { S.bdCc = e.target.checked; desenhar(); };

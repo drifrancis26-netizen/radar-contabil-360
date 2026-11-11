@@ -174,6 +174,11 @@ def montar(db, cid, uid=''):
     for l in linhas:
         if not l['pai']:
             subir(l)
+    # v3.0.99: natureza gerencial (CAPEX × OPEX…) pelas regras da empresa
+    import controladoria_natureza_v3099 as N
+    ncfg = N.config(db, cid)
+    ntot = N.aplicar(ncfg, linhas)
+    tem_razao = {r[0] for r in db.execute('SELECT conta FROM razao_v14_contas WHERE company_id=?', (cid,))} if C._existe(db, 'razao_v14_contas') else set()
     grupos = grupos_salvos(db, cid)
     padrao = grupos is None
     grupos = grupos if grupos is not None else grupos_padrao(linhas)
@@ -185,8 +190,12 @@ def montar(db, cid, uid=''):
         'linhas': [{**{k: l[k] for k in ('conta', 'classe', 'nome', 'analitica', 'pai', 'nivel')},
                     **{k: s(l[k]) for k in ('anterior', 'debito', 'credito', 'atual', 'movimento')},
                     'explicado': s(l.get('explicado', Z)), 'fatos': l.get('fatos', 0),
-                    'origens': {k: s(v) for k, v in (l.get('origens') or {}).items()}, 'cc': {k: s(v) for k, v in (l.get('cc') or {}).items()}}
+                    'origens': {k: s(v) for k, v in (l.get('origens') or {}).items()}, 'cc': {k: s(v) for k, v in (l.get('cc') or {}).items()},
+                    **({'nat': {k: s(v) for k, v in l['nat'].items() if v}, 'nat_cc': {n: {k: s(v) for k, v in d.items() if v} for n, d in l['nat_cc'].items()}} if l.get('nat') else {}),
+                    **({'razao': True} if l['conta'] in tem_razao else {})}
                    for l in linhas],
+        'natureza': {**ncfg, 'totais': {k: s(v) for k, v in ntot.items()}},
+        'razao_contas': len(tem_razao & codigos),
         'centros': sorted(centros, key=lambda c: (c == SEM_CC, c)),
         'grupos': grupos, 'grupos_padrao': padrao,
         'debitos': s(td), 'creditos': s(tc), 'fecha': td == tc,
@@ -222,10 +231,19 @@ def rota_composicao(company_id: str, req: Request, conta: str = '', bal: str = '
         meses = set(_meses(b['inicio'] or b['fim'], b['fim']))
         fs = [f for f in C.fatos_contabil(db, cid) if f['mes'] in meses and f['conta'] in contas
               and (not centro or (f['centro'] or SEM_CC) == centro)]
+        import controladoria_natureza_v3099 as N
+        ncfg = N.config(db, cid)
+        classe = {str(x.get('codigo')): str(x.get('classificacao') or '') for x in _linhas(db, cid, b['id'])}
+        rz = N.razao_da_conta(db, cid, sorted(contas), b['inicio'] or b['fim'], b['fim'])
     fs.sort(key=lambda f: (f['data'], f['pessoa'], f['doc']))
+    nat = lambda f: N.natureza(ncfg, f['conta'], classe.get(f['conta'], ''), f['centro'] or SEM_CC) if N.no_escopo(ncfg, f['conta'], classe.get(f['conta'], '')) else ''
+    if rz:
+        rz['naturezas'] = {c: N.natureza(ncfg, c, classe.get(c, ''), SEM_CC) for c in rz['contas'] if N.no_escopo(ncfg, c, classe.get(c, ''))}
+        rz['cortado'] = len(rz['lancamentos']) > 3000
+        rz['lancamentos'] = rz['lancamentos'][:3000]
     return {'lancamentos': [{'data': f['data'], 'origem': f['pessoa'], 'conta': f['conta'], 'centro': f['centro'] or SEM_CC, 'doc': f['doc'],
-                             'historico': f['detalhe'], 'valor': str(f['valor'])} for f in fs[:1500]],
-            'total': str(sum((f['valor'] for f in fs), Z)), 'quantidade': len(fs), 'cortado': len(fs) > 1500}
+                             'historico': f['detalhe'], 'valor': str(f['valor']), 'natureza': nat(f)} for f in fs[:1500]],
+            'total': str(sum((f['valor'] for f in fs), Z)), 'quantidade': len(fs), 'cortado': len(fs) > 1500, 'razao': rz}
 
 
 @router.post(API + '/grupos')
