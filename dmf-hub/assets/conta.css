@@ -39,7 +39,7 @@
 .us-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end}
 .us-form label{display:flex;flex-direction:column;gap:5px;font-size:var(--fs-sm);font-weight:500}
 .us-form input,.us-form select{height:34px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;font:inherit;font-weight:400;background:var(--surface);color:var(--ink)}
-#cardEmail [hidden]{display:none!important}
+#cardEmail [hidden],#cardAtu [hidden]{display:none!important}
 #fEmail .us-emp-acoes{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #emAjuda ol{margin:8px 0 4px;padding-left:20px;display:grid;gap:3px}
 .us-tab{overflow-x:auto}

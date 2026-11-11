@@ -49,6 +49,12 @@
     </form>
     <p class="us-msg" id="mSenha" role="status"></p>
   </section>
+  <section class="us-card" id="cardAtu" hidden aria-labelledby="tAtu">
+    <h2 id="tAtu">Atualizações do Saldovera</h2>
+    <p class="small" id="atuTxt"></p>
+    <div class="us-emp-acoes"><button type="button" class="btn primary small" id="atuAgora" hidden>Atualizar agora</button></div>
+    <p class="us-msg" id="mAtu" role="status"></p>
+  </section>
   <section class="us-card" id="cardEmail" hidden aria-labelledby="tEmail">
     <h2 id="tEmail">E-mail para convites</h2>
     <p class="small" id="emTxt"></p>
@@ -192,6 +198,26 @@
     $('usoErrosBox').hidden = !u.erros.length;
     $('usoErros').innerHTML = u.erros.map(e => `<li><b>/${esc(e.tela)}</b> · ${n(e.n)}× (último ${esc(e.ultimo.split('-').reverse().join('/'))}): ${esc(e.msg)}</li>`).join('');
   }
+  // v3.0.96: atualização esperando o sistema ficar sem uso → o administrador pode mandar instalar já
+  let atuTimer = null;
+  async function carregarAtualizacao() {
+    let a; try { a = await api('/api/v21/atualizacao'); } catch (_) { return; }
+    $('cardAtu').hidden = false;
+    const desde = a.desde ? new Date(a.desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    $('atuTxt').innerHTML = !a.ligado ? `Versão ${esc(a.versao)}. As atualizações automáticas valem no computador servidor.`
+      : a.esperando ? `No ar: versão <b>${esc(a.versao)}</b>. <b>A versão ${esc(a.para)} está esperando</b>${desde ? ' desde ' + desde : ''} o sistema ficar 2 minutos sem uso (ou 20 minutos no máximo)${a.pacotes_na_fila > 1 ? `; depois dela, mais ${a.pacotes_na_fila - 1} na fila` : ''}.`
+      : `No ar: versão <b>${esc(a.versao)}</b>. Nenhuma atualização esperando.`;
+    $('atuAgora').hidden = !(a.ligado && a.esperando);
+    $('atuAgora').disabled = a.pedido_pendente;
+    if (a.pedido_pendente) msg($('mAtu'), 'Instalando… a página cai por uns 30 segundos e volta sozinha.', true);
+    clearTimeout(atuTimer);
+    if (a.esperando || a.pedido_pendente) atuTimer = setTimeout(carregarAtualizacao, 15000);
+  }
+  $('atuAgora').addEventListener('click', async () => {
+    if (!confirm('Instalar a atualização agora? Quem estiver usando o Saldovera vê a página cair por uns 30 segundos (nada é perdido no que já foi salvo).')) return;
+    try { await api('/api/v21/atualizacao/agora', { method: 'POST' }); msg($('mAtu'), 'Pedido enviado: o vigia instala em alguns segundos. A página cai por uns 30 segundos e volta sozinha.', true); carregarAtualizacao(); }
+    catch (e) { msg($('mAtu'), e.message, false); }
+  });
   async function carregarBackup() {
     let b; try { b = await api('/api/v21/backup'); } catch (e) { return; }
     $('cardBackup').hidden = false;
@@ -216,7 +242,7 @@
     let d;
     try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
-    carregarBackup(); carregarUso(); carregarEmail();
+    carregarAtualizacao(); carregarBackup(); carregarUso(); carregarEmail();
     S_email = d.email_configurado;
     $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>

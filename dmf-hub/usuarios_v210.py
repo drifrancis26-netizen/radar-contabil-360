@@ -467,3 +467,40 @@ def email_teste(req: Request):
     if not ok:
         raise HTTPException(502, erro)
     return {'ok': True, 'para': para}
+
+
+# ------------------------------------------------------------------ v3.0.96: atualizações do Saldovera (só administrador)
+
+def _pasta_atualizacao():
+    import server
+    return server.ROOT / 'atualizacao'
+
+
+@router.get('/api/v21/atualizacao')
+def atualizacao_situacao(req: Request):
+    """Versão no ar e atualização esperando o vigia (status.json do vigia + pacotes na pasta atualizacao)."""
+    exige(req, admin=True)
+    import json as _json
+    import server
+    pasta = _pasta_atualizacao()
+    try:
+        st = _json.loads((pasta / 'status.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        st = {}
+    fila = sorted(p.name for p in pasta.glob('*.zip')) if pasta.exists() else []
+    esperando = st.get('situacao') == 'aguardando_sem_uso' and bool(fila)
+    return {'ligado': servidor(), 'versao': getattr(server, '_VERSAO', ''), 'esperando': esperando,
+            'para': st.get('para') if esperando else '', 'desde': st.get('aguardando_desde') if esperando else '',
+            'pacotes_na_fila': len(fila), 'pedido_pendente': (pasta / 'atualizar_agora.txt').exists(),
+            'ultima_atualizacao': st.get('ultima_atualizacao') or ''}
+
+
+@router.post('/api/v21/atualizacao/agora')
+def atualizacao_agora(req: Request):
+    """Pede ao vigia que instale já a atualização que está esperando o sistema ficar sem uso (a página cai ~30 s)."""
+    u = exige(req, admin=True)
+    pasta = _pasta_atualizacao()
+    if not any(pasta.glob('*.zip')):
+        raise HTTPException(409, 'Não há atualização esperando para instalar.')
+    (pasta / 'atualizar_agora.txt').write_text(f'{(u or {}).get("email") or "administrador"} {time.strftime("%H:%M")}', encoding='utf-8')
+    return {'ok': True}
