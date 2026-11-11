@@ -211,7 +211,7 @@ def source_tables(db):
 async def sources_save(company_id:str,kind:str,req:Request):
     _local(req);id=only(company_id);ensure_plan(id)
     if kind not in ('payroll','finance','support'):raise HTTPException(422,'Tipo de fonte não habilitado')
-    form=await req.form(max_files=1,max_fields=6)
+    form=await req.form(max_files=1,max_fields=8)   # v3.0.90: + aceitar_cnpj_grupo
     try:
         file=form.get('file')
         if not file:raise HTTPException(422,'Arquivo não enviado')
@@ -300,10 +300,26 @@ async def sources_save(company_id:str,kind:str,req:Request):
             if found and found!=cnpj:
                 # v1.9.5: o Gerente MAX de uma empresa com filiais imprime o CNPJ da matriz em todos os relatórios;
                 # mesma raiz (8 primeiros dígitos) + conta da filial conferida acima = relatório da filial.
-                if not (kind=='finance' and found[:8]==cnpj[:8] and result['metadata'].get('bank_account_confirmed')):
-                    raise HTTPException(409,'CNPJ do arquivo difere do cadastro')
+                filial=kind=='finance' and found[:8]==cnpj[:8] and result['metadata'].get('bank_account_confirmed')
+                # v3.0.90: empresa do mesmo grupo com OUTRA raiz (ex.: financeiro da Feira Grãos com cabeçalho da Grãos da
+                # Terra): vale se o CNPJ já foi aceito nesta empresa ou se o operador confirma agora, na prévia. Só para o
+                # financeiro ligado a uma conta bancária desta empresa.
+                import grupo_cnpj_v3090 as _GC
+                grupo=None
+                if not filial and kind=='finance' and result['metadata'].get('bank_id'):
+                    grupo=_GC.aceitos(db,id).get(found)
+                    if not grupo and re.sub(r'\D','',str(form.get('aceitar_cnpj_grupo') or ''))==found:
+                        try:
+                            import usuarios_v210 as _SV;u=_SV.usuario_da_sessao(req) or {}
+                        except Exception:u={}
+                        grupo=_GC.aceitar(db,id,found,result['metadata'].get('company_detected') or '',u.get('email') or u.get('nome') or 'operador')
+                if not (filial or grupo):
+                    raise HTTPException(409,f'CNPJ do arquivo ({_GC.fmt(found)}) difere do cadastro. Se for empresa do mesmo grupo, importe pelo botão '
+                                        '"Importar financeiro" da conta e confirme na prévia.' if kind=='finance' else 'CNPJ do arquivo difere do cadastro')
                 result['metadata'].setdefault('warnings',[]).append(
-                    f'Relatório emitido com o CNPJ {result["metadata"].get("cnpj")} (mesmo grupo); aceito porque a conta bancária é desta empresa.')
+                    f'Relatório emitido com o CNPJ {result["metadata"].get("cnpj")} (mesmo grupo); aceito porque a conta bancária é desta empresa.' if filial else
+                    f'Relatório emitido com o CNPJ {_GC.fmt(found)} {grupo.get("nome") or ""} (empresa do mesmo grupo, aceita por {grupo.get("aceito_por") or "operador"}'
+                    f' em {str(grupo.get("aceito_em"))[:10]}).')
                 result['metadata']['cnpj_impresso']=result['metadata'].get('cnpj');result['metadata']['cnpj']=cnpj
             if not found and str(form.get('confirm_company'))!='true':raise HTTPException(409,'Confirme que o documento sem CNPJ pertence à empresa selecionada')
             digest=hashlib.sha256(raw).hexdigest();uid=secrets.token_urlsafe(15)

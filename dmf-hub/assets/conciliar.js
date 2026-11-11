@@ -833,15 +833,23 @@ ${DARF_ATIVO ? `
     const link = kind === 'bank' && meta._link;
     const okText = link ? `Conferi o extrato e autorizo gravar a conta ${meta.account || ''}${meta.branch ? ' (ag. ' + meta.branch + ')' : ''} no cadastro desta conta bancária.`
       : kind === 'bank' ? 'Conferi titular, conta e período no extrato original.' : 'Conferi banco, agência e conta no relatório e autorizo o vínculo com a conta selecionada.';
+    // v3.0.90: relatório emitido por outra empresa do grupo (outro CNPJ): confirma uma vez e o Saldovera lembra
+    const go = kind === 'finance' ? meta.cnpj_outro : null;
+    const grupoHtml = !go ? '' : go.aceito
+      ? `<p class="link-note">Emitido por <b>${esc(go.nome || 'outra empresa')}</b> (CNPJ ${esc(go.cnpj)}), empresa do mesmo grupo já aceita nesta empresa.</p>`
+      : `<p class="link-note warn">Este relatório foi emitido por <b>${esc(go.nome || 'outra empresa')}</b>, CNPJ <b>${esc(go.cnpj)}</b>, diferente do cadastro desta empresa.</p>
+         <label class="check"><input type="checkbox" data-role="grupo"> <span>${esc(`É empresa do mesmo grupo e o relatório é desta conta. Aceitar o CNPJ ${go.cnpj} para esta empresa (vale para os próximos relatórios).`)}</span></label>`;
     const body = part(kind, 'body'); S.busy[kind] = 'previa';
     body.innerHTML = `<div class="preview"><h3>Prévia de "${esc(file.name)}" (ainda não salva)</h3>
       <dl class="facts"><div><dt>Período</dt><dd>${esc(period)}</dd></div><div><dt>Movimentos</dt><dd>${esc(count)}</dd></div><div><dt>Líquido</dt><dd class="num">${esc(money(net))}</dd></div></dl>
       ${who ? `<p class="small muted">${esc(who)}</p>` : ''}${warns.length ? `<ul class="alerts">${warns.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       ${link ? `<p class="link-note">A conta bancária foi cadastrada sem número. O extrato identifica a conta <b>${esc(meta.account || '')}</b>${meta.branch ? `, agência <b>${esc(meta.branch)}</b>` : ''}: ao salvar, esse número fica gravado no cadastro.</p>` : ''}
+      ${grupoHtml}
       <label class="check"><input type="checkbox" data-role="ok"> <span>${esc(okText)}</span></label>
       <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>Salvar ${kind === 'bank' ? 'extrato' : 'financeiro'}</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
-    const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]');
-    ok.onchange = () => { save.disabled = !ok.checked; };
+    const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]'), okg = body.querySelector('[data-role=grupo]');
+    ok.onchange = () => { save.disabled = !ok.checked || (okg && !okg.checked); };
+    if (okg) okg.onchange = ok.onchange;
     body.querySelector('[data-act=cancel]').onclick = () => { S.busy[kind] = false; renderSummary(kind); };
     save.onclick = async () => {
       if (save.disabled) return; save.disabled = true; ok.disabled = true;
@@ -855,7 +863,9 @@ ${DARF_ATIVO ? `
             S.detail = await api(C()); renderBankSelect(); renderSetup();
           }
           f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('confirmed_hash', sha); r = await api(C() + '/upload', { method: 'POST', body: f }); newId = r.upload_id; }
-        else { f.append('confirm_company', 'true'); f.append('bank_id', S.bankId); f.append('confirm_bank_link', 'true'); r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f }); newId = r.source_id; }
+        else { f.append('confirm_company', 'true'); f.append('bank_id', S.bankId); f.append('confirm_bank_link', 'true');
+          if (go && !go.aceito && okg && okg.checked) f.append('aceitar_cnpj_grupo', go.cnpj);
+          r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f }); newId = r.source_id; }
         S.busy[kind] = false; await refreshSources({ [kind]: newId });
         toast(r.duplicate ? 'Este arquivo já estava salvo. Ele foi selecionado.' : (kind === 'bank' ? 'Extrato salvo.' : 'Financeiro salvo.'));
         autoRun();
@@ -2106,7 +2116,15 @@ ${DARF_ATIVO ? `
             f.append('confirm_company', 'true'); f.append('bank_id', todas ? banks[0].id : x.bank); f.append('confirm_bank_link', 'true');
             if (todas) f.append('bank_ids', banks.map(b => b.id).join(','));
             if (x.parte) f.append('parte', x.parte);
-            const r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f });
+            let r;
+            try { r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f }); }
+            catch (e) {
+              // v3.0.90: relatório emitido por outra empresa do grupo (outro CNPJ): pergunta uma vez e o Saldovera lembra
+              const m = /CNPJ do arquivo \(([\d./-]+)\) difere do cadastro/.exec(e.message || '');
+              if (!m || !confirm(`"${x.file.name}" foi emitido pelo CNPJ ${m[1]}, diferente do cadastro desta empresa.\n\nÉ empresa do mesmo grupo e o relatório é desta conta? Aceitar o CNPJ ${m[1]} para esta empresa (vale para os próximos relatórios).`)) throw e;
+              f.append('aceitar_cnpj_grupo', m[1]);
+              r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f });
+            }
             if (!todas) feitos.fin[x.bank] = { id: r.source_id, fim: x.r.fim };   // compartilhado não vira "só financeiro"
             x.msg = (r.duplicate ? 'Já estava salvo' : 'Financeiro salvo') + (todas ? ` · ${banks.length} contas` : '');
           } else {

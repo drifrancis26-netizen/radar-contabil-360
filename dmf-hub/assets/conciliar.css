@@ -78,6 +78,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:var(--fs-xs)}
 .preview{border:1px solid var(--brand-line);background:var(--brand-soft);border-radius:var(--r-md);padding:16px;display:flex;flex-direction:column;gap:12px}
 .preview h3{margin:0;font-size:var(--fs-md);font-weight:600}
 .link-note{margin:0;font-size:var(--fs-sm);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px}
+.link-note.warn{border-color:color-mix(in srgb,var(--mark,#d9a400) 55%,var(--line));background:var(--mark-soft,#fff7e0)}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-sm);cursor:pointer}
 .check input{margin-top:3px}
 input[type=checkbox],input[type=radio]{accent-color:var(--brand);width:15px;height:15px}
