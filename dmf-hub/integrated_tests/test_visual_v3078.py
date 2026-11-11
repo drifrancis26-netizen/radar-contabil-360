@@ -47,3 +47,11 @@ def test_v3079_carteira_recortes_e_conciliacao_debito_credito():
     cj = (A / 'conciliar.js').read_text(encoding='utf-8')
     assert '<th colspan="2">Contrapartida</th>' not in cj and cj.count('<th>Débito</th><th>Crédito</th>') >= 2
     assert 'position:sticky;top:120px' in (A / 'conciliar.css').read_text(encoding='utf-8')
+
+
+def test_v3080_menu_lateral():
+    js = (A / 'nav.js').read_text(encoding='utf-8')
+    css = (A / 'shell.css').read_text(encoding='utf-8')
+    assert "className = 'sv-lado'" in js and "store('sv.lado'" in js and 'SV_FERRAMENTAS_OFF' in js
+    assert '(min-width: 900px)' in js and '@media (min-width:900px)' in css      # abaixo disso continua a barra de cima
+    assert '.sv-lateral body{padding-left:var(--lado)}' in css and '@media print{.sv-lado{display:none!important}' in css

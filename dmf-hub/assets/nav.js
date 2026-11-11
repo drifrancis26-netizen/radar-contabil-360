@@ -86,6 +86,66 @@
   el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="13" fill="#0F4C5C"/><path d="M31.6 12H19.4a5.6 5.6 0 0 0 0 11.2h9.2a5.6 5.6 0 0 1 0 11.2H12.4" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M28.2 31.6l4 4 8-8.8" fill="none" stroke="#0F4C5C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M28.2 31.6l4 4 8-8.8" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
     (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
       <nav class="ab-tabs" aria-label="Ferramentas da empresa">${TOOLS.map(([k, label, href], i) => (i && SECAO[k] !== SECAO[TOOLS[i - 1][0]] ? '<span class="ab-sep" aria-hidden="true"></span>' : '') + `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}" title="${esc(SECAO[k] + ' › ' + label)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
+  /* v3.0.80: menu lateral. As ferramentas saem da barra de cima (onde faltava espaço e sobrava "Mais") e vão para um
+     menu à esquerda, agrupadas pela rotina do escritório, com ícone e nome. Em tela larga fica aberto; em notebook vira
+     um trilho só de ícones (o nome aparece ao passar o mouse); o botão no rodapé alterna e a escolha fica neste
+     computador. Abaixo de 900 px continua a barra de cima de sempre. Nada muda nas telas nem nos endereços. */
+  (function lateral() {
+    const I = p => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+    const ICO = {
+      empresas: I('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8.5 7.5h.01M12 7.5h.01M15.5 7.5h.01M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>'),
+      controle: I('<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="m8.5 13 2.2 2.2L15.5 10"/>'),
+      calendario: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>'),
+      painel: I('<rect x="3.5" y="3.5" width="7" height="8" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.5"/>'),
+      conciliar: I('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
+      provisao: I('<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/>'),
+      fiscal: I('<path d="M12 21s7-3.5 7-9V6l-7-3-7 3v6c0 5.500 7 9 7 9z"/><path d="m9 12 2 2 4-4"/>'),
+      razao: I('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8h6"/>'),
+      apuracao: I('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.500 7.500h7M8.500 12h.01M12 12h.01M15.500 12h.01M8.500 16h.01M12 16h.01M15.500 16h.01"/>'),
+      ecd: I('<path d="M4 6c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3z"/><path d="M4 6v6c0 1.700 3.600 3 8 3s8-1.300 8-3V6M4 12v6c0 1.700 3.600 3 8 3s8-1.300 8-3v-6"/>'),
+      radar: I('<path d="M4 20V4M4 20h16"/><path d="m7.500 15 3.500-4 3 2.500 5-6.500"/>'),
+      controladoria: I('<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.500A9 9 0 0 1 20.500 9H15z"/>'),
+      demonstrativos: I('<path d="M5 20V10M10 20V4M15 20v-7M20 20V8"/>'),
+      hospital: I('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>'),
+      agentes: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/>'),
+      voltar: I('<path d="M15 18l-6-6 6-6"/>'),
+      recolher: I('<rect x="3.500" y="4.500" width="17" height="15" rx="2.500"/><path d="M9 4.500v15"/>')
+    };
+    const mq = window.matchMedia('(min-width: 900px)');
+    const R = document.documentElement;
+    const lado = document.createElement('aside'); lado.className = 'sv-lado'; lado.id = 'svLado'; lado.setAttribute('aria-label', 'Menu do ' + APP);
+    const item = (k, label, href) => `<a class="sl-i" data-k="${k}" href="${href}" title="${esc(label)}"${k === active ? ' aria-current="page"' : ''}>${ICO[k] || ICO.painel}<span>${esc(label)}</span></a>`;
+    const grupos = () => {
+      if (home) return `<div class="sl-g"><span class="sl-t">Escritório</span>${HOME.map(([k, l, h]) => item(k, l, h)).join('')}</div>`;
+      let h = `<div class="sl-g"><a class="sl-i sl-volta" href="/" title="Todas as empresas">${ICO.voltar}<span>Todas as empresas</span></a></div>`, sec = null;
+      TOOLS.forEach(([k, label, href]) => {
+        if (SECAO[k] !== sec) { h += (sec === null ? '' : '</div>') + `<div class="sl-g"><span class="sl-t">${esc(SECAO[k] === 'Painel da empresa' ? 'Empresa' : SECAO[k])}</span>`; sec = SECAO[k]; }
+        h += item(k, label, href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid));
+      });
+      return h + '</div>';
+    };
+    lado.innerHTML = `<a class="sl-marca" href="/" aria-label="${APP}, lista de empresas">${el.querySelector('.ab-mark').outerHTML.replace('ab-mark', 'sl-simb')}<span class="ab-name">saldo<b>vera</b></span></a>
+      <nav class="sl-nav" aria-label="${home ? 'Escritório' : 'Ferramentas da empresa'}">${grupos()}</nav>
+      <button type="button" class="sl-rec" id="slRec">${ICO.recolher}<span>Recolher menu</span></button>`;
+    el.before(lado);
+    const aplicar = () => {
+      const liga = mq.matches;
+      R.classList.toggle('sv-lateral', liga);
+      const pref = store('sv.lado');                                        // 'aberto' | 'trilho' | '' (automático pela largura)
+      const trilho = pref ? pref === 'trilho' : innerWidth < 1500;
+      R.classList.toggle('sv-trilho', liga && trilho);
+      const b = document.getElementById('slRec');
+      if (b) { b.setAttribute('aria-expanded', String(!trilho)); b.title = trilho ? 'Abrir o menu' : 'Recolher o menu'; b.querySelector('span').textContent = trilho ? 'Abrir menu' : 'Recolher menu'; }
+    };
+    aplicar();
+    mq.addEventListener ? mq.addEventListener('change', aplicar) : mq.addListener(aplicar);
+    let tr = 0; addEventListener('resize', () => { clearTimeout(tr); tr = setTimeout(() => {
+      aplicar();
+      const off = window.SV_FERRAMENTAS_OFF;                                // ferramentas desligadas pelo administrador somem daqui também
+      if (off) lado.querySelectorAll('.sl-i[data-k]').forEach(a => { if (off.has(a.dataset.k)) a.remove(); });
+    }, 60); });
+    document.getElementById('slRec').onclick = () => { store('sv.lado', R.classList.contains('sv-trilho') ? 'aberto' : 'trilho'); aplicar(); window.dispatchEvent(new Event('resize')); };
+  })();
   /* v3.0.75: trilha "seção › tela" com o contexto em uso (competência, conta) logo abaixo da barra. Cada tela informa o
      contexto por SVContexto.definir({competencia:'2026-09', conta:'Santander 1300...'}); ele vale só nesta aba
      (sessionStorage), então duas empresas em abas diferentes nunca se misturam. */
