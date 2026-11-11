@@ -75,3 +75,12 @@ def test_v3082_sistema_comum_das_telas():
         assert t not in css
     cc = (A / 'conciliar.css').read_text(encoding='utf-8')
     assert 'table.lanc td.act{white-space:normal;width:1%}' in cc
+
+
+def test_v3083_razao_e_controladoria():
+    rj = (A / 'razao.js').read_text(encoding='utf-8')
+    assert "$('rzProx')" in rj and 'Revisar sugestões' in rj and 'Marcar como revisada' in rj
+    assert 'id="rzProx"' in (RAIZ / 'razao.html').read_text(encoding='utf-8')
+    cj = (A / 'controladoria.js').read_text(encoding='utf-8')
+    assert 'function leitura(m, ant)' in cj and '${leitura(m, ant)}' in cj
+    assert '.lh-nums .open' in (A / 'razao.css').read_text(encoding='utf-8')

@@ -99,6 +99,20 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       (Number(r.entre_contas) ? ` · com outras contas ${sld(r.entre_contas)} (reclassificar na Domínio)` : '');
     $('sugN').textContent = S.d.sugestoes.length; $('btnSug').disabled = !S.d.sugestoes.length;
     $('btnSug').classList.toggle('tem', S.d.sugestoes.length > 0);   // v3.0.1: com sugestões, é a próxima ação da tela
+    // v3.0.83: próximo passo da conta, no mesmo desenho do Painel (a ação principal da tela em uma linha)
+    (function proximo() {
+      const p = $('rzProx'); if (!p) return;
+      const ab = r.itens_abertos, ns = S.d.sugestoes.length, rev = S.d.revisao;
+      const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+      let txt, sub, bot;
+      if (ns) { txt = `${plur(ns, 'sugestão de par pronta', 'sugestões de pares prontas')} para revisar`; sub = `${plur(ab, 'lançamento ainda em aberto', 'lançamentos ainda em aberto')}`; bot = `<button type="button" class="px-ir" data-rzp="sug">Revisar sugestões${seta}</button>`; }
+      else if (ab) { txt = `${plur(ab, 'lançamento em aberto', 'lançamentos em aberto')} · saldo ${esc(sld(r.diferenca_aberta))}`; sub = 'Nenhum par automático sobrou: concilie à mão, anote o que falta ou envie a composição ao cliente.'; bot = `<a class="px-ir" href="${esc($('btnXlsx').href)}">Excel em aberto${seta}</a>`; }
+      else if (!rev) { txt = 'Todos os lançamentos conciliados'; sub = 'Falta só registrar a revisão desta conta.'; bot = `<button type="button" class="px-ir" data-rzp="rev">Marcar como revisada${seta}</button>`; }
+      else { p.hidden = true; return; }
+      p.innerHTML = `<div class="px-txt"><span>Próximo passo</span><b>${esc(txt)}</b><small>${esc(sub)}</small></div>${bot}`;
+      p.hidden = false;
+      p.querySelectorAll('[data-rzp]').forEach(b => { b.onclick = () => (b.dataset.rzp === 'sug' ? $('btnSug') : $('mReview')).click(); });
+    })();
     const o = S.d.orfas || [];
     $('orfas').hidden = !o.length;
     $('orfas').textContent = o.length ? `${plur(o.length, 'conciliação feita antes refere', 'conciliações feitas antes referem')}-se a lançamentos que não estão neste Razão (período menor ou lançamento alterado na Domínio). Elas ficam guardadas e voltam se o lançamento reaparecer.` : '';

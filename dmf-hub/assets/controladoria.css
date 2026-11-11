@@ -241,3 +241,21 @@
 .bd-pe{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:22px}
 .bd-pe .bd-mv{margin-left:auto}
 .bd-chip .bd-abre,.bd-chip .bd-mv{grid-column:auto}
+
+/* v3.0.83 — Controladoria no desenho comum: leitura do mês em uma frase, indicadores com rótulo em versalete,
+   variação em selo, quadro de evolução com a assinatura da marca */
+.ct-leitura{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:8px;margin:0 0 16px;padding:22px 26px;border:1px solid var(--line);border-radius:20px;background:var(--surface);box-shadow:var(--shadow-1)}
+.ct-leitura::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--brand),var(--accent))}
+.ct-l-k{font:600 11px/1 var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ct-leitura p{margin:0;font:500 clamp(22px,2.1vw,30px)/1.25 var(--display);letter-spacing:-.015em;text-wrap:balance}
+.ct-leitura p b{font-weight:600}
+.ct-l-s{align-self:flex-start;padding:4px 10px;border-radius:99px;font:600 12px/1 var(--font)}
+.ct-l-s.bom{background:var(--pos-soft);color:var(--pos)}.ct-l-s.ruim{background:var(--neg-soft);color:var(--neg)}
+.ct-kpi{padding:16px 18px 10px;border-radius:16px;box-shadow:var(--shadow-1)}
+.ct-kpi>small{font:600 11px/1 var(--font)!important;letter-spacing:.08em!important;text-transform:uppercase;color:var(--muted)}
+.ct-kpi>b{font:500 30px/1.15 var(--display)!important}
+.ct-kpi .ct-dl:not(.nd){padding:3px 8px;border-radius:99px}
+.ct-kpi .ct-dl.bom{background:var(--pos-soft)}.ct-kpi .ct-dl.ruim{background:var(--neg-soft)}
+.ct-card header h3{font:600 19px/1.25 var(--display)}
+.ct-bars li{border-radius:8px;transition:background-color .12s}
+.ct-bars li[data-bar]:hover{background:var(--brand-soft);cursor:pointer}

@@ -113,6 +113,23 @@
     return `<section class="ct-card" data-f="${f}" data-dim="${dim}"><header><div><h3>${esc(titulo)}</h3><small>${esc(sub)} · total ${money(total)}</small></div>${preset ? `<button type="button" class="btn link" data-preset="${preset}">Explorar →</button>` : ''}</header>
       <ul class="ct-bars">${itens.slice(0, TOP).map(x => lin(x)).join('')}${resto.length ? lin(['', resto.reduce((s, [, v]) => s + v, 0)], true) : ''}</ul></section>`;
   }
+  // v3.0.83: leitura do mês em uma frase (o indicador que mais variou), no mesmo desenho do Radar
+  function leitura(m, ant) {
+    if (!ant) return '';
+    let melhor = null;
+    for (const [f, nome, , fn, inv] of KPIS) {
+      if (!fontesDoKpi(f).some(x => temMes(x, m)) || !fontesDoKpi(f).some(x => temMes(x, ant))) continue;
+      const v = fn(m), va = fn(ant); if (!va) continue;
+      const p = (v - va) / Math.abs(va);
+      if (!melhor || Math.abs(p) > Math.abs(melhor.p)) melhor = { nome, v, va, p, inv };
+    }
+    if (!melhor || !melhor.p) return '';
+    const sobe = melhor.p > 0, pct = Math.abs(melhor.p * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    const bom = sobe !== !!melhor.inv;
+    return `<section class="ct-leitura" aria-label="Leitura do mês"><span class="ct-l-k">O que mais mudou em ${esc(nomeMes(m))}</span>
+      <p><b>${esc(melhor.nome)}</b>: ${sobe ? 'alta' : 'queda'} de <span class="mark">${pct}%</span> — ${esc(money(melhor.v))} contra ${esc(money(melhor.va))} em ${esc(nomeMes(ant))}.</p>
+      <span class="ct-l-s ${bom ? 'bom' : 'ruim'}">${bom ? 'variação favorável' : 'merece atenção'}</span></section>`;
+  }
   function painel() {
     if (!S.meses.length) return vazio();
     const m = S.mes, i = S.meses.indexOf(m), ant = i > 0 ? S.meses[i - 1] : null, noMes = f => r => val(f, r, 'mes') === m;
@@ -139,7 +156,7 @@
     ].join('');
     return `<div class="ct-barra"><label>Mês em foco <select id="mesFoco">${S.meses.map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${nomeMes(x)}</option>`).join('')}</select></label>
         <span class="muted small">${ant ? `Variações contra ${nomeMes(ant)}.` : 'Importe mais de um mês para ver variações.'} Clique numa barra para ver a composição.</span></div>
-      <div class="ct-kpis">${cards}</div><div class="ct-grid">${evol}${blocos}</div>`;
+      ${leitura(m, ant)}<div class="ct-kpis">${cards}</div><div class="ct-grid">${evol}${blocos}</div>`;
   }
   const vazio = () => `<div class="ct-vazio"><h2>Ainda não há dados para a controladoria</h2><p>A controladoria usa o que já está importado nesta empresa: notas do MV e dos XML (Provisões), relatório financeiro e extratos (Conciliação), e a folha por centro de custo, que entra pela aba <b>Fontes</b>.</p><button type="button" class="btn primary" data-ir="fontes">Ir para Fontes</button></div>`;
 
