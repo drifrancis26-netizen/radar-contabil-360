@@ -38,3 +38,12 @@ def test_ux_ocupado_nao_toca_disabled():
     js = (A / 'ux.js').read_text(encoding='utf-8')
     assert 'sv-ocupado' in js and 'aria-busy' in js and '.disabled =' not in js
     assert "nav.type === 'back_forward'" in js
+
+
+def test_v3079_carteira_recortes_e_conciliacao_debito_credito():
+    js = (A / 'empresas.js').read_text(encoding='utf-8')
+    assert "sv.carteira" in js and 'co-chip' in js and 'ArrowDown' in js and 'co-esq' in js
+    assert 'id="chips"' in (RAIZ / 'empresas.html').read_text(encoding='utf-8')
+    cj = (A / 'conciliar.js').read_text(encoding='utf-8')
+    assert '<th colspan="2">Contrapartida</th>' not in cj and cj.count('<th>Débito</th><th>Crédito</th>') >= 2
+    assert 'position:sticky;top:120px' in (A / 'conciliar.css').read_text(encoding='utf-8')

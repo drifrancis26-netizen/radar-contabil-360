@@ -535,7 +535,9 @@ def parse_bank_ofx(raw:bytes):
         #   mês). Só bloqueia se a transação for IDÊNTICA (mesma data, valor, histórico e documento) — aí é arquivo
         #   duplicado de verdade. Transações diferentes com o mesmo FITID e o mesmo CHECKNUM recebem referência própria
         #   (FITID#2, #3…); FITID igual com CHECKNUM diferente continua bloqueado (identificação conflitante).
-        ident=(dt[:8],amount,tag(chunk,'MEMO') or tag(chunk,'NAME'),tag(chunk,'CHECKNUM'),tag(chunk,'TRNTYPE'))
+        # v3.0.79: o FITID entra na comparação — duas tarifas iguais no mesmo dia com FITIDs diferentes são transações
+        #   distintas (banco com identificador único), não arquivo duplicado.
+        ident=(dt[:8],amount,tag(chunk,'MEMO') or tag(chunk,'NAME'),tag(chunk,'CHECKNUM'),tag(chunk,'TRNTYPE'),fitid)
         repetida=ident in seen_ident
         if repetida:identicas.append((fitid,dt[:8],tag(chunk,'TRNAMT'),ident[2]))
         elif fitid in seen:fitid_dif=True        # o banco usa o FITID como código do tipo, não como identificador único

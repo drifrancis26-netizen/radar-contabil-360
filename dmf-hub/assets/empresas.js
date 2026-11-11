@@ -6,13 +6,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cnpjFmt = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
   const br = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
-  let csrf = '', all = [], cart = {};
+  let csrf = '', all = [], cart = {}, pronto = false;
   const enter = id => { try { localStorage.setItem('dmf_company_selected', id); localStorage.setItem('dmf.cid', id); } catch (_) {} location.href = '/empresa?c=' + encodeURIComponent(id); };
 
   async function boot() {
     csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
     all = ((await fetch('/api/v13/companies', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).companies) || [];
-    render();
+    pronto = true; render();
     resumoControle(); resumoCalendario();
     if (!all.length && !document.getElementById('ctlCard')) openNew();
     // v1.9: andamento do fechamento de cada empresa (pode demorar um pouco com muitas empresas)
@@ -30,21 +30,48 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       <span class="cc-dots" aria-label="${f.feitos} de ${f.total} itens do fechamento concluídos">${f.itens.map(i => `<i class="${ST[i.status] || ''}"></i>`).join('')}</span>
       ${f.divergentes ? `<span class="cc-warn">${f.divergentes} item(ns) com diferença</span>` : ''}</span>`;
   }
+  // v3.0.79 — carteira: recorte por situação do fechamento, última empresa aberta em destaque, busca com realce,
+  // setas ↑ ↓ + Enter, e a busca/recorte voltam como estavam ao retornar para esta tela (por aba).
+  const guardado = (() => { try { return JSON.parse(sessionStorage.getItem('sv.carteira') || '{}') || {}; } catch (_) { return {}; } })();
+  let filtro = guardado.f || 'todas';
+  const ultima = (() => { try { return localStorage.getItem('dmf_company_selected') || ''; } catch (_) { return ''; } })();
+  const situacao = c => { const f = cart[c.id]; if (!c.plan_count) return 'plano'; if (!f || f.erro) return 'sem'; if (f.divergentes) return 'dif'; return f.fechado ? 'fechada' : 'andamento'; };
+  const FILTROS = [['todas', 'Todas'], ['dif', 'Com diferença'], ['andamento', 'Em andamento'], ['fechada', 'Fechadas'], ['plano', 'Plano pendente']];
+  const realce = (txt, q) => { const t = String(txt || ''); if (!q) return esc(t); const i = t.toLowerCase().indexOf(q); return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark class="co-hit">' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length)); };
+  function chips() {
+    const el = $('chips'); if (!el) return;
+    const temCart = Object.keys(cart).length > 0;
+    const n = k => k === 'todas' ? all.length : all.filter(c => situacao(c) === k).length;
+    const vis = FILTROS.filter(([k]) => k === 'todas' || (n(k) && (temCart || k === 'plano')));
+    if (!vis.some(([k]) => k === filtro)) filtro = 'todas';
+    el.hidden = vis.length < 2 || all.length < 2;
+    el.innerHTML = vis.map(([k, t]) => `<button type="button" class="co-chip${k === filtro ? ' on' : ''}${k === 'dif' ? ' dif' : ''}" data-f="${k}" aria-pressed="${k === filtro}">${t}<b>${n(k)}</b></button>`).join('');
+    el.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => { filtro = b.dataset.f; render(); }; });
+  }
   function render() {
     const q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-    const list = all.filter(c => !q || c.name.toLowerCase().includes(q) || (qd && c.cnpj.includes(qd)));
-    $('count').textContent = all.length ? `${plur(all.length, 'empresa', 'empresas')}` : '';
+    chips();
+    try { sessionStorage.setItem('sv.carteira', JSON.stringify({ q: $('q').value, f: filtro })); } catch (_) {}
+    let list = all.filter(c => (!q || c.name.toLowerCase().includes(q) || (qd && c.cnpj.includes(qd))) && (filtro === 'todas' || situacao(c) === filtro));
+    // a última empresa aberta neste computador vem primeiro (só sem busca e sem recorte)
+    if (!q && filtro === 'todas' && ultima && list.length > 3) list = [...list.filter(c => c.id === ultima), ...list.filter(c => c.id !== ultima)];
+    $('count').textContent = !all.length ? '' : list.length === all.length ? `${plur(all.length, 'empresa', 'empresas')}` : `${list.length} de ${plur(all.length, 'empresa', 'empresas')}`;
+    if (!pronto) { $('list').innerHTML = [0, 1, 2, 3].map(() => '<li class="co-row co-esq" aria-hidden="true"><span class="co-ini sv-skel"></span><span class="co-name"><b class="sv-skel" style="width:62%">&nbsp;</b><span class="sv-skel" style="display:block;width:38%;margin-top:6px">&nbsp;</span></span><span class="sv-skel" style="width:70%">&nbsp;</span><span class="sv-skel" style="width:60%">&nbsp;</span><span></span></li>').join(''); return; }
     $('list').innerHTML = list.length ? list.map(c => {
       const ini = c.name.replace(/[^A-Za-zÀ-ú ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-      return `<li class="co-row" data-id="${esc(c.id)}" tabindex="0" role="button" aria-label="Entrar em ${esc(c.name)}">
+      const u = c.id === ultima && all.length > 1;
+      return `<li class="co-row${u ? ' co-ultima' : ''}" data-id="${esc(c.id)}" tabindex="0" role="button" aria-label="Entrar em ${esc(c.name)}">
         <span class="co-ini" aria-hidden="true">${esc(ini)}</span>
-        <span class="co-name"><b>${esc(c.name)}</b><span>CNPJ ${esc(cnpjFmt(c.cnpj))}</span></span>
+        <span class="co-name"><b title="${esc(c.name)}">${realce(c.name, qd ? '' : q)}</b><span>CNPJ ${esc(cnpjFmt(c.cnpj))}${u ? ' <em class="co-tag">última aberta</em>' : ''}</span></span>
         <span class="co-meta">${esc(c.tax_regime || 'Regime não informado')}<br>${c.plan_count ? `Plano com ${c.plan_count} contas` : '<span class="warn">Plano de contas pendente</span>'}</span>
         ${fech(c)}
         <span class="co-acts"><button type="button" class="co-del" data-del="${esc(c.id)}" title="Excluir empresa" aria-label="Excluir ${esc(c.name)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><span class="btn ghost">Entrar</span></span></li>`;
-    }).join('') : `<li class="empty-start">${all.length ? 'Nenhuma empresa encontrada.' : '<img src="/assets/brand/saldovera-simbolo.svg" width="88" height="88" alt=""><b>Bem-vindo ao Saldovera</b>Cadastre a primeira empresa em <b style="display:inline;font:inherit;color:var(--ink)">Nova empresa</b> para começar.'}</li>`;
+    }).join('') : `<li class="empty-start">${all.length ? `<b>Nenhuma empresa neste recorte</b>${q ? 'Confira o nome ou o CNPJ digitado.' : 'Escolha outro recorte acima.'} <button type="button" class="btn ghost" id="limpar" style="margin-top:14px">Mostrar todas</button>` : '<img src="/assets/brand/saldovera-simbolo.svg" width="88" height="88" alt=""><b>Bem-vindo ao Saldovera</b>Cadastre a primeira empresa em <b style="display:inline;font:inherit;color:var(--ink)">Nova empresa</b> para começar.'}</li>`;
+    const lp = $('limpar'); if (lp) lp.onclick = () => { $('q').value = ''; filtro = 'todas'; render(); $('q').focus(); };
     $('list').querySelectorAll('[data-del]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); excluir(all.find(c => c.id === b.dataset.del)); }; b.onkeydown = ev => ev.stopPropagation(); });
-    $('list').querySelectorAll('.co-row').forEach(r => { r.onclick = () => enter(r.dataset.id); r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(r.dataset.id); } }; });
+    $('list').querySelectorAll('.co-row').forEach(r => { r.onclick = () => enter(r.dataset.id); r.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(r.dataset.id); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const v = e.key === 'ArrowDown' ? r.nextElementSibling : r.previousElementSibling; if (v && v.focus) v.focus(); else if (e.key === 'ArrowUp') $('q').focus(); } }; });
   }
   // v1.9.8 — resumo do Controle de documentos (competência anterior ao mês atual)
   async function resumoControle() {
@@ -131,6 +158,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   $('btnNew').onclick = openNew;
   $('btnCancel').onclick = closeNew;
   $('q').oninput = render;
+  if (guardado.q) $('q').value = guardado.q;
+  $('q').onkeydown = e => {   // ↓ desce para a lista; Enter abre quando sobrou uma só empresa
+    const rows = $('list').querySelectorAll('.co-row[data-id]');
+    if (e.key === 'ArrowDown' && rows[0]) { e.preventDefault(); rows[0].focus(); }
+    else if (e.key === 'Enter' && rows.length === 1) { e.preventDefault(); enter(rows[0].dataset.id); }
+    else if (e.key === 'Escape' && $('q').value) { $('q').value = ''; render(); }
+  };
   $('nCnpj').oninput = e => { const d = e.target.value.replace(/\D/g, '').slice(0, 14); e.target.value = d.length === 14 ? cnpjFmt(d) : d; };
   $('btnLookup').onclick = async () => {
     const d = $('nCnpj').value.replace(/\D/g, ''), msg = $('lookupMsg');
@@ -155,5 +189,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       enter(id);
     } catch (x) { err.textContent = x.message; err.hidden = false; }
   };
-  boot();
+  render();   // esqueleto enquanto a lista chega
+  boot().catch(() => { pronto = true; render();
+    $('list').innerHTML = '<li class="empty-start"><b>Não foi possível carregar as empresas</b>Confira a conexão com o servidor. <button type="button" class="btn ghost" style="margin-top:14px" onclick="location.reload()">Tentar de novo</button></li>'; });
 })();

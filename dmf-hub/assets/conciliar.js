@@ -1366,7 +1366,7 @@ ${DARF_ATIVO ? `
     }).join('');
     const n = gs.filter(g => g.items.length > 1).length, soltos = gs.filter(g => g.items.length === 1).length;
     return `<p class="small muted g-sum">${vis.length} lançamentos em ${plur(n, 'grupo', 'grupos')} de parecidos${soltos ? ` e ${plur(soltos, 'sozinho', 'sozinhos')}` : ''}. Abra um grupo para ver as linhas.</p>
-      <table class="lanc grp"><thead><tr><th></th><th></th><th>Movimento</th><th colspan="2">Contrapartida</th><th class="v">Valor</th><th>Situação</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`;
+      <table class="lanc grp"><thead><tr><th></th><th></th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Situação</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`;
   }
   async function aprovarGrupo(i) {
     const g = S._vg[i]; if (!g) return;

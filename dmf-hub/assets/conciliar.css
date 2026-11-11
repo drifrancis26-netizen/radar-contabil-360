@@ -704,3 +704,24 @@ table.mini.fp-t{width:100%;margin:0;border:0}
 .fc-lista label{display:flex;gap:8px;align-items:baseline;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-md);cursor:pointer}
 .fc-lista small{color:var(--muted)}
 .fc-conf{display:flex;gap:8px;align-items:baseline;font-size:var(--fs-sm);margin-top:6px}
+
+/* v3.0.79 — acabamento da lista de lançamentos: cabeçalho fixo, colunas Débito/Crédito nomeadas, menos quebra de linha */
+@media (min-width:1000px){
+  table.lanc thead th{position:sticky;top:120px;z-index:5;background:var(--surface-2);box-shadow:0 1px 0 var(--line-strong)}
+}
+table.lanc thead th{font-size:11.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+table.lanc td.desc{min-width:220px;font-weight:500}
+table.lanc td.desc small{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+table.lanc td.d{white-space:nowrap;color:var(--ink-2);font-variant-numeric:tabular-nums}
+table.lanc td.v{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.lanc td.acc small{max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.lanc td.why small{-webkit-line-clamp:2}
+table.lanc td.act{white-space:nowrap;text-align:right}
+table.lanc tbody tr{transition:background-color .12s ease}
+table.lanc tbody tr:not(.kf):hover td{background-color:color-mix(in srgb,var(--brand-soft) 40%,var(--surface))}
+table.lanc tr.is-done:not(.kf):hover td{background-color:var(--surface-2)}
+table.lanc .acct-inline input{transition:border-color .12s,box-shadow .12s,background-color .12s}
+table.lanc .acct-inline input:placeholder-shown{background:color-mix(in srgb,var(--warn-soft) 55%,var(--surface))}
+table.lanc td.why{max-width:210px}
+@media (max-width:1400px){table.lanc td.act{white-space:normal}table.lanc td.desc{min-width:200px}table.lanc td.why{max-width:200px}
+  table.lanc td.desc small{max-width:240px}table.lanc td.acc small{max-width:170px}}
