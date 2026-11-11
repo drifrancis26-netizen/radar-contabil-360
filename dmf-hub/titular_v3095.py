@@ -66,10 +66,9 @@ def conferir_extrato(db, req, cid: str, cnpj: str, name: str, meta: dict, banco,
         _meta_agrees(meta, cnpj, name, 'bank')
     except HTTPException as ex:
         outra = outra_empresa(db, cid, meta)
-        if outra:
-            raise HTTPException(409, f'Este extrato é de {outra} (CNPJ {meta.get("cnpj")}), outra empresa cadastrada no Saldovera. '
-                                     'Abra essa empresa e importe lá.')
-        aviso = _texto(meta, cnpj, name) or str(ex.detail)
+        # v3.0.101: CNPJ de outra empresa cadastrada não bloqueia mais: vira o aviso de titular, e o operador confirma
+        aviso = (f'O extrato traz o CNPJ de {outra} ({meta.get("cnpj")}), outra empresa cadastrada no Saldovera' if outra
+                 else (_texto(meta, cnpj, name) or str(ex.detail)))
     try:
         v = validate_identity(meta, banco, cnpj, name, allow_unlinked=allow_unlinked, titular_confirmado=bool(aviso))
     except TitularNaoConfere as ex:

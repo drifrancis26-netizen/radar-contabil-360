@@ -840,7 +840,8 @@ ${DARF_ATIVO ? `
     const titHtml = !tit ? '' : `<p class="link-note warn"><b>Titular não conferido automaticamente.</b> ${esc(tit)}. Banco, agência e conta conferem com o cadastro.</p>
          <label class="check"><input type="checkbox" data-role="titular"> <span>Conferi o extrato original: ele é desta empresa e desta conta. Importar mesmo assim (fica registrado quem confirmou).</span></label>`;
     const grupoHtml = !go ? '' : go.outra_empresa
-      ? `<p class="link-note bloq">Este relatório é de <b>${esc(go.outra_empresa)}</b> (CNPJ ${esc(go.cnpj)}), outra empresa cadastrada no Saldovera. Abra essa empresa e importe lá.</p>`
+      ? `<p class="link-note warn">Este relatório foi emitido com o CNPJ de <b>${esc(go.outra_empresa)}</b> (${esc(go.cnpj)}), outra empresa cadastrada no Saldovera. Confira se é mesmo desta conta: o sistema financeiro costuma imprimir o CNPJ do grupo.</p>
+         <label class="check"><input type="checkbox" data-role="grupo"> <span>Conferi: o relatório é desta conta. Importar nesta empresa mesmo assim (fica registrado quem confirmou).</span></label>`
       : go.aceito
       ? `<p class="link-note">Emitido por <b>${esc(go.nome || 'outra empresa')}</b> (CNPJ ${esc(go.cnpj)}), empresa do mesmo grupo já aceita nesta empresa.</p>`
       : `<p class="link-note warn">Este relatório foi emitido por <b>${esc(go.nome || 'outra empresa')}</b>, CNPJ <b>${esc(go.cnpj)}</b>, diferente do cadastro desta empresa.</p>
@@ -855,7 +856,7 @@ ${DARF_ATIVO ? `
       <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>Salvar ${kind === 'bank' ? 'extrato' : 'financeiro'}</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
     const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]'), okg = body.querySelector('[data-role=grupo]'),
       okt = body.querySelector('[data-role=titular]'), outraEmp = !!(go && go.outra_empresa);
-    ok.onchange = () => { save.disabled = outraEmp || !ok.checked || (okg && !okg.checked) || (okt && !okt.checked); };
+    ok.onchange = () => { save.disabled = !ok.checked || (okg && !okg.checked) || (okt && !okt.checked); };
     if (okg) okg.onchange = ok.onchange;
     if (okt) okt.onchange = ok.onchange;
     body.querySelector('[data-act=cancel]').onclick = () => { S.busy[kind] = false; renderSummary(kind); };
@@ -874,7 +875,7 @@ ${DARF_ATIVO ? `
           f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('confirmed_hash', sha); if (okt && okt.checked) f.append('confirmar_titular', 'true');
           r = await api(C() + '/upload', { method: 'POST', body: f }); newId = r.upload_id; }
         else { f.append('confirm_company', 'true'); f.append('bank_id', S.bankId); f.append('confirm_bank_link', 'true');
-          if (go && !go.aceito && okg && okg.checked) f.append('aceitar_cnpj_grupo', go.cnpj);
+          if (go && !go.aceito && okg && okg.checked) f.append(outraEmp ? 'confirmar_divergencia' : 'aceitar_cnpj_grupo', outraEmp ? 'true' : go.cnpj);
           r = await postFinanceiro(f, file.name); newId = r.source_id; }
         S.busy[kind] = false; await refreshSources({ [kind]: newId });
         toast(r.duplicate ? 'Este arquivo já estava salvo. Ele foi selecionado.' : (kind === 'bank' ? 'Extrato salvo.' : 'Financeiro salvo.'));

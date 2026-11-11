@@ -28,7 +28,7 @@ def test_tela_pede_confirmacao_e_rota_exige():
     from pathlib import Path
     raiz = Path(__file__).resolve().parents[1]
     js = (raiz / 'assets' / 'conciliar.js').read_text(encoding='utf-8')
-    assert 'data-role="grupo"' in js and "f.append('aceitar_cnpj_grupo', go.cnpj)" in js and "f.append('aceitar_cnpj_grupo', m[1])" in js
+    assert 'data-role="grupo"' in js and "'aceitar_cnpj_grupo', outraEmp ? 'true' : go.cnpj" in js and "f.append('aceitar_cnpj_grupo', m[1])" in js
     rota = (raiz / 'hub_v08.py').read_text(encoding='utf-8')
     assert 'max_fields=10' in rota and "form.get('aceitar_cnpj_grupo')" in rota and "kind=='finance' and result['metadata'].get('bank_id')" in rota
 
