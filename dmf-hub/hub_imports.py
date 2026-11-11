@@ -233,6 +233,8 @@ def parse_balancete_pdf(raw):
     from balancete_soulmv_v302 import eh_balancete_soulmv, parse_balancete_soulmv
     if eh_balancete_soulmv(pages):return parse_balancete_soulmv(raw)
     if 'BALANCETE' not in txt.upper():raise ValueError('PDF não contém cabeçalho de Balancete')
+    import balancete_dominio_pdf_v3099 as _BP       # v3.0.99: Balancete da Domínio em PDF, conferido linha a linha e por grupo
+    if _BP.eh_balancete_dominio(pages[0] if pages else ''):return _BP.parse(raw)
     # O layout do Balancete PDF pode variar muito; não inferir colunas pela ordem de texto.
     raise ValueError('Balancete PDF identificado, mas layout ainda não homologado: exporte este Balancete em Excel ou envie PDF para validação do leitor.')
 
