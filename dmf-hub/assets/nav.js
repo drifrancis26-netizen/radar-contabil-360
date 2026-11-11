@@ -164,7 +164,7 @@
   // v3.0.75: "Pular para o conteúdo" (primeiro Tab da página leva direto à área principal, passando a barra)
   const quandoPronto = f => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f) : f();
   quandoPronto(function pular() {
-    const m = document.querySelector('main'); if (!m) return;
+    const m = document.querySelector('main,[role="main"]'); if (!m) return;   // v3.0.87: Provisões e Agentes usam role=main
     // v3.0.86: id próprio — 'conteudo' já existia na Apuração (#conteudo) e escondia a tela inteira
     if (!m.id) m.id = 'svPrincipal';
     if (!m.hasAttribute('tabindex')) m.setAttribute('tabindex', '-1');
