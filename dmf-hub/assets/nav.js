@@ -397,3 +397,19 @@
       window.dispatchEvent(new Event('resize'));
     }).catch(() => {});
 })();
+
+/* v3.0.87: uso das telas, sem dado de empresa. Avisa ao servidor que a tela abriu (e em quanto tempo), os cliques em
+   "Próximo passo" e os erros de JavaScript (até 5 por página). O servidor só soma contadores por dia e tela; o
+   administrador vê o resumo em Usuários. Falhar aqui nunca atrapalha a tela. */
+(function uso() {
+  const tela = (location.pathname.replace(/^\/+|\/+$/g, '') || 'empresas').toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 30);
+  if (!/^[a-z]/.test(tela) || tela === 'entrar' || tela === 'ativar' || tela === 'redefinir') return;
+  const manda = d => { try { fetch('/api/v387/uso', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ tela }, d)) }).catch(() => {}); } catch (_) {} };
+  const abriu = () => setTimeout(() => manda({ evento: 'abrir', ms: Math.round(performance.now()) }), 1500);   // depois do bootstrap da sessão
+  if (document.readyState === 'complete') abriu(); else addEventListener('load', abriu, { once: true });
+  let erros = 0;
+  const erro = m => { if (erros++ < 5) manda({ evento: 'erro', msg: String(m || '').slice(0, 300) }); };
+  addEventListener('error', e => { if (e && e.message) erro(e.message); });
+  addEventListener('unhandledrejection', e => { const r = e && e.reason; if (r && r.name !== 'AbortError' && !r.status) erro((r && r.message) || r); });
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.px-ir')) manda({ evento: 'passo' }); }, true);
+})();

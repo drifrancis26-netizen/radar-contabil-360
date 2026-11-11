@@ -723,3 +723,5 @@ from layouts_fila_v374 import router as _layouts_router   # v3.0.74: fila de lay
 app.include_router(_layouts_router)
 import auditor_v376 as _AUD                                  # v3.0.76: Saldovera Auditor (/auditor)
 app.include_router(_AUD.router)
+from uso_v387 import router as _uso_router              # v3.0.87: uso das telas e erros de JS (sem dado de empresa)
+app.include_router(_uso_router)

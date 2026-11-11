@@ -57,6 +57,12 @@
     <details class="small"><summary>Cópias guardadas</summary><div class="us-tab"><table><thead><tr><th scope="col">Arquivo</th><th scope="col">Quando</th><th scope="col" class="num">Tamanho</th></tr></thead><tbody id="bkLista"></tbody></table></div></details>
     <p class="us-msg" id="mBk" role="status"></p>
   </section>
+  <section class="us-card" id="cardUso" hidden aria-labelledby="tUso">
+    <h2 id="tUso">Uso das telas <small class="muted">últimos 30 dias</small></h2>
+    <p class="small muted" id="usoTxt">Só contadores por tela: nenhuma empresa, pessoa ou valor é registrado.</p>
+    <div class="us-tab"><table><thead><tr><th scope="col">Tela</th><th scope="col" class="num">Aberturas</th><th scope="col" class="num">Abre em</th><th scope="col" class="num">Próximo passo</th><th scope="col" class="num">Erros</th></tr></thead><tbody id="usoLista"></tbody></table></div>
+    <details class="small" id="usoErrosBox" hidden><summary>Erros de tela mais frequentes</summary><ul id="usoErros"></ul></details>
+  </section>
   <section class="us-card" id="cardAcessos" hidden aria-labelledby="tAc">
     <h2 id="tAc">Últimos acessos</h2>
     <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
@@ -109,6 +115,16 @@
     return b;
   }
   const msg = (el, t, ok) => { el.textContent = t; el.className = 'us-msg ' + (ok ? 'ok' : 'err'); };
+  async function carregarUso() {
+    let u; try { u = await api('/api/v387/uso?dias=30'); } catch (e) { return; }
+    $('cardUso').hidden = false;
+    const n = v => Number(v || 0).toLocaleString('pt-BR');
+    const seg = ms => ms ? (ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s' : '—';
+    $('usoTxt').textContent = (u.dias_com_uso ? `${n(u.dias_com_uso)} dia(s) com uso. ` : 'Ainda sem registro de uso (começa a contar nesta versão). ') + 'Só contadores por tela: nenhuma empresa, pessoa ou valor é registrado.';
+    $('usoLista').innerHTML = u.telas.map(t => `<tr><td>/${esc(t.tela)}</td><td class="num">${n(t.aberturas)}</td><td class="num">${seg(t.ms_medio)}</td><td class="num">${n(t.passos)}</td><td class="num">${t.erros ? '<b>' + n(t.erros) + '</b>' : '0'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nada ainda.</td></tr>';
+    $('usoErrosBox').hidden = !u.erros.length;
+    $('usoErros').innerHTML = u.erros.map(e => `<li><b>/${esc(e.tela)}</b> · ${n(e.n)}× (último ${esc(e.ultimo.split('-').reverse().join('/'))}): ${esc(e.msg)}</li>`).join('');
+  }
   async function carregarBackup() {
     let b; try { b = await api('/api/v21/backup'); } catch (e) { return; }
     $('cardBackup').hidden = false;
@@ -133,7 +149,7 @@
     let d;
     try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
-    carregarBackup();
+    carregarBackup(); carregarUso();
     S_email = d.email_configurado;
     $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
