@@ -52,11 +52,12 @@ class _GZipAssets:
         if scope.get('type') == 'http' and ((p.startswith('/assets/') and not p.startswith('/assets/fonts/')) or _api_de_dados(p)):
             return await self.gz(scope, receive, send)
         return await self.app(scope, receive, send)
-app.add_middleware(_GZipAssets)
 # v3.0.73: importação que dá erro fica registrada (com cópia do envio) e queda nativa deixa rastro, em <dados>/diagnostico
+# (fica por DENTRO da compressão: lê o JSON da resposta antes de ele ser comprimido)
 import diagnostico_v3073 as _DG
 app.add_middleware(_DG.RegistroErros)
 _DG.ligar_falhas_graves()
+app.add_middleware(_GZipAssets)
 app.mount('/assets',StaticFiles(directory=ROOT/'assets'),name='assets')
 
 @app.on_event('startup')
@@ -707,3 +708,5 @@ from controladoria_v370 import router as _ctrl_router   # v3.0.70: Controladoria
 app.include_router(_ctrl_router)
 from controladoria_balancete_v372 import router as _ctrl_bal_router   # v3.0.72: balancete da Domínio com composição e CC
 app.include_router(_ctrl_bal_router)
+from layouts_fila_v374 import router as _layouts_router   # v3.0.74: fila de layouts novos (aprovar/recusar)
+app.include_router(_layouts_router)

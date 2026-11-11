@@ -34,7 +34,8 @@
   // v2.1.0: no modo servidor, menu do usuário (sair, usuários) e volta à tela Entrar quando a sessão acaba
   if (!window.SVConta) { window.SVConta = 1;
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/conta.css'; document.head.appendChild(l);
-    const sc = document.createElement('script'); sc.src = '/assets/conta.js'; sc.defer = true; document.head.appendChild(sc); }
+    const sc = document.createElement('script'); sc.src = '/assets/conta.js'; sc.defer = true; document.head.appendChild(sc);
+    const la = document.createElement('script'); la.src = '/assets/layouts_aviso.js'; la.defer = true; document.head.appendChild(la); }   // v3.0.74
   // v3.0.31: camada de experiência comum (progresso, pré-carregamento, atalho "/")
   if (!window.SVUxCarregando) { window.SVUxCarregando = 1;
     const u = document.createElement('script'); u.src = '/assets/ux.js'; document.head.appendChild(u); }

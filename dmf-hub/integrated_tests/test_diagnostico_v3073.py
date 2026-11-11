@@ -7,6 +7,8 @@ import diagnostico_v3073 as DG
 
 def _rodar(app, corpo, tmp_path, monkeypatch, path='/api/v8/company/company_1/upload'):
     monkeypatch.setattr(DG, 'pasta', lambda: (tmp_path / 'arquivos').mkdir(exist_ok=True) or tmp_path)
+    import layouts_fila_v374 as LF
+    monkeypatch.setattr(LF, 'pasta', lambda: (tmp_path / 'fila').mkdir(exist_ok=True) or tmp_path / 'fila')
     monkeypatch.setattr(DG, '_usuario', lambda scope: 'ana@x.com')
     enviados, msgs = [], [{'type': 'http.request', 'body': corpo[:10], 'more_body': True},
                           {'type': 'http.request', 'body': corpo[10:], 'more_body': False}]
@@ -47,3 +49,17 @@ def test_200_com_erro_registrado_e_sucesso_nao(tmp_path, monkeypatch):
     _rodar(_app(200, {'saved': True}), CORPO, tmp_path, monkeypatch)
     linhas = (tmp_path / 'erros_importacao.jsonl').read_text().splitlines()
     assert len(linhas) == 1 and json.loads(linhas[0])['mensagem'] == 'Layout não reconhecido'
+
+
+def test_v3074_erro_de_layout_abre_pedido_e_avisa_o_usuario(tmp_path, monkeypatch):
+    env = _rodar(_app(422, {'detail': 'PDF não reconhecido. Se for extrato ou financeiro, o agente Leitor pode aprender'}), CORPO,
+                 tmp_path, monkeypatch)
+    corpo = json.loads(env[1]['body'])
+    assert env[0]['status'] == 422 and 'enviado para adaptação' in corpo['detail'] and corpo['pedido_layout'].startswith('L')
+    assert dict(env[0]['headers'])[b'content-length'] == str(len(env[1]['body'])).encode()
+    ped = json.loads((tmp_path / 'fila' / f"{corpo['pedido_layout']}.json").read_text())
+    assert ped['status'] == 'novo' and ped['arquivo'] == 'Financeiro_da_feira.pdf'
+    _rodar(_app(422, {'detail': 'PDF não reconhecido.'}), CORPO, tmp_path, monkeypatch)          # tentou de novo: mesmo pedido
+    assert len(list((tmp_path / 'fila').glob('L*.json'))) == 1
+    env = _rodar(_app(409, {'detail': 'Escolha a conta bancária desta parte'}), CORPO, tmp_path, monkeypatch)
+    assert 'pedido_layout' not in json.loads(env[1]['body'])                                     # erro de operação: sem pedido

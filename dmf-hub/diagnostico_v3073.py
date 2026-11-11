@@ -69,14 +69,25 @@ def _registrar(info: dict, spool, copiar: bool):
             info['copia'] = alvo.name
             for velho in sorted((p / 'arquivos').glob('*.multipart'))[:-MANTER]:
                 velho.unlink(missing_ok=True)
+        pid = ''
+        try:
+            import layouts_fila_v374 as LF          # v3.0.74: erro de layout vira pedido de adaptação
+            if info.get('copia') and LF.eh_layout(info.get('status') or 0, info.get('mensagem') or ''):
+                pid = LF.criar_pedido(info)
+                info['pedido_layout'] = pid
+        except Exception:
+            pid = ''
         with open(p / 'erros_importacao.jsonl', 'a', encoding='utf-8') as f:
             f.write(json.dumps(info, ensure_ascii=False) + '\n')
+        return pid
     except Exception:
-        pass
+        return ''
 
 
 class RegistroErros:
-    """Middleware ASGI puro: copia o envio enquanto ele passa e, se a resposta for erro, registra."""
+    """Middleware ASGI puro: copia o envio enquanto ele passa e, se a resposta for erro, registra. v3.0.74: a resposta
+    (JSON pequeno) é segurada até o fim para, quando o erro é de layout, abrir o pedido de adaptação e dizer isso ao
+    usuário na própria mensagem."""
 
     def __init__(self, app):
         self.app = app
@@ -89,7 +100,7 @@ class RegistroErros:
             return await self.app(scope, receive, send)
         spool = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
         tam = [0, False]
-        estado = {'status': 0, 'corpo': bytearray()}
+        estado = {'start': None, 'corpo': bytearray(), 'passou': False}
         inicio = time.monotonic()
 
         async def rx():
@@ -104,47 +115,84 @@ class RegistroErros:
             return msg
 
         async def tx(msg):
+            if estado['passou']:
+                return await send(msg)
             if msg.get('type') == 'http.response.start':
-                estado['status'] = msg.get('status', 0)
-            elif msg.get('type') == 'http.response.body' and len(estado['corpo']) < LIMITE_CORPO:
-                estado['corpo'] += (msg.get('body') or b'')[:LIMITE_CORPO]
+                estado['start'] = msg
+                return
+            if msg.get('type') == 'http.response.body':
+                estado['corpo'] += msg.get('body') or b''
+                if len(estado['corpo']) > LIMITE_CORPO:          # resposta grande: não é erro; segue sem segurar
+                    estado['passou'] = True
+                    await send(estado['start'])
+                    await send({'type': 'http.response.body', 'body': bytes(estado['corpo']), 'more_body': msg.get('more_body', False)})
+                    return
+                if not msg.get('more_body'):
+                    await _final()
+                return
             await send(msg)
 
-        excecao = None
+        async def _final():
+            st = estado['start'].get('status', 0)
+            corpo = bytes(estado['corpo'])
+            novo = await _avaliar(st, corpo, None)
+            hs = [(k, v) for k, v in estado['start'].get('headers') or [] if k.lower() != b'content-length']
+            if novo is not None:
+                corpo = novo
+            hs.append((b'content-length', str(len(corpo)).encode()))
+            estado['passou'] = True
+            await send(dict(estado['start'], headers=hs))
+            await send({'type': 'http.response.body', 'body': corpo, 'more_body': False})
+
+        async def _avaliar(st, corpo, excecao):
+            """Registra o erro; se for layout, abre o pedido e devolve o corpo com o aviso (ou None)."""
+            texto = corpo.decode('utf-8', 'replace')
+            try:
+                d = json.loads(texto) if texto.strip().startswith('{') else None
+            except Exception:
+                d = None
+            mensagem, erro_200 = '', False
+            if isinstance(d, dict):
+                det = d.get('detail') if st >= 400 else d.get('erro')
+                mensagem = det if isinstance(det, str) else json.dumps(det, ensure_ascii=False)[:2000] if det else ''
+                erro_200 = st < 400 and bool(d.get('erro'))
+            elif st >= 400:
+                mensagem = texto[:2000]
+            if excecao is not None:
+                mensagem = f'{type(excecao).__name__}: {excecao}'[:2000]
+            if not ((st >= 400 and st not in (401, 403)) or erro_200):
+                return None
+            spool.seek(0)
+            cab = spool.read(65536).decode('latin-1', 'replace')
+            arqs = re.findall(r'filename="([^"]*)"', cab)
+            path = scope.get('path') or ''
+            emp = re.search(r'/company/([\w-]+)', path)
+            info = {'quando': datetime.now().isoformat(timespec='seconds'), 'status': st, 'rota': path,
+                    'empresa': emp.group(1) if emp else '', 'usuario': _usuario(scope),
+                    'arquivo': arqs[0] if arqs else '', 'arquivos': arqs[:10], 'bytes': tam[0],
+                    'segundos': round(time.monotonic() - inicio, 1), 'mensagem': mensagem, 'copia_incompleta': tam[1]}
+            pid = await asyncio.to_thread(_registrar, info, spool, not tam[1])
+            if not pid or not isinstance(d, dict):
+                return None
+            aviso = (f' · O Saldovera ainda não lê este layout: ele foi enviado para adaptação (pedido {pid}). '
+                     'Você verá um aviso no topo da tela quando estiver pronto; aí é só atualizar a página e importar de novo.')
+            chave = 'detail' if st >= 400 else 'erro'
+            if isinstance(d.get(chave), str):
+                d[chave] += aviso
+            elif isinstance(d.get(chave), dict):
+                d[chave]['mensagem'] = str(d[chave].get('mensagem') or '') + aviso
+            d['pedido_layout'] = pid
+            return json.dumps(d, ensure_ascii=False).encode('utf-8')
+
         try:
             await self.app(scope, rx, tx)
+            if not estado['passou'] and estado['start'] is not None:     # app terminou sem more_body=False
+                await _final()
         except Exception as e:
-            excecao = e
-            estado['status'] = estado['status'] or 500
+            try:
+                await _avaliar(500, b'', e)
+            except Exception:
+                pass
             raise
         finally:
-            try:
-                st = estado['status']
-                texto = bytes(estado['corpo']).decode('utf-8', 'replace')
-                mensagem, erro_200 = '', False
-                try:
-                    d = json.loads(texto) if texto.strip().startswith('{') else None
-                except Exception:
-                    d = None
-                if isinstance(d, dict):
-                    det = d.get('detail') if st >= 400 else d.get('erro')
-                    mensagem = det if isinstance(det, str) else json.dumps(det, ensure_ascii=False)[:2000] if det else ''
-                    erro_200 = st < 400 and bool(d.get('erro'))
-                elif st >= 400:
-                    mensagem = texto[:2000]
-                if excecao is not None:
-                    mensagem = f'{type(excecao).__name__}: {excecao}'[:2000]
-                if (st >= 400 and st not in (401, 403)) or erro_200:
-                    spool.seek(0)
-                    cab = spool.read(65536).decode('latin-1', 'replace')
-                    arqs = re.findall(r'filename="([^"]*)"', cab)
-                    path = scope.get('path') or ''
-                    emp = re.search(r'/company/([\w-]+)', path)
-                    info = {'quando': datetime.now().isoformat(timespec='seconds'), 'status': st, 'rota': path,
-                            'empresa': emp.group(1) if emp else '', 'usuario': _usuario(scope),
-                            'arquivo': arqs[0] if arqs else '', 'arquivos': arqs[:10], 'bytes': tam[0],
-                            'segundos': round(time.monotonic() - inicio, 1), 'mensagem': mensagem,
-                            'copia_incompleta': tam[1]}
-                    await asyncio.to_thread(_registrar, info, spool, not tam[1])
-            finally:
-                spool.close()
+            spool.close()

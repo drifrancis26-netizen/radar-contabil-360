@@ -153,7 +153,7 @@ def esperar_sem_uso():
     return 'tempo máximo de espera'
 
 
-def atualizar(z: Path, proc):
+def atualizar(z: Path, proc, urgente=False, pid=None):
     try:
         versao = conferir_zip(z)
     except Exception as e:
@@ -161,9 +161,11 @@ def atualizar(z: Path, proc):
         destino = APLICADOS / f'RECUSADO_{datetime.now():%Y%m%d_%H%M%S}_{z.name}'
         shutil.move(str(z), destino)
         status(situacao='zip_recusado', erro=str(e))
+        if pid:
+            fila(pid, status='falhou', nota=f'Pacote recusado pelo vigia: {e}')
         return proc
-    log(f'Atualização encontrada: versão {versao}. Esperando o sistema ficar sem uso...')
-    motivo = esperar_sem_uso()
+    log(f'Atualização encontrada: versão {versao}.' + ('' if urgente else ' Esperando o sistema ficar sem uso...'))
+    motivo = 'aprovado' if urgente else esperar_sem_uso()
     log(f'Atualizando agora ({motivo}).')
     status(situacao='atualizando', para=versao)
     with tempfile.TemporaryDirectory() as tmp:
@@ -188,6 +190,8 @@ def atualizar(z: Path, proc):
         log('As bibliotecas da versão nova não ficaram prontas; voltando a anterior.')
         copiar(RAIZ / '_anterior', RAIZ)
         status(situacao='no_ar', erro='atualização desfeita: bibliotecas', versao_recusada=versao)
+        if pid:
+            fila(pid, status='falhou', nota='As bibliotecas da versão nova não ficaram prontas; voltou a anterior.')
         shutil.move(str(z), APLICADOS / f'DESFEITO_{datetime.now():%Y%m%d_%H%M%S}_{z.name}')
         return abrir()
     proc = abrir()
@@ -197,11 +201,60 @@ def atualizar(z: Path, proc):
         copiar(RAIZ / '_anterior', RAIZ)
         shutil.move(str(z), APLICADOS / f'DESFEITO_{datetime.now():%Y%m%d_%H%M%S}_{z.name}')
         status(situacao='no_ar', erro='atualização desfeita: não respondeu', versao_recusada=versao)
+        if pid:
+            fila(pid, status='falhou', nota='A versão nova não respondeu; voltou a anterior.')
         return abrir()
     shutil.move(str(z), APLICADOS / f'{datetime.now():%Y%m%d_%H%M%S}_{z.name}')
     log(f'Atualizado para {versao}.')
+    if pid:
+        fila(pid, status='aplicado', aplicado_em=datetime.now().isoformat(timespec='seconds'), versao=versao)
     status(situacao='no_ar', versao=versao, ultima_atualizacao=datetime.now().isoformat(timespec='seconds'), erro=None)
     return proc
+
+
+PENDENTES = PASTA / 'pendentes'
+AUTO_MIN = 30          # v3.0.74: sem resposta do administrador em 30 minutos, o vigia aplica sozinho
+
+
+def fila(pid, **kw):
+    """Atualiza o pedido de layout na pasta de dados (o servidor mostra o aviso a quem importou)."""
+    dados = os.environ.get('DMF_DATA_DIR')
+    if not dados:
+        return
+    p = Path(dados) / 'diagnostico' / 'fila_layouts' / f'{pid}.json'
+    try:
+        d = json.loads(p.read_text(encoding='utf-8')) if p.exists() else {'id': pid}
+        d.update(kw)
+        tmp = p.with_suffix('.tmp'); tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8'); tmp.replace(p)
+    except Exception as e:
+        log(f'Não consegui atualizar o pedido {pid}: {e!r}')
+
+
+def pendentes(proc):
+    """Pacote de layout novo esperando o administrador: aprovado → instala já; recusado → arquiva; 30 min sem resposta →
+    instala sozinho. Devolve o processo (novo, se instalou) ou None se não havia nada a fazer."""
+    PENDENTES.mkdir(exist_ok=True)
+    for z in sorted(PENDENTES.glob('*.zip'), key=lambda p: p.stat().st_mtime):
+        pid = z.stem
+        aprov, recus = PENDENTES / f'{pid}.aprovado', PENDENTES / f'{pid}.recusado'
+        if recus.exists():
+            log(f'Pedido {pid} recusado pelo administrador ({recus.read_text(encoding="utf-8")[:120]}).')
+            shutil.move(str(z), APLICADOS / f'RECUSADO_{datetime.now():%Y%m%d_%H%M%S}_{pid}.zip')
+            for x in (recus, PENDENTES / f'{pid}.json'):
+                x.unlink(missing_ok=True)
+            continue
+        idade = (time.time() - z.stat().st_mtime) / 60
+        if not aprov.exists() and idade < AUTO_MIN:
+            continue
+        if aprov.exists():
+            log(f'Pedido {pid} aprovado por {aprov.read_text(encoding="utf-8")[:80]}: instalando agora.')
+        else:
+            log(f'Pedido {pid} sem resposta em {AUTO_MIN} minutos: instalando sozinho.')
+            fila(pid, status='aprovado', aprovado_em=datetime.now().isoformat(timespec='seconds'), nota='Aprovado automaticamente (30 min sem resposta).')
+        for x in (aprov, PENDENTES / f'{pid}.json'):
+            x.unlink(missing_ok=True)
+        return atualizar(z, proc, urgente=True, pid=pid)
+    return None
 
 
 def main():
@@ -219,6 +272,10 @@ def main():
     while True:
         try:
             time.sleep(10)
+            novo = pendentes(proc)                        # v3.0.74: layout novo aprovado (ou 30 min sem resposta)
+            if novo is not None:
+                proc = novo
+                continue
             zips = sorted(PASTA.glob('*.zip'), key=lambda p: p.stat().st_mtime)
             if zips:
                 tam = zips[0].stat().st_size                 # espera a cópia do zip terminar

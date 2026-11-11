@@ -50,7 +50,8 @@ GLOBAIS_MEMBRO = [(m, re.compile(rx)) for m, rx in (
     (_G, r'^/api/v2/download/[^/]+$'),                                              # exige ?company_id= (checado)
     (_G, r'^/api/v2/sieg/status$'),
     (_G, r'^/api/v19/layouts$'), (_P, r'^/api/v19/agentes/layout/salvar$'),         # ensinar layout faz parte do trabalho
-    (_G, r'^/api/v19/ia/config$'),                                                  # só a configuração pública
+    (_G, r'^/api/v19/ia/config$'),
+    (_G, r'^/api/v74/layouts$'),                                                    # v3.0.74: só os pedidos do próprio usuário                                                  # só a configuração pública
     (_G, r'^/api/v20/escritorio$'), (_G, r'^/api/v20/escritorio/logo$'),            # marca nos demonstrativos
     (_G, r'^/api/v20/ecd/lacunas$'),                                                # texto fixo
     (_G, r'^/api/v20/calendario$'), (_P, r'^/api/v20/calendario/marca$'),           # filtrado / empresa no corpo

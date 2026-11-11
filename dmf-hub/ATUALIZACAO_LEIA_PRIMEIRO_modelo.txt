@@ -1,0 +1,299 @@
+SALDOVERA v3.0.73 — ATUALIZAÇÃO
+10/11/2026 · inclui tudo da v3.0.20 até a v3.0.69 · branch melhoria/v3019-integracao do GitHub
+
+COMO ATUALIZAR
+- Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
+  ATUALIZAR_SALDOVERA.bat (na pasta do Saldovera). Feche TAMBÉM a janela preta do Saldovera antes de atualizar e abra
+  de novo depois: com a janela antiga aberta, o motor antigo continua rodando. A versão atual fica guardada em _anterior; o .venv e os dados ficam.
+- Depois: Provisões › XML › Importar XML e importe de novo o zip do SIEG do mês. As notas já importadas são
+  ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
+
+O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.73) Importação que dá erro fica registrada (com cópia do arquivo) em <dados>\diagnostico, e queda do
+   servidor deixa rastro em diagnostico\falhas_graves.log. Nada sai deste computador.
+0. (v3.0.72.9) Provisões › XML: o texto abaixo do NCM mostra a posição (3004 medicamentos, 3005 curativos, 3006
+   artigos farmacêuticos) em vez de "medicamentos" para todo o capítulo 30. Grupos de manutenção e escritório ampliados.
+0. (v3.0.72.8) Gerente MAX com várias contas (ex.: DA FEIRA GRÃOS): cada conta vira uma parte, conferida pelo saldo
+   e pelo Sub Total. Importe em Conciliação › "Importar arquivos do mês" e escolha a conta de cada uma.
+0. (v3.0.72.7) INICIAR_COM_WINDOWS.bat: o Saldovera online abre sozinho (minimizado) quando o Windows liga.
+   Rode uma vez. REMOVER_INICIO_AUTOMATICO.bat desfaz.
+0. (v3.0.72.6) Saldovera online: banco mais rápido com vários usuários (WAL); o ABRIR_SALDOVERA_ONLINE.bat agora
+   mantém o sistema no ar e aplica sozinho a atualização colocada na pasta "atualizacao" (volta à versão anterior se
+   a nova falhar). Instale FORA do OneDrive (ex.: C:\Saldovera).
+0. (v3.0.72.5) Provisões › XML: descartável e peça de reposição caros (esponja, reservatório, kit de cabos, placa) saem do
+   "possível imobilizado" (CPC 27). Em "só nesta nota", a opção "usar também nas próximas notas deste produto deste
+   fornecedor" lembra a conta escolhida.
+0. (v3.0.72.4) Provisões › XML › Contas por grupo de itens: uma conta para cada tipo de imobilizado (computadores,
+   equipamentos médico-hospitalares, móveis, eletrodomésticos, veículos, demais máquinas). A licença OEM segue o
+   computador da mesma nota.
+0. (v3.0.72.3) Provisões › XML: licença de Windows/Office/antivírus reconhecida pela descrição. Novos grupos
+   "Software e licenças" e "Licença OEM/COA" em Contas por grupo de itens: a licença OEM que vem na nota do computador
+   segue a conta do equipamento (CPC 04) e as demais vão para a conta de software. Em cada item, "só nesta nota" escolhe
+   a conta apenas daquela nota. Mudaram provisao_xml_v356.py, notas_natureza_v363.py e assets/provisao_mv.js.
+0. (v3.0.72.2) Conciliação: trava dupla. "Desmembrar pelo financeiro" só aparece quando as linhas do financeiro
+   somam exatamente o valor do banco e não estão em outro movimento; senão o movimento fica pelo extrato (ex.:
+   Tortarelli, ENVIO TEV 4.345,72 não recebe mais BIGRAF 6.166,05 + VTE 35,40). Vale para todos os movimentos e
+   empresas. OFX do Santander com o mesmo FITID em transações diferentes (cartões GETNET, pagamentos do mesmo dia)
+   passa a ser lido. Mudaram hub_motor_v109.py, hub_imports.py e assets/conciliar.js.
+0. (v3.0.72.1) Conciliação com contas a pagar (Tortarelli): sem "desmembrado pelo financeiro". O extrato é a base; o
+   lançamento correspondente do contas a pagar é cruzado 1 para 1; sem correspondência, segue o banco. Desmembrar lote só
+   com o financeiro do MV e só quando soma o valor do banco. Mudaram hub_motor_v109.py e fornecedores_pagos_v364.py.
+0. (v3.0.72) Provisões › XML: NFS-e de Salvador (ListaNfse) lida; devolução de consignação (1.918/1.919) fora da
+   provisão; histórico padrão "VALOR REF. NF xx - FORNECEDOR"; filtro por mês e tipo; Conferência com o SIEG; contas por
+   grupo de itens (medicamento, material hospitalar, imobilizado...). Importe de novo o zip de NFS-e de setembro (as notas
+   que já estão não duplicam). Controladoria › Balancete: parte do balancete da Domínio (Radar 360), composição de cada
+   conta, centro de custo e grupos que você monta arrastando contas. Detalhes em CHANGELOG_v3_0_72_release.md.
+0. (v3.0.71.1) Itaú com aplicação automática ("Extrato Unificado"): o extrato que era bloqueado por "colunas ambíguas"
+   agora é lido. O saldo da conta corrente (SALDO MOVIMENTAÇÃO CONTA) e o saldo total (conta + aplicação) são conferidos
+   dia a dia. Só o arquivo bank_adapters.py mudou. Detalhes em CHANGELOG_v3_0_71_1.md.
+0. (v3.0.71) Leitura mais rápida e à prova de engano: contas a pagar em ~1,3 s por PDF; arquivo enviado no campo errado
+   vai sozinho para o campo certo (com aviso); MV financeiro e folha reconhecidos; OFX com "1.234,56"; zip dentro de zip;
+   lote com prazo e botão Cancelar. Controladoria: encargos patronais/provisões ESTIMADOS por percentual (Fontes), folha
+   no balancete gerencial por natureza (só com débito e crédito configurados), aba Orçamento (orçado x realizado por
+   centro de custo) e ligação com o painel do Hospital. Detalhes em CHANGELOG_v3_0_71.md.
+0. (v3.0.71) NOVA FERRAMENTA: Controladoria (no menu, depois de Demonstrativos). Usa o que já está importado na
+   empresa (notas do MV e dos XML, financeiro, extratos, conciliação aprovada) e a folha por centro de custo, que
+   entra em Controladoria › Fontes (Domínio Folha › Movimentos por centro de custo, em PDF).
+   Painel: indicadores do mês e variações. Explorar: tabela móvel — arraste os campos para Linhas e Colunas, filtre,
+   clique num valor para ver a composição, salve a visão. Balancete gerencial: o que já foi classificado, por conta,
+   com composição. É só leitura: nada é lançado nem enviado à Domínio.
+0. (v3.0.69) Extratos em PDF do Banco do Brasil (Consultas › Extrato de conta corrente), Banco do Nordeste e
+   Santander (Internet Banking Empresarial) passam a ser lidos, sempre com o saldo conferido linha a linha.
+   ZIP: em "Importar arquivos do mês" pode soltar um zip com os extratos (e relatórios) do mês: o Saldovera abre,
+   mostra um arquivo por linha e você escolhe a conta de cada um. ATENÇÃO Santander: o internet banking imprime no
+   máximo 500 lançamentos; se o mês tiver mais, o PDF sai cortado e é recusado. Emita em duas partes (ex.: 01 a 15 e
+   16 ao fim do mês) e ponha as duas no mesmo zip: elas são emendadas pelo saldo.
+0. (v3.0.68) Um relatório financeiro para várias contas (ex.: contas a pagar da Tortareli, que não diz o banco).
+   No quadro do financeiro: "Usar em várias contas" › marque as contas › confirme. Ou, ao importar, escolha
+   "Todas as contas (relatório sem banco)". Ao conciliar cada conta, fica nela só o que casar com o extrato dela; o que
+   casou com o extrato de outra conta sai da lista; o que não casou com nenhuma fica em Pendências. Importe o extrato de
+   todas as contas do mês para a separação ficar completa (a tela avisa qual falta).
+0. (v3.0.67) O zip do contas a pagar (e o PDF desse relatório) é lido cerca de 5 vezes mais rápido. Os totais
+   impressos continuam conferidos; se algum PDF não fechar pela leitura rápida, ele é lido de novo do jeito antigo.
+0. (v3.0.66) Conciliação: SISPAG (e qualquer saída do banco que junta vários lançamentos do financeiro) agora é
+   DESMEMBRADO: um lançamento para cada linha do financeiro, cada um com a sua conta, sempre contra o banco. Cada linha
+   é classificada sozinha (fornecedor pelas notas e provisões, regras, memória). Se faltar conta em alguma linha,
+   clique em "Completar contas": abre o Desmembrar já preenchido, com quem recebeu, e você escolhe só o que falta.
+0. (v3.0.65) Contas a pagar por plano de contas (Tortareli): aceita o relatório emitido por VENCIMENTO, com previsão e
+   em aberto junto (só os pagos viram pagamento), e aceita o ZIP com vários meses de uma vez. Conciliação › "Importar
+   arquivos do mês" › escolha o .zip: aparece uma linha por mês de PAGAMENTO; escolha a conta bancária e importe.
+   Cada mês avisa se está completo ou se faltam títulos de vencimentos que não estavam no zip. A leitura do zip leva
+   cerca de meio minuto.
+0. (v3.0.64) Conciliação: "SISPAG DIVERSOS" aberto por fornecedor. Com o relatório financeiro do MV (Extrato
+   Bancário Conciliado) como financeiro, cada saída do banco mostra "Quem recebeu": favorecido, pagamento ou
+   adiantamento, valor e se há nota provisionada. Os fornecedores passam a ser reconhecidos também pelas Provisões
+   (XML e relatório de entradas do MV), não só pelas notas da Domínio. O lote só recebe conta sugerida quando TODAS as
+   partes têm nota; se houver adiantamento, folha ou "AJUSTES FINANCEIROS" sem favorecido, fica pendente dizendo qual.
+0. (v3.0.64) Conciliação › botão "Pago × em aberto": cruza as provisões com os pagamentos do MV — o que foi pago, o que
+   fica em aberto em Fornecedores (com vencimento) e os pagamentos sem nota provisionada (adiantamentos, notas de outro
+   mês, despesas sem nota). "Baixar planilha" gera o Excel. É conferência: nada é baixado nem lançado.
+0. (v3.0.63) Corrigido: a Domínio recusava o TXT ("A conta … não permite rateio de centro de custo"). Na janela
+   "Arquivo TXT da Domínio" escolha o centro de custo: Não enviar (empresa sem centro de custo na Domínio), Só em
+   contas de resultado ou Em todas. A escolha fica guardada para a empresa e vale para o MV e para o XML.
+0. (v3.0.63) Relatório do MV: cada fornecedor mostra "Para onde o MV mandou" — o estoque (conta contábil) e a conta de
+   custo de cada parte do rateio, com a conta da Domínio sugerida pelo código do MV. Defina a conta uma vez por estoque
+   (ou só para um custo) e a nota sai com um débito por parte do rateio, cada um com o seu setor. Importe de novo o
+   relatório do MV para as notas já importadas ganharem essa informação.
+0. (v3.0.63) Corrigido: no Relatório do MV, clicar num fornecedor deixava o painel da direita em branco (erro no servidor
+   ao ler os setores). Se algo falhar ao abrir um fornecedor, a tela agora mostra o motivo e "Tentar de novo".
+0. (v3.0.63) Provisões › Relatório do MV: "Só notas de mercadoria (NF-e)" agora filtra a tela na hora (lista, números,
+   fornecedores e TXT), sem reimportar, e há um seletor de mês. Para agosto: escolha agosto/2026, deixe a opção marcada,
+   classifique só o que aparece e gere o TXT.
+0. (v3.0.63) Provisões › XML: quadro "O que foi prestado" em cada fornecedor (código e nome oficial do serviço e as
+   descrições das notas) e a descrição de cada nota na tabela: dá para classificar sem abrir o PDF. Importe de novo o
+   zip do SIEG para as descrições longas aparecerem inteiras.
+0. (v3.0.63) Corrigido o "Validação da sessão rejeitada. Recarregue a página." que aparecia ao salvar (vinha da troca
+   de sessão quando a tela ou outra aba abria). Se a sessão vencer de verdade, a tela renova sozinha e tenta de novo;
+   a mensagem de erro agora é legível.
+0. (v3.0.63) Provisões › XML: natureza da operação.
+   - NF-e lida item a item: CFOP, NCM, produto, quantidade e valor. O CFOP do XML é o do FORNECEDOR: diz se há o
+     que pagar. Remessa, bonificação, amostra, comodato, conserto e transferência ficam FORA da provisão (com o
+     motivo; "incluir mesmo assim" se houver cobrança). Nota com venda e bonificação juntas e o 5.949 ficam a revisar.
+   - Estoque, consumo ou imobilizado dependem do uso na empresa, e quem identifica o item é o NCM: novo item
+     "Contas por NCM" — a conta escolhida para um NCM vale em todas as notas, de qualquer fornecedor (abra a nota,
+     "ver itens", "conta por NCM"). A nota com itens de contas diferentes sai com um débito por conta.
+   - Aviso de possível imobilizado (máquinas, aparelhos, veículos, instrumentos e móveis acima de R$ 1.200 a unidade).
+   - NFS-e: código do serviço (LC 116) e grupo na nota e na lista; aviso quando serviço de obra, limpeza, vigilância
+     ou mão de obra vem sem INSS retido.
+   - Mais rápido: sugestão de débito (mesma conta de outro fornecedor do mesmo serviço), sugestão da conta do
+     fornecedor, "Salvar aqui e aplicar aos marcados" para os fornecedores do mesmo tipo, busca por nome/CNPJ/serviço
+     e filtro "só a classificar".
+   - Conferido com os XML reais do SIEG de agosto: nota sem tomador no XML (comum em MEI) agora entra "a revisar"
+     em vez de ficar fora; 99.01.01 (sem ISS) não agrupa fornecedores; MEI ganha aviso da contribuição patronal de
+     20% em obra/manutenção (LC 123/2006, art. 18-B) em vez do aviso de retenção de 11%.
+0. (v3.0.62) Conciliação › Notas da Domínio: o Acompanhamento de Entradas/Saídas no layout paisagem (com Data
+   Entrada e CNPJ do fornecedor) passa a ser lido; antes dava "Resposta inválida do servidor".
+0. (v3.0.61) Retenções do XML: CSRF pelo campo certo, INSS escrito na descrição da nota (BR CLEAN) e líquido
+   confirmado pela descrição (Resolv, SIMPRO). Para valer em agosto: Excluir importação › 08/2026 e importe de novo.
+0. (v3.0.60) Provisões: "Excluir importação" (XML por mês ou tudo; relatório do MV). Classificações, setores e o
+   controle do que já foi para a Domínio ficam guardados.
+0. (v3.0.59) XML: notas canceladas (eventos que vêm no zip do SIEG) ficam fora da provisão; a mesma nota no padrão
+   municipal e no Nacional entra uma vez só. Setor: "+ Incluir setor…" na lista. Depois de atualizar, importe de
+   novo o zip do SIEG do mês (as notas já importadas não duplicam; só os cancelamentos passam a ser lidos).
+0. (v3.0.58) Contas novas: na lista de contas, "+ Criar conta nova" (ou o botão "Contas novas" em Provisões).
+   O Saldovera sugere o próximo código reduzido e a próxima classificação do grupo, sem repetir o plano. A conta
+   já pode ser usada; em "Baixar TXT para a Domínio" sai o arquivo para importar o plano ANTES dos lançamentos.
+0. (v3.0.57) Provisões: escolha a origem — SPED Fiscal, Relatório do MV ou XML. No MV, "Só notas de mercadoria
+   (NF-e)" deixa fora as notas de serviço (elas vêm pelo XML). No XML: INSS de 3,5% reconhecido sozinho, opção
+   "manter as retenções do XML", nota de valor zero fora da provisão e NF-e que já foi pelo MV não entra de novo.
+0. (v3.0.56) Provisões › "Notas de entrada (XML)": importe os XML das notas recebidas (.zip ou .xml soltos;
+   NFS-e, CT-e e NF-e). Só entram as notas em que a empresa é a tomadora e nota repetida é ignorada. Classifique
+   cada fornecedor (guardado pelo CNPJ), informe as 4 contas de retenção e gere o TXT de importação da Domínio
+   (leiaute com ";", como pede o importador). Nota que não fecha fica para você decidir. O relatório do MV foi
+   desativado.
+0. (v3.0.55) Provisões: escolha de conta no padrão do Saldovera; retenções em 4 contas (CSRF com PIS e COFINS,
+   IRRF, ISS, INSS); setor (centro de custo) pode ser trocado por fornecedor ou por nota.
+0. (v3.0.54) Notas de entrada do MV: o arquivo para a Domínio sai em CSV separado por vírgula.
+0. (v3.0.53) Provisões › "Notas de entrada (MV)": importe o Relatório de Nota de Entrada do SoulMV, classifique
+   cada fornecedor (fica guardado), informe as contas das retenções e gere a planilha de importação da Domínio
+   com o setor no centro de custo.
+0. (v3.0.52) No modo só financeiro, cada lançamento mostra o que é (a Observação do financeiro: CEASA, EXTRA
+   RETAGUARDA...) em vez do nome da própria empresa. Vale também para o que já foi importado.
+0. (v3.0.51) Caixa físico (Conta Cofre) pela data de emissão: o mês fecha igual ao relatório. Na entrada,
+   a Vero de contadora (óculos, viseira e gravata) dá bom dia / boa tarde.
+0. (v3.0.50) A Conta Financeira do caixa físico (Conta Cofre do Raffinato) agora é lida. Cadastre a conta COFRE
+   com o código do Caixa na Domínio e importe em modo só financeiro.
+0. (v3.0.49) Gerar arquivo da Domínio: escolha o período (já vem o mês do extrato). O que já foi para a Domínio
+   não entra de novo, mesmo vindo em outro extrato. Analista: lembra de conferir a depreciação/amortização do
+   imobilizado e intangível. E uma saudação de bom dia/boa tarde ao entrar.
+0. (v3.0.48) Na Conciliação, o "FOL PAGTO" (e qualquer lançamento com título no Diário) mostra a natureza ao lado:
+   RESCISÃO, FOLHA SALARIAL, FÉRIAS, ADIANTAMENTO... A folha paga antes da data lançada no financeiro (mesmo mês,
+   até 15 dias) agora encontra o par.
+0. (v3.0.47) Modo online mais rápido: os dados vão comprimidos (cerca de 10x menos pela internet) e, ao aprovar,
+   a tela só baixa os lançamentos. Vale para aprovar, recarregar e gerar o arquivo da Domínio.
+0. (v3.0.46) O Diário de Títulos pode ser solto em qualquer lugar da Conciliação, inclusive no quadro do
+   financeiro: ele é guardado para completar os históricos e não aparece mais "Layout ainda não conhecido".
+0. (v3.0.45) Ao trocar o mês em "Contas do mês", cada conta mostra só os arquivos daquele mês. Sem extrato ou
+   financeiro do mês, não aparece lançamento nenhum (antes vinham os de janeiro). Do mês anterior só valem as
+   regras e as contas guardadas.
+0. (v3.0.44) Aprovar na Conciliação de extratos grandes (Safra com 3279 linhas) ficou cerca de 10x mais rápido:
+   o confronto extrato × financeiro não é refeito a cada aprovação.
+0. (v3.0.43) O arquivo da Domínio sai com o nome EMPRESA_BANCO_COMPETENCIA
+   (ex.: RESTAURANTE_RANCHO_DO_CUPIM_LAURO_BRADESCO_01-2026.txt).
+0. (v3.0.42) Junta a "Saldovera_v3.0.38" feita em outra conversa (Caixa: nome abreviado e conta 1292). A partir
+   desta versão o ATUALIZAR_SALDOVERA.bat vem dentro da pasta do Saldovera.
+0. (v3.0.41) Extratos PDF do SAFRA (Extrato de Movimentação) e da CAIXA (Extrato por período) com leitor próprio,
+   saldo de cada dia conferido. Já inclui a "Atualizacao_v3_0_31" feita em outra conversa: NÃO copie aquela pasta
+   por cima desta versão (ela é para a v3.0.29 e desfaria o que veio depois).
+   Modo só financeiro: conta corrente + aplicação automática do Safra fechando com o financeiro = mês fechado.
+0. (v3.0.40) Aprovar muitos lançamentos parecidos de uma vez (ex.: 1490 tarifas PIX do Safra) ficou bem mais
+   rápido: a conciliação é recalculada uma vez, não sete.
+0. (v3.0.39) Diário de Títulos do Raffinato: solte o PDF na Conciliação (junto com a Conta Financeira ou depois).
+   Ele não vira movimento: só completa o histórico de cada lançamento com a Observação do título e a competência
+   (FÉRIAS 30 DIAS, RESCISÃO-JOSÉ, FOLHA SALARIAL, FGTS RESCISÓRIO, GÁS GLP...). Os totais do relatório são
+   conferidos; se não fecharem, nada é gravado.
+0. (v3.0.38) Conciliação com o financeiro Raffinato: o fornecedor do título agora é cruzado com as notas e o SPED
+   (antes ficava "Sem contrapartida" mesmo sendo fornecedor). Títulos em que a pessoa é a própria empresa não
+   juntam mais PIX de pessoas diferentes num grupo só.
+0. (v3.0.37) Ferramenta "Hospital" (controladoria hospitalar, feita em outra conversa sobre a v3.0.29) agora faz
+   parte desta versão. Aparece só na empresa CNPJ 56.228.293/0001-13 e só para administrador. Os pacotes continuam
+   sendo lidos da pasta Documents\HCRSF. Quem usa esta versão NÃO precisa aplicar a atualização "v3.0.30 Hospital".
+0. (v3.0.36) O SPED importado em Provisões agora também identifica fornecedores e clientes na Conciliação,
+   sem precisar importar o relatório de notas da Domínio (só nome e número da nota; nenhum valor do SPED
+   vira lançamento). Nomes do Bradesco ("Pagto Eletron Cobranca ...", "Transferencia Pix Des: ...") passam
+   a ser reconhecidos.
+   Conta Financeira do Raffinato com vários bancos (Bradesco, CEF, Nordeste, Safra...) agora é lida: cada
+   banco vira uma conta no "Importar arquivos do mês", conferida com o próprio resumo. Transferências entre
+   as contas casam as duas pontas na conta transitória.
+0. (v3.0.35) Telas trocam mais leves: o navegador reaproveita código, estilos e fontes (de ~500 KB para ~60 KB
+   por troca de tela), o que pesa muito no modo online.
+0. (v3.0.34) Modo só financeiro: o saldo do banco não é mais obrigatório. Acabamento visual em todas as telas
+   (números alinhados, rolagem fina, janelas suaves).
+0. (v3.0.33) Extratos e financeiros em .xls (Excel antigo) e em "xls" que é página da internet agora são lidos.
+   Testado em 25 formatos de extrato. O fechamento da Conciliação mostra o líquido do financeiro e usa o saldo
+   da última linha do extrato.
+0. (v3.0.32) Conciliação: novas sugestões para pagamento compensado dias depois, nome no histórico, tarifa
+   descontada, sinal invertido e erro de digitação (cada uma explica o motivo no movimento).
+   Radar 360: mapa de calor verde/vermelho pela média de cada linha. Troque de empresa clicando no nome dela
+   na barra; sino de prazos do Calendário; atalhos do teclado no Ctrl+K.
+0. (v3.0.31) Ctrl+K (ou a tecla /) virou central de comandos: digite "razão", "provisões", "escuro"… e Enter.
+   Telas trocam com transição suave, barra de progresso no topo, telas pré-carregadas ao passar o mouse,
+   e o Painel mostra "Continuar de onde parou".
+0. (v3.0.30) Modo escuro com a Vero: ela entra voando, pousa no canto e dorme. Clique nela para acordar.
+   Provisões do SPED na barra de cima. Ajuda "?" em mais 9 telas.
+0. (v3.0.29) Provisões do SPED: nota cujo C190 soma o valor do documento mais o IPI (IPI contado duas vezes
+   no SPED) agora é aceita, com aviso, usando o valor do documento. Outras diferenças continuam bloqueando.
+0. (v3.0.27 e v3.0.28) Nova ferramenta "Provisões do SPED Fiscal" (Painel da empresa).
+   Para quando o fiscal é feito em outra unidade (ex.: grupo Sal e Brasa). Importe o SPED .txt (não o .REC).
+   - À esquerda, os CFOPs de entrada e de saída e o ICMS da apuração; clique para ver a regra, os documentos
+     e os lançamentos.
+   - Por CFOP: Provisionar ou Não lançar, as contas, e lançar documento a documento, agrupado por dia ou no mês.
+   - "Ajustar" num documento: outras contas ou não lançar só aquele.
+   - ICMS: o destacado nas saídas e os ajustes da apuração, conferidos com o ICMS a recolher do SPED.
+   - Comece por "Contas padrão" (fornecedores e clientes). O TXT só sai quando o rodapé confere.
+0. (v3.0.26) Dois novos relatórios do financeiro para cruzar com o extrato bancário:
+   - "Contas a pagar por plano de contas (analítico)" em PDF, emitido com Situação: pago (ex.: Tortareli).
+     Cada título/parcela vira UM pagamento (valor bruto + ajuste), mesmo rateado em vários planos.
+     O Saldovera confere a soma de cada plano e o total geral; se não fechar, nada é importado.
+     Importe pela fonte "Relatório financeiro" escolhendo a conta bancária de saída.
+   - Planilha "Movimentações" (.xlsx) com a coluna Conta de Pagamento (ex.: Lalua).
+     Abre a importação de vários arquivos: uma linha por conta de pagamento e mês; escolha a conta
+     de cada uma (a escolha fica guardada). Linhas rateadas por loja do mesmo documento viram um
+     só movimento; dinheiro/caixa fica de fora.
+0. (v3.0.25) Radar 360: "Lucros Acumulados" com saldo credor deixa de aparecer como conta virada. Saldo devedor em
+   lucros/prejuízos acumulados vira só um aviso informativo (prejuízo acumulado). Vale também para balancetes já
+   importados: não precisa reimportar.
+0. (v3.0.24) Botão "Importar vários arquivos" sempre visível no topo da Conciliação, ao lado de Configuração.
+0. (v3.0.22 e v3.0.23) O relatório do financeiro com várias contas (ex.: Extratos Sistema de Controle)
+   abre sozinho a importação de vários arquivos e agora é lido em cerca de 4 segundos (antes ~37 s).
+   A janela avisa que PDFs grandes podem levar 1 ou 2 minutos.
+1. Conciliador de Razão › Cruzar contas
+   - Mais pares encontrados, com o mesmo rigor (mesma nota, mesmo valor, mesmo fornecedor):
+     no teste com Razões reais, de R$ 735,8 mil para R$ 830,5 mil.
+   - Pares marcados "nome diferente" (nota e valor iguais, nome do fornecedor diferente, como em
+     compras por marketplace) vêm DESMARCADOS: confira antes de aceitar.
+   - Novo aviso "possível pagamento em duplicidade": pagamento de uma nota que já está baixada na
+     conta do fornecedor.
+   - A tela abre 17 vezes mais rápido.
+2. Filtro "Entre contas", ao lado de Em aberto / Conciliados / Todos.
+3. Relatório Excel do que foi conciliado entre contas, com a reclassificação a fazer na Domínio
+   (débito / crédito, pelo código da conta). Fica no menu "Mais" (desta conta ou da empresa) e na
+   janela Cruzar contas.
+4. Busca de conta no topo do Conciliador de Razão: digite parte do nome, do código ou da
+   classificação. Enter abre a primeira encontrada. A lista mostra quantos lançamentos estão em
+   aberto em cada conta.
+5. Razão em Excel: a acentuação quebrada da Domínio ("tÃ­tulo") aparece corrigida ("título").
+6. Relatório do financeiro com várias contas: leitura cerca de 2 vezes mais rápida.
+7. Login do modo online, no padrão das aplicações profissionais:
+   - Convite por e-mail: o administrador informa nome, e-mail e papel. A pessoa recebe um link
+     (vale 72 h, uso único) e cria a própria senha. Isso confirma o e-mail.
+   - "Esqueci minha senha" na tela de entrar: link por e-mail (vale 1 h, uso único).
+   - Verificação em duas etapas (Google Authenticator ou Microsoft Authenticator):
+     OBRIGATÓRIA PARA ADMINISTRADORES. No próximo acesso, o administrador lê o QR code e
+     guarda os 10 códigos de recuperação. Para a equipe é opcional (Usuários › Verificação em
+     duas etapas). Celular perdido: o administrador usa "Zerar 2 etapas".
+   - Sem e-mail configurado, o link aparece na tela para o administrador enviar por outro meio
+     (WhatsApp ou pessoalmente).
+
+E-MAIL DOS CONVITES (OPCIONAL, MODO ONLINE)
+Para os convites e o "Esqueci minha senha" saírem por e-mail, defina estas variáveis no Windows
+(Painel de Controle › Variáveis de ambiente) e reabra o ABRIR_SALDOVERA_ONLINE.bat:
+  SMTP_HOST=smtp.gmail.com     SMTP_PORTA=587
+  SMTP_USUARIO=seu.email@gmail.com   SMTP_SENHA=<senha de app do Google>   SMTP_REMETENTE=seu.email@gmail.com
+No Gmail, a "senha de app" é criada em myaccount.google.com › Segurança › Senhas de app
+(exige a verificação em duas etapas ligada na conta Google).
+Opcional: SALDOVERA_2FA=todos (exige duas etapas de todos) ou SALDOVERA_2FA=opcional.
+
+COMO ATUALIZAR (WINDOWS)
+1. Feche a janela preta do Saldovera (e o túnel online, se usar).
+2. Faça backup da pasta de dados mostrada em "Dados:" na janela preta (normalmente
+   %LOCALAPPDATA%\Saldovera). Copie a pasta inteira para outro lugar. Não apague nada.
+3. Clique com o botão direito no ZIP › "Extrair tudo" para uma pasta NOVA
+   (ex.: Documentos\SALDOVERA_APLICAÇÃO\Saldovera_v3.0.25). Não abra de dentro do ZIP.
+4. Para não precisar de internet, copie a pasta ".venv" da versão anterior para dentro da
+   nova pasta "Saldovera". Sem ela, a primeira abertura instala o Python e as bibliotecas
+   (precisa de internet).
+5. Dê dois cliques em Saldovera\ABRIR_SALDOVERA.bat. Confira se "Dados:" mostra a MESMA pasta.
+6. No navegador, aperte Ctrl+F5. Não é preciso reimportar nada.
+   Para ver os históricos com acentuação corrigida, reimporte o Razão em Excel.
+   As conciliações já feitas são mantidas.
+
+PARA VOLTAR
+Feche o Saldovera e abra o ABRIR_SALDOVERA.bat da pasta anterior. As tabelas novas são acréscimos.
+Só restaure o backup da pasta de dados se for necessário (isso apaga o que foi gravado depois).
+
+VALIDAÇÃO
+Suíte automática (v3.0.62): 573 testes aprovados, 0 falhas, com dados sintéticos.
+Conferido também com arquivos reais em base temporária: os dois Razões e o relatório do financeiro.
+NÃO homologado: instalação neste Windows, servidor online, envio real de e-mail e impressão do PDF
+da DRE. O pacote não inclui banco de dados, documentos de clientes, credenciais nem o .venv.

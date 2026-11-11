@@ -50,3 +50,11 @@
 .us-msg{margin:0;font-size:var(--fs-sm)}
 .us-msg.err{color:var(--neg)}
 .us-msg.ok{color:var(--pos)}
+/* v3.0.74: avisos da fila de layouts novos */
+.sv-lay{display:flex;flex-direction:column;gap:6px;margin:10px auto 0;max-width:1400px;padding:0 16px}
+.sv-lay[hidden]{display:none}
+.sv-lay-i{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--warn-line,#E8C77A);background:var(--warn-soft,#FFF6E0);border-radius:var(--r-md,8px);font-size:var(--fs-sm,13px)}
+.sv-lay-i.ok{border-color:var(--pos-line,#9ED3B4);background:var(--pos-soft,#E9F7EF)}
+.sv-lay-i.err{border-color:var(--neg-line,#E8A3A3);background:var(--neg-soft,#FDECEC)}
+.sv-lay-i .s{color:var(--ink-2,#555)}
+.sv-lay-b{display:flex;gap:8px}
