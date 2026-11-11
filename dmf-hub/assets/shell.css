@@ -341,7 +341,7 @@ main:focus{outline:none}
   /* a barra de cima fica só com a empresa, a busca e os botões */
   .sv-lateral .appbar>.ab-brand,.sv-lateral .appbar>.ab-back,.sv-lateral .appbar .ab-tabs,.sv-lateral .appbar .ab-more{display:none!important}
   .sv-lateral .appbar{padding-left:24px;gap:10px}
-  .sv-lateral .appbar .ab-co{margin-right:auto;padding-left:0;border-left:0;font-size:17px;max-width:min(46vw,640px)!important;min-width:0}
+  .sv-lateral .appbar .ab-co{margin-right:auto;padding-left:0;border-left:0;font-size:17px;max-width:min(46vw,640px)!important;min-width:0;flex:0 1 auto!important;display:block!important}
   .sv-lateral .appbar{justify-content:flex-end}
   .sv-lateral .appbar>*:not(.ab-co){margin-left:0!important}
   .sv-lateral .sv-ajuda-convite{left:calc(var(--lado) + 16px)}

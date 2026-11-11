@@ -55,3 +55,11 @@ def test_v3080_menu_lateral():
     assert "className = 'sv-lado'" in js and "store('sv.lado'" in js and 'SV_FERRAMENTAS_OFF' in js
     assert '(min-width: 900px)' in js and '@media (min-width:900px)' in css      # abaixo disso continua a barra de cima
     assert '.sv-lateral body{padding-left:var(--lado)}' in css and '@media print{.sv-lado{display:none!important}' in css
+
+
+def test_v3081_painel_proximo_passo_e_fechamento_em_cartoes():
+    js = (A / 'inicio.js').read_text(encoding='utf-8')
+    assert "getElementById" in js or "$('prox')" in js
+    assert 'px-ir' in js and 'Resolver agora' in js and "i.status === 'divergente'" in js
+    assert 'id="prox"' in (RAIZ / 'inicio.html').read_text(encoding='utf-8')
+    assert '.closing .ledger:not(.sf) .ledger-diff:has(strong.zero)' in (A / 'conciliar.css').read_text(encoding='utf-8')

@@ -79,6 +79,23 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('closeCount').textContent = `${d.feitos} de ${d.total}`;
     $('closeBar').style.width = Math.round(d.feitos / d.total * 100) + '%';
     $('closeMes').innerHTML = d.competencias.map(c => `<option value="${esc(c.id)}"${c.id === d.competencia ? ' selected' : ''}>${esc(c.mes)}</option>`).join('');
+    // v3.0.81: faixa "Próximo passo" — o primeiro item em aberto do fechamento vira a ação principal da tela
+    (function proximo() {
+      const p = $('prox'); if (!p) return;
+      const prox = d.itens.find(i => i.status === 'divergente') || d.itens.find(i => i.status !== 'ok' && i.status !== 'feito' && i.status !== 'na');
+      const pc = d.total ? d.feitos / d.total : 0, C = 2 * Math.PI * 26;
+      const anel = `<svg class="px-anel" viewBox="0 0 64 64" width="72" height="72" role="img" aria-label="${d.feitos} de ${d.total} itens concluídos">
+        <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="7"/>
+        <circle cx="32" cy="32" r="26" fill="none" stroke="#F2A541" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pc).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/>
+        <text x="32" y="37" text-anchor="middle" font-size="16" font-weight="700" fill="#fff" font-family="Inter,sans-serif">${d.feitos}/${d.total}</text></svg>`;
+      const det = prox && prox.detalhe ? esc(String(prox.detalhe).split('\n')[0]) : '';
+      p.innerHTML = anel + `<div class="px-mes"><span>Fechamento</span><b>${esc(d.mes)}</b></div>` + (prox
+        ? `<div class="px-txt"><span>${prox.status === 'divergente' ? 'Atenção: há diferença' : 'Próximo passo'}</span><b>${esc(prox.label)}</b>${det ? `<small>${det}</small>` : ''}</div>
+           <a class="px-ir" href="/${IR[prox.key]}${q}">Resolver agora<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>`
+        : `<div class="px-txt"><span>Tudo certo</span><b>Mês fechado: todos os itens concluídos.</b></div>`);
+      p.classList.toggle('px-dif', !!prox && prox.status === 'divergente');
+      p.hidden = false;
+    })();
     $('closeList').innerHTML = d.itens.map(i => {
       const m = i.marcacao, st = i.status;
       const quem = m ? `${NOME[m.status] || ''}${m.responsavel ? ' por ' + esc(m.responsavel) : ''} em ${esc(br(String(m.em).slice(0, 10)))}${m.nota ? ' · ' + esc(m.nota) : ''}` : '';
@@ -129,6 +146,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const razao = await pRazao;
     const co = info ? info.company : { name: '', cnpj: '' };
     $('title').textContent = co.name;
+    const intro = document.querySelector('.intro'); if (intro) intro.dataset.ini = String(co.name || '').replace(/[^A-Za-zÀ-ú ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
     $('coId').textContent = 'CNPJ ' + cnpj(co.cnpj);
     document.title = `${co.name} · Saldovera`;
 
