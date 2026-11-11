@@ -1,5 +1,5 @@
-SALDOVERA v3.0.103 — ATUALIZAÇÃO
-11/11/2026 · inclui tudo da v3.0.20 até a v3.0.103 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.104 — ATUALIZAÇÃO
+11/11/2026 · inclui tudo da v3.0.20 até a v3.0.104 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.104) Conciliação: empresa com centro de custo nas contas de resultado (como a Rede Longevus) — aprovar em conta de resultado pede o centro de custo; botão para completar nos já aprovados; arquivo da Domínio no mesmo leiaute das provisões e da folha
 0. (v3.0.103) Na busca de conta: mostra se a conta já tem lançamento (saldo no balancete, Razão, aprovações, Provisões) e avisa quando há outra conta com a mesma descrição, indicando qual usar
 0. (v3.0.102) Conciliação: extrato com CNPJ/CPF reconhece o fornecedor das Provisões e já sugere a conta dele; nome parecido com documento diferente não casa mais
 0. (v3.0.101) Relatório financeiro ou extrato com CNPJ de outra empresa do Saldovera não bloqueia mais: aparece o aviso e, se o usuário marcar que conferiu, importa (fica registrado quem confirmou)
