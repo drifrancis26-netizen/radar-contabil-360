@@ -24,6 +24,44 @@ def br(d): return f'{d:.2f}'.replace('.',',')
 
 def norm_account(s): return re.sub(r'\D','',s or '').lstrip('0') or '0'
 
+def conta_da_capa(linha_conta:str, first:str)->dict:
+    """Banco, agência, conta e UF da linha da conta na capa (separado em v3.0.91 para testar cada formato)."""
+    branch_printed='';bank_printed=''
+    pipe=re.search(r'([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\|\s*(\d{3,5})\s*\|\s*([\d.]+-?[\dXx]?)',linha_conta)
+    account_match=re.search(r'C\.C\s*([\d.-]+)',first,re.I)
+    # v1.9.5: "BRADESCO 7914 38-8 GO", "ITAU 8885 99587-1 ES", "BANCO BTG 50/02094657-0" (banco agência conta [UF])
+    solta=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+(\d{2,5})\s*[\s/]\s*([\d.]+-[\dXx])(?:\s+([A-Z]{2}))?\s*$',linha_conta.strip())
+    # v3.0.91: "ITAU 99786-9 BA" (banco conta-dígito UF, SEM agência — SC AGRO): a conta completa com dígito basta;
+    # a agência fica em branco e o cadastro decide (a conferência da conta exige igualdade exata com o dígito)
+    sem_ag=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+([\d.]{4,}-[\dXx])(?:\s+([A-Z]{2}))?\s*$',linha_conta.strip())
+    account_full=None
+    uf_printed=''
+    if pipe:
+        uf=re.search(r'\|\s*[\d.]+-?[\dXx]?\s+([A-Z]{2})\s*$',linha_conta.strip())
+        uf_printed=uf.group(1) if uf else ''
+    if solta and not pipe:
+        bank_printed,branch_printed,account_printed=solta.group(1).strip(),solta.group(2),solta.group(3)
+        uf_printed=solta.group(4) or ''
+        account_full=norm_account(account_printed)
+    elif sem_ag and not pipe:
+        bank_printed,account_printed=sem_ag.group(1).strip(),sem_ag.group(2)
+        uf_printed=sem_ag.group(3) or ''
+        account_full=norm_account(account_printed)
+    elif pipe:
+        bank_printed,branch_printed,account_printed=pipe.group(1).strip(),pipe.group(2),pipe.group(3)
+        if '-' in account_printed:account_full=norm_account(account_printed)
+    elif account_match:
+        # '13002426-' in title is a truncated account identifier; not enough to match blindly.
+        account_printed=account_match.group(1)
+        if norm_account(account_printed).endswith('0') and account_printed[-1].isdigit():
+            account_full=norm_account(account_printed)
+    else:raise ValueError('Conta bancária não identificada na capa do relatório')
+    if not bank_printed:
+        up=linha_conta.upper()
+        bank_printed=next((b for b in ('SANTANDER','ITAU','ITAÚ','BRADESCO','BANCO DO BRASIL','SICOOB','SICREDI','INTER','NUBANK','BTG','SAFRA','BANRISUL','CAIXA ECONOMICA','CAIXA ECONÔMICA','NORDESTE') if b in up),'')
+    return {'bank_printed':bank_printed,'branch_printed':branch_printed,'account_printed':account_printed,'uf_printed':uf_printed,'account_full':account_full}
+
+
 def parse_gerente_max(raw:bytes):
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         pages=[]
@@ -61,32 +99,8 @@ def parse_gerente_max(raw:bytes):
         t=' '.join(w['text'] for w in sorted(group,key=lambda w:w['x0']))
         if re.match(r'(?i)^Data\s+Descri',t):break
         linha_conta=t
-    branch_printed='';bank_printed=''
-    pipe=re.search(r'([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\|\s*(\d{3,5})\s*\|\s*([\d.]+-?[\dXx]?)',linha_conta)
-    account_match=re.search(r'C\.C\s*([\d.-]+)',first,re.I)
-    # v1.9.5: "BRADESCO 7914 38-8 GO", "ITAU 8885 99587-1 ES", "BANCO BTG 50/02094657-0" (banco agência conta [UF])
-    solta=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+(\d{2,5})\s*[\s/]\s*([\d.]+-[\dXx])(?:\s+([A-Z]{2}))?\s*$',linha_conta.strip())
-    account_full=None
-    uf_printed=''
-    if pipe:
-        uf=re.search(r'\|\s*[\d.]+-?[\dXx]?\s+([A-Z]{2})\s*$',linha_conta.strip())
-        uf_printed=uf.group(1) if uf else ''
-    if solta and not pipe:
-        bank_printed,branch_printed,account_printed=solta.group(1).strip(),solta.group(2),solta.group(3)
-        uf_printed=solta.group(4) or ''
-        account_full=norm_account(account_printed)
-    elif pipe:
-        bank_printed,branch_printed,account_printed=pipe.group(1).strip(),pipe.group(2),pipe.group(3)
-        if '-' in account_printed:account_full=norm_account(account_printed)
-    elif account_match:
-        # '13002426-' in title is a truncated account identifier; not enough to match blindly.
-        account_printed=account_match.group(1)
-        if norm_account(account_printed).endswith('0') and account_printed[-1].isdigit():
-            account_full=norm_account(account_printed)
-    else:raise ValueError('Conta bancária não identificada na capa do relatório')
-    if not bank_printed:
-        up=linha_conta.upper()
-        bank_printed=next((b for b in ('SANTANDER','ITAU','ITAÚ','BRADESCO','BANCO DO BRASIL','SICOOB','SICREDI','INTER','NUBANK','BTG','SAFRA','BANRISUL','CAIXA ECONOMICA','CAIXA ECONÔMICA','NORDESTE') if b in up),'')
+    _cc=conta_da_capa(linha_conta,first)
+    bank_printed,branch_printed,account_printed,uf_printed,account_full=(_cc[k] for k in ('bank_printed','branch_printed','account_printed','uf_printed','account_full'))
     # saldo anterior impresso (abertura do período)
     saldo_anterior=None
     for group in pages[0]:
