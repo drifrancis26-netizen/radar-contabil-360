@@ -65,5 +65,5 @@ def test_caucao_contratual_fica_no_fornecedor():
     from pathlib import Path
     raiz = Path(__file__).resolve().parents[1]
     x = (raiz / 'provisao_xml_v356.py').read_text(encoding='utf-8')
-    assert "aj == 'caucao' and n.get('ajustavel') == 'falta'" in x and "'caucao', 'sem_retencao'" in x
+    assert "aj == 'caucao' and n.get('ajustavel') == 'falta'" in x and "'caucao'" in x.split('def rota_ajuste')[1]
     assert "caucao: 'a diferença é retenção contratual" in (raiz / 'assets' / 'provisao_mv.js').read_text(encoding='utf-8')

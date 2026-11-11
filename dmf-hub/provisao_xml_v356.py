@@ -103,6 +103,8 @@ def _nfse_nacional(r):
     tot_ret = _d(_t(inf, 'valores/vTotalRet'))
     iss_ret = _t(dps, 'valores/trib/tribMun/tpRetISSQN') == '2'
     iss = _d(_t(inf, 'valores/vISSQN')) if iss_ret else Z
+    # v3.0.93: ISS NÃO retido (tpRetISSQN 1: o prestador recolhe). Há emissor que mesmo assim tira esse ISS do vLiq
+    iss_proprio = Z if iss_ret else _d(_t(inf, 'valores/vISSQN'))
     irrf, inss = _d(_t(dps, 'valores/trib/tribFed/vRetIRRF')), _d(_t(dps, 'valores/trib/tribFed/vRetCP'))
     csll = _d(_t(dps, 'valores/trib/tribFed/vRetCSLL'))
     imps = []
@@ -117,6 +119,7 @@ def _nfse_nacional(r):
                    fornecedor=_t(inf, 'emit/xNome') or _t(dps, 'prest/xNome'), tomador=_dig(_t(dps, 'toma/CNPJ', 'toma/CPF')),
                    original=serv, desconto=desc, total=serv - desc, liquido=liq, impostos=imps,
                    descricao=re.sub(r'\s+', ' ', _t(dps, 'serv/cServ/xDescServ'))[:1000])     # v3.0.63: 300 cortava 1 em 4
+    n['iss_proprio'] = iss_proprio
     _inferir(n, serv - desc, liq, _d(_t(dps, 'valores/vDedRed/vDR')), _t(dps, 'serv/cServ/xDescServ') + ' ' + _t(inf, 'xInfComp', 'infAdic'))
     n['servico'] = NAT.servico(_t(dps, 'serv/cServ/cTribNac'), _t(dps, 'serv/cServ/cTribMun'), _t(inf, 'xTribNac'))     # v3.0.63
     n['regime'] = NAT.REGIME_SN.get(_t(dps, 'prest/regTrib/opSimpNac'), '')
@@ -213,6 +216,13 @@ def _inferir(n, bruto, liq, deducoes=Z, texto=''):
             return
         n['problemas'].append(f'O XML informa retenções de {MV._br(listadas)}, mas o líquido ({MV._br(liq)}) não foi reduzido: confira com o fornecedor')
         n['ajustavel'] = 'negativo'
+        return
+    iss_p = n.get('iss_proprio') or Z
+    if iss_p and falta == q(Decimal(str(iss_p))):
+        # v3.0.93: o vLiq tirou o ISS do próprio prestador (não retido pelo tomador): o fornecedor recebe o valor cheio
+        n['liquido'] = q(bruto - listadas)
+        n['avisos'].append(f'O líquido do XML desconta {MV._br(falta)} de ISS que o XML diz NÃO ser retido pelo tomador (o prestador recolhe): '
+                           f'o fornecedor fica com {MV._br(n["liquido"])}.')
         return
     if _casar(n, bruto, falta, bruto - (deducoes or Z)):
         return
@@ -683,6 +693,11 @@ def _notas(db, cid):
             _imp(n['impostos'], nomes[aj], aj, Decimal(str(n['falta'])))
             n['problemas'] = [p for p in n['problemas'] if 'não diz de qual imposto' not in p]
             n['avisos'].append(f'Diferença do líquido lançada como {aj} retido (escolha sua).')
+        elif aj == 'valor_cheio' and n.get('ajustavel') == 'falta':
+            # v3.0.93: não há retenção pelo tomador (o prestador recolhe): o fornecedor recebe o bruto
+            n['liquido'] = n['total'] - sum((i['valor'] for i in n['impostos']), Z)
+            n['problemas'] = [p for p in n['problemas'] if 'não diz de qual imposto' not in p]
+            n['avisos'].append(f'Sem retenção pelo tomador: o fornecedor fica com {MV._br(n["liquido"])} (valor cheio; escolha sua).')
         elif aj == 'caucao' and n.get('ajustavel') == 'falta':
             # v3.0.92: a diferença é retenção contratual (caução de obra), não imposto: continua devida ao fornecedor
             # (paga no fim do contrato), então fica no crédito do próprio fornecedor
@@ -1113,7 +1128,7 @@ async def rota_ajuste(company_id: str, req: Request):
     cid, _db = _ctx(req, company_id, True)
     o = await req.json()
     ch, aj = str(o.get('chave') or ''), str(o.get('ajuste') or '')
-    if aj not in ('', 'ignorar', 'CSRF', 'IRRF', 'ISS', 'INSS', 'caucao', 'sem_retencao', 'manter_retencao', 'incluir'):
+    if aj not in ('', 'ignorar', 'CSRF', 'IRRF', 'ISS', 'INSS', 'caucao', 'valor_cheio', 'sem_retencao', 'manter_retencao', 'incluir'):
         raise HTTPException(422, 'Ajuste inválido')
     with _db() as db:
         _tabelas(db)

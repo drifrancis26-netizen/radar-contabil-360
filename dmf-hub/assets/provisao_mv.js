@@ -39,7 +39,8 @@
   const A = () => '/api/v22/company/' + enc(S.cid) + '/notas-mv';
   const X = () => '/api/v22/company/' + enc(S.cid) + '/notas-xml';
   const AJ = { CSRF: 'a diferença é CSRF retida', IRRF: 'a diferença é IRRF retido', ISS: 'a diferença é ISS retido', INSS: 'a diferença é INSS retido',
-    caucao: 'a diferença é retenção contratual / caução (fica no fornecedor)' };   // v3.0.92
+    caucao: 'a diferença é retenção contratual / caução (fica no fornecedor)',   // v3.0.92
+    valor_cheio: 'não há retenção pelo tomador: fornecedor recebe o valor cheio' };   // v3.0.93
   const nomeConta = c => { if (!c) return ''; const x = S.contas.find(k => k.code === c); return x ? x.description : '⚠ conta não encontrada no plano'; };
   const campo = (id, rot, val, dica) => `<label class="fld">${rot}<input id="${id}" data-conta value="${esc(val || '')}" placeholder="Código ou nome" data-conta><span class="nm">${esc(nomeConta(val) || dica || '')}</span></label>`;
   const ligarNomes = root => root.querySelectorAll('input[data-conta]').forEach(i => i.addEventListener('change', () => { const n = i.parentElement.querySelector('.nm'); if (n) n.textContent = nomeConta(i.value.trim()); }));
@@ -77,7 +78,7 @@
     if (n.ignorada && !n.ajuste) return `<select class="naj" data-ch="${esc(n.chave)}" aria-label="Ajuste desta nota"><option value="">Fora da provisão</option><option value="incluir">incluir mesmo assim</option></select>`;
     const op = [['', n.ignorada ? 'Voltar para a provisão' : (n.ajuste ? 'Desfazer a escolha' : 'O que fazer com esta nota?')]];
     if (n.ajustavel === 'falta') Object.entries(AJ).forEach(([k, v]) => op.push([k, v]));
-    if (n.ajustavel === 'negativo') op.push(['manter_retencao', 'manter as retenções do XML (fornecedor recebe bruto − retenções)'], ['sem_retencao', 'sem retenção (fornecedor recebe o líquido do XML)']);
+    if (n.ajustavel === 'negativo') op.push(['manter_retencao', 'manter as retenções do XML (fornecedor recebe bruto − retenções)'], ['sem_retencao', 'sem retenção pelo tomador (fornecedor recebe o valor cheio do XML)']);
     if ((n.ajustavel === 'mista' || n.ajustavel === 'outras') && n.ajuste !== 'incluir') op.push(['incluir', 'provisionar a nota inteira (há cobrança)']);
     if (n.ajustavel === 'tomador' && n.ajuste !== 'incluir') op.push(['incluir', 'a nota é desta empresa (incluir)']);
     if (n.ajuste === 'incluir' && !op.some(o => o[0] === 'incluir')) op.push(['incluir', 'nota inteira na provisão']);
