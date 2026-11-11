@@ -38,7 +38,8 @@
   let XML = false;   // v3.0.57: muda com o botão (relatório do MV ou XML)
   const A = () => '/api/v22/company/' + enc(S.cid) + '/notas-mv';
   const X = () => '/api/v22/company/' + enc(S.cid) + '/notas-xml';
-  const AJ = { CSRF: 'a diferença é CSRF retida', IRRF: 'a diferença é IRRF retido', ISS: 'a diferença é ISS retido', INSS: 'a diferença é INSS retido' };
+  const AJ = { CSRF: 'a diferença é CSRF retida', IRRF: 'a diferença é IRRF retido', ISS: 'a diferença é ISS retido', INSS: 'a diferença é INSS retido',
+    caucao: 'a diferença é retenção contratual / caução (fica no fornecedor)' };   // v3.0.92
   const nomeConta = c => { if (!c) return ''; const x = S.contas.find(k => k.code === c); return x ? x.description : '⚠ conta não encontrada no plano'; };
   const campo = (id, rot, val, dica) => `<label class="fld">${rot}<input id="${id}" data-conta value="${esc(val || '')}" placeholder="Código ou nome" data-conta><span class="nm">${esc(nomeConta(val) || dica || '')}</span></label>`;
   const ligarNomes = root => root.querySelectorAll('input[data-conta]').forEach(i => i.addEventListener('change', () => { const n = i.parentElement.querySelector('.nm'); if (n) n.textContent = nomeConta(i.value.trim()); }));

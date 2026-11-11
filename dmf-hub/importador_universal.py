@@ -90,9 +90,9 @@ def valor_texto(tok):
     neg = sinal = False
     if t.startswith('(') and t.endswith(')'):
         neg, sinal, t = True, True, t[1:-1].strip()
-    if t[:1] in '+-':
+    if t and t[0] in '+-':
         neg, sinal, t = t[0] == '-', True, t[1:].strip()
-    if t[-1:] in '+-':
+    if t and t[-1] in '+-':          # v3.0.92: texto que sobrou vazio ('-R$' sozinho) não derruba a leitura
         neg, sinal, t = t[-1] == '-', True, t[:-1].strip()
     t = re.sub(r'(?i)R\$', '', t).strip()
     if _BR.match(t):
@@ -763,6 +763,14 @@ def _fins_da_linha(ln):
         if re.fullmatch(r'(?i)R\$', t):
             k -= 1
             continue
+        if re.fullmatch(r'(?i)[-+]R\$', t):
+            # v3.0.92: Banco XP imprime "-R$ 17.483,45": o sinal vem grudado no R$, separado do número (à direita, já lido)
+            if fins and fins[-1][0] is not None and not fins[-1][0].sinal:
+                fins[-1][0].sinal = True
+                if t[0] == '-':
+                    fins[-1][0].v = -fins[-1][0].v
+            k -= 1
+            continue
         try:
             v = valor_texto(t)
         except ValueError:
@@ -910,12 +918,25 @@ def ler_pdf(paginas_pdf, tipo):
 def ler_pdf_bytes(raw, tipo):
     import pdfplumber
     try:
-        with pdfplumber.open(io.BytesIO(raw)) as pdf:
-            return ler_pdf(pdf.pages, tipo)
+        pdf = pdfplumber.open(io.BytesIO(raw))
+        paginas = pdf.pages
+    except Exception as e:                       # só falha AO ABRIR é arquivo corrompido
+        raise abrir_erro(e, 'PDF') from e
+    try:
+        return ler_pdf(paginas, tipo)
     except (RevisaoNecessaria, Bloqueado):
         raise
     except Exception as e:
-        raise abrir_erro(e, 'PDF') from e
+        # v3.0.92: erro do leitor num PDF que abre normalmente não é "arquivo corrompido" (Banco XP aparecia assim):
+        # vira layout a ensinar, com o motivo técnico no detalhe
+        import logging
+        logging.getLogger('saldovera').exception('Leitor universal falhou num PDF que abre normalmente')
+        raise RevisaoNecessaria(f'Não consegui ler este layout de PDF ({e.__class__.__name__}). Ensine o layout ou use o OFX/CSV do banco.', 'layout') from e
+    finally:
+        try:
+            pdf.close()
+        except Exception:
+            pass
 
 
 def abrir_erro(e, formato):

@@ -683,6 +683,12 @@ def _notas(db, cid):
             _imp(n['impostos'], nomes[aj], aj, Decimal(str(n['falta'])))
             n['problemas'] = [p for p in n['problemas'] if 'não diz de qual imposto' not in p]
             n['avisos'].append(f'Diferença do líquido lançada como {aj} retido (escolha sua).')
+        elif aj == 'caucao' and n.get('ajustavel') == 'falta':
+            # v3.0.92: a diferença é retenção contratual (caução de obra), não imposto: continua devida ao fornecedor
+            # (paga no fim do contrato), então fica no crédito do próprio fornecedor
+            n['liquido'] = n['liquido'] + Decimal(str(n['falta']))
+            n['problemas'] = [p for p in n['problemas'] if 'não diz de qual imposto' not in p]
+            n['avisos'].append(f'Diferença de {MV._br(Decimal(str(n["falta"])))} é retenção contratual (caução): fica no crédito do fornecedor (escolha sua).')
         elif aj == 'sem_retencao' and n.get('ajustavel') == 'negativo':
             n['impostos'] = []
             n['problemas'] = [p for p in n['problemas'] if 'não foi reduzido' not in p]
@@ -1107,7 +1113,7 @@ async def rota_ajuste(company_id: str, req: Request):
     cid, _db = _ctx(req, company_id, True)
     o = await req.json()
     ch, aj = str(o.get('chave') or ''), str(o.get('ajuste') or '')
-    if aj not in ('', 'ignorar', 'CSRF', 'IRRF', 'ISS', 'INSS', 'sem_retencao', 'manter_retencao', 'incluir'):
+    if aj not in ('', 'ignorar', 'CSRF', 'IRRF', 'ISS', 'INSS', 'caucao', 'sem_retencao', 'manter_retencao', 'incluir'):
         raise HTTPException(422, 'Ajuste inválido')
     with _db() as db:
         _tabelas(db)

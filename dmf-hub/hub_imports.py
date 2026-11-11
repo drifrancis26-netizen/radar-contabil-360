@@ -158,6 +158,9 @@ def parse_bank_pdf(raw):
     import extratos_v369 as _E369                     # v3.0.69: BB (Consultas), Banco do Nordeste, Santander IBPJ com Documento/Saldo
     _lido=_E369.ler(raw)
     if _lido is not None:return _lido
+    import banco_xp_v3092 as _XP                      # v3.0.92: Conta Digital XP (nome longo em 2 linhas, sinal no R$)
+    _lido=_XP.ler(raw)
+    if _lido is not None:return _lido
     from imports_correcao_v3016 import is_bradesco_unificado, bradesco_unificado
     pages=_pdf_text(raw);txt='\n'.join(pages)
     if is_bradesco_unificado(pages[0]):return bradesco_unificado(raw)
