@@ -752,3 +752,9 @@ table.lanc td.acc small{max-width:170px}
 table.lanc td.desc{min-width:200px}
 @media (max-width:1560px){table.lanc td.desc{min-width:180px}table.lanc td.desc small{max-width:200px}table.lanc td.why{max-width:170px}
   table.lanc td.acc small{max-width:140px}table.lanc .acct-inline input{width:120px}table.lanc td,table.lanc th{padding-left:8px;padding-right:8px}}
+/* v3.0.103: uso da conta e contas de mesma descrição na lista de contas */
+.acct-uso{grid-column:2;font-style:normal;font-size:12px;color:var(--muted)}
+.acct-uso.on{color:var(--ink-2);font-weight:600}
+.acct-gem{grid-column:2;font-style:normal;font-size:12px;margin-top:2px;padding:2px 6px;border-radius:var(--r-sm, 4px);justify-self:start}
+.acct-gem.warn{background:var(--warn-soft);color:var(--ink);border:1px solid var(--warn-line)}
+.acct-gem.ok{background:var(--brand-soft);color:var(--brand-ink, var(--ink))}

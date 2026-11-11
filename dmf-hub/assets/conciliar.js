@@ -236,8 +236,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 400)) + 'px';
     pop.style.top = (r.bottom + 4) + 'px';
     pop.style.minWidth = Math.max(r.width, 340) + 'px';
-    pop.innerHTML = Pop.items.length ? Pop.items.map((a, i) => `<div class="acct-opt${i === Pop.idx ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === Pop.idx}">
-        <b class="num">${esc(a.code)}</b><span>${esc(a.description)}</span><small>${esc(a.class_code)}</small></div>`).join('')
+    pop.innerHTML = Pop.items.length ? Pop.items.map((a, i) => `<div class="acct-opt${i === Pop.idx ? ' on' : ''}${(a.gemeas || []).length ? ' gemea' : ''}" role="option" data-i="${i}" aria-selected="${i === Pop.idx}">
+        <b class="num">${esc(a.code)}</b><span>${esc(a.description)}</span><small>${esc(a.class_code)}</small>${usoConta(a)}</div>`).join('')
       : '<div class="acct-empty">Nenhuma conta analítica encontrada</div>';
     const q = inp.value.trim();
     if (/^\d{1,7}$/.test(q) && !Pop.items.some(a => a.code === q))
@@ -249,6 +249,21 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       e.preventDefault(); const target = inp; popClose();
       if (await askAddAccount(add.dataset.add)) { target.value = add.dataset.add; setDraft(target); showAccName(target); target.focus(); }
     };
+  }
+  /* v3.0.103: qual conta já tem lançamento e aviso de conta com a mesma descrição (sem excluir/reimportar o plano) */
+  function usoConta(a) {
+    const u = a.uso || {}, partes = [];
+    if (u.saldo) partes.push(`saldo ${money(Number(u.saldo))}`);
+    if (u.razao) partes.push(plur(u.razao, 'lançamento no Razão', 'lançamentos no Razão'));
+    if (u.aprovados) partes.push(plur(u.aprovados, 'aprovação', 'aprovações'));
+    if (u.provisoes) partes.push(plur(u.provisoes, 'regra das Provisões', 'regras das Provisões'));
+    const g = a.gemeas || [], gu = g.filter(x => x.em_uso);
+    let aviso = '';
+    if (g.length) aviso = a.em_uso
+      ? `<i class="acct-gem ok">✓ esta é a usada · mesma descrição da ${g.map(x => esc(x.code)).join(', ')}</i>`
+      : `<i class="acct-gem warn">⚠ mesma descrição da ${g.map(x => esc(x.code)).join(', ')}${gu.length ? ` — use a ${gu.map(x => esc(x.code)).join(', ')}, que já tem lançamento` : ''}</i>`;
+    if (!partes.length && !aviso) return '';
+    return `<em class="acct-uso${a.em_uso ? ' on' : ''}">${partes.length ? '● em uso: ' + esc(partes.join(' · ')) : 'sem lançamento'}</em>${aviso}`;
   }
   function popPick(i) {
     const a = Pop.items[i], inp = Pop.input; if (!a || !inp) return;

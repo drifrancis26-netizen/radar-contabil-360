@@ -328,7 +328,13 @@ async def plan_search(company_id:str,req:Request,q:str=''):
         if not last:return {'accounts':[],'count':0}
         rows=db.execute('SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=? AND (code LIKE ? OR description LIKE ? OR class_code LIKE ?) ORDER BY CAST(code AS INTEGER) LIMIT 80',
                         (id,last[0],*(('%'+str(q)[:80]+'%',)*3))).fetchall()
-    return {'accounts':[dict(zip(('code','class_code','description','analytical'),r)) for r in rows],'count':len(rows)}
+        contas=[dict(zip(('code','class_code','description','analytical'),r)) for r in rows]
+        try:
+            import uso_contas_v3103 as _UC          # v3.0.103: qual conta já tem lançamento + contas de mesma descrição
+            contas=_UC.anotar(db,id,last[0],contas)
+        except Exception:
+            pass
+    return {'accounts':contas,'count':len(rows)}
 
 @router.post('/company/{company_id}/upload')
 async def scoped_upload(company_id:str,req:Request):
