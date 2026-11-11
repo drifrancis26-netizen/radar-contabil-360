@@ -1,5 +1,5 @@
-SALDOVERA v3.0.93 — ATUALIZAÇÃO
-11/11/2026 · inclui tudo da v3.0.20 até a v3.0.93 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.94 — ATUALIZAÇÃO
+11/11/2026 · inclui tudo da v3.0.20 até a v3.0.94 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.94) Extrato do Banco do Brasil (Consultas - Extrato de conta corrente) na versão nova da tela passa a ser lido, com conta e titular.
 0. (v3.0.93) Provisões: nota de serviço em que o prestador recolhe o ISS (não retido pelo tomador) vai com o valor cheio para o fornecedor; nova opção 'não há retenção pelo tomador'.
 0. (v3.0.92) Extrato PDF do Banco XP passa a ser lido (antes aparecia como arquivo corrompido); provisões: ajuste para caução / retenção contratual na nota de serviço.
 0. (v3.0.91) Relatório financeiro do Gerente MAX com a conta impressa sem agência (ex.: ITAU 99786-9 BA, SC AGRO) passa a ser lido.
