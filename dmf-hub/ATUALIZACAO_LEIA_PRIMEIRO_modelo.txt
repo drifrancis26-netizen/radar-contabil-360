@@ -10,6 +10,7 @@ COMO ATUALIZAR
 
 O QUE MUDOU DESDE A v3.0.20
 0. (v3.0.82) Mesmo desenho em todas as ferramentas: ícone da ferramenta no título, cartão principal com a assinatura da marca, telas vazias com cartão de boas-vindas e indicadores em cartões. Fiscal × Contábil sem rolagem lateral e Conciliação cabendo com o menu aberto.
+0. (v3.0.82) Mesmo desenho em todas as ferramentas: ícone da ferramenta no título, cartão principal com a assinatura da marca, telas vazias com cartão de boas-vindas e indicadores em cartões. Fiscal × Contábil sem rolagem lateral e Conciliação cabendo com o menu aberto.
 0. (v3.0.81) Painel da empresa com a faixa Próximo passo (o que falta no fechamento e o botão para resolver) e Fechamento da Conciliação em cartões, com a diferença colorida pela situação.
 0. (v3.0.80) Novo menu lateral: as ferramentas ficam à esquerda, agrupadas pela rotina do escritório, com ícone e nome. Em notebook vira um trilho de ícones; o botão no rodapé do menu abre ou recolhe.
 0. (v3.0.79) Empresas com recortes por situação, busca com teclado e última empresa em destaque; Conciliação com cabeçalho fixo e colunas Débito/Crédito; OFX com duas tarifas iguais no mesmo dia não bloqueia mais.
