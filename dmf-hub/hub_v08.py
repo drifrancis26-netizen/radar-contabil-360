@@ -21,6 +21,8 @@ def parse_pdf_plan(raw):
     if not pages or 'PLANO DE CONTAS' not in '\n'.join(pages).upper():raise ValueError('Não é um Plano de Contas Domínio reconhecido')
     items=[]
     pattern=re.compile(r'^\s*(?:1\s+)?(?P<code>\d{1,7})\s+(?:(?P<synthetic>S)\s+)?(?P<class>\d+(?:\.\d+){0,7})\s+(?P<description>.+?)\s+(?P<degree>[1-9])\s*$')
+    # v3.0.98: nome longo que quebra linha na Domínio: o grau sai grudado no meio do nome ("…HOME6COOP", "ESTOFADOS 6LTDA")
+    longa=re.compile(r'^\s*(?P<code>\d{1,7})\s+(?:(?P<synthetic>S)\s+)?(?P<class>\d+(?:\.\d+){1,7})\s+(?P<description>\D.+)$')
     for pn,page in enumerate(pages,1):
         for line in page.splitlines():
             m=pattern.match(line)
@@ -28,6 +30,16 @@ def parse_pdf_plan(raw):
                 d=m.groupdict()
                 if int(d['degree'])!=len(d['class'].split('.')):continue
                 items.append((d['code'],d['class'],d['description'].strip(), 'S' if d['synthetic'] else 'A',pn))
+                continue
+            m=longa.match(line)
+            if m:
+                d=m.groupdict();g=str(len(d['class'].split('.')))
+                soltos=[x for x in re.finditer(r'(?<!\d)'+g+r'(?!\d)',d['description']) if not re.search(r'[\d.,/-]',d['description'][max(0,x.start()-1):x.start()]+d['description'][x.end():x.end()+1])]
+                if len(soltos)==1:
+                    x=soltos[0];desc=re.sub(r'\s+',' ',d['description'][:x.start()]+' '+d['description'][x.end():]).strip()
+                    a,b=d['description'][:x.start()],d['description'][x.end():]
+                    if a and b and not a.endswith(' ') and not b.startswith(' '):desc=re.sub(r'\s+',' ',a+b).strip()   # HOME6COOP → HOMECOOP
+                    items.append((d['code'],d['class'],desc,'S' if d['synthetic'] else 'A',pn))
     # do not silently import malformed/ambiguous rows
     if len(items)<50:raise ValueError('Layout PDF incompleto ou não reconhecido; não foi possível confirmar o plano')
     from collections import Counter
