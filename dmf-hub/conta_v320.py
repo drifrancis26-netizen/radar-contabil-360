@@ -180,11 +180,27 @@ def base_url(req: Request) -> str:
     fixa = os.environ.get('SALDOVERA_URL', '').strip().rstrip('/')
     if fixa:
         return fixa
+    # v3.0.99: o link vai para outra pessoa, em outro computador: nunca "localhost" nem IP (o convite aberto pelo
+    # administrador no próprio servidor saía como https://localhost/ativar e não abria para quem recebia)
+    publicos = sorted(h for h in SV.hosts() if _publico(h))
     host = req.headers.get('host', '').split(':', 1)[0].lower()
-    if host in SV.hosts():
+    if host in publicos:
         return f'https://{host}'
-    h = sorted(SV.hosts())
-    return f'https://{h[0]}' if h else str(req.base_url).rstrip('/')
+    if publicos:
+        return f'https://{publicos[0]}'
+    return str(req.base_url).rstrip('/')
+
+
+def _publico(h: str) -> bool:
+    import ipaddress
+    h = (h or '').strip().lower()
+    if not h or h == 'localhost' or h.endswith('.localhost') or '.' not in h:
+        return False
+    try:
+        ipaddress.ip_address(h)
+        return False
+    except ValueError:
+        return True
 
 
 # ------------------------------------------------------------------ tokens
