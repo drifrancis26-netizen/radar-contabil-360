@@ -113,19 +113,33 @@ class Partes:
     """Índice de nomes (clientes das notas de saída, fornecedores das notas de entrada)."""
 
     def __init__(self, notas):
-        self.nomes = {}          # nome normalizado -> {'numeros': set}
+        self.nomes = {}          # nome normalizado -> {'numeros': set, 'docs': set, 'contas': {conta: vezes}}
+        self.por_doc = {}        # v3.0.102: CNPJ/CPF da nota -> nome normalizado
         for n in notas:
             nome = norm(n.get('parte_nome'))
             if not nome:
                 continue
-            self.nomes.setdefault(nome, {'numeros': set()})['numeros'].add(str(n.get('numero') or '').lstrip('0'))
+            x = self.nomes.setdefault(nome, {'numeros': set(), 'docs': set(), 'contas': {}})
+            x['numeros'].add(str(n.get('numero') or '').lstrip('0'))
+            doc = digits(n.get('parte_doc'))
+            if len(doc) in (11, 14):
+                x['docs'].add(doc)
+                self.por_doc.setdefault(doc, nome)
+            ct = str(n.get('parte_conta') or '').strip()
+            if ct:
+                x['contas'][ct] = x['contas'].get(ct, 0) + 1
         # índice por primeiro token para não comparar com todos
         self._por_token = {}
         for nome in self.nomes:
             for t in _tokens(nome)[:1] or [nome.split()[0]]:
                 self._por_token.setdefault(t, []).append(nome)
 
-    def achar(self, nome):
+    def conta(self, nome):
+        """Conta do participante nas Provisões, se for uma só (crédito da regra do fornecedor)."""
+        cs = (self.nomes.get(nome) or {}).get('contas') or {}
+        return next(iter(cs)) if len(cs) == 1 else ''
+
+    def achar(self, nome, aproximado=True):
         n = norm(nome)
         if not n:
             return None
@@ -139,7 +153,7 @@ class Partes:
         #   'TRIGAL IMPORTACAO E EXPORTACAO' x 'TRIGAL IMP. E EXP.'). Aceita só quando a primeira palavra é
         #   distintiva (5+ letras, não genérica) e existe em UM único participante; senão, fica pendente.
         t = (_tokens(n)[:1] or [''])[0]
-        if len(t) >= 5 and t.isalpha() and t not in _GENERICAS_INICIO:
+        if aproximado and len(t) >= 5 and t.isalpha() and t not in _GENERICAS_INICIO:
             unicos = {c for c in self._por_token.get(t, []) if (_tokens(c)[:1] or [''])[0] == t}
             if len(unicos) == 1:
                 return unicos.pop()
@@ -273,7 +287,13 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
             papel, idx, conta_unica, modo = (('cliente', clientes, params.get('client_account'), params.get('client_mode'))
                                              if c > 0 else
                                              ('fornecedor', fornecedores, params.get('supplier_account'), params.get('supplier_mode')))
-            achado = next(((n, idx.achar(n)) for n in nomes if idx.achar(n)), None)
+            # v3.0.102: o extrato traz o CNPJ/CPF da contraparte (Itaú): ele identifica o participante antes do nome; e um
+            #   nome parecido com CNPJ/CPF diferente do que a nota conhece não é a mesma pessoa ("DANIEL MOTA CRUZ" x
+            #   "DANIEL SANTOS DE SOUZA TRANSPORTES"). Pessoa física (CPF) só casa pelo nome inteiro, nunca pela 1ª palavra.
+            por_doc = idx.por_doc.get(doc_mov) if len(doc_mov) in (11, 14) else None
+            achado = (nome_banco or desc, por_doc) if por_doc else next(((n, a) for n in nomes for a in [idx.achar(n, aproximado=len(doc_mov) != 11)] if a), None)
+            if achado and not por_doc and len(doc_mov) in (11, 14) and idx.nomes[achado[1]]['docs'] and doc_mov not in idx.nomes[achado[1]]['docs']:
+                achado = None
             if achado:
                 nome_mov, nome_nota = achado
                 exc = _conta_parte(partes_cadastradas, papel, nome_nota) or _conta_parte(partes_cadastradas, papel, nome_mov)
@@ -281,11 +301,15 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                 bate_nota = bool(docs & idx.nomes[nome_nota]['numeros'])
                 conf = 'ALTA' if bate_nota else 'MEDIA'
                 origem = 'notas de saída' if papel == 'cliente' else 'notas de entrada'
-                motivo = f'{nome_nota.title()} consta nas {origem} da Domínio' + (' e o nº da nota bate.' if bate_nota else '.')
+                motivo = (f'{nome_nota.title()} consta nas {origem} (Domínio ou Provisões)' + (' pelo CNPJ/CPF do extrato' if por_doc else '')
+                          + (' e o nº da nota bate.' if bate_nota else '.'))
+                conta_prov = idx.conta(nome_nota)
                 if exc:
                     conta = exc.get('account_in') if c > 0 else exc.get('account_out')
                     decide(conta or exc.get('account_in') or exc.get('account_out'), papel.upper(), conf,
                            motivo + ' Conta analítica cadastrada.', nome_nota)
+                elif conta_prov and (modo == 'analitica' or not conta_unica):
+                    decide(conta_prov, papel.upper(), 'ALTA' if (bate_nota or por_doc) else conf, motivo + f' Conta do {papel} nas Provisões: {conta_prov}.', nome_nota)
                 elif modo == 'analitica':
                     decide('', papel.upper(), conf, motivo + f' Empresa usa conta analítica por {papel}: cadastre a conta deste {papel}.', nome_nota)
                 else:
