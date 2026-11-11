@@ -132,4 +132,4 @@ def test_v3088_entrar_painel_nao_corta_a_logo():
     regra = css[css.index('body.sv-entrar::before'):]; regra = regra[:regra.index('}')]
     assert 'saldovera-painel.svg) left center/contain' in regra and 'linear-gradient' in regra and '/cover' not in regra
     svg = (A / 'brand' / 'saldovera-painel.svg').read_text(encoding='utf-8')
-    assert 'meet' in svg and '<rect' not in svg
+    assert 'meet' in svg and 'width="720"' not in svg          # sem o retângulo de fundo do painel inteiro
