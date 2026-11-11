@@ -42,7 +42,7 @@ a.ct-kpi:hover,button.ct-kpi:hover{transform:translateY(-1px);box-shadow:var(--s
 
 /* Fiscal × Contábil: as regras cabem na coluna lateral; indicadores em cartões como nas demais telas */
 .fx-side,.fx-side *{min-width:0}
-.fx-side input,.fx-side select,.fx-side textarea{max-width:100%;width:100%;box-sizing:border-box}
+.fx-side input:not([type=checkbox]):not([type=radio]),.fx-side select,.fx-side textarea{max-width:100%;width:100%;box-sizing:border-box}
 .fx-ed-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .fx-kpis{gap:14px;border:0!important}
 .fx-kpis>*{padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-1)}

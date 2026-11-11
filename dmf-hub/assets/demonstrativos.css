@@ -160,3 +160,13 @@ table.st.bp tr.final td{padding-top:10px}
 .map-review{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0;font-size:13px}
 .map td .btn{margin-top:6px}.map select{max-width:100%}
 .sh-model-note{font:10px/1.5 var(--sans,Arial,sans-serif);color:var(--muted);margin:20px 0;break-inside:avoid}
+
+/* v3.0.85 — Demonstrativos: a descrição da linha cabe em uma linha (o cabeçalho do período quebra, não a conta),
+   folha com respiro proporcional à tela e o papel com a assinatura da marca no topo (some na impressão) */
+@media screen{
+  .sheet{position:relative;overflow:hidden;border-radius:14px;padding:48px clamp(28px,4vw,56px) 56px}
+  .sheet::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--brand),var(--accent))}
+}
+table.st th:not(:first-child){white-space:normal;max-width:120px;line-height:1.25}
+table.st td:first-child{min-width:240px}
+@media (max-width:1300px){table.st td:first-child{min-width:190px}}
