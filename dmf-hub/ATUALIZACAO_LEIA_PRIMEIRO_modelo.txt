@@ -1,5 +1,5 @@
-SALDOVERA v3.0.74.1 — ATUALIZAÇÃO
-10/11/2026 · inclui tudo da v3.0.20 até a v3.0.74.1 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.75 — ATUALIZAÇÃO
+10/11/2026 · inclui tudo da v3.0.20 até a v3.0.75 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.75) Abas por seção (Operação, Fechamento, Análises), trilha com competência e conta, Ctrl+K entende 'importar extrato', 'classificar xml'…
 0. (v3.0.74.1) O vigia passa a se atualizar sozinho. Reabra UMA vez a janela do ABRIR_SALDOVERA_ONLINE.bat.
 0. (v3.0.74) Layout que o Saldovera não lê vira pedido de adaptação; o administrador aprova no topo da tela (sem resposta em 30 min, instala sozinho).
 0. (v3.0.73) Importação que dá erro fica registrada (com cópia do arquivo) em <dados>\diagnostico, e queda do
