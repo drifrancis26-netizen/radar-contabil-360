@@ -51,6 +51,9 @@
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/assets/conta.css'; document.head.appendChild(l);
     const sc = document.createElement('script'); sc.src = '/assets/conta.js'; sc.defer = true; document.head.appendChild(sc);
     const la = document.createElement('script'); la.src = '/assets/layouts_aviso.js'; la.defer = true; document.head.appendChild(la); }   // v3.0.74
+  // v3.0.78: refino visual comum (por último, para valer sobre o estilo base de cada tela)
+  if (!document.querySelector('link[href="/assets/refino.css"]')) {
+    const r = document.createElement('link'); r.rel = 'stylesheet'; r.href = '/assets/refino.css'; document.head.appendChild(r); }
   // v3.0.31: camada de experiência comum (progresso, pré-carregamento, atalho "/")
   if (!window.SVUxCarregando) { window.SVUxCarregando = 1;
     const u = document.createElement('script'); u.src = '/assets/ux.js'; document.head.appendChild(u); }
@@ -80,7 +83,7 @@
   // v2.0: o Painel já é uma aba; voltar sempre leva à lista de empresas (trocar de empresa)
   const back = ['/', 'Empresas', 'Voltar à lista de empresas'];
   if (!home) el.classList.add('ab-empresa');
-  el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0F4C5C"/><path d="M31 11.5H19a5.6 5.6 0 0 0 0 11.2h6a5.6 5.6 0 0 1 0 11.2H11.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29.5 30.5l4 4 7.5-8.5" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
+  el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="13" fill="#0F4C5C"/><path d="M31.6 12H19.4a5.6 5.6 0 0 0 0 11.2h9.2a5.6 5.6 0 0 1 0 11.2H12.4" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M28.2 31.6l4 4 8-8.8" fill="none" stroke="#0F4C5C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M28.2 31.6l4 4 8-8.8" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
     (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
       <nav class="ab-tabs" aria-label="Ferramentas da empresa">${TOOLS.map(([k, label, href], i) => (i && SECAO[k] !== SECAO[TOOLS[i - 1][0]] ? '<span class="ab-sep" aria-hidden="true"></span>' : '') + `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}" title="${esc(SECAO[k] + ' › ' + label)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
   /* v3.0.75: trilha "seção › tela" com o contexto em uso (competência, conta) logo abaixo da barra. Cada tela informa o
