@@ -575,7 +575,7 @@
     const r = S.res, m = S.mes || r.meses[r.meses.length - 1] || r.fim.slice(0, 7);
     $('mvIni').value = m + '-01'; $('mvFim').value = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
     $('mvRep').checked = false; $('mvDlgE').hidden = true;
-    api(A()).then(l => { if (l.cc) $('mvCc').value = l.cc; }).catch(() => {});
+    api(A()).then(l => { if (l.cc) $('mvCc').value = l.cc; $('mvSemCc').value = l.sem_cc || ''; }).catch(() => {});
     $('mvDlg').showModal();
   });
   $('mvDlgF').addEventListener('submit', async ev => {
@@ -584,7 +584,7 @@
     const ini = $('mvIni').value, fim = $('mvFim').value;
     if (!ini || !fim || fim < ini) { $('mvDlgE').textContent = 'Informe o período.'; $('mvDlgE').hidden = false; return; }
     try {
-      const r = await fetch((XML ? X() + '/dominio.txt?' + (S.tipo ? 'tipo=' + enc(S.tipo) + '&' : '') : A() + '/' + S.sha + '/dominio.csv?' + filtroQs().replace(/&mes=[^&]*/, '') + '&') + `inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}&cc=${$('mvCc').value}`, { credentials: 'same-origin', cache: 'no-store' });
+      const r = await fetch((XML ? X() + '/dominio.txt?' + (S.tipo ? 'tipo=' + enc(S.tipo) + '&' : '') : A() + '/' + S.sha + '/dominio.csv?' + filtroQs().replace(/&mes=[^&]*/, '') + '&') + `inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}&cc=${$('mvCc').value}&sem_cc=${enc($('mvSemCc').value)}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) { const b = await r.json().catch(() => ({})); $('mvDlgE').textContent = b.detail || 'Não foi possível gerar.'; $('mvDlgE').hidden = false; return; }
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'notas.csv';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);

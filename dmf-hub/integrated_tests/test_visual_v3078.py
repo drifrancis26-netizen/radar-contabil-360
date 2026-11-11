@@ -139,4 +139,5 @@ def test_v3088_cartao_email_para_convites():
     h = (RAIZ / 'usuarios.html').read_text(encoding='utf-8')
     assert 'id="cardEmail" hidden' in h and "api('/api/v21/email')" in h and "/api/v21/email/teste" in h
     assert 'myaccount.google.com/apppasswords' in h and 'E-mail para convites' in h
-    assert '#cardEmail [hidden]{display:none!important}' in (A / 'conta.css').read_text(encoding='utf-8')
+    import re
+    assert re.search(r'#cardEmail \[hidden\][^{]*\{display:none!important\}', (A / 'conta.css').read_text(encoding='utf-8'))

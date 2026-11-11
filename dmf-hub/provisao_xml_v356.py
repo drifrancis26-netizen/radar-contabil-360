@@ -1170,7 +1170,7 @@ def rota_apagar(company_id: str, chave: str, req: Request):
 
 
 @router.get('/company/{company_id}/notas-xml/dominio.txt')
-def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, cc: str = '', tipo: str = ''):
+def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, cc: str = '', tipo: str = '', sem_cc: str | None = None):
     cid, _db = _ctx(req, company_id)
     if not (re.fullmatch(r'\d{4}-\d{2}-\d{2}', inicio) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim)) or fim < inicio:
         raise HTTPException(422, 'Informe o período (data inicial e final)')
@@ -1178,6 +1178,7 @@ def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', rep
         lido, notas, regras, exc, imp, exp = _estado(db, cid)
         plano = MV._plano(db, cid)
         modo = MV.modo_cc(db, cid, cc)
+        sem = MV.contas_sem_cc(db, cid, sem_cc)     # v3.0.97: contas sem centro de custo na Domínio
     analitica = lambda c: not plano or (c in plano and plano[c].get('analytical'))
     sel, pend, ja = [], [], 0
     notas = _filtrar(notas, '', tipo if tipo in TIPOS else '')      # v3.0.72: só o tipo filtrado na tela
@@ -1187,7 +1188,7 @@ def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', rep
         ls, motivo = MV.lancamentos(n, MV._regra_da_nota(n, regras, exc), imp)
         if ls and not all(analitica(l['conta']) for l in ls):
             ls, motivo = None, 'conta fora do plano'
-        MV.tirar_cc_patrimonial(ls, plano, modo)       # v3.0.63: a Domínio recusa centro de custo em conta de ativo/passivo
+        MV.tirar_cc_patrimonial(ls, plano, modo, sem)  # v3.0.63: a Domínio recusa centro de custo em conta de ativo/passivo
         (sel.append((n, ls)) if ls else pend.append((n, motivo)))
     if pend:
         n, mot = pend[0]
