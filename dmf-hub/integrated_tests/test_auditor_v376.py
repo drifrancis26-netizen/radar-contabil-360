@@ -139,3 +139,35 @@ def test_revisor_nao_revisa_o_proprio_papel_e_pontos_abertos_bloqueiam(amb):
     asyncio.run(A._crud('aud_revisoes', ('papel_id', 'texto', 'resposta', 'resolvido_por', 'resolvido_em'))(tid, Req('/x', 'POST', {'papel_id': pid, 'texto': 'Falta carta'}, MEM)))
     with pytest.raises(A.HTTPException):
         asyncio.run(A.salvar_papel(pid, Req('/x', 'POST', {'assinar': 'revisado'}, MEM)))
+
+
+def test_v3077_papeis_no_modelo_do_escritorio_e_pasta_do_trabalho(amb, tmp_path, monkeypatch):
+    import io, zipfile
+    import openpyxl
+    monkeypatch.setattr(A, '_pasta_docs', lambda tid: tmp_path)
+    _balancete(amb, 'bal1', 'aaa', '2026-01-10T10:00:00')
+    amb.execute('INSERT INTO uploads VALUES (?,?,?,?,?,?,?,?)', ('u1', 'c1', 'bank', 'eee', 'extrato_bb.pdf', 1, '2026-01-11T10:00:00',
+                json.dumps({'bank_id': 'b1', 'start': '2025-12-01', 'end': '2025-12-31', 'saldo_final': '1915.67'})))
+    tid = asyncio.run(A.criar_trabalho(Req('/x', 'POST', {'company_id': 'c1', 'data_base': '2025-12-31', 'data_base_anterior': '2024-12-31'}, ADM)))['id']
+    sel = [{'origem_tabela': f['origem_tabela'], 'origem_id': f['origem_id']} for f in A.fontes_cliente('c1', Req('/x', user=ADM))['fontes']]
+    asyncio.run(A.aproveitar(tid, Req('/x', 'POST', {'fontes': sel}, ADM)))
+    A.solicitacoes_modelo(tid, Req('/x', 'POST', {}, ADM))
+    cod = {p['codigo']: p['id'] for p in A.trabalho(tid, Req('/x', user=ADM))['papeis']}
+    asyncio.run(A.salvar_papel(cod['1.03'], Req('/x', 'POST', {'config': {'referencial': 'despesas', 'valor': '34702998.01', 'percentual': '1.3'}, 'gerar': True}, ADM)))
+    asyncio.run(A.salvar_papel(cod['50.1'], Req('/x', 'POST', {'config': {'prefixos': ['4.2.10']}, 'gerar': True}, ADM)))
+    asyncio.run(A.salvar_papel(cod['A.01'], Req('/x', 'POST', {'gerar': True}, ADM)))
+    z = zipfile.ZipFile(io.BytesIO(A.exportar_pasta(tid, Req('/x', user=ADM)).body))
+    nomes = z.namelist()
+    assert '01. Planejamento/00.00 Controle de áreas e cronograma.xlsx' in nomes
+    assert '01. Planejamento/1.07 Tristao_Lista de solicitações.xlsx' in nomes
+    assert '03. Obtenção de evidências/Ativo/A.01_TRISTAO_2025_Conciliacao_Bancos.xlsx' in nomes
+    assert '03. Obtenção de evidências/Resultado/50.1 LEAD - Despesas gerais e Adm.xlsx' in nomes
+    assert any(n.startswith('04. Encerramento/I.03') for n in nomes) and len(nomes) == len(A.PROGRAMA)
+    ws = openpyxl.load_workbook(io.BytesIO(z.read('03. Obtenção de evidências/Resultado/50.1 LEAD - Despesas gerais e Adm.xlsx'))).active
+    assert ws['Q2'].value == 'Cód. W.P:' and ws['R2'].value == '50.1' and ws['B13'].value == 'Account' and ws['R7'].value == 451138.97
+    assert ws['B17'].value == '4.2.10.100.1' and ws['J17'].value == 65272.4 and ws['D17'].value == '=SUM(F17:J17)' and ws['N17'].value == '=D17-L17'
+    assert ws['C18'].value == 'SUBTOTAL' and ws['R8'].value == '=R7*70%'
+    wb = openpyxl.load_workbook(io.BytesIO(z.read('03. Obtenção de evidências/Ativo/A.01_TRISTAO_2025_Conciliacao_Bancos.xlsx'))).active
+    assert wb['B12'].value == 'Conta' and wb['F15'].value == 1915.67 and wb['L15'].value == '=+H15-F15' and wb['J15'].value == 'A.01.01'
+    ca = openpyxl.load_workbook(io.BytesIO(z.read('01. Planejamento/00.00 Controle de áreas e cronograma.xlsx'))).active
+    assert ca['B8'].value == 'ÁREA' and ca['B9'].value == '1- Planejamento' and ca['C9'].value == 'Escopo' and ca['C10'].value == '00.00'

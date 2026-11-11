@@ -72,13 +72,13 @@
     nav('papeis'); const t = await carregar(tid);
     let area = '';
     const linhas = t.papeis.map(p => { const h = p.area !== area ? `<tr class="sub"><td colspan="6">${esc(area = p.area)}</td></tr>` : '';
-      return h + `<tr><td><a href="#/p/${esc(p.id)}">${esc(p.codigo)}</a></td><td><a href="#/p/${esc(p.id)}">${esc(p.nome)}</a>${p.tipo ? ` <span class="aud-kpi">${{ lead: 'automático: LEAD', bancos: 'automático: bancos', materialidade: 'cálculo' }[p.tipo] || ''}</span>` : ''}
+      return h + `<tr><td><a href="#/p/${esc(p.id)}">${esc(p.codigo)}</a></td><td><a href="#/p/${esc(p.id)}">${esc(p.nome)}</a>${p.tipo ? ` <span class="aud-kpi">${{ lead: 'automático: LEAD', bancos: 'automático: bancos', materialidade: 'cálculo', controle: 'gerado do trabalho', solicitacoes: 'gerado das solicitações', sad: 'gerado dos achados', cci: 'gerado dos achados' }[p.tipo] || ''}</span>` : ''}
         ${p.desatualizado ? ' <span class="aud-st warn">fonte mudou</span>' : ''}</td><td>${esc(p.responsavel || '')}</td><td>${st(p.status)}${p.pontos_abertos ? ` <span class="aud-st neg">${p.pontos_abertos} ponto(s)</span>` : ''}</td>
         <td>${p.preparado_por ? esc(p.preparado_por) + ' ' + dt(p.preparado_em) : ''}</td><td>${p.revisado_por ? esc(p.revisado_por) + ' ' + dt(p.revisado_em) : ''}</td></tr>`; }).join('');
     const c = t.papeis.filter(p => p.status === 'CONCLUÍDO').length;
-    main.innerHTML = titulo('Papéis de trabalho', `Controle de áreas · ${c} de ${t.papeis.length} concluídos`, `<a class="btn ghost small" href="#/t/${tid}/fontes">Fontes do Saldovera</a> <a class="btn ghost small" href="#/t/${tid}/historico">Histórico</a>`) +
+    main.innerHTML = titulo('Papéis de trabalho', `Controle de áreas · ${c} de ${t.papeis.length} concluídos`, `<a class="btn primary small" href="/api/auditor/trabalhos/${tid}/exportar/pasta">Baixar pasta do trabalho (.zip)</a> <a class="btn ghost small" href="#/t/${tid}/fontes">Fontes do Saldovera</a> <a class="btn ghost small" href="#/t/${tid}/historico">Histórico</a>`) +
       `<table class="aud-tab"><thead><tr><th>Código</th><th>Papel</th><th>Responsável</th><th>Status</th><th>Preparado</th><th>Revisado</th></tr></thead><tbody>${linhas}</tbody></table>
-      <form class="aud-row" id="fPapel"><label>Área<input id="pA" value="Outros"></label><label>Código<input id="pC" required size="8"></label><label>Nome<input id="pN" required size="40"></label>
+      <form class="aud-row" id="fPapel"><label>Fase<select id="pA"><option>3 - Execução</option><option>1- Planejamento</option><option>2 - Plano de auditoria</option><option>4 - Encerramento</option></select></label><label>Código<input id="pC" required size="8"></label><label>Nome<input id="pN" required size="40"></label>
       <label>Tipo<select id="pT"><option value="">Manual</option><option value="lead">LEAD (balancete)</option><option value="bancos">Conciliação bancária</option></select></label><button class="btn ghost" type="submit">Incluir papel</button></form>`;
     $('fPapel').onsubmit = async e => { e.preventDefault(); try { await api(`/api/auditor/trabalhos/${tid}/papeis`, { method: 'POST', json: { area: $('pA').value, codigo: $('pC').value, nome: $('pN').value, tipo: $('pT').value } }); telaPapeis(tid); } catch (er) { toast(er.message, true); } };
   }
@@ -131,7 +131,7 @@
       corpo = '<p class="s">Papel manual: anexe as evidências em Documentos, registre observações, pontos de revisão e achados.</p>';
     }
     main.innerHTML = titulo(`${esc(p.codigo)} · ${esc(p.nome)}`, `${esc(p.area)} · versão ${p.versao}${p.desatualizado ? ' · <b>a fonte usada foi substituída: gere de novo</b>' : ''}`,
-      `${p.tipo ? `<a class="btn ghost small" href="/api/auditor/papeis/${esc(pid)}/xlsx">Exportar Excel</a>` : ''} <a class="btn ghost small" href="#/t/${esc(p.trabalho_id)}/papeis">Voltar aos papéis</a>`) +
+      `<a class="btn ghost small" href="/api/auditor/papeis/${esc(pid)}/xlsx">Baixar no modelo (Excel)</a> <a class="btn ghost small" href="#/t/${esc(p.trabalho_id)}/papeis">Voltar aos papéis</a>`) +
       `<form class="aud-row" id="fSt"><label>Status<select id="sSt">${['NÃO INICIADO', 'EM ANDAMENTO', 'A REVISAR', 'PONTO DE REVISÃO', 'CONCLUÍDO'].map(x => `<option${p.status === x ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
         <label>Responsável<input id="sResp" value="${esc(p.responsavel || '')}"></label><label>Observação<input id="sObs" size="40" value="${esc(p.obs || '')}"></label><button class="btn ghost" type="submit">Salvar</button>
         <button type="button" class="btn ghost" id="bPrep">Assinar como preparado</button><button type="button" class="btn ghost" id="bRev">Assinar como revisado</button></form>
@@ -156,15 +156,15 @@
   async function telaSolicitacoes(tid) {
     nav('solicitacoes'); await carregar(tid); const j = await api(`/api/auditor/trabalhos/${tid}/solicitacoes`);
     const pend = j.solicitacoes.filter(x => ['PENDENTE', 'PARC. RECEBIDA', 'NÃO CONFORME'].includes(x.status)).length;
-    main.innerHTML = titulo('Solicitações ao cliente', `${j.solicitacoes.length} itens · ${pend} em aberto`, j.solicitacoes.length ? '' : '<button class="btn ghost small" id="bModelo">Usar lista padrão</button>') +
-      (j.solicitacoes.length ? `<table class="aud-tab"><thead><tr><th>Item</th><th>Solicitação</th><th>Solicitada</th><th>Entregue</th><th>Responsável (cliente)</th><th>Status</th><th>Observação</th></tr></thead><tbody>${j.solicitacoes.map(x =>
+    main.innerHTML = titulo('Solicitações ao cliente', `${j.solicitacoes.filter(x => x.status).length} itens · ${pend} em aberto`, j.solicitacoes.length ? '' : '<button class="btn ghost small" id="bModelo">Usar lista padrão</button>') +
+      (j.solicitacoes.length ? `<table class="aud-tab"><thead><tr><th>Item</th><th>Solicitação</th><th>Solicitada</th><th>Entregue</th><th>Responsável (cliente)</th><th>Status</th><th>Observação</th></tr></thead><tbody>${j.solicitacoes.map(x => !String(x.item).includes('.') && !x.status ? `<tr class="sub"><td class="num">${esc(x.item)}</td><td colspan="6">${esc(x.descricao)}</td></tr>` :
         `<tr data-id="${esc(x.id)}"><td class="num">${esc(x.item)}</td><td>${esc(x.descricao)}</td><td>${dt(x.solicitada_em)}</td><td><input type="date" value="${esc(x.entregue_em || '')}" data-k="entregue_em" aria-label="Entregue em"></td>
         <td><input value="${esc(x.responsavel || '')}" data-k="responsavel" aria-label="Responsável" size="12"></td><td><select data-k="status" aria-label="Status">${j.status.map(s => `<option${x.status === s ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
         <td><input value="${esc(x.obs || '')}" data-k="obs" aria-label="Observação" size="22"></td></tr>`).join('')}</tbody></table>` : '<div class="aud-vazio">Nenhuma solicitação.</div>') +
-      `<form class="aud-row" id="fSol"><label>Nova solicitação<input id="sDesc" size="60" required></label><button class="btn ghost">Incluir</button></form>`;
+      `<form class="aud-row" id="fSol"><label>Item (ex.: 2.3)<input id="sItem" size="6"></label><label>Nova solicitação<input id="sDesc" size="60" required></label><button class="btn ghost">Incluir</button></form>`;
     if ($('bModelo')) $('bModelo').onclick = async () => { await api(`/api/auditor/trabalhos/${tid}/solicitacoes/modelo`, { method: 'POST', json: {} }); telaSolicitacoes(tid); };
     main.querySelectorAll('tr[data-id] [data-k]').forEach(i => i.onchange = async () => { try { await api(`/api/auditor/trabalhos/${tid}/solicitacoes`, { method: 'POST', json: { id: i.closest('tr').dataset.id, [i.dataset.k]: i.value } }); toast('Salvo.'); } catch (er) { toast(er.message, true); } });
-    $('fSol').onsubmit = async e => { e.preventDefault(); await api(`/api/auditor/trabalhos/${tid}/solicitacoes`, { method: 'POST', json: { item: j.solicitacoes.length + 1, descricao: $('sDesc').value, solicitada_em: new Date().toISOString().slice(0, 10), status: 'PENDENTE' } }); telaSolicitacoes(tid); };
+    $('fSol').onsubmit = async e => { e.preventDefault(); await api(`/api/auditor/trabalhos/${tid}/solicitacoes`, { method: 'POST', json: { item: $('sItem').value || String(j.solicitacoes.length + 1), descricao: $('sDesc').value, solicitada_em: new Date().toISOString().slice(0, 10), status: 'PENDENTE' } }); telaSolicitacoes(tid); };
   }
 
   /* ---------------- Achados ---------------- */

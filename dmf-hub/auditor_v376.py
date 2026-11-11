@@ -35,28 +35,62 @@ STATUS_PAPEL = ['NÃO INICIADO', 'EM ANDAMENTO', 'A REVISAR', 'PONTO DE REVISÃO
 STATUS_SOLIC = ['PENDENTE', 'PARC. RECEBIDA', 'EM ANÁLISE', 'NÃO CONFORME', 'OK', 'N/A']
 TIPOS_ACHADO = ['Ajuste proposto', 'Reclassificação', 'Deficiência de controle', 'Divulgação', 'Outro']
 
-# Programa padrão (o mesmo índice do "Controle de áreas" usado pelo escritório)
+# Programa padrão: o índice do "Controle de áreas e cronograma" do escritório (fase, código, execução, tipo)
+F1, F2, F3, F4 = '1- Planejamento', '2 - Plano de auditoria', '3 - Execução', '4 - Encerramento'
+GRUPO_FASE = {F1: 'Escopo', F2: 'Plano', F3: 'Obtenção de evidência de auditoria', F4: 'Encerramento dos trabalhos e revisão'}
 PROGRAMA = [
-    ('Planejamento', '00.00', 'Controle de áreas e cronograma', ''), ('Planejamento', '1.01', 'Estatuto / contrato social', ''),
-    ('Planejamento', '1.02', 'Certificações e registros', ''), ('Planejamento', '1.03', 'Materialidade', 'materialidade'),
-    ('Planejamento', '1.04', 'Aceitação e independência (checklist)', ''), ('Planejamento', '1.05', 'Memorando de avaliação de riscos', ''),
-    ('Planejamento', '1.06', 'Cartas de representação (bancos, advogados, atas)', ''), ('Planejamento', '1.07', 'Lista de solicitações', ''),
-    ('Planejamento', '1.08', 'Memorando da administração', ''), ('Planejamento', '1.09', 'Declaração de independência', ''),
-    ('Plano de auditoria', '2.01', 'Balancete x SPED', ''), ('Plano de auditoria', '2.02', 'BT, FSA, DFs e notas explicativas', ''),
-    ('Ativo', 'A.01', 'Conciliação bancária', 'bancos'), ('Ativo', 'C.01', 'Contas a receber', 'lead'),
-    ('Passivo e PL', 'CC.01', 'Salários, encargos e pagamento subsequente', 'lead'), ('Passivo e PL', 'DD.01', 'Parcelamentos', 'lead'),
-    ('Passivo e PL', 'FF.01', 'Contingências', ''), ('Passivo e PL', 'NN.01', 'Atos societários', ''),
-    ('Resultado', '10.1', 'LEAD — Receitas', 'lead'), ('Resultado', '20.1', 'LEAD — Custos', 'lead'),
-    ('Resultado', '50.1', 'LEAD — Despesas gerais e administrativas', 'lead'), ('Resultado', '60.1', 'LEAD — Despesas com pessoal', 'lead'),
+    (F1, '00.00', 'Controle de áreas', 'controle'), (F1, '1.01', 'Estatuto / contrato social', ''),
+    (F1, '1.02', 'Certificações e registros', ''), (F1, '1.03', 'Materialidade', 'materialidade'),
+    (F1, '1.04', 'Check-list de aceitação e independência', ''), (F1, '1.05', 'Memorando de avaliação de riscos', ''),
+    (F1, '1.06', 'Cartas de representação de bancos, advogados e atas', ''), (F1, '1.07', 'Lista de solicitações', 'solicitacoes'),
+    (F1, '1.08', 'Memorando da Administração', ''), (F1, '1.09', 'Declaração de independência', ''),
+    (F2, '2.01', 'Análise balancete x SPED', ''), (F2, '2.02', 'BT, FSA, DFs e NEs', ''),
+    (F3, 'A.01', 'Conciliação de bancos - cruzar saldo com extrato', 'bancos'),
+    (F3, 'C.01', 'Contas a receber - débito x receita, crédito x recebimentos e recebimento subsequente', 'lead'),
+    (F3, 'AA.01', 'Fornecedores - composição do saldo a pagar e pagamento subsequente', 'lead'),
+    (F3, 'CC.01', 'Salários e encargos a pagar e pagamento subsequente', 'lead'),
+    (F3, 'DD.01', 'Parcelamentos - saldo junto ao e-CAC e pagamentos posteriores', 'lead'),
+    (F3, 'FF.01', 'Resumo de contingências', ''), (F3, 'NN.01', 'Resumo dos atos societários', ''),
+    (F3, '10.1', 'LEAD — Receitas', 'lead'), (F3, '10.3', 'Voucher da receita', ''),
+    (F3, '20.1', 'LEAD — Custos', 'lead'), (F3, '20.03', 'Voucher do custo', ''),
+    (F3, '50.1', 'LEAD — Despesas gerais e Adm', 'lead'), (F3, '50.2', 'Resumo dos serviços prestados por terceiros', ''),
+    (F3, '50.03', 'Voucher Serviços de terceiros', ''), (F3, '50.04', 'Voucher Outras despesas operacionais', ''),
+    (F3, '60.1', 'LEAD — Despesas com pessoal', 'lead'), (F3, '60.03', 'Revisão da folha e encargos', ''),
+    (F4, 'I.01', 'Carta de representação da Administração', ''), (F4, 'I.02', 'Eventos subsequentes assinado', ''),
+    (F4, 'I.03', 'Sumário de erros - SAD', 'sad'), (F4, 'I.04', 'Relatório e DFs', ''), (F4, 'I.05', 'CCI', 'cci'),
 ]
+# Lista de solicitações no formato do escritório: grupo (1, 2…) e itens (1.1, 1.2…)
 SOLICITACOES_MODELO = [
-    'Balancete analítico de verificação na data-base e no exercício anterior', 'Razão geral do exercício',
-    'Extratos bancários e de aplicações na data-base', 'Conciliações bancárias na data-base',
-    'Relatório de contas a receber por cliente e vencimento', 'Relatório de contas a pagar por fornecedor e vencimento',
-    'Folha de pagamento, encargos e guias (dezembro e pagamento subsequente)', 'Parcelamentos fiscais (extratos da Receita/PGFN)',
-    'Atas, estatuto/contrato social e alterações do período', 'Relação de processos judiciais (carta dos advogados)',
-    'SPED Contábil (ECD) e ECF do exercício', 'Contratos relevantes (aluguel, empréstimos, convênios)',
+    ('Geral', ['Alterações contratuais e atas', 'Estatuto / contrato social', 'Memorando da Administração assinado',
+               'Check-list de Eventos Subsequentes assinado', 'Certificações e registros', 'Carta de representação de atas']),
+    ('Banco conta movimento', ['Extratos bancários de todo o período, de cada conta do balancete']),
+    ('Aplicações Financeiras', ['Extratos de aplicação de todo o período, de cada aplicação do balancete']),
+    ('Contas a receber', ['Relatório financeiro por cliente, nota fiscal, data de emissão e data de vencimento com posição na data-base',
+                          'Planilha de controle do PDD com o critério adotado para provisão, se aplicável']),
+    ('Bloqueios Judiciais', ['Composição dos bloqueios judiciais, por conta bancária, valor e data', 'Extratos que comprovam os bloqueios']),
+    ('Folha de pagamento e diversos', ['Relatório de adiantamento de férias com posição acumulada na data-base',
+                                       'Relatório de adiantamento de salários com posição acumulada na data-base',
+                                       'Relatório de salários a pagar com posição na data-base (pagos no exercício seguinte)',
+                                       'Composição do INSS e FGTS a recolher na data-base',
+                                       'Guias e comprovantes de pagamento de INSS e FGTS das duas últimas competências']),
+    ('Fornecedores', ['Relatório financeiro por fornecedor, NF, emissão e vencimento com posição em aberto na data-base',
+                      'Relação de todos os pagamentos realizados nos três meses seguintes à data-base']),
+    ('Parcelamentos', ['Extrato do e-CAC dos pagamentos realizados no exercício e no seguinte',
+                       'Extrato do e-CAC compondo as pendências de pagamento na presente data']),
+    ('Receitas', ['Composição das receitas por origem (cliente/doador), data e valor de todo o exercício',
+                  'Contratos, convênios e termos que suportam as receitas']),
+    ('SELEÇÃO DOCUMENTAL', ['NF e comprovante de pagamento/recebimento dos itens selecionados (vouchers)']),
 ]
+
+
+def sub_pasta(codigo):
+    """Subpasta de "03. Obtenção de evidências" pelo código: A–D Ativo; AA–NN Passivo e PL; 10–70 Resultado."""
+    c = str(codigo).split('.')[0]
+    if c.isdigit():
+        return 'Resultado'
+    return 'Ativo' if len(c) == 1 else 'Passivo e PL'
+
+
 # Faixas de materialidade por referencial (as do papel 1.03 do escritório)
 REFERENCIAIS = {
     'lair': ('LAIR (lucro antes do IR)', Decimal('0.03'), Decimal('0.10')),
@@ -327,7 +361,8 @@ def gerar_lead(db, t, cfg):
         linhas.append({'classificacao': cl, 'codigo': r.get('codigo'), 'descricao': r.get('descricao'), 'atual': str(va), 'anterior': str(vb),
                        'variacao': str(var), 'pct': str(pct) if pct is not None else '', 'alerta': alerta})
         tot_a += va; tot_b += vb
-    return {'linhas': linhas, 'total_atual': str(tot_a), 'total_anterior': str(tot_b), 'total_variacao': str(tot_a - tot_b),
+    nomes = {str(r.get('classificacao')): r.get('descricao') for r in a['linhas'] if str(r.get('classificacao')) in prefixos}
+    return {'linhas': linhas, 'grupos': nomes, 'total_atual': str(tot_a), 'total_anterior': str(tot_b), 'total_variacao': str(tot_a - tot_b),
             'com_alerta': sum(1 for x in linhas if x['alerta']), 'pm': str(pm), 'ct': str(ct)}, [x['id'] for x in (fa, fb) if x]
 
 
@@ -647,62 +682,94 @@ async def novo_papel(tid: str, req: Request):
         _trab(db, tid)
         pid = _id()
         tipo = o.get('tipo') if o.get('tipo') in ('', 'lead', 'bancos') else ''
+        area = o.get('area') if o.get('area') in GRUPO_FASE else F3
         db.execute('INSERT INTO aud_papeis (id, trabalho_id, area, codigo, nome, tipo, status) VALUES (?,?,?,?,?,?,?)',
-                   (pid, tid, str(o.get('area') or 'Outros')[:60], str(o['codigo'])[:20], str(o['nome'])[:200], tipo, 'NÃO INICIADO'))
+                   (pid, tid, area, str(o['codigo'])[:20], str(o['nome'])[:200], tipo, 'NÃO INICIADO'))
         _hist(db, tid, 'papel', pid, 'criar', None, {k: o.get(k) for k in ('area', 'codigo', 'nome', 'tipo')}, _quem(u))
     return {'id': pid}
 
 
+def _papel_modelo(db, t, p):
+    """(nome do arquivo, pasta, bytes) do papel no modelo do escritório (auditor_modelos_v377)."""
+    import auditor_modelos_v377 as M
+    fontes = {f['id']: f for f in _fontes_trab(db, t['id'], todas=True)}
+    p = dict(p, fase=p['area'], grupo=GRUPO_FASE.get(p['area'], ''), sub=sub_pasta(p['codigo']) if p['area'] == F3 else '',
+             fontes_usadas=[fontes[f] for f in p.get('fontes') or [] if f in fontes])
+    p['pontos'] = [dict(zip(('texto', 'autor', 'em', 'resolvido_em'), r)) for r in
+                   db.execute('SELECT texto, autor, em, resolvido_em FROM aud_revisoes WHERE papel_id=? ORDER BY em', (p['id'],))]
+    docs = [dict(zip(('id', 'nome', 'arquivo', 'sha256', 'enviado_por', 'em'), r)) for r in
+            db.execute('SELECT id, nome, arquivo, sha256, enviado_por, em FROM aud_documentos WHERE papel_id=?', (p['id'],))]
+    if p['tipo'] == 'controle':
+        todos = [dict(zip(('area', 'codigo', 'nome', 'responsavel', 'status', 'obs'), r)) for r in
+                 db.execute('SELECT area, codigo, nome, responsavel, status, obs FROM aud_papeis WHERE trabalho_id=?', (t['id'],))]
+        ordem = {(a, c): i for i, (a, c, *_r) in enumerate(PROGRAMA)}
+        todos.sort(key=lambda x: (list(GRUPO_FASE).index(x['area']) if x['area'] in GRUPO_FASE else 9, ordem.get((x['area'], x['codigo']), 999), x['codigo']))
+        raw = M.controle_areas(t, [dict(x, fase=x['area'], grupo=GRUPO_FASE.get(x['area'], '')) for x in todos])
+    elif p['tipo'] == 'solicitacoes':
+        its = [dict(zip(('item', 'descricao', 'solicitada_em', 'entregue_em', 'responsavel', 'status', 'obs'), r)) for r in
+               db.execute('SELECT item, descricao, solicitada_em, entregue_em, responsavel, status, obs FROM aud_solicitacoes WHERE trabalho_id=? ORDER BY rowid', (t['id'],))]
+        raw = M.lista_solicitacoes(t, its)
+    elif p['tipo'] == 'materialidade' and p['resultado']:
+        raw = M.materialidade(t, p)
+    elif p['tipo'] == 'lead' and p['resultado']:
+        raw = M.lead(t, p, p['resultado'].get('grupos') or {})
+    elif p['tipo'] == 'bancos' and p['resultado']:
+        raw = M.bancos(t, p)
+    elif p['tipo'] in ('sad', 'cci'):
+        ach = [dict(zip(('tipo', 'titulo', 'descricao', 'valor', 'conta', 'recomendacao', 'status'), r)) for r in
+               db.execute('SELECT tipo, titulo, descricao, valor, conta, recomendacao, status FROM aud_achados WHERE trabalho_id=? ORDER BY criado_em', (t['id'],))]
+        raw = M.sad(t, p, ach, deficiencias=p['tipo'] == 'cci')
+    else:
+        raw = M.capa(t, p, docs)
+    return M.nome_arquivo(t, p), M.pasta(p), raw, docs
+
+
+XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+
 @router.get('/api/auditor/papeis/{pid}/xlsx')
 def exportar_papel(pid: str, req: Request):
-    """Papel em Excel com o cabeçalho do escritório (cliente, WP, data-base, preparado/revisado) e as fontes usadas."""
+    """Papel em Excel no modelo do escritório (cabeçalho, fórmulas, tickmarks, fontes usadas)."""
     _exige(req)
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
+    from urllib.parse import quote
     with _db() as db:
         _schema(db)
         p = _papel(db, pid)
-        t = _trab(db, p['trabalho_id'])
-        fontes = {f['id']: f for f in _fontes_trab(db, t['id'], todas=True)}
-    wb = Workbook(); ws = wb.active; ws.title = p['codigo'][:30] or 'WP'
-    for linha in (('Nome do cliente:', t['cliente'], 'Código WP:', p['codigo']), ('Nome do WP:', p['nome'], 'Data-base:', t['data_base']),
-                  ('Preparado por:', f"{p['preparado_por'] or ''} {(p['preparado_em'] or '')[:10]}", 'Revisado por:', f"{p['revisado_por'] or ''} {(p['revisado_em'] or '')[:10]}"),
-                  ('Status:', p['status'], 'Versão do papel:', p['versao'])):
-        ws.append(linha)
-    ws.append([])
-    res = p['resultado'] or {}
-    num = lambda v: float(v) if v not in (None, '') else None
-    if p['tipo'] == 'lead' and res.get('linhas'):
-        ws.append(['Classificação', 'Código', 'Descrição', t['data_base'], t['data_base_anterior'] or 'Anterior', 'Variação', '% Var.', 'Alerta'])
-        for x in res['linhas']:
-            ws.append([x['classificacao'], x['codigo'], x['descricao'], num(x['atual']), num(x['anterior']), num(x['variacao']), num(x['pct']), x['alerta']])
-        ws.append(['', '', 'Total', num(res['total_atual']), num(res['total_anterior']), num(res['total_variacao'])])
-    elif p['tipo'] == 'bancos' and res.get('linhas'):
-        ws.append(['Conta', 'Classificação', 'Descrição', 'Instituição', 'Saldo balancete', 'Saldo extrato', 'Diferença', 'Situação'])
-        for x in res['linhas']:
-            ws.append([x['conta'], x['classificacao'], x['descricao'], x['banco'], num(x['saldo_balancete']), num(x['saldo_extrato']), num(x['diferenca']), x['situacao']])
-    elif p['tipo'] == 'materialidade' and res:
-        for k, rot in (('referencial', 'Referencial'), ('valor', 'Valor do referencial'), ('risco', 'Risco'), ('percentual', '% aplicado'),
-                       ('mg', 'Materialidade global'), ('pm', 'Materialidade de execução (PM)'), ('ct', 'Erro tolerável (CT)')):
-            ws.append([rot, num(res[k]) if k in ('valor', 'mg', 'pm', 'ct', 'percentual') else res[k]])
-    ws.append([])
-    ws.append(['Fontes (Saldovera)', 'Arquivo', 'Hash SHA-256', 'Versão da origem', 'Versão no trabalho'])
-    for fid in p['fontes']:
-        f = fontes.get(fid) or {}
-        ws.append([f.get('rotulo'), f.get('arquivo'), f.get('sha256'), f.get('versao_origem'), f.get('versao')])
-    for c in ws['A'][:4]:
-        c.font = Font(bold=True)
-    for row in ws.iter_rows():
-        for c in row:
-            if isinstance(c.value, float):
-                c.number_format = '#,##0.00;[Red]-#,##0.00'
-    hdr = next((r for r in ws.iter_rows(min_row=6, max_row=6)), [])
-    for c in hdr:
-        c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='0F4C5C')
-    buf = io.BytesIO(); wb.save(buf)
-    nome = re.sub(r'[^\w.-]+', '_', f"{p['codigo']}_{t['cliente']}")[:80] + '.xlsx'
-    return Response(buf.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                    headers={'Content-Disposition': f'attachment; filename="{nome}"', 'Cache-Control': 'no-store'})
+        nome, _pasta, raw, _docs = _papel_modelo(db, _trab(db, p['trabalho_id']), p)
+    return Response(raw, media_type=XLSX, headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(nome)}", 'Cache-Control': 'no-store'})
+
+
+@router.get('/api/auditor/trabalhos/{tid}/exportar/pasta')
+def exportar_pasta(tid: str, req: Request):
+    """A pasta do trabalho, na estrutura do escritório (01. Planejamento … 04. Encerramento), com todos os papéis no
+    modelo e os documentos anexados a cada papel (nome original)."""
+    _exige(req)
+    import zipfile
+    from urllib.parse import quote
+    buf = io.BytesIO()
+    with _db() as db:
+        _schema(db)
+        t = _trab(db, tid)
+        ids = [r[0] for r in db.execute('SELECT id FROM aud_papeis WHERE trabalho_id=?', (tid,))]
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+            usados = set()
+            for pid in ids:
+                p = _papel(db, pid)
+                nome, pasta, raw, docs = _papel_modelo(db, t, p)
+                z.writestr(f'{pasta}/{nome}', raw)
+                for d in docs:
+                    arq = _pasta_docs(tid) / re.sub(r'[^\w-]', '', d['arquivo'])
+                    alvo = f"{pasta}/{p['codigo']} {d['nome']}"
+                    if arq.exists() and alvo not in usados:
+                        usados.add(alvo); z.write(arq, alvo)
+            soltos = db.execute("SELECT nome, arquivo FROM aud_documentos WHERE trabalho_id=? AND (papel_id IS NULL OR papel_id='')", (tid,)).fetchall()
+            for nome, arq in soltos:
+                f = _pasta_docs(tid) / re.sub(r'[^\w-]', '', arq)
+                if f.exists():
+                    z.write(f, f'00. Documentos recebidos/{nome}')
+    nome_zip = f"{t['cliente']} - {t['data_base']}.zip"
+    return Response(buf.getvalue(), media_type='application/zip',
+                    headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(nome_zip)}", 'Cache-Control': 'no-store'})
 
 
 # ------------------------------------------------------------------ fontes: atualizar versão
@@ -786,10 +853,13 @@ def solicitacoes_modelo(tid: str, req: Request):
     with _db() as db:
         _schema(db)
         _trab(db, tid)
-        n = db.execute('SELECT COALESCE(MAX(item),0) FROM aud_solicitacoes WHERE trabalho_id=?', (tid,)).fetchone()[0]
-        for i, d in enumerate(SOLICITACOES_MODELO, n + 1):
-            db.execute('INSERT INTO aud_solicitacoes VALUES (?,?,?,?,?,?,?,?,?)', (_id(), tid, i, d, hoje, None, '', 'PENDENTE', ''))
-        _hist(db, tid, 'solicitacoes', '', 'modelo', None, {'itens': len(SOLICITACOES_MODELO)}, _quem(u))
+        n = 0
+        for g, (grupo, itens) in enumerate(SOLICITACOES_MODELO, 1):
+            db.execute('INSERT INTO aud_solicitacoes VALUES (?,?,?,?,?,?,?,?,?)', (_id(), tid, str(g), grupo, None, None, '', '', ''))
+            for i, d in enumerate(itens, 1):
+                db.execute('INSERT INTO aud_solicitacoes VALUES (?,?,?,?,?,?,?,?,?)', (_id(), tid, f'{g}.{i}', d, hoje, None, '', 'PENDENTE', ''))
+                n += 1
+        _hist(db, tid, 'solicitacoes', '', 'modelo', None, {'itens': n}, _quem(u))
     return {'ok': True}
 
 
@@ -810,7 +880,7 @@ async def resolver(rid: str, req: Request):
 @router.get('/api/auditor/trabalhos/{tid}/{lista}')
 def listar(tid: str, lista: str, req: Request):
     _exige(req)
-    mapa = {'solicitacoes': ('aud_solicitacoes', ('id', 'item', 'descricao', 'solicitada_em', 'entregue_em', 'responsavel', 'status', 'obs'), 'item'),
+    mapa = {'solicitacoes': ('aud_solicitacoes', ('id', 'item', 'descricao', 'solicitada_em', 'entregue_em', 'responsavel', 'status', 'obs'), 'rowid'),
             'achados': ('aud_achados', ('id', 'papel_id', 'tipo', 'titulo', 'descricao', 'valor', 'conta', 'recomendacao', 'status', 'criado_por', 'criado_em'), 'criado_em'),
             'revisoes': ('aud_revisoes', ('id', 'papel_id', 'texto', 'autor', 'em', 'resposta', 'resolvido_por', 'resolvido_em'), 'em'),
             'documentos': ('aud_documentos', ('id', 'papel_id', 'nome', 'sha256', 'bytes', 'enviado_por', 'em'), 'em')}
