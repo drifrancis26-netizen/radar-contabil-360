@@ -38,6 +38,11 @@ no próprio Saldovera (o vigia instala sozinho se ninguém responder em 30 minut
 3. Termine com um resumo curto: arquivo, empresa, o que foi feito e "aprovar no Saldovera (instala sozinho em 30 min)".
    É esse resumo que chega como aviso no celular.
 
+## Atenção
+
+- device_commit_files pode entregar uma cópia antiga se o nome do arquivo de origem já foi usado na sessão: use sempre
+  nomes novos em /mnt/user-data/outputs (o <id> do pedido resolve) e confira o tamanho no computador depois.
+
 ## Nunca
 
 - Mexer em lançamentos, banco de dados ou arquivos da pasta de dados fora de `diagnostico\fila_layouts`.
