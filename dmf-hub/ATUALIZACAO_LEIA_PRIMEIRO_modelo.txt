@@ -1,5 +1,5 @@
-SALDOVERA v3.0.79 — ATUALIZAÇÃO
-10/11/2026 · inclui tudo da v3.0.20 até a v3.0.79 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.80 — ATUALIZAÇÃO
+10/11/2026 · inclui tudo da v3.0.20 até a v3.0.80 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.80) Novo menu lateral: as ferramentas ficam à esquerda, agrupadas pela rotina do escritório, com ícone e nome. Em notebook vira um trilho de ícones; o botão no rodapé do menu abre ou recolhe.
 0. (v3.0.79) Empresas com recortes por situação, busca com teclado e última empresa em destaque; Conciliação com cabeçalho fixo e colunas Débito/Crédito; OFX com duas tarifas iguais no mesmo dia não bloqueia mais.
 0. (v3.0.78) Renovação visual (1ª etapa): marca refinada, entrada com painel da marca, refino comum de tabelas/campos/botões, botão processando confirmado pelo servidor, Voltar devolve a posição, assinatura própria do Auditor.
 0. (v3.0.77) Auditor: papéis de trabalho em Excel no modelo do escritório e pasta do trabalho (.zip) na estrutura 01. Planejamento … 04. Encerramento.
