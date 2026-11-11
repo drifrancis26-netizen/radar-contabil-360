@@ -14,7 +14,7 @@ def test_modulo_aceita_lembra_e_ignora_filial():
     assert G.situacao(db, 'a', emp, {'cnpj': '12.345.678/0002-76'}) is None          # filial: regra antiga (mesma raiz)
     assert G.situacao(db, 'a', emp, {}) is None
     s = G.situacao(db, 'a', emp, {'cnpj': '96.701.123/0001-29', 'company_detected': 'GRAOS DA TERRA LTDA'})
-    assert s == {'cnpj': '96.701.123/0001-29', 'nome': 'GRAOS DA TERRA LTDA', 'aceito': False, 'aceito_por': '', 'aceito_em': ''}
+    assert s == {'cnpj': '96.701.123/0001-29', 'nome': 'GRAOS DA TERRA LTDA', 'aceito': False, 'aceito_por': '', 'aceito_em': '', 'outra_empresa': ''}
     G.aceitar(db, 'a', '96.701.123/0001-29', 'GRAOS DA TERRA LTDA', 'admin@escritorio.test')
     assert G.situacao(db, 'a', emp, {'cnpj': '96701123000129'})['aceito']
     assert not G.situacao(db, 'b', emp, {'cnpj': '96701123000129'})['aceito']        # vale só para a empresa que aceitou

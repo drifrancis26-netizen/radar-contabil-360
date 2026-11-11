@@ -56,6 +56,10 @@ def situacao(db, cid: str, cnpj_empresa: str, metadata: dict) -> dict | None:
     if not achado or achado == emp or achado[:8] == emp[:8]:
         return None
     a = aceitos(db, cid).get(achado)
+    try:                                     # v3.0.95: CNPJ de outra empresa cadastrada → a prévia avisa e não oferece aceitar
+        outra = db.execute('SELECT name FROM companies WHERE cnpj=? AND company_id<>?', (achado, cid)).fetchone()
+    except Exception:
+        outra = None
     nome = (metadata or {}).get('company_detected') or (metadata or {}).get('empresa') or (a or {}).get('nome') or ''
     return {'cnpj': fmt(achado), 'nome': nome, 'aceito': bool(a), 'aceito_por': (a or {}).get('aceito_por', ''),
-            'aceito_em': (a or {}).get('aceito_em', '')}
+            'aceito_em': (a or {}).get('aceito_em', ''), 'outra_empresa': outra[0] if outra else ''}

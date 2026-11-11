@@ -305,6 +305,10 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 # Terra): vale se o CNPJ já foi aceito nesta empresa ou se o operador confirma agora, na prévia. Só para o
                 # financeiro ligado a uma conta bancária desta empresa.
                 import grupo_cnpj_v3090 as _GC
+                import titular_v3095 as _TIT
+                outra=_TIT.outra_empresa(db,id,result['metadata'])
+                if outra:    # v3.0.95: CNPJ de outra empresa cadastrada: quase certo que é a empresa errada na tela
+                    raise HTTPException(409,f'Este relatório é de {outra} (CNPJ {_GC.fmt(found)}), outra empresa cadastrada no Saldovera. Abra essa empresa e importe lá.')
                 grupo=None
                 if not filial and kind=='finance' and result['metadata'].get('bank_id'):
                     grupo=_GC.aceitos(db,id).get(found)

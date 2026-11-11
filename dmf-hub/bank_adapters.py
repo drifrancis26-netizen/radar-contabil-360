@@ -55,13 +55,22 @@ def name_key_words(value):
     return re.sub(r'[^A-Z0-9 ]', '', unicodedata.normalize('NFKD', str(value or '').upper()).encode('ascii', 'ignore').decode())
 
 
-def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
+class TitularNaoConfere(ValueError):
+    """v3.0.95: só o titular (CNPJ ou nome) não confere — a conta, a agência e o banco conferem ou ainda não foram
+    checados. O operador pode confirmar na prévia e seguir; conta, agência ou banco diferentes continuam bloqueando."""
+
+
+def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False, titular_confirmado=False):
     """Validate bank, account and legal owner; never mistake empty registration for a bad PDF.
 
     bank = (institution name, optional COMPE, optional branch, optional full account).
     For the explicit account-link preview ONLY, `allow_unlinked` accepts an empty
     account, but never an existing DIFFERENT account.
     """
+    def _tit(msg):
+        if titular_confirmado:
+            return 'CONFIRMADO_PELO_OPERADOR'
+        raise TitularNaoConfere(msg)
     from_account = str(meta.get('account') or '').strip()
     saved_account = str(bank[3] or '').strip()
     caixa_op = digits(meta.get('operacao')) if meta.get('bank') == 'CAIXA' else ''
@@ -118,8 +127,9 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
             # v1.9.5: filial (mesma raiz de CNPJ) com contabilidade centralizada na matriz, desde que a conta
             # do extrato seja a conta cadastrada (com número) nesta empresa
             if not (linked and len(digits(meta['cnpj'])) == 14 and digits(meta['cnpj'])[:8] == digits(cnpj)[:8]):
-                raise ValueError('CNPJ do titular diferente da empresa')
-            holder = 'CNPJ_FILIAL'
+                holder = _tit('CNPJ do titular diferente da empresa')
+            else:
+                holder = 'CNPJ_FILIAL'
     elif meta.get('company_detected'):
         conf = titular_confere(meta['company_detected'], name)
         if not conf and meta.get('nome_abreviado_pelo_banco') and titular_abreviado(meta['company_detected'], name) \
@@ -130,14 +140,14 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
             # agência e número do extrato, que ficam gravados; a importação seguinte já exige os dois iguais)
             conf = 'ABREVIADO'
         if not conf:
-            raise ValueError('Titular do extrato diferente da razão social cadastrada')
+            holder = _tit(f'Titular do extrato diferente da razão social cadastrada ("{meta["company_detected"]}")')
         if conf == 'CORTADO':
             holder = 'NOME_CORTADO_PELO_BANCO'
         if conf == 'ABREVIADO':
             holder = 'NOME_ABREVIADO_PELO_BANCO'
         # v3.0.38: SAFRA imprime a raiz do CNPJ: se vier, precisa ser a da empresa
         if meta.get('cnpj_raiz') and digits(meta['cnpj_raiz'])[-8:] != digits(cnpj)[:8]:
-            raise ValueError('Raiz do CNPJ do extrato diferente da empresa')
+            holder = _tit('Raiz do CNPJ do extrato diferente da empresa')
     elif linked and ((re.search(r'-[\dXx]$', from_account) and meta.get('branch') and bank[2])
                      or (meta.get('bank') == 'OFX' and len(digits(from_account).lstrip('0')) >= 6)):
         # v1.9.5: o extrato do Bradesco não imprime titular; agência + conta com dígito iguais às da conta
@@ -155,8 +165,7 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
         # v1.9.10: conta cadastrada ainda sem número — só na prévia; o operador confirma o vínculo e o número fica gravado
         holder = 'VINCULO_A_CONFIRMAR'
     else:
-        raise ValueError('Titular não identificado: o arquivo não traz CNPJ nem nome do titular. Confira se a conta bancária '
-                         'cadastrada tem o mesmo número do extrato (botão Editar da conta) e importe de novo.')
+        holder = _tit('Titular não identificado: o arquivo não traz CNPJ nem nome do titular que o Saldovera reconheça')
     return {'account': 'MATCH' if linked else 'VINCULO_PENDENTE',
             'branch': 'MATCH' if meta.get('branch') and bank[2] else 'NAO_CADASTRADA',
             'holder': holder,

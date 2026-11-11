@@ -835,7 +835,13 @@ ${DARF_ATIVO ? `
       : kind === 'bank' ? 'Conferi titular, conta e período no extrato original.' : 'Conferi banco, agência e conta no relatório e autorizo o vínculo com a conta selecionada.';
     // v3.0.90: relatório emitido por outra empresa do grupo (outro CNPJ): confirma uma vez e o Saldovera lembra
     const go = kind === 'finance' ? meta.cnpj_outro : null;
-    const grupoHtml = !go ? '' : go.aceito
+    // v3.0.95: extrato cujo titular (CNPJ/nome) não confere: aviso claro + confirmação; conta e agência já conferiram
+    const tit = kind === 'bank' ? meta.titular_aviso : '';
+    const titHtml = !tit ? '' : `<p class="link-note warn"><b>Titular não conferido automaticamente.</b> ${esc(tit)}. Banco, agência e conta conferem com o cadastro.</p>
+         <label class="check"><input type="checkbox" data-role="titular"> <span>Conferi o extrato original: ele é desta empresa e desta conta. Importar mesmo assim (fica registrado quem confirmou).</span></label>`;
+    const grupoHtml = !go ? '' : go.outra_empresa
+      ? `<p class="link-note bloq">Este relatório é de <b>${esc(go.outra_empresa)}</b> (CNPJ ${esc(go.cnpj)}), outra empresa cadastrada no Saldovera. Abra essa empresa e importe lá.</p>`
+      : go.aceito
       ? `<p class="link-note">Emitido por <b>${esc(go.nome || 'outra empresa')}</b> (CNPJ ${esc(go.cnpj)}), empresa do mesmo grupo já aceita nesta empresa.</p>`
       : `<p class="link-note warn">Este relatório foi emitido por <b>${esc(go.nome || 'outra empresa')}</b>, CNPJ <b>${esc(go.cnpj)}</b>, diferente do cadastro desta empresa.</p>
          <label class="check"><input type="checkbox" data-role="grupo"> <span>${esc(`É empresa do mesmo grupo e o relatório é desta conta. Aceitar o CNPJ ${go.cnpj} para esta empresa (vale para os próximos relatórios).`)}</span></label>`;
@@ -844,12 +850,14 @@ ${DARF_ATIVO ? `
       <dl class="facts"><div><dt>Período</dt><dd>${esc(period)}</dd></div><div><dt>Movimentos</dt><dd>${esc(count)}</dd></div><div><dt>Líquido</dt><dd class="num">${esc(money(net))}</dd></div></dl>
       ${who ? `<p class="small muted">${esc(who)}</p>` : ''}${warns.length ? `<ul class="alerts">${warns.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       ${link ? `<p class="link-note">A conta bancária foi cadastrada sem número. O extrato identifica a conta <b>${esc(meta.account || '')}</b>${meta.branch ? `, agência <b>${esc(meta.branch)}</b>` : ''}: ao salvar, esse número fica gravado no cadastro.</p>` : ''}
-      ${grupoHtml}
+      ${grupoHtml}${titHtml}
       <label class="check"><input type="checkbox" data-role="ok"> <span>${esc(okText)}</span></label>
       <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>Salvar ${kind === 'bank' ? 'extrato' : 'financeiro'}</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
-    const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]'), okg = body.querySelector('[data-role=grupo]');
-    ok.onchange = () => { save.disabled = !ok.checked || (okg && !okg.checked); };
+    const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]'), okg = body.querySelector('[data-role=grupo]'),
+      okt = body.querySelector('[data-role=titular]'), outraEmp = !!(go && go.outra_empresa);
+    ok.onchange = () => { save.disabled = outraEmp || !ok.checked || (okg && !okg.checked) || (okt && !okt.checked); };
     if (okg) okg.onchange = ok.onchange;
+    if (okt) okt.onchange = ok.onchange;
     body.querySelector('[data-act=cancel]').onclick = () => { S.busy[kind] = false; renderSummary(kind); };
     save.onclick = async () => {
       if (save.disabled) return; save.disabled = true; ok.disabled = true;
@@ -859,10 +867,12 @@ ${DARF_ATIVO ? `
         if (kind === 'bank') {
           if (link) {   // grava o número da conta a partir do extrato conferido (rota de vínculo existente)
             const lf = new FormData(); lf.append('file', file); lf.append('confirmed_link', 'true'); lf.append('confirmed_hash', sha);
+            if (okt && okt.checked) lf.append('confirmar_titular', 'true');
             await api(C() + '/banks/' + enc(S.bankId) + '/link-statement', { method: 'POST', body: lf });
             S.detail = await api(C()); renderBankSelect(); renderSetup();
           }
-          f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('confirmed_hash', sha); r = await api(C() + '/upload', { method: 'POST', body: f }); newId = r.upload_id; }
+          f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('confirmed_hash', sha); if (okt && okt.checked) f.append('confirmar_titular', 'true');
+          r = await api(C() + '/upload', { method: 'POST', body: f }); newId = r.upload_id; }
         else { f.append('confirm_company', 'true'); f.append('bank_id', S.bankId); f.append('confirm_bank_link', 'true');
           if (go && !go.aceito && okg && okg.checked) f.append('aceitar_cnpj_grupo', go.cnpj);
           r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f }); newId = r.source_id; }
@@ -2131,8 +2141,11 @@ ${DARF_ATIVO ? `
             x.saldoDia = x.r.saldo_por_dia || {};
             f.append('kind', 'bank'); f.append('bank_id', x.bank); f.append('action', 'preview');
             const pv = await api(C() + '/upload', { method: 'POST', body: f });
-            if (pv.requires_bank_link) { const lf = new FormData(); lf.append('file', x.file); lf.append('confirmed_link', 'true'); lf.append('confirmed_hash', pv.sha256); await api(C() + '/banks/' + enc(x.bank) + '/link-statement', { method: 'POST', body: lf }); }
-            const sf = new FormData(); sf.append('file', x.file); sf.append('kind', 'bank'); sf.append('bank_id', x.bank); sf.append('confirmed_hash', pv.sha256);
+            // v3.0.95: titular não conferido → pergunta (conta e agência já conferiram)
+            const tav = pv.metadata && pv.metadata.titular_aviso;
+            if (tav && !confirm(`"${x.file.name}": titular não conferido automaticamente.\n${tav}.\nBanco, agência e conta conferem com o cadastro.\n\nConferiu o extrato original e ele é desta empresa? Importar mesmo assim (fica registrado quem confirmou).`)) throw new Error('Titular não confirmado: nada foi gravado.');
+            if (pv.requires_bank_link) { const lf = new FormData(); lf.append('file', x.file); lf.append('confirmed_link', 'true'); lf.append('confirmed_hash', pv.sha256); if (tav) lf.append('confirmar_titular', 'true'); await api(C() + '/banks/' + enc(x.bank) + '/link-statement', { method: 'POST', body: lf }); }
+            const sf = new FormData(); sf.append('file', x.file); sf.append('kind', 'bank'); sf.append('bank_id', x.bank); sf.append('confirmed_hash', pv.sha256); if (tav) sf.append('confirmar_titular', 'true');
             const r = await api(C() + '/upload', { method: 'POST', body: sf });
             feitos.ext[x.bank] = { id: r.upload_id, saldo: x.r.saldo_final, porDia: x.saldoDia, fim: x.r.fim }; x.msg = r.duplicate ? 'Já estava salvo' : 'Extrato salvo';
           }
