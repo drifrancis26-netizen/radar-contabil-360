@@ -70,7 +70,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     FX = d; pintaFechamento();
   }
   function pintaFechamento() {
-    const d = FX, q = '?c=' + enc(FCID);
+    // v3.0.75: "Abrir" leva a competência do fechamento junto (a Conciliação abre no mesmo mês)
+    const d = FX, q = '?c=' + enc(FCID) + (d.competencia ? '&mes=' + enc(d.competencia) : '');
+    if (window.SVContexto && d.competencia) SVContexto.definir({ competencia: d.competencia });
     $('close').hidden = false;
     $('closeT').textContent = 'Fechamento de ' + d.mes;
     $('closeSub').textContent = d.fechado ? 'Todos os itens concluídos.' : 'O Saldovera confere sozinho o que consegue; o resto você marca.';

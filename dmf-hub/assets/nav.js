@@ -15,8 +15,23 @@
   const APP = 'Saldovera';                                   // nome do produto: só aqui e nos <title>
   const q = c => '?c=' + encodeURIComponent(c);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-  const TOOLS = [['painel', 'Painel', '/empresa'], ['conciliar', 'Conciliação', '/conciliar'], ['radar', 'Radar 360', '/radar'],
-                 ['razao', 'Razão', '/razao'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['controladoria', 'Controladoria', '/controladoria'], ['apuracao', 'Apuração', '/apuracao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'], ['provisao', 'Provisões', '/provisao'], ['ecd', 'ECD', '/ecd'], ['agentes', 'Agentes', '/agentes']];
+  // v3.0.75: abas na ordem da rotina do escritório, agrupadas por seção (o separador fino marca a troca de seção)
+  const TOOLS = [['painel', 'Painel', '/empresa'],
+                 ['conciliar', 'Conciliação', '/conciliar'], ['provisao', 'Provisões', '/provisao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'],
+                 ['razao', 'Razão', '/razao'], ['apuracao', 'Apuração', '/apuracao'], ['ecd', 'ECD', '/ecd'],
+                 ['radar', 'Radar 360', '/radar'], ['controladoria', 'Controladoria', '/controladoria'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'],
+                 ['agentes', 'Agentes', '/agentes']];
+  const SECAO = { painel: 'Painel da empresa', conciliar: 'Operação contábil', provisao: 'Operação contábil', fiscal: 'Operação contábil',
+                  razao: 'Fechamento', apuracao: 'Fechamento', ecd: 'Fechamento', radar: 'Análises', controladoria: 'Análises',
+                  demonstrativos: 'Análises', agentes: 'Configurações', hospital: 'Análises',
+                  empresas: 'Carteira', controle: 'Documentos', calendario: 'Carteira', usuarios: 'Configurações' };
+  // palavras do analista para a central de comandos ("importar extrato", "classificar XML", "abrir razão"…)
+  const VOCAB = { conciliar: 'importar extrato financeiro ofx conciliar banco movimentos lancamentos aprovar arquivos do mes lote txt exportar dominio',
+                  provisao: 'provisionar provisao notas xml sieg classificar ncm fornecedor imobilizado mv entradas',
+                  fiscal: 'fiscal contabil confronto notas saidas entradas cfop', razao: 'razao abrir conta lancamentos conferir lote composicao saldo',
+                  apuracao: 'apuracao impostos pis cofins irpj csll', ecd: 'ecd sped contabil', radar: 'radar indicadores alertas fechamento pendencias',
+                  controladoria: 'controladoria balancete gerencial centro de custo orcamento dre', demonstrativos: 'demonstrativos balanco dre relatorios',
+                  agentes: 'agentes leitor layout ia ensinar', painel: 'painel fechamento pendencias resumo empresa' };
   // v3.0.30 (hospital): aba Hospital (controladoria hospitalar) só na empresa do hospital e só para administrador; o servidor confirma
   if (el && el.dataset.active === 'hospital') TOOLS.splice(1, 0, ['hospital', 'Hospital', '/hospital']);
   // cada aba fica presa à própria empresa: o endereço sempre leva ?c= (outra aba aberta com outra
@@ -67,7 +82,39 @@
   if (!home) el.classList.add('ab-empresa');
   el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#0F4C5C"/><path d="M31 11.5H19a5.6 5.6 0 0 0 0 11.2h6a5.6 5.6 0 0 1 0 11.2H11.5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29.5 30.5l4 4 7.5-8.5" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
     (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
-      <nav class="ab-tabs">${TOOLS.map(([k, label, href]) => `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
+      <nav class="ab-tabs" aria-label="Ferramentas da empresa">${TOOLS.map(([k, label, href], i) => (i && SECAO[k] !== SECAO[TOOLS[i - 1][0]] ? '<span class="ab-sep" aria-hidden="true"></span>' : '') + `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}" title="${esc(SECAO[k] + ' › ' + label)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
+  /* v3.0.75: trilha "seção › tela" com o contexto em uso (competência, conta) logo abaixo da barra. Cada tela informa o
+     contexto por SVContexto.definir({competencia:'2026-09', conta:'Santander 1300...'}); ele vale só nesta aba
+     (sessionStorage), então duas empresas em abas diferentes nunca se misturam. */
+  // v3.0.75: "Pular para o conteúdo" (primeiro Tab da página leva direto à área principal, passando a barra)
+  const quandoPronto = f => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f) : f();
+  quandoPronto(function pular() {
+    const m = document.querySelector('main'); if (!m) return;
+    if (!m.id) m.id = 'conteudo';
+    if (!m.hasAttribute('tabindex')) m.setAttribute('tabindex', '-1');
+    const a = document.createElement('a'); a.className = 'sv-skip'; a.href = '#' + m.id; a.textContent = 'Pular para o conteúdo';
+    a.onclick = e => { e.preventDefault(); m.focus(); m.scrollIntoView({ block: 'start' }); };
+    document.body.prepend(a);
+  });
+  (function trilha() {
+    const tela = (TOOLS.find(([k]) => k === active) || HOME.find(([k]) => k === active) || [active, document.title.split('·')[0].trim()])[1];
+    const t = document.createElement('div'); t.className = 'sv-trilha'; t.id = 'svTrilha';
+    t.innerHTML = `<nav aria-label="Você está em"><ol><li>${esc(SECAO[active] || 'Saldovera')}</li><li aria-current="page">${esc(tela || '')}</li></ol></nav><div class="sv-ctx" id="svCtx" aria-live="polite"></div>`;
+    el.after(t);
+    const chave = 'sv.ctx.' + (cid || '-');
+    const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    const pintar = c => {
+      const box = document.getElementById('svCtx'); if (!box) return;
+      const it = [];
+      if (c.competencia && /^\d{4}-\d{2}/.test(c.competencia)) it.push(['Competência', `${MES[+c.competencia.slice(5, 7) - 1]}/${c.competencia.slice(0, 4)}`]);
+      if (c.conta) it.push(['Conta', c.conta]);
+      box.innerHTML = it.map(([k, v]) => `<span class="sv-ctx-i"><span>${esc(k)}</span><b title="${esc(v)}">${esc(v)}</b></span>`).join('');
+    };
+    window.SVContexto = {
+      ler() { try { return JSON.parse(sessionStorage.getItem(chave) || '{}') || {}; } catch (_) { return {}; } },
+      definir(c) { const novo = Object.assign(this.ler(), c || {}); try { sessionStorage.setItem(chave, JSON.stringify(novo)); } catch (_) {} pintar(c || {}); return novo; }
+    };
+  })();
   /* v3.0.1: ferramentas desligadas pelo administrador somem da barra e dos atalhos do Painel (o servidor também recusa) */
   fetch('/api/v21/minhas-ferramentas', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
     const off = new Set((j && j.bloqueadas) || []); if (!off.size) return;
@@ -105,6 +152,7 @@
         if (a.hasAttribute('aria-current')) continue;
         const c = a.cloneNode(true); c.querySelector('.ab-ind')?.remove(); c.setAttribute('role', 'menuitem'); menu.prepend(c); a.hidden = true;
       }
+      nav.querySelectorAll('.ab-sep').forEach(sp => { const n = sp.nextElementSibling; sp.hidden = !n || n.hidden; });
     }
     btn.onclick = e => { e.stopPropagation(); const abrir = menu.hidden; menu.hidden = !abrir; btn.setAttribute('aria-expanded', String(abrir)); };
     document.addEventListener('click', e => { if (!mais.contains(e.target)) fechar(); });
@@ -139,7 +187,7 @@
       acao: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>' };
     const comandos = () => {
       const off = window.SV_FERRAMENTAS_OFF || new Set();
-      const ir = TOOLS.filter(([k]) => !off.has(k) && k !== active).map(([k, label, href]) => ({ tipo: 'ir', t: label, h: href + q(cid), extra: k }));
+      const ir = TOOLS.filter(([k]) => !off.has(k) && k !== active).map(([k, label, href]) => ({ tipo: 'ir', t: label, sub: SECAO[k], h: href + q(cid), extra: k + ' ' + (VOCAB[k] || '') }));
       const escuro = window.SVTheme && SVTheme.get() === 'dark';
       return ir.concat([
         { tipo: 'acao', t: 'Trocar de empresa', a: () => setTimeout(() => window.DMF.trocarEmpresa(), 0), extra: 'empresas lista mudar' },
@@ -176,7 +224,10 @@
         cmds = empresas(v, true);
         return `<div class="svf-grp">Trocar de empresa · mesma tela</div>` + (cmds.length ? cmds.map(linhaCmd).join('') : '<p class="svf-hint">Nenhuma empresa encontrada.</p>');
       }
-      const ferr = comandos().filter(c => !n || sem(c.t + ' ' + (c.extra || '')).split(/\s+/).some(w => w.startsWith(n)) || sem(c.t).includes(n)).slice(0, n ? 6 : 12);
+      // v3.0.75: cada palavra digitada precisa começar alguma palavra do comando ("importar extrato", "classificar xml")
+      const pal = n.split(/\s+/).filter(Boolean);
+      const casa = c => { const ws = sem(c.t + ' ' + (c.sub || '') + ' ' + (c.extra || '')).split(/\s+/); return pal.every(p => ws.some(w => w.startsWith(p))); };
+      const ferr = comandos().filter(c => !n || casa(c) || sem(c.t).includes(n)).slice(0, n ? 6 : 12);
       const rec = n ? [] : outrasRecentes(), emp = n ? empresas(v, false) : [];
       cmds = [...rec, ...ferr, ...emp];
       let h = '', i = 0;

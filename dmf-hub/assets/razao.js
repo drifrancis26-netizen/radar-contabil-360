@@ -87,6 +87,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const c = S.d.conta, r = S.d.resumo;
     $('hCode').textContent = `Conta ${c.conta} · ${c.classificacao}`;
     $('hName').textContent = c.nome; $('hName').title = c.nome;
+    if (window.SVContexto) SVContexto.definir({ conta: `${S.conta} · ${c.nome}` });     // v3.0.75: conta em uso na trilha
     $('hPeriod').textContent = `Razão de ${c.inicio} a ${c.fim} · ${r.itens} lançamentos · importado de ${c.filename}`;
     $('nAnt').textContent = sld(r.saldo_anterior); $('nDeb').textContent = brl(r.total_debito); $('nCre').textContent = brl(r.total_credito);
     $('nFim').textContent = sld(r.saldo_final); $('nOpen').textContent = sld(r.diferenca_aberta);

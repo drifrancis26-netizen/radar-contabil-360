@@ -72,6 +72,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('bankAccount').innerHTML = '<option>—</option>'; hideResults(); disableSlots(true); notice(''); renderSetup();
   }
   async function loadCompany(cid) {
+    if (cid !== S.cid) S.ctMes = '';                 // v3.0.75: outra empresa = competência dela, não a da anterior
     Object.assign(S, { newCompany: false, cid, review: null, motor: null }); remember('cid', cid); hideResults();
     await refreshConfig();
     const banks = S.detail.banks || [];
@@ -125,8 +126,15 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       $('ctFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); };
       return;
     }
+    // v3.0.75: competência que veio no endereço (?mes=) ou que esta aba já usava nesta empresa
+    if (!S.ctMes && S.ctMesCid !== S.cid) {
+      S.ctMesCid = S.cid;
+      const u = new URLSearchParams(location.search).get('mes'), ctx = window.SVContexto ? SVContexto.ler() : {};
+      S.ctMes = /^\d{4}-\d{2}$/.test(u || '') ? u : /^\d{4}-\d{2}$/.test(ctx.competencia || '') ? ctx.competencia : '';
+    }
     let j; try { j = await api('/api/v18/company/' + enc(S.cid) + '/contas' + (S.ctMes ? '?mes=' + enc(S.ctMes) : '')); } catch (e) { box.hidden = true; return; }
     S.ctMes = j.mes; S.ct = { lista: j.contas, res: {} };
+    if (window.SVContexto && j.mes) SVContexto.definir({ competencia: j.mes });
     const meses = j.meses.length > 1 ? `<label class="picker small"><span>Mês</span><select id="ctMes">${j.meses.map(m => `<option value="${m}" ${m === j.mes ? 'selected' : ''}>${esc(monthName(m + '-01').replace(/^de /, ''))}</option>`).join('')}</select></label>` : `<span class="muted small">${esc(monthName((j.mes || '') + '-01').replace(/^de /, ''))}</span>`;
     box.innerHTML = `<header class="ct-head"><div><h2>Contas do mês</h2><p class="small muted" id="ctResumo">Conferindo ${j.contas.length} contas…</p></div>
         <div class="ct-tools">${meses}<label class="btn ghost small" title="Extratos e financeiros de várias contas e meses de uma vez, inclusive relatório do financeiro com várias contas">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
@@ -181,7 +189,11 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     await loadBank(id, r && r.ids ? { bank: r.ids.bank_upload_id, finance: r.ids.finance_source_id } : (r ? { bank: '', finance: '' } : undefined));
     const alvo = document.querySelector('.sources'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  function marcarContaAtual() { document.querySelectorAll('.ct-card').forEach(el => el.classList.toggle('cur', el.dataset.ct === S.bankId)); }
+  function marcarContaAtual() {
+    document.querySelectorAll('.ct-card').forEach(el => el.classList.toggle('cur', el.dataset.ct === S.bankId));
+    const c = ((S.ct && S.ct.lista) || []).find(x => x.bank_id === S.bankId);      // v3.0.75: conta em uso na trilha
+    if (window.SVContexto && c) SVContexto.definir({ conta: [c.nome, c.conta].filter(Boolean).join(' · ') });
+  }
 
   /* v1.9.4 — selo do banco: sigla curta nas cores do Saldovera (não reproduz a marca do banco).
      Reconhece pelo COMPE ou pelo nome; banco desconhecido usa as iniciais do nome cadastrado. */
