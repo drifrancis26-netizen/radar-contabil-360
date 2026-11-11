@@ -420,15 +420,15 @@
     const per = `${dataBr(b.inicio)} a ${dataBr(b.fim)}`;
     const topo = `<div class="ct-barra"><label>Balancete <select id="bdBal">${bd.balancetes.map(x => `<option value="${esc(x.id)}"${x.id === b.id ? ' selected' : ''}>${dataBr(x.inicio)} a ${dataBr(x.fim)}${x.nome ? ' · ' + esc(x.nome.slice(0, 40)) : ''}</option>`).join('')}</select></label>
         <div class="seg bd-seg" role="group" aria-label="Visão"><button type="button" data-bdv="grupos" aria-pressed="${visao === 'grupos'}">Grupos gerenciais</button><button type="button" data-bdv="plano" aria-pressed="${visao === 'plano'}">Plano de contas</button><button type="button" data-bdv="imob" aria-pressed="${visao === 'imob'}">Imobilizado</button></div>
-        <label class="ck"><input type="checkbox" id="bdCc"${cc ? ' checked' : ''}> Por centro de custo</label>
+        ${bd.usa_saldovera ? `<label class="ck"><input type="checkbox" id="bdCc"${cc ? ' checked' : ''}> Por centro de custo</label>` : ''}
         <input type="search" id="bdBusca" placeholder="Buscar conta ou grupo" value="${esc(S.bdBusca || '')}"><span class="esp"></span>
         <span class="ct-selo ${bd.fecha ? 'ok' : 'bad'}">${bd.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'}</span>
-        <button type="button" class="btn ghost small" id="bdCsv">Baixar CSV</button><button type="button" class="btn link" id="bdPrevia">Prévia do Saldovera</button></div>
+        <button type="button" class="btn ghost small" id="bdCsv">Baixar CSV</button>${bd.usa_saldovera ? '<button type="button" class="btn link" id="bdPrevia">Prévia do Saldovera</button>' : ''}</div>
       <div class="bd-kpis"><div><small>Período (Domínio)</small><b>${per}</b></div><div><small>Débitos</small><b class="num">${money(D(bd.debitos))}</b></div><div><small>Créditos</small><b class="num">${money(D(bd.creditos))}</b></div>
         ${bd.usa_saldovera ? `<div title="Quanto do movimento das contas analíticas o Saldovera já explica com lançamentos próprios (provisões, conciliação, folha)"><small>Explicado pelo Saldovera</small><b class="num">${pct}%</b><span class="bd-meter"><i style="width:${pct}%"></i></span></div>`
           : (() => { const cm = an.filter(l => D(l.debito) || D(l.credito)), cr = cm.filter(l => l.razao).length, p2 = cm.length ? Math.round(cr / cm.length * 100) : 0;
               return `<div title="Contas com movimento no período que têm o Razão da Domínio importado"><small>Contas com Razão</small><b class="num">${cr} de ${cm.length}</b><span class="bd-meter"><i style="width:${p2}%"></i></span></div>`; })()}</div>
-      <label class="ck small bd-fonte"><input type="checkbox" id="bdFonte"${bd.usa_saldovera ? ' checked' : ''}> Usar também o que o Saldovera classificou (provisões do MV/XML, conciliação, folha)${bd.fonte_auto ? ' <span class="muted">· automático: desligado quando há Razão importado</span>' : ''}</label>
+      <label class="ck small bd-fonte"${bd.usa_saldovera ? '' : ' hidden'}><input type="checkbox" id="bdFonte"${bd.usa_saldovera ? ' checked' : ''}> Usar também o que o Saldovera classificou (provisões do MV/XML, conciliação, folha)${bd.fonte_auto ? ' <span class="muted">· automático: desligado quando há Razão importado</span>' : ''}</label>
       ${natBarra(bd)}
       <div class="ct-avisos">${bd.avisos.map(a => `<p>${esc(a)}</p>`).join('')}${bd.razao_contas ? '' : '<p>Importe o <b>Razão</b> da Domínio do mesmo período (tela Razão) para ver, ao clicar numa conta, os lançamentos que formam o saldo.</p>'}</div>`;
     return topo + (visao === 'plano' ? bdPlano(bd, q, cc) : visao === 'imob' ? bdImob(bd, q) : bdGrupos(bd, q, cc));
@@ -600,7 +600,7 @@
     $('bdBal').onchange = e => { S.bdBal = e.target.value; S.bdAbertos = null; desenhar(); };
     root.querySelectorAll('[data-bdv]').forEach(b => b.onclick = () => { S.bdVisao = b.dataset.bdv; desenhar(); });
     if ($('bdFonte')) $('bdFonte').onchange = async e => { try { await api(A() + '/natureza', { method: 'POST', json: { saldovera: e.target.checked } }); S.bd = null; desenhar(); } catch (err) { toast(err.message, true); } };
-    $('bdCc').onchange = e => { S.bdCc = e.target.checked; desenhar(); };
+    if ($('bdCc')) $('bdCc').onchange = e => { S.bdCc = e.target.checked; desenhar(); };
     let tb; $('bdBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(() => { S.bdBusca = e.target.value; desenhar().then(() => { const b = $('bdBusca'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }); }, 250); };
     $('bdCsv').onclick = () => { const cs = bd.centros; baixar(`balancete_${bd.balancete.fim}.csv`, [['Classificação', 'Código', 'Conta', 'Analítica', 'Saldo anterior', 'Débitos', 'Créditos', 'Saldo atual', 'Explicado pelo Saldovera', ...cs],
       ...bd.linhas.map(l => [l.classe, l.conta, l.nome, l.analitica ? 'S' : 'N', ...['anterior', 'debito', 'credito', 'atual', 'explicado'].map(k => l[k].replace('.', ',')), ...cs.map(c => ((l.cc || {})[c] || '').replace('.', ','))])]); };
@@ -756,6 +756,11 @@
     document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
     try {
       main.className = 'ct-main t-' + S.tab;
+      if (S.dom && S.tab !== 'balancete') {          // v3.0.105: base só Balancete + Razão da Domínio
+        main.innerHTML = S.dom.render(S.tab); S.dom.liga(S.tab, main, desenhar);
+        main.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => ir(b.dataset.ir));
+        return;
+      }
       main.innerHTML = S.tab === 'explorar' ? explorar() : S.tab === 'balancete' ? await balancete() : S.tab === 'fontes' ? await fontes() : S.tab === 'orcamento' ? await orcamentoTab() : painel();
     } catch (e) { main.innerHTML = `<div class="ct-vazio"><h2>Não foi possível montar esta visão</h2><p>${esc(e.message)}</p><button type="button" class="btn ghost" id="denovo">Tentar de novo</button></div>`; $('denovo').onclick = desenhar; return; }
     if (S.tab === 'explorar' && $('pvFonte')) ligaExplorar(main);
@@ -772,9 +777,29 @@
       if (f === 'financeiro' || f === 'extratos') rs = rs.filter(r => r[IX.valor] < 0);
       detalhe(rot(dim, k), `${t} · ${nomeMes(S.mes)}`, f, rs); }; li.onclick = abre; li.onkeydown = e => { if (e.key === 'Enter') abre(); }; });
   }
+  /* v3.0.105: com Razão/Balancete da Domínio importado (e sem pedir a visão antiga), a Controladoria inteira usa só essa base */
+  async function modoDominio() {
+    if (!window.CTDom) return false;
+    const dom = window.CTDom({ api, A, esc, money, curto, nomeMes, dataBr, baixar, toast, $, cid: () => S.cid });
+    let b; try { b = await dom.carregar(); } catch (_) { return false; }
+    if (!b.ativo) { S.dom = null; return false; }
+    S.dom = dom; S.F = {}; S.meses = b.meses;
+    $('tabs').innerHTML = dom.TABS.map(([k, t]) => `<button type="button" data-tab="${k}">${t}</button>`).join('');
+    document.querySelectorAll('#tabs button').forEach(bt => bt.onclick = () => ir(bt.dataset.tab));
+    const opts = b.meses.map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
+    $('pDe').innerHTML = opts; $('pAte').innerHTML = opts; $('pDe').value = dom.D.de; $('pAte').value = dom.D.ate; $('periodo').hidden = !b.meses.length;
+    balDoPeriodo();
+    if (!dom.TABS.some(t => t[0] === S.tab)) S.tab = 'painel';
+    return true;
+  }
+  function balDoPeriodo() { const bm = S.dom.D.base.balancetes[S.dom.D.ate]; const id = bm ? bm.id : ''; if (id !== (S.bdBal || '')) { S.bdBal = id; S.bd = null; } }
   async function iniciar() {
     try {
       S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+      if (await modoDominio()) {
+        const h = location.hash.slice(1); if (S.dom.TABS.some(t => t[0] === h)) S.tab = h;
+        await desenhar(); return;
+      }
       await periodoInicial(); await carregar();
       fetch('/api/v330/hospital/ativo?c=' + enc(S.cid), { credentials: 'same-origin' }).then(r => r.json()).then(h => { if (h && h.ativo) { const l = $('hospLink'); l.querySelector('a').href = '/hospital?c=' + enc(S.cid); l.hidden = false; } }).catch(() => {});
       try { S.visoes = (await api(A() + '/visoes')).visoes; } catch (_) {}
@@ -783,8 +808,10 @@
     } catch (e) { $('main').innerHTML = `<div class="ct-vazio"><h2>Não foi possível abrir a controladoria</h2><p>${esc(e.message)}</p></div>`; }
   }
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => ir(b.dataset.tab));
-  $('btnAtualizar').onclick = async () => { await periodoInicial(); await carregar(); desenhar(); toast('Dados atualizados'); };
-  const mudaPeriodo = async () => { if ($('pDe').value > $('pAte').value) $('pAte').value = $('pDe').value; await carregar(); desenhar(); };
+  $('btnAtualizar').onclick = async () => { if (S.dom) { S.bd = null; await modoDominio(); desenhar(); toast('Dados atualizados'); return; } await periodoInicial(); await carregar(); desenhar(); toast('Dados atualizados'); };
+  const mudaPeriodo = async () => { if ($('pDe').value > $('pAte').value) $('pAte').value = $('pDe').value;
+    if (S.dom) { S.dom.D.de = $('pDe').value; S.dom.D.ate = $('pAte').value; balDoPeriodo(); desenhar(); return; }
+    await carregar(); desenhar(); };
   $('pDe').onchange = mudaPeriodo; $('pAte').onchange = mudaPeriodo;
   document.addEventListener('click', e => { const p = $('pop'); if (!p.hidden && !p.contains(e.target) && !e.target.closest('[data-filtro]')) p.hidden = true; });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') $('pop').hidden = true; });
