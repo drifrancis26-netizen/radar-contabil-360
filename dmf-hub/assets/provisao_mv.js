@@ -576,6 +576,14 @@
     $('mvIni').value = m + '-01'; $('mvFim').value = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
     $('mvRep').checked = false; $('mvDlgE').hidden = true;
     api(A()).then(l => { if (l.cc) $('mvCc').value = l.cc; $('mvSemCc').value = l.sem_cc || ''; }).catch(() => {});
+    // v3.0.98: conta nova cujo código a Domínio deu a outra conta → o lançamento cairia na conta errada
+    $('mvConf').hidden = true;
+    if (window.SVContasNovas && SVContasNovas.conflitos) SVContasNovas.conflitos().then(n => {
+      if (!n) return;
+      $('mvConf').innerHTML = `${n} conta(s) nova(s) do Saldovera têm código ou classificação que a Domínio usa para outra conta: os lançamentos cairiam na conta errada. Corrija antes em <button type="button" class="lnk" id="mvConfAbre">Contas novas</button>.`;
+      $('mvConf').hidden = false;
+      $('mvConfAbre').onclick = () => { $('mvDlg').close(); SVContasNovas.abrir({}); };
+    });
     $('mvDlg').showModal();
   });
   $('mvDlgF').addEventListener('submit', async ev => {
