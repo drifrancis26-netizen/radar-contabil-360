@@ -709,6 +709,8 @@ from provisao_xml_v356 import router as _prov_xml_router   # v3.0.56: provisão 
 app.include_router(_prov_xml_router)
 from contas_novas_v358 import router as _contas_novas_router   # v3.0.58: contas novas → TXT do plano na Domínio
 app.include_router(_contas_novas_router)
+from centro_custo_conc_v3104 import router as _ccc_router   # v3.0.104: centro de custo nos lançamentos da conciliação
+app.include_router(_ccc_router)
 from realinhar_contas_v3098 import router as _realinhar_router   # v3.0.98: contas novas × plano reimportado da Domínio
 app.include_router(_realinhar_router)
 from controladoria_natureza_v3099 import router as _natureza_router   # v3.0.99: CAPEX × OPEX e composição pelo Razão

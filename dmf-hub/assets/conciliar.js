@@ -42,7 +42,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const body = await r.json().catch(() => ({ detail: 'Resposta inválida do servidor' }));
     if (r.status === 403 && /sess/i.test(String(body.detail))) await bootstrap();
     if (!r.ok) { const d = body.detail; const e = new Error(typeof d === 'string' ? d : (d && d.mensagem) || 'Não foi possível concluir a operação'); e.status = r.status;
-      if (d && typeof d === 'object') { e.codigo = d.codigo; e.pode_ensinar = !!d.pode_ensinar; e.titulo = d.titulo; e.detectado = d.detectado; } throw e; }
+      if (d && typeof d === 'object') { e.detail = d; e.codigo = d.codigo; e.pode_ensinar = !!d.pode_ensinar; e.titulo = d.titulo; e.detectado = d.detectado; } throw e; }
     return body;
   }
   let toastTimer;
@@ -1335,6 +1335,7 @@ ${DARF_ATIVO ? `
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
       ${doSped ? `<div class="hint-bar"><span>${esc(doSped)}</span></div>` : ''}
       ${compTxt ? `<div class="hint-bar${comp.faltam_extratos.length ? ' warn' : ''}"><span>${esc(compTxt)}</span></div>` : ''}
+      ${S.motor && S.motor.centro_custo && S.motor.centro_custo.pendentes ? `<div class="hint-bar warn"><span>${plur(S.motor.centro_custo.pendentes, 'lançamento aprovado em conta de resultado está', 'lançamentos aprovados em conta de resultado estão')} sem centro de custo. O arquivo da Domínio só sai com o centro de custo de cada um (mesmo leiaute das provisões e da folha).</span><button type="button" class="btn primary small" id="ccAprov">Informar centro de custo</button></div>` : ''}
       ${temMv || doProv ? `<div class="hint-bar"><span>${esc(doProv || 'Financeiro do MV com favorecido em cada pagamento.')} Veja o que foi pago e o que fica em aberto em Fornecedores.</span><button type="button" class="btn ghost small" id="fornPago">Pago × em aberto</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
@@ -1638,6 +1639,7 @@ ${DARF_ATIVO ? `
     p.querySelectorAll('[data-split]').forEach(b => b.onclick = () => openSplit(+b.dataset.split));
     p.querySelectorAll('[data-export]').forEach(b => b.onclick = () => download(b.dataset.export, b));
     const fpb = p.querySelector('#fornPago'); if (fpb) fpb.onclick = () => abrirPagoAberto();
+    const ccb = p.querySelector('#ccAprov'); if (ccb) ccb.onclick = () => ccAprovados();
     const cr = $('clientReply'); if (cr) cr.onchange = async () => {
       const file = cr.files[0]; cr.value = ''; if (!file) return;
       try {
@@ -1688,7 +1690,66 @@ ${DARF_ATIVO ? `
     if (foco && $('bulkAcc')) $('bulkAcc').focus();
   }
   async function decide(action, items) {
-    for (let i = 0; i < items.length; i += 5000) await api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action, items: items.slice(i, i + 5000) } });
+    for (let i = 0; i < items.length; i += 5000) {
+      let lote = items.slice(i, i + 5000);
+      const envia = () => api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action, items: lote } });
+      try { await envia(); }
+      catch (e) {
+        // v3.0.104: conta de resultado pede centro de custo (empresas que usam CC, como nas provisões e na folha)
+        if (e.codigo !== 'CENTRO_CUSTO' || action !== 'APROVAR') throw e;
+        const ccs = await ccDialog(e.detail.faltam, e.detail.centros, 'Aprovar');
+        if (!ccs) throw new Error('Aprovação cancelada: as contas de resultado precisam do centro de custo.');
+        lote = lote.map(it => ccs[it.bank_row] ? { ...it, ccs: { ...(it.ccs || {}), ...ccs[it.bank_row] } } : it);
+        await envia();
+      }
+    }
+  }
+  /* v3.0.104: centro de custo por lançamento (conta de resultado). faltam: [{bank_row, linha, conta, nome, valor, data, historico, sugestao}] */
+  function ccDialog(faltam, centros, rotulo) {
+    return new Promise(resolve => {
+      let d = $('ccDialog');
+      if (!d) { d = document.createElement('dialog'); d.id = 'ccDialog'; d.className = 'dialog wide cc-dlg'; d.setAttribute('aria-labelledby', 'ccTitle'); document.body.appendChild(d); }
+      const lista = `<datalist id="ccList">${(centros || []).map(c => `<option value="${esc(c.code)}">${esc(c.code)} ${esc(c.nome || '')}</option>`).join('')}</datalist>`;
+      const nomeCc = c => { const x = (centros || []).find(k => k.code === String(c).trim()); return x ? x.nome : ''; };
+      d.innerHTML = `<form method="dialog"><h2 id="ccTitle">Centro de custo dos lançamentos</h2>
+        <p class="small muted">${plur(faltam.length, 'lançamento usa', 'lançamentos usam')} conta de resultado. Informe o centro de custo, como nas provisões e na folha. Ao preencher um, os outros da mesma conta ainda vazios recebem o mesmo.</p>
+        <div class="cc-todos"><label>Mesmo centro para todos os vazios <input id="ccTodos" list="ccList" inputmode="numeric" maxlength="9" autocomplete="off" placeholder="código"></label><button type="button" class="btn ghost small" id="ccAplica">Aplicar</button></div>
+        <div class="cc-scroll"><table class="cc-t"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th><th class="v">Valor</th><th>Centro de custo</th></tr></thead><tbody>
+        ${faltam.map((f, i) => `<tr><td>${esc(String(f.data || '').split('-').reverse().join('/'))}</td><td><b class="num">${esc(f.conta)}</b> <small>${esc(f.nome || '')}</small></td><td class="small">${esc(String(f.historico || '').slice(0, 90))}</td><td class="v num">${money(f.valor)}</td>
+          <td><input class="cc-in" data-i="${i}" data-conta="${esc(f.conta)}" list="ccList" inputmode="numeric" maxlength="9" autocomplete="off" value="${esc(f.sugestao || '')}" aria-label="Centro de custo do lançamento de ${esc(f.data)}"><small class="cc-nome">${esc(nomeCc(f.sugestao || ''))}</small></td></tr>`).join('')}
+        </tbody></table></div>${lista}
+        <p class="err small" id="ccErr" hidden></p>
+        <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary" id="ccOk">${esc(rotulo)} com os centros de custo</button></div></form>`;
+      const ins = [...d.querySelectorAll('.cc-in')];
+      const mostra = inp => { inp.nextElementSibling.textContent = nomeCc(inp.value); };
+      ins.forEach(inp => inp.addEventListener('change', () => { const v = inp.value.trim(); mostra(inp);
+        if (v) ins.forEach(o => { if (o !== inp && !o.value.trim() && o.dataset.conta === inp.dataset.conta) { o.value = v; mostra(o); } }); }));
+      d.querySelector('#ccAplica').onclick = () => { const v = $('ccTodos').value.trim(); if (!v) return; ins.forEach(o => { if (!o.value.trim()) { o.value = v; mostra(o); } }); };
+      let ok = false;
+      d.querySelector('#ccOk').onclick = ev => {
+        const vazio = ins.find(o => !/^\d{1,9}$/.test(o.value.trim()));
+        if (vazio) { ev.preventDefault(); $('ccErr').hidden = false; $('ccErr').textContent = 'Preencha o código numérico do centro de custo em todos os lançamentos.'; vazio.focus(); return; }
+        ok = true;
+      };
+      d.onclose = () => {
+        if (!ok || d.returnValue === 'cancel') { resolve(null); return; }
+        const out = {};
+        faltam.forEach((f, i) => { (out[f.bank_row] = out[f.bank_row] || {})[f.linha] = ins[i].value.trim(); });
+        resolve(out);
+      };
+      d.showModal(); (ins.find(o => !o.value) || ins[0] || d).focus();
+    });
+  }
+  async function ccAprovados() {
+    try {
+      const r = await api(M() + '/centros-custo?' + S.q);
+      if (!r.pendentes.length) { toast('Todos os lançamentos aprovados já têm centro de custo.'); return; }
+      const faltam = r.pendentes.map(p => ({ ...p, sugestao: r.sugestao[p.conta] || '' }));
+      const ccs = await ccDialog(faltam, r.centros, 'Salvar');
+      if (!ccs) return;
+      await api(M() + '/centro-custo', { method: 'POST', json: { bank_upload_id: r.bank_upload_id, itens: Object.entries(ccs).map(([row, m]) => ({ bank_row: +row, ccs: m })) } });
+      toast(`Centro de custo gravado em ${plur(faltam.length, 'lançamento', 'lançamentos')}.`); await autoRun(true, true);
+    } catch (e) { toast(e.message, true); }
   }
   async function approve(items, quiet) {
     try {
@@ -1854,12 +1915,13 @@ ${DARF_ATIVO ? `
       if (!r.ok) {
         const b = await r.json().catch(() => ({})); const msg = typeof b.detail === 'string' ? b.detail : 'Não foi possível gerar o arquivo';
         if (/código da empresa/i.test(msg)) { S.setupOpen = true; renderSetup(); const st = document.querySelector('[data-step=empresa]'); if (st) st.scrollIntoView({ behavior: 'smooth' }); const i = $('eCode'); if (i) i.focus(); }
+        if (/sem centro de custo/i.test(msg)) { toast(msg, true); ccAprovados(); return; }
         toast(msg, true); return;
       }
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para a Domínio ficou fora', 'lançamentos que já tinham ido para a Domínio ficaram fora') + ' (sem duplicar).' : ''}`);
+      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : r.headers.get('x-dmf-leiaute') === 'lote_cc' ? `Arquivo da Domínio gerado no leiaute de lote com centro de custo (o mesmo das provisões e da folha): ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}.` : `Arquivo da Domínio gerado: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para a Domínio ficou fora', 'lançamentos que já tinham ido para a Domínio ficaram fora') + ' (sem duplicar).' : ''}`);
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {

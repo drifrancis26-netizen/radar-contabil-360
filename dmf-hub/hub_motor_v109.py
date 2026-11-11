@@ -865,7 +865,13 @@ def _fechamento_do_arquivo(db, cid, bmeta, fid, sugs, info, codigo):
 def lancamentos(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = ''):
     _local(req, False); cid = only(company_id); ensure_plan(cid)
     with _db() as db:
-        out, _ = _compute(db, cid, bank_upload_id, finance_source_id)
+        out, plan = _compute(db, cid, bank_upload_id, finance_source_id)
+        try:      # v3.0.104: centro de custo nas contas de resultado (empresas que usam)
+            import centro_custo_conc_v3104 as _CCC
+            if _CCC.modo(db, cid):
+                out['centro_custo'] = {'ativo': True, 'pendentes': len(_CCC.pendentes_de_cc(out['items'], plan))}
+        except Exception:
+            pass
     return out
 
 
@@ -890,6 +896,11 @@ async def decision(company_id: str, req: Request):
             out, plan = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
             by_row = {s['bank_row']: s for s in out['items']}
             bid = out['bank_upload_id']; now = _now(); n = 0
+            # v3.0.104: empresa com centro de custo nas contas de resultado: a aprovação pede o CC (nada é gravado sem ele)
+            import centro_custo_conc_v3104 as _CCC
+            _usa_cc = action == 'APROVAR' and _CCC.modo(db, cid)
+            _sug_cc = _CCC.ultimo_cc_por_conta(db, cid) if _usa_cc else {}
+            _faltam, _grava = [], []
             for it in items:
                 row = it.get('bank_row')
                 s = by_row.get(row)
@@ -911,9 +922,25 @@ async def decision(company_id: str, req: Request):
                         contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
                         deb, cred = (out['bank_code'], contra) if c > 0 else (contra, out['bank_code'])
                         lines = [{'debit': deb, 'credit': cred, 'value': str(abs(c)), 'history': hist}]
+                    if _usa_cc:
+                        if partes:
+                            for k, p in enumerate(partes):
+                                if isinstance(p, dict) and p.get('cc') and k < len(lines):
+                                    _CCC.aplicar([lines[k]], {'*': p['cc']}, plan)
+                        _CCC.aplicar(lines, it.get('ccs') or ({'*': it['cc']} if it.get('cc') else {}), plan)
+                        for k in _CCC.faltam(lines, plan):
+                            ct = _CCC.conta_resultado(lines[k], plan)
+                            _faltam.append({'bank_row': row, 'linha': k, 'conta': ct, 'nome': plan.get(str(ct), {}).get('description', ''),
+                                            'valor': lines[k]['value'], 'data': s['date'], 'historico': lines[k]['history'][:160],
+                                            'sugestao': _sug_cc.get(str(ct), '')})
                     status = 'APROVADO'
                 else:
                     lines = []; status = 'REJEITADO' if action == 'REJEITAR' else 'PENDENTE'
+                _grava.append((row, status, lines))
+            if _faltam:
+                raise HTTPException(409, {'codigo': 'CENTRO_CUSTO', 'faltam': _faltam[:500], 'centros': _CCC.centros(db, cid),
+                                          'mensagem': f'Informe o centro de custo: {plur(len(_faltam), "lançamento usa", "lançamentos usam")} conta de resultado.'})
+            for row, status, lines in _grava:
                 db.execute('''INSERT INTO motor_decisions_v109 VALUES (?,?,?,?,?,?,?) ON CONFLICT(company_id,bank_upload_id,bank_row)
                     DO UPDATE SET status=excluded.status,lines_json=excluded.lines_json,rationale=excluded.rationale,reviewed_at=excluded.reviewed_at''',
                            (cid, bid, row, status, json.dumps(lines), rationale, now))
@@ -1134,6 +1161,28 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
                             _fmt_valor(ln['value'], 'virgula'), seguro(ln['history']), s['layer'], s['confidence'], seguro(s['description'])])
         return Response('﻿' + buf.getvalue(), media_type='text/csv; charset=utf-8',
                         headers={'Content-Disposition': f'attachment; filename="{base}.csv"'})
+    # v3.0.104: empresa com centro de custo nas contas de resultado: mesmo leiaute das provisões e da folha (lote com CC)
+    import centro_custo_conc_v3104 as _CCC
+    with _db() as db:
+        _usa_cc = _CCC.modo(db, cid)
+    if formato == 'lote_cc' or (_usa_cc and formato == 'dominio'):
+        sem = _CCC.pendentes_de_cc(aprovados, plan)
+        if sem and _usa_cc:
+            raise HTTPException(409, f'{plur(len(sem), "lançamento aprovado está", "lançamentos aprovados estão")} em conta de resultado sem centro de custo '
+                                     f'(ex.: {_br(sem[0]["data"])} conta {sem[0]["conta"]} {sem[0]["nome"]}). Informe o centro de custo em "Centro de custo dos aprovados" e gere de novo.')
+        lancs = [{'date': s['date'], **ln} for s in aprovados for ln in s['lines']]
+        body = _CCC.arquivo_lote_cc(lancs)
+        with _db() as db:
+            _, quem = _chave_usuario(req)
+            agora = _now()
+            db.executemany('INSERT OR REPLACE INTO motor_exportados_v349 VALUES (?,?,?,?,?)',
+                           [(cid, _chave_exp(out, x), out['bank_upload_id'], str(x['date'])[:10], agora) for x in aprovados])
+            db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, out['bank_upload_id'], -1,
+                       'EXPORTADO_DOMINIO', json.dumps({'lancamentos': len(lancs), 'leiaute': '11758 lote com centro de custo', 'inicio': ini, 'fim': fim_}),
+                       'Arquivo da Domínio no leiaute de lote com centro de custo', agora, quem))
+        return Response(body, media_type='text/plain; charset=windows-1252',
+                        headers={'Content-Disposition': f'attachment; filename="{base}_LOTE_CC.txt"', 'X-DMF-Lancamentos': str(len(lancs)),
+                                 'X-DMF-Ja-Exportados': str(0 if repetir else len(ja)), 'X-DMF-Periodo': f'{ini}|{fim_}', 'X-DMF-Leiaute': 'lote_cc'})
     # Leiaute de largura fixa 01/02/03 (regras técnicas do escritório) — export_dominio_txt
     from export_dominio_txt import gerar
     with _db() as db:
