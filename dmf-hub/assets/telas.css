@@ -18,13 +18,13 @@ h1.sv-tl,.topline h1.tl.sv-tl,.topbar .topbar-title.sv-tl{font:600 24px/1.15 var
 @media (max-width:760px){.sv-tl-ic{width:32px;height:32px;border-radius:10px}.sv-tl-ic svg{width:17px;height:17px}h1.sv-tl{font-size:20px!important}}
 
 /* 2. cartão principal com a assinatura da marca */
-.ct-hero,.rz-empty,.pv-vazio,.ecd-vazio,.ct-vazio,.cal-mes,.ag-card:first-of-type,.s-box:first-of-type,.ap-box:first-of-type,.fx-box:first-of-type{position:relative;overflow:hidden}
-.ct-hero::before,.rz-empty::before,.pv-vazio::before,.ecd-vazio::before,.ct-vazio::before,.cal-mes::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--brand),var(--accent));pointer-events:none}
+.ct-hero,.rz-empty,.pv-vazio,.ecd-vazio,.ct-vazio,.ap-vazio,.cal-mes,.ag-card:first-of-type,.s-box:first-of-type,.ap-box:first-of-type,.fx-box:first-of-type{position:relative;overflow:hidden}
+.ct-hero::before,.rz-empty::before,.pv-vazio::before,.ecd-vazio::before,.ct-vazio::before,.ap-vazio::before,.cal-mes::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,var(--brand),var(--accent));pointer-events:none}
 .ct-hero,.ct-kpi,.ct-card,.ct-lista,.ct-ano,.cal-mes,.cal-obr,.ecd-card,.ecd-id,.ag-card,.s-box,.ap-box,.fx-box,.panel,.bd-g,.ct-lado,.side-col{border-radius:16px}
 
 /* 3. estado vazio = cartão de boas-vindas */
-.rz-empty,.pv-vazio,.ecd-vazio,.ct-vazio{max-width:980px;margin:12px auto 28px;padding:44px 48px 40px 128px!important;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow-2)}
-.rz-empty::after,.pv-vazio::after,.ecd-vazio::after,.ct-vazio::after{content:"";position:absolute;left:44px;top:46px;width:56px;height:56px;border-radius:16px;
+.rz-empty,.pv-vazio,.ecd-vazio,.ct-vazio,.ap-vazio:not([hidden]){max-width:980px;margin:12px auto 28px;padding:44px 48px 40px 128px!important;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow-2)}
+.rz-empty::after,.pv-vazio::after,.ecd-vazio::after,.ct-vazio::after,.ap-vazio::after{content:"";position:absolute;left:44px;top:46px;width:56px;height:56px;border-radius:16px;
   background:var(--brand) url(/assets/brand/saldovera-simbolo-branco.svg) center/30px no-repeat;box-shadow:inset 0 -4px 0 var(--accent)}
 .rz-empty h2,.pv-vazio h2,.ecd-vazio h2,.ct-vazio h2{margin-top:0;font:500 clamp(26px,2.4vw,34px)/1.15 var(--display)!important;letter-spacing:-.02em;text-wrap:balance}
 .rz-empty>p,.pv-vazio>p{max-width:62ch}
@@ -46,3 +46,6 @@ a.ct-kpi:hover,button.ct-kpi:hover{transform:translateY(-1px);box-shadow:var(--s
 .fx-ed-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .fx-kpis{gap:14px;border:0!important}
 .fx-kpis>*{padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-1)}
+
+/* Apuração: o aviso sem período vira o cartão de boas-vindas, com borda contínua */
+.ap-vazio:not([hidden]){border-style:solid;font-size:16px;line-height:1.55;color:var(--ink-2);min-height:150px;display:flex;align-items:center}

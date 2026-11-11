@@ -92,3 +92,14 @@ def test_v3084_provisoes_e_radar():
     pc = (A / 'provisao.css').read_text(encoding='utf-8')
     assert '#mvKpis:not([hidden])' in pc and '#mvKpis .pv-prox' in pc
     assert '.al-top{flex-direction:column-reverse' in (A / 'radar.css').read_text(encoding='utf-8')
+
+
+def test_v3086_pular_conteudo_nao_reusa_id_das_telas():
+    """O atalho 'Pular para o conteúdo' não pode dar ao <main> um id que alguma tela já usa (a Apuração usa #conteudo)."""
+    import re
+    js = (A / 'nav.js').read_text(encoding='utf-8')
+    novo = re.search(r"if \(!m\.id\) m\.id = '([^']+)'", js).group(1)
+    for f in RAIZ.glob('*.html'):
+        assert f'id="{novo}"' not in f.read_text(encoding='utf-8'), f.name
+    for f in A.glob('*.js'):
+        assert f"$('{novo}')" not in f.read_text(encoding='utf-8') and f"getElementById('{novo}')" not in f.read_text(encoding='utf-8'), f.name

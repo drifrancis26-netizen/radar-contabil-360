@@ -309,7 +309,7 @@ main:focus{outline:none}
 /* ============ v3.0.80 — menu lateral (telas ≥ 900 px) ============ */
 .sv-lado{display:none}
 @media (min-width:900px){
-  :root{--lado:232px}
+  :root{--lado:248px}
   :root.sv-trilho{--lado:68px}
   .sv-lateral body{padding-left:var(--lado)}
   .sv-lateral .sv-lado{position:fixed;left:0;top:0;bottom:0;z-index:45;width:var(--lado);display:flex;flex-direction:column;background:var(--night);color:var(--night-ink);

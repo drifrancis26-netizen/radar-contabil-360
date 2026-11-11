@@ -165,7 +165,8 @@
   const quandoPronto = f => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', f) : f();
   quandoPronto(function pular() {
     const m = document.querySelector('main'); if (!m) return;
-    if (!m.id) m.id = 'conteudo';
+    // v3.0.86: id próprio — 'conteudo' já existia na Apuração (#conteudo) e escondia a tela inteira
+    if (!m.id) m.id = 'svPrincipal';
     if (!m.hasAttribute('tabindex')) m.setAttribute('tabindex', '-1');
     const a = document.createElement('a'); a.className = 'sv-skip'; a.href = '#' + m.id; a.textContent = 'Pular para o conteúdo';
     a.onclick = e => { e.preventDefault(); m.focus(); m.scrollIntoView({ block: 'start' }); };
