@@ -84,3 +84,11 @@ def test_v3083_razao_e_controladoria():
     cj = (A / 'controladoria.js').read_text(encoding='utf-8')
     assert 'function leitura(m, ant)' in cj and '${leitura(m, ant)}' in cj
     assert '.lh-nums .open' in (A / 'razao.css').read_text(encoding='utf-8')
+
+
+def test_v3084_provisoes_e_radar():
+    pj = (A / 'provisao_mv.js').read_text(encoding='utf-8')
+    assert 'pv-prox' in pj and 'data-pxs' in pj and "$('mvGerar').click()" in pj
+    pc = (A / 'provisao.css').read_text(encoding='utf-8')
+    assert '#mvKpis:not([hidden])' in pc and '#mvKpis .pv-prox' in pc
+    assert '.al-top{flex-direction:column-reverse' in (A / 'radar.css').read_text(encoding='utf-8')

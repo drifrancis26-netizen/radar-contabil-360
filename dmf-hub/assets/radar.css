@@ -307,3 +307,14 @@ body.present .aviso-cmp{display:none}
 .dre-leg i:first-child{margin-left:0}
 .dre-leg i.pos{background:color-mix(in srgb,var(--pos) 30%,transparent)}.dre-leg i.neg{background:color-mix(in srgb,var(--neg) 30%,transparent)}
 .dre-leg i.neu{background:color-mix(in srgb,var(--brand) 30%,transparent)}
+
+/* v3.0.84 — Radar no desenho comum: indicadores com rótulo em versalete e destaque ao passar o mouse,
+   pontos de revisão com o selo acima do título (sem quebrar em duas linhas) e a faixa "pontos para revisar" como cartão principal */
+.kpis .kpi .kpi-label{font:600 11px/1.2 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.kpis .kpi .kpi-value{font-size:clamp(26px,2.2vw,32px)}
+.kpis .kpi:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.al{gap:8px;padding:14px 16px;border-radius:14px;transition:border-color .12s,box-shadow .15s,transform .12s}
+.al:hover{border-color:var(--brand-line);box-shadow:var(--shadow-2);transform:translateY(-1px)}
+.al-top{flex-direction:column-reverse;align-items:flex-start;gap:8px;font-size:15px}
+.al-kind{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 10px;font-weight:600}
+.al.urg .al-kind{color:var(--on-neg);background:var(--neg)}
