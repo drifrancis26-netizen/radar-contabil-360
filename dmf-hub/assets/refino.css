@@ -116,8 +116,11 @@ html{scrollbar-color:var(--line-strong) transparent}
 /* ---------- Entrar: painel da marca à esquerda em telas largas (decorativo; o formulário continua igual) ---------- */
 @media (min-width:1024px){
   body.sv-entrar{display:grid;grid-template-columns:minmax(420px,46%) 1fr;place-items:center;padding:0;margin:0}
-  body.sv-entrar::before{content:"";align-self:stretch;justify-self:stretch;min-height:100vh;
-    background:#0A3440 url(/assets/brand/saldovera-painel.svg) left center/cover no-repeat}
+  /* v3.0.88: degradê cobre o painel; logo e frase entram inteiras ('contain'), em qualquer proporção de janela */
+  body.sv-entrar::before{content:"";align-self:stretch;justify-self:stretch;min-height:100vh;box-sizing:border-box;
+    padding:clamp(16px,4vh,48px) clamp(12px,2vw,32px);
+    background:url(/assets/brand/saldovera-painel.svg) left center/contain no-repeat,linear-gradient(135deg,#0F4C5C,#0A3440);
+    background-origin:content-box,border-box}
   body.sv-entrar .ent-marca{display:none}
   body.sv-entrar .ent-card{box-shadow:var(--shadow-2)}
 }

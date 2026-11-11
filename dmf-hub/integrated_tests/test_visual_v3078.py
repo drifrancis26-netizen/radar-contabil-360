@@ -124,3 +124,12 @@ def test_v3087_toda_tela_tem_area_principal():
         if f.name in ('index.html', 'index_fiscal_legacy.html') or 'nav.js' not in (h := f.read_text(encoding='utf-8')):
             continue
         assert '<main' in h or 'role="main"' in h, f.name
+
+
+def test_v3088_entrar_painel_nao_corta_a_logo():
+    """Janela larga e baixa cortava a logo no topo do painel (imagem com 'cover'). Agora: degradê no CSS e desenho com 'contain'."""
+    css = (A / 'refino.css').read_text(encoding='utf-8')
+    regra = css[css.index('body.sv-entrar::before'):]; regra = regra[:regra.index('}')]
+    assert 'saldovera-painel.svg) left center/contain' in regra and 'linear-gradient' in regra and '/cover' not in regra
+    svg = (A / 'brand' / 'saldovera-painel.svg').read_text(encoding='utf-8')
+    assert 'meet' in svg and '<rect' not in svg

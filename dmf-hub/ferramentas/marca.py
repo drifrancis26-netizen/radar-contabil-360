@@ -82,9 +82,9 @@ def painel():
     f2, _ = texto('SourceSerif4-Display-Medium.woff', 'que confere.', 64, 648, 76, -1.2)
     l1, _ = texto('Inter-Regular.woff', 'Conciliação, fechamento e auditoria com evidência,', 66, 722, 19, 0)
     l2, _ = texto('Inter-Regular.woff', 'empresa por empresa. Nada é lançado sem aprovação.', 66, 752, 19, 0)
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="xMinYMid slice" aria-hidden="true">'
-           f'<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F4C5C"/><stop offset="1" stop-color="{NOITE}"/></linearGradient></defs>'
-           f'<rect width="{W}" height="{H}" fill="url(#g)"/>'
+    # v3.0.88: fundo transparente — o degradê vem do CSS e cobre o painel inteiro; este desenho entra com 'contain',
+    # então logo e frase nunca são cortados em janelas largas e baixas (antes, com 'cover', a logo sumia no topo).
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" preserveAspectRatio="xMinYMid meet" aria-hidden="true">'
            f'<g transform="translate(250 150) scale(10.5)" opacity=".07"><path d="{S}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>'
            f'<g transform="translate(250 150) scale(10.5)" opacity=".5"><path d="{VISTO}" fill="none" stroke="{AMBAR}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></g>'
            f'{simbolo(fundo="#FFFFFF", traco=PETROLEO, dx=64, dy=76)}'
