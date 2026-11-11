@@ -49,6 +49,14 @@
     </form>
     <p class="us-msg" id="mSenha" role="status"></p>
   </section>
+  <section class="us-card" id="cardBackup" hidden aria-labelledby="tBk">
+    <h2 id="tBk">Cópias de segurança</h2>
+    <p class="small" id="bkTxt"></p>
+    <p class="small muted" id="bkPasta"></p>
+    <div class="us-emp-acoes"><button type="button" class="btn ghost small" id="bkAgora">Fazer uma cópia agora</button></div>
+    <details class="small"><summary>Cópias guardadas</summary><div class="us-tab"><table><thead><tr><th scope="col">Arquivo</th><th scope="col">Quando</th><th scope="col" class="num">Tamanho</th></tr></thead><tbody id="bkLista"></tbody></table></div></details>
+    <p class="us-msg" id="mBk" role="status"></p>
+  </section>
   <section class="us-card" id="cardAcessos" hidden aria-labelledby="tAc">
     <h2 id="tAc">Últimos acessos</h2>
     <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
@@ -101,10 +109,31 @@
     return b;
   }
   const msg = (el, t, ok) => { el.textContent = t; el.className = 'us-msg ' + (ok ? 'ok' : 'err'); };
+  async function carregarBackup() {
+    let b; try { b = await api('/api/v21/backup'); } catch (e) { return; }
+    $('cardBackup').hidden = false;
+    const u = b.ultimo, h = u && (u.quando || '') ? new Date(u.quando) : null;
+    const horas = h ? (Date.now() - h.getTime()) / 36e5 : Infinity;
+    let t;
+    if (!b.ligado) t = 'O backup automático roda só no computador servidor.';
+    else if (!u) t = 'Ainda não houve backup completo. O primeiro sai hoje à noite, com o sistema parado.';
+    else if (!u.ok) t = '⚠ O último backup falhou: ' + (u.erro || 'erro desconhecido') + '. Ele tenta de novo a cada 10 minutos.';
+    else t = (horas > 36 ? '⚠ ' : '✓ ') + `Último backup completo: ${quando(u.quando)} — ${u.empresas} empresa(s), ${(u.tamanho / 1048576).toFixed(1).replace('.', ',')} MB, conferido.` + (horas > 36 ? ' Está atrasado: confira se o computador fica ligado à noite.' : '');
+    $('bkTxt').textContent = t;
+    $('bkPasta').textContent = 'Pasta: ' + b.pasta + (b.segunda_copia.length ? ' · Segunda cópia em: ' + b.segunda_copia.join(', ') : ' · Sem segunda cópia (pendrive, outro disco ou nuvem): escreva a pasta em DESTINOS.txt, dentro da pasta de backups.');
+    $('bkAgora').disabled = !b.ligado || b.pedido_pendente;
+    if (b.pedido_pendente) msg($('mBk'), 'Cópia pedida: sai em até 10 minutos.', true);
+    $('bkLista').innerHTML = b.copias.map(c => `<tr><td>${esc(c.nome)}</td><td>${quando(c.em)}</td><td class="num">${String(c.mb).replace('.', ',')} MB</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhuma ainda.</td></tr>';
+  }
+  $('bkAgora').addEventListener('click', async () => {
+    try { await api('/api/v21/backup/agora', { method: 'POST' }); carregarBackup(); }
+    catch (e) { msg($('mBk'), e.message, false); }
+  });
   async function carregar() {
     let d;
     try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
+    carregarBackup();
     S_email = d.email_configurado;
     $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>

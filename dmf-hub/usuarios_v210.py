@@ -395,3 +395,40 @@ def _cli(argv=None):
 
 if __name__ == '__main__':
     _cli()
+
+
+# ------------------------------------------------------------------ v3.0.87: cópias de segurança (só administrador)
+
+@router.get('/api/v21/backup')
+def backup_situacao(req: Request):
+    """Último backup completo, cópias guardadas e segunda cópia (DESTINOS.txt). Só leitura."""
+    exige(req, admin=True)
+    import json as _json
+    import server
+    import backup_completo as B
+    dados, destino = B.pasta_dados(), B.pasta_backups(server.ROOT)
+    try:
+        ult = _json.loads((dados / 'diagnostico' / 'backup.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        ult = None
+    zips = sorted(destino.glob('saldovera_*.zip'), key=lambda p: p.stat().st_mtime, reverse=True) if destino.exists() else []
+    extras = []
+    try:
+        extras = [str(p) for p in B.destinos_extras(destino)]
+    except Exception:
+        pass
+    pedido = (server.ROOT / 'atualizacao' / 'backup_agora.txt').exists()
+    return {'ligado': servidor(), 'pasta': str(destino), 'ultimo': ult, 'pedido_pendente': pedido, 'segunda_copia': extras,
+            'copias': [{'nome': p.name, 'mb': round(p.stat().st_size / 1048576, 1),
+                        'em': time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(p.stat().st_mtime))} for p in zips[:30]]}
+
+
+@router.post('/api/v21/backup/agora')
+def backup_agora(req: Request):
+    """Pede um backup completo agora. A linha de backup do servidor o faz em até 10 minutos (não interrompe ninguém)."""
+    exige(req, admin=True)
+    import server
+    p = server.ROOT / 'atualizacao' / 'backup_agora.txt'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(time.strftime('%Y-%m-%d %H:%M:%S'), encoding='utf-8')
+    return {'ok': True}

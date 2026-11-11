@@ -76,6 +76,12 @@ def _copia_diaria():
                 try: await asyncio.to_thread(copia_diaria)
                 except Exception: pass
         asyncio.get_event_loop().create_task(_todo_dia())
+        # v3.0.87: backup completo diário (banco + originais) em C:\\SALDOVERA\\backups, à noite com o sistema parado
+        try:
+            import backup_completo as _BC
+            _BC.agendar(ROOT, lambda: time.monotonic()-_ULTIMO_PEDIDO[0])
+        except Exception as _e:
+            print('[AVISO] backup diário não foi ligado:', _e, flush=True)
 import usuarios_v210 as _SV
 SESSION_TTL=60*60*(10 if _SV.servidor() else 3)   # servidor: um expediente sem cair; local: como antes
 REPORT_TTL=60*30
