@@ -1,5 +1,5 @@
-SALDOVERA v3.0.82 — ATUALIZAÇÃO
-10/11/2026 · inclui tudo da v3.0.20 até a v3.0.82 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.83 — ATUALIZAÇÃO
+10/11/2026 · inclui tudo da v3.0.20 até a v3.0.83 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.83) Razão com o resumo da conta em cartões e a faixa Próximo passo; Controladoria com a leitura do mês em uma frase e indicadores redesenhados.
 0. (v3.0.82) Mesmo desenho em todas as ferramentas: ícone da ferramenta no título, cartão principal com a assinatura da marca, telas vazias com cartão de boas-vindas e indicadores em cartões. Fiscal × Contábil sem rolagem lateral e Conciliação cabendo com o menu aberto.
 0. (v3.0.82) Mesmo desenho em todas as ferramentas: ícone da ferramenta no título, cartão principal com a assinatura da marca, telas vazias com cartão de boas-vindas e indicadores em cartões. Fiscal × Contábil sem rolagem lateral e Conciliação cabendo com o menu aberto.
 0. (v3.0.81) Painel da empresa com a faixa Próximo passo (o que falta no fechamento e o botão para resolver) e Fechamento da Conciliação em cartões, com a diferença colorida pela situação.
