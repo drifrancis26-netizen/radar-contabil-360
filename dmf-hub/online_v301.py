@@ -174,7 +174,8 @@ def main():
     print('Cada pessoa entra com o próprio e-mail e senha. Cadastre os colegas em Usuários (menu da sua conta).')
     print('Mantenha esta janela aberta e o computador ligado enquanto a equipe usa. Fechou, o acesso para.', flush=True)
     threading.Thread(target=conferir_publico, daemon=True).start()
-    threading.Timer(3, lambda: webbrowser.open(f'http://localhost:{PORTA}/entrar')).start()
+    if not os.environ.get('SALDOVERA_SEM_NAVEGADOR'):        # v3.0.72.6: o vigia reabre sem abrir outra aba
+        threading.Timer(3, lambda: webbrowser.open(f'http://localhost:{PORTA}/entrar')).start()
     import uvicorn
     try:
         uvicorn.run('server:app', host='127.0.0.1', port=PORTA, log_level='warning', access_log=False)

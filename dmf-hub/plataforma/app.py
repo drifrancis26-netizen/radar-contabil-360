@@ -27,7 +27,7 @@ AQUI = Path(__file__).resolve().parent
 COOKIE = '__Host-sv'
 IDLE, IDLE_SUPER, ABSOLUTO = 10 * 3600, 2 * 3600, 12 * 3600
 EMAIL = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$')
-SITE = {'/', '/privacidade', '/api/demonstracao', '/api/demonstracao/inicio', '/robots.txt', '/favicon.ico'}
+SITE = {'/', '/privacidade', '/api/demonstracao', '/api/demonstracao/inicio', '/robots.txt', '/sitemap.xml', '/favicon.ico'}
 HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailers', 'transfer-encoding', 'upgrade',
        'content-length', 'content-encoding'}
 SEGURANCA = {'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
@@ -957,7 +957,16 @@ def saude():
 
 @app.get('/robots.txt')
 def robots():
-    return Response('User-agent: *\nAllow: /\n', media_type='text/plain')
+    # v3.0.63: a aplicação (login, áreas dos escritórios) não deve aparecer na busca; o site comercial, sim
+    return Response('User-agent: *\nAllow: /\nDisallow: /_sv/\nDisallow: /api/\n\nSitemap: https://saldovera.com.br/sitemap.xml\n', media_type='text/plain')
+
+
+@app.get('/sitemap.xml')
+def sitemap():
+    urls = ''.join(f'<url><loc>https://saldovera.com.br{u}</loc><changefreq>{f}</changefreq><priority>{p}</priority></url>'
+                   for u, f, p in (('/', 'weekly', '1.0'), ('/privacidade', 'yearly', '0.3')))
+    return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>',
+                    media_type='application/xml', headers={'Cache-Control': 'public, max-age=86400'})
 
 
 @app.get('/favicon.ico')

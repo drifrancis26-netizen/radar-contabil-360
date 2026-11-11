@@ -130,6 +130,7 @@ def ler_extrato_mv(paginas: list[str], raw: bytes) -> dict:
             desc += ' ' + re.sub(r'\s*DEB C/C-\d+$', '', ' '.join(it['complemento']))
         rows.append({'data': it['data'], 'descricao': desc, 'valor': _br(it['valor']), 'linha': k,
                      'documento': it['doc'] or f'MV-{k}', 'pagina': it['pagina']})
+    completar_mv(rows)
     cred = sum((i['valor'] for i in itens if i['valor'] > 0), Decimal('0'))
     deb = -sum((i['valor'] for i in itens if i['valor'] < 0), Decimal('0'))
     return {'kind': 'finance', 'rows': rows, 'metadata': {
@@ -147,3 +148,80 @@ def ler_extrato_mv(paginas: list[str], raw: bytes) -> dict:
                      + (f', conta {conta.group(1)}' if conta else '') + '): confira que é a conta bancária escolhida antes de salvar.',
                      f'Conferido: soma de cada um dos {provas} dias = Saldo do Dia impresso; saldo final = {_br(saldo)}.'],
         'requires_review': True}}
+
+
+# ------------------------------------------------------------------ v3.0.64: quem recebeu e por quê
+# O banco mostra só "SISPAG DIVERSOS"; o MV escreve o favorecido dentro do histórico. Separar isso deixa o
+# lote do banco legível (fornecedor por fornecedor) e permite procurar a pessoa nas provisões.
+_COM_PESSOA = (
+    ('pagamento', re.compile(r'^REF\.?\s*A\s+COMPRA\s*/\s*SERV\.?\s+DE\s+(.+)$', re.I)),
+    ('adiantamento', re.compile(r'^CONTA\s+DE\s+ADIANTAMENTO\s+DE\s+(.+)$', re.I)),
+    ('reembolso', re.compile(r'^REEMBOLSO\s+(?:(?:DE\s+)?FUNCION[AÁ]RI[OA]S?|DR[AS]?\.?|DRA\.?)?\s*(.+)$', re.I)),
+)
+_SEM_PESSOA = (
+    ('folha', re.compile(r'^(?:ADIANTAMENTO\s+(?:DE\s+)?(?:SAL[AÁ]RIO|FUNCION[AÁ]RIO)|FOLHA\b|SAL[AÁ]RIO|F[EÉ]RIAS|RESCIS)', re.I)),
+    ('imposto', re.compile(r'^(?:GUIA\b|DARF\b|DAE\b|GPS\b|FGTS\b|DAS\b|ISS\b|ICMS\b|IPTU\b)', re.I)),
+    ('tarifa', re.compile(r'^(?:TARIFA|TAR\b|IOF\b|JUROS)', re.I)),
+    ('rendimento', re.compile(r'^RENDIMENTO', re.I)),
+    ('aporte', re.compile(r'^APORTE', re.I)),
+    ('ajuste', re.compile(r'^AJUSTES?\s+FINANCEIROS?', re.I)),
+)
+OPERACOES = {'pagamento': 'Pagamento de nota/título', 'adiantamento': 'Adiantamento ao fornecedor', 'reembolso': 'Reembolso',
+             'folha': 'Folha', 'imposto': 'Imposto/guia', 'tarifa': 'Tarifa bancária', 'rendimento': 'Rendimento',
+             'aporte': 'Aporte de sócio', 'ajuste': 'Ajuste financeiro (sem favorecido)'}
+_CURTO = {'pagamento': ('PAGTO', 'PAGTO REF'), 'adiantamento': ('ADIANTAMENTO', 'ADIANTAMENTO'), 'reembolso': ('REEMBOLSO', 'REEMBOLSO')}
+
+
+def separar_historico(desc: str) -> dict:
+    """'REF. A COMPRA/SERV. DE NOXTEC SERVICOS LTDA 21660' -> pagamento, NOXTEC SERVICOS LTDA, ref 21660.
+    Para históricos sem favorecido (folha, guia, tarifa...) devolve só a operação."""
+    d = re.sub(r'\s+', ' ', str(desc or '')).strip()
+    for op, rx in _COM_PESSOA:
+        m = rx.match(d)
+        if not m:
+            continue
+        nome, ref, doc = m.group(1).strip(), '', ''
+        r = re.search(r'\s+(\d{1,10})$', nome)                 # nº do título/adiantamento no MV (não é o nº da nota)
+        if r and op != 'reembolso':
+            ref, nome = r.group(1), nome[:r.start()].strip()
+        c = re.search(r'\s+(\d{11}|\d{14})$', nome)            # CPF/CNPJ colado no fim do nome
+        if c:
+            doc, nome = c.group(1), nome[:c.start()].strip()
+        c = re.match(r'^(\d{2}\.\d{3}\.\d{3}(?:/\d{4}-\d{2})?)\s+(.+)$', nome)   # MEI: "53.459.951 ANA CARINA..."
+        if c:
+            doc, nome = re.sub(r'\D', '', c.group(1)), c.group(2).strip()
+        rep = re.match(r'^(.{10,}?)\1$', nome)                 # nome repetido colado ("...LTDACASA DA SAUDE...LTDA")
+        if rep:
+            nome = rep.group(1).strip()
+        nome = re.sub(r'\s*-\s*$', '', nome).strip()
+        if len(re.sub(r'[^A-Za-zÀ-ÿ]', '', nome)) < 3:
+            return {'operacao': op, 'pessoa': '', 'referencia': ref, 'cpf_cnpj': doc}
+        return {'operacao': op, 'pessoa': nome, 'referencia': ref, 'cpf_cnpj': doc}
+    for op, rx in _SEM_PESSOA:
+        if rx.match(d):
+            return {'operacao': op, 'pessoa': '', 'referencia': '', 'cpf_cnpj': ''}
+    return {'operacao': '', 'pessoa': '', 'referencia': '', 'cpf_cnpj': ''}
+
+
+def completar_mv(rows: list) -> int:
+    """Põe pessoa/operação nas linhas do financeiro do MV (também nas já importadas antes da v3.0.64).
+    A descrição passa a ser curta ("PAGTO REF 21660") porque o histórico do lançamento junta pessoa + descrição;
+    o texto do MV fica em historico_mv. Idempotente."""
+    n = 0
+    for r in rows:
+        if r.get('historico_mv') or r.get('pessoa'):
+            continue
+        s = separar_historico(r.get('descricao', ''))
+        if not s['operacao']:
+            continue
+        r['operacao'] = s['operacao']
+        if s['pessoa']:
+            r['historico_mv'] = r.get('descricao', '')
+            r['pessoa'] = s['pessoa']
+            r['referencia_mv'] = s['referencia']
+            if s['cpf_cnpj']:
+                r['cpf_cnpj'] = s['cpf_cnpj']
+            curto, com_ref = _CURTO[s['operacao']]
+            r['descricao'] = f"{com_ref} {s['referencia']}" if s['referencia'] else curto
+            n += 1
+    return n

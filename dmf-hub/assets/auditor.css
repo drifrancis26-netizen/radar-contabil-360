@@ -1,0 +1,48 @@
+/* Saldovera Auditor — mesma identidade (petróleo + âmbar), ambiente próprio */
+.aud{background:var(--bg)}
+.aud-bar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:20px;height:56px;padding:0 24px;background:#0B3440;color:#E7F0F2}
+.aud-brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font:600 17px/1 var(--display)}
+.aud-brand b{font-weight:700}.aud-brand em{font-style:normal;font-weight:600;color:#F2A541;margin-left:2px}
+.aud-nav{display:flex;gap:2px;margin-left:12px;overflow-x:auto;scrollbar-width:none}
+.aud-nav a{display:flex;align-items:center;height:56px;padding:0 12px;color:#CFE0E4;text-decoration:none;font-size:var(--fs-sm);font-weight:500;white-space:nowrap;border-bottom:3px solid transparent}
+.aud-nav a[aria-current]{color:#fff;border-bottom-color:#F2A541}
+.aud-nav a[aria-disabled="true"]{opacity:.45;pointer-events:none}
+.aud-voltar{margin-left:auto;color:#CFE0E4;font-size:var(--fs-sm);text-decoration:none;white-space:nowrap}
+.aud-ctx{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-height:36px;padding:4px 24px;border-bottom:1px solid var(--line);background:var(--surface);font-size:var(--fs-sm);color:var(--ink-2)}
+.aud-ctx b{color:var(--ink)}
+.aud-main{max-width:1320px;margin:0 auto;padding:22px 24px 60px}
+.aud-main:focus{outline:none}
+.aud-h{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.aud-h h1{margin:0;font:600 var(--fs-2xl,26px)/1.15 var(--display)}
+.aud-h p{margin:4px 0 0;color:var(--ink-2)}
+.aud-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.aud-card{display:block;padding:16px;border:1px solid var(--line);border-radius:var(--r-lg,12px);background:var(--surface);color:inherit;text-decoration:none}
+a.aud-card:hover,a.aud-card:focus-visible{border-color:var(--brand,#0F4C5C)}
+.aud-card h3{margin:0 0 4px;font:600 16px/1.3 var(--display)}
+.aud-card .s{color:var(--ink-2);font-size:var(--fs-sm)}
+.aud-kpis{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.aud-kpi{padding:4px 8px;border-radius:999px;background:var(--surface-2,#f3f1ea);font-size:12px}
+.aud-kpi.warn{background:#FFF1D6;color:#7A4B00}.aud-kpi.neg{background:#FDE7E7;color:#8A1F1F}
+.aud-sec{margin:22px 0 10px;font:600 15px/1.2 var(--display);color:var(--ink)}
+.aud-tab{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);font-size:var(--fs-sm)}
+.aud-tab th,.aud-tab td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.aud-tab th{background:var(--surface-2,#f3f1ea);font-weight:600}
+.aud-tab td.num,.aud-tab th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.aud-tab tr.sub td{background:var(--surface-2,#f6f4ee);font-weight:600}
+.neg{color:var(--neg,#B42318)}
+.aud-st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;background:#EEF0F2;color:#384048}
+.aud-st.ok{background:#E3F4EA;color:#14532D}
+.aud-st.warn{background:#FFF1D6;color:#7A4B00}
+.aud-st.neg{background:#FDE7E7;color:#8A1F1F}
+.aud-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:10px 0}
+.aud-row label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm);font-weight:500}
+.aud-row input,.aud-row select,.aud-row textarea{min-height:36px;padding:6px 10px;border:1px solid var(--line-strong,#c9c6bd);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+.aud-row textarea{min-width:420px;min-height:70px}
+.aud-aviso{padding:10px 14px;border-radius:10px;border:1px solid #E8C77A;background:#FFF6E0;margin:10px 0;font-size:var(--fs-sm)}
+.aud-vazio{padding:28px;text-align:center;color:var(--ink-2);border:1px dashed var(--line);border-radius:12px}
+.aud-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 16px;border-radius:10px;background:#0B3440;color:#fff;z-index:60}
+.aud-toast.err{background:#8A1F1F}
+.aud-check{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid var(--line)}
+@media (max-width:800px){.aud-bar{padding:0 12px;gap:10px}.aud-main{padding:16px}.aud-row textarea{min-width:0;width:100%}.aud-tab{display:block;overflow-x:auto}}
+.aud-st.al-pm{background:#FDE7E7;color:#8A1F1F}.aud-st.al-ct{background:#FFF1D6;color:#7A4B00}
+.aud-main a:not(.btn):not(.aud-card){color:var(--brand,#0F4C5C);text-underline-offset:2px}

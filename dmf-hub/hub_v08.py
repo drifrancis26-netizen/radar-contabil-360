@@ -37,13 +37,14 @@ def parse_pdf_plan(raw):
             f"{c} (página {', '.join(str(r[4]) for r in items if r[0]==c)})" for c in rep[:5])+'. Corrija na Domínio e exporte o plano de novo.')
     from hub_setup import normalize_plan
     out=normalize_plan([(a,b,c,'SINTETICA' if t=='S' else 'ANALITICA') for a,b,c,t,p in items],'PDF Domínio validado')
-    cnpj=CNPJ.search('\n'.join(pages[:2]))
+    from imports_correcao_v3016 import plan_cnpj
+    cnpj=plan_cnpj(pages)
     aviso='Verifique completude, contas analíticas e versão antes de aprovar.'
     dup=[c for c,n in Counter(r[1] for r in items).items() if n>1]
     if dup:
         aviso+=' Classificação repetida na Domínio (mantidas as contas, o Saldovera usa o código reduzido): '+'; '.join(
             f"{c} em " + ' e '.join(f'{r[0]} {r[2]}' for r in items if r[1]==c) for c in dup[:5])+'. Vale corrigir na Domínio.'
-    return {'rows':out,'metadata':{'count':len(out),'cnpj':cnpj.group() if cnpj else '', 'scope':'PLANO DE CONTAS · PDF DOMÍNIO','warning':aviso,
+    return {'rows':out,'metadata':{'count':len(out),'cnpj':cnpj, 'scope':'PLANO DE CONTAS · PDF DOMÍNIO','warning':aviso,
             'classificacoes_repetidas':dup,'hash':hashlib.sha256(raw).hexdigest(),'analytics':sum(x['analytical'] for x in out)}}
 
 def payroll_pdf(raw):
@@ -210,7 +211,7 @@ def source_tables(db):
 async def sources_save(company_id:str,kind:str,req:Request):
     _local(req);id=only(company_id);ensure_plan(id)
     if kind not in ('payroll','finance','support'):raise HTTPException(422,'Tipo de fonte não habilitado')
-    form=await req.form(max_files=1,max_fields=4)
+    form=await req.form(max_files=1,max_fields=6)
     try:
         file=form.get('file')
         if not file:raise HTTPException(422,'Arquivo não enviado')
@@ -223,6 +224,18 @@ async def sources_save(company_id:str,kind:str,req:Request):
             from hub_imports import process
             try:result=await _rtp(process,raw,file.filename,kind)
             except ValueError as e:raise HTTPException(422,str(e))
+        # v3.0.20: relatório com várias contas → grava UMA parte (conta e mês), já provada pelo leitor
+        parte=str(form.get('parte') or '')
+        if kind=='finance' and result.get('metadata',{}).get('multi_contas'):
+            if not parte:raise HTTPException(409,'Este relatório traz várias contas: importe por Conciliação › "Importar arquivos do mês" (ou solte o arquivo na tela) e escolha a conta de cada uma')
+            escolhida=(result.get('partes') or {}).get(parte)
+            if not escolhida:raise HTTPException(404,'Conta/mês não encontrado neste relatório')
+            resumo_p=next((p for p in result['metadata'].get('partes') or [] if p['parte']==parte),{})
+            if not resumo_p.get('conferido'):
+                raise HTTPException(422,{'mensagem':'O saldo desta conta não fecha no relatório; nada foi gravado.','avisos':resumo_p.get('avisos',[])[:5]})
+            if not str(form.get('bank_id') or ''):raise HTTPException(409,'Escolha a conta bancária desta parte do relatório')
+            result=escolhida
+        elif parte:raise HTTPException(422,'Este arquivo não é dividido em partes')
         # Gerente MAX: vincule explicitamente o relatório à conta antes de salvar.
         # O cabeçalho do PDF pode trazer apenas o prefixo, nunca suponha o dígito.
         selected_bank_id=str(form.get('bank_id') or '')
@@ -272,6 +285,15 @@ async def sources_save(company_id:str,kind:str,req:Request):
                     raise HTTPException(404,'Conta bancária não cadastrada nesta empresa')
             result.setdefault('metadata',{})['bank_id']=selected_bank_id
             result['metadata'].setdefault('warnings',[]).append('Vínculo com a conta bancária informado e confirmado pelo operador (o arquivo não traz a conta).')
+            # v3.0.68: relatório sem banco que paga por várias contas (ex.: contas a pagar): o operador escolhe quais
+            outras=[x for x in str(form.get('bank_ids') or '').split(',') if x and x!=selected_bank_id]
+            if outras:
+                if result['metadata'].get('source')=='GERENTE_MAX':raise HTTPException(409,'O Gerente MAX vale só para a conta impressa nele')
+                with _db() as db:
+                    validas={i for (i,) in db.execute('SELECT id FROM bank_accounts WHERE company_id=?',(id,))}
+                if not set(outras)<=validas:raise HTTPException(404,'Conta bancária não cadastrada nesta empresa')
+                result['metadata']['bank_ids']=[selected_bank_id]+list(dict.fromkeys(outras))
+                result['metadata']['warnings'].append(f'Relatório usado em {len(result["metadata"]["bank_ids"])} contas (escolhido pelo operador): cada lançamento fica na conta cujo extrato o tiver.')
         with _db() as db:
             source_tables(db);cnpj=company_record(db,id)[0]
             found=re.sub(r'\D','',str(result['metadata'].get('cnpj') or ''))
@@ -285,7 +307,20 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 result['metadata']['cnpj_impresso']=result['metadata'].get('cnpj');result['metadata']['cnpj']=cnpj
             if not found and str(form.get('confirm_company'))!='true':raise HTTPException(409,'Confirme que o documento sem CNPJ pertence à empresa selecionada')
             digest=hashlib.sha256(raw).hexdigest();uid=secrets.token_urlsafe(15)
-            known=db.execute('SELECT id FROM v08_sources WHERE company_id=? AND kind=? AND sha256=?',(id,kind,digest)).fetchone()
+            # v3.0.20: cada parte (conta e mês) de um relatório de várias contas é uma fonte: chave "<sha>#<parte>";
+            # o original continua guardado uma vez só, em <sha>.bin
+            chave=digest+'#'+parte if parte else digest
+            known=db.execute('SELECT id FROM v08_sources WHERE company_id=? AND kind=? AND sha256=?',(id,kind,chave)).fetchone()
+            if parte:
+                import sistema_controle_v320 as _SC
+                _SC.guardar(db,id,result['metadata']['chave_secao'],str(form.get('bank_id')))
+            if known and kind=='finance' and len(result['metadata'].get('bank_ids') or [])>1:
+                # v3.0.68: o mesmo relatório importado de novo para várias contas: atualiza as contas do já salvo
+                km=json.loads(db.execute('SELECT metadata_json FROM v08_sources WHERE id=?',(known[0],)).fetchone()[0] or '{}')
+                km['bank_ids']=list(dict.fromkeys((km.get('bank_ids') or [km.get('bank_id')])+result['metadata']['bank_ids']))
+                km['bank_ids']=[x for x in km['bank_ids'] if x]
+                km['warnings']=[w for w in km.get('warnings') or [] if not w.startswith('Relatório usado em ')]+[w for w in result['metadata']['warnings'] if w.startswith('Relatório usado em ')]
+                db.execute('UPDATE v08_sources SET metadata_json=? WHERE id=?',(json.dumps(km,ensure_ascii=False),known[0]))
             if known:return {'saved':True,'duplicate':True,'source_id':known[0],'metadata':result['metadata']}
             from hub_api import STORE
             import os
@@ -296,7 +331,7 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 with tmp.open('xb') as f:f.write(raw)
                 os.replace(tmp,dst)
             db.execute('INSERT INTO v08_sources VALUES (?,?,?,?,?,?,?,?)',
-                       (uid,id,kind,digest,file.filename[:170],json.dumps(result['metadata'],ensure_ascii=False),
+                       (uid,id,kind,chave,file.filename[:170],json.dumps(result['metadata'],ensure_ascii=False),
                         json.dumps(result['rows'],ensure_ascii=False,default=str),datetime.now(timezone.utc).isoformat()))
         return {'saved':True,'source_id':uid,'metadata':result['metadata'],'rows':result['rows'][:80]}
     finally:await form.close()

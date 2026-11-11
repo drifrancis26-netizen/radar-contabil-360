@@ -161,3 +161,47 @@ def test_fiscal_persistence_with_synthetic_validated_engine(api,monkeypatch):
     latest=c.get('/api/v5/company/one/fiscal-latest').json()
     assert latest['has_result'] and len(latest['results'])==4
     assert c.get('/api/v5/company/two/fiscal-latest').json()['has_result'] is False
+
+
+def _plano_pl(pai):
+    return [{'code': '1', 'class_code': '2.3.5', 'description': pai, 'analytical': False},
+            {'code': '266', 'class_code': '2.3.5.01.001', 'description': 'LUCROS ACUMULADOS', 'analytical': True}]
+
+
+def _linha(saldo):
+    return [{'codigo': '266', 'classificacao': '2.3.5.01.001', 'descricao': 'LUCROS ACUMULADOS', 'saldo_atual': saldo, 'debito': '0', 'credito': '0'}]
+
+
+def test_lucros_acumulados_credora_sob_grupo_lucros_ou_prejuizos_nao_e_conta_virada():
+    # caso real: 217.427,98 credor, com o grupo do plano chamado "LUCROS OU PREJUÍZOS ACUMULADOS"
+    for pai in ('LUCROS OU PREJUÍZOS ACUMULADOS', 'LUCROS/PREJUÍZOS ACUMULADOS', 'LUCROS (PREJUÍZOS) ACUMULADOS'):
+        rows = _linha('-217427.98')
+        al = analyze(rows, _plano_pl(pai))
+        assert not any(a['rule'] == 'NATUREZA_INVERTIDA' for a in al), pai
+        assert rows[0]['natureza_esperada'] == 'C' and rows[0]['redutora'] == 'NAO'
+
+
+def test_saldo_devedor_em_lucros_ou_prejuizos_acumulados_e_prejuizo_acumulado_informativo():
+    rows = _linha('1000.00')
+    al = analyze(rows, _plano_pl('LUCROS OU PREJUÍZOS ACUMULADOS'))
+    assert not any(a['rule'] == 'NATUREZA_INVERTIDA' for a in al)
+    pa = [a for a in al if a['rule'] == 'PREJUIZO_ACUMULADO']
+    assert len(pa) == 1 and pa[0]['severity'] == 'INFORMATIVO' and 'prejuízo acumulado' in pa[0]['details']
+
+
+def test_prejuizos_acumulados_isolado_continua_redutora_do_pl():
+    p = [{'code': '1', 'class_code': '2.3.6', 'description': '(-) PREJUÍZOS ACUMULADOS', 'analytical': False},
+         {'code': '267', 'class_code': '2.3.6.01.001', 'description': 'PREJUÍZOS DE EXERCÍCIOS ANTERIORES', 'analytical': True}]
+    ok = [{'codigo': '267', 'classificacao': '2.3.6.01.001', 'descricao': 'PREJUÍZOS', 'saldo_atual': '500.00', 'debito': '0', 'credito': '0'}]
+    assert not any(a['rule'] == 'NATUREZA_INVERTIDA' for a in analyze(ok, p)) and ok[0]['natureza_esperada'] == 'D'
+    p2 = [{'code': '1', 'class_code': '2.3.6', 'description': 'PREJUÍZO ACUMULADO', 'analytical': False}, p[1]]
+    assert ok[0]['redutora'] == 'SIM'
+    ok2 = [dict(ok[0])]
+    assert not any(a['rule'] == 'NATUREZA_INVERTIDA' for a in analyze(ok2, p2)) and ok2[0]['natureza_esperada'] == 'D'
+
+
+def test_conta_de_pl_realmente_virada_continua_alertando():
+    p = [{'code': '1', 'class_code': '2.3.1', 'description': 'CAPITAL SOCIAL', 'analytical': False},
+         {'code': '300', 'class_code': '2.3.1.01.001', 'description': 'CAPITAL SUBSCRITO', 'analytical': True}]
+    rows = [{'codigo': '300', 'classificacao': '2.3.1.01.001', 'descricao': 'CAPITAL SUBSCRITO', 'saldo_atual': '100.00', 'debito': '0', 'credito': '0'}]
+    assert any(a['rule'] == 'NATUREZA_INVERTIDA' for a in analyze(rows, p))

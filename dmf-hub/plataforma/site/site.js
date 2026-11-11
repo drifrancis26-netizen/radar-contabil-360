@@ -4,7 +4,16 @@
   const $ = id => document.getElementById(id);
   const ZAP = 'https://wa.me/5571992517972?text=' + encodeURIComponent('Olá, quero conhecer o Saldovera e solicitar uma demonstração.');
   const EMAIL = 'francis02work@gmail.com';
-  ['zapHeroi', 'zapDemo'].forEach(id => { $(id).href = ZAP; });
+  ['zapHeroi', 'zapDemo', 'zapFlutua'].forEach(id => { if ($(id)) $(id).href = ZAP; });
+  // v3.0.63: menu do celular (abre e fecha; fecha ao escolher uma seção, com Esc ou clicando fora)
+  const menu = $('menu'), menuBt = $('menuBt');
+  if (menu && menuBt) {
+    const abrir = on => { menu.classList.toggle('aberto', on); menuBt.setAttribute('aria-expanded', String(on)); menuBt.setAttribute('aria-label', on ? 'Fechar o menu' : 'Abrir o menu'); };
+    menuBt.addEventListener('click', () => abrir(!menu.classList.contains('aberto')));
+    menu.addEventListener('click', e => { if (e.target.closest('a')) abrir(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('aberto')) { abrir(false); menuBt.focus(); } });
+    document.addEventListener('click', e => { if (menu.classList.contains('aberto') && !e.target.closest('#menu, #menuBt')) abrir(false); });
+  }
   $('mail').href = 'mailto:' + EMAIL + '?subject=' + encodeURIComponent('Demonstração do Saldovera') + '&body=' + encodeURIComponent('Olá, quero conhecer o Saldovera e solicitar uma demonstração.\n\nNome:\nEscritório:\nWhatsApp:\n');
   $('mailTxt').textContent = EMAIL;
   $('ano').textContent = new Date().getFullYear();

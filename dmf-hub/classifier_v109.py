@@ -30,6 +30,11 @@ GENERICAS = {'LTDA', 'EIRELI', 'ME', 'EPP', 'SA', 'S', 'A', 'DE', 'DA', 'DO', 'D
              'COMERCIO', 'INDUSTRIA', 'SERVICOS', 'TRANSPORTES', 'TRANSP', 'LTD'}
 
 
+_GENERICAS_INICIO = {'COMERCIAL', 'COMERCIO', 'DISTRIBUIDORA', 'DISTRIBUIDOR', 'INDUSTRIA', 'INDUSTRIAL', 'MERCADO', 'MERCADORIA',
+                     'ATACADAO', 'ATACADO', 'SUPERMERCADO', 'SERVICOS', 'EMPRESA', 'GRUPO', 'AUTO', 'POSTO', 'FARMACIA', 'PADARIA',
+                     'PANIFICADORA', 'RESTAURANTE', 'TRANSPORTES', 'TRANSPORTADORA', 'CONSTRUTORA', 'CENTRO', 'CASA', 'BANCO',
+                     'FUNDO', 'ASSOCIACAO', 'INSTITUTO', 'CLINICA', 'LOJA', 'LOJAS', 'MARIA', 'JOSE', 'ANTONIO', 'JOAO', 'CARLOS',
+                     'PAULO', 'PEDRO', 'FRANCISCO', 'LUCAS', 'MARCOS', 'BRASIL', 'BAHIA', 'NACIONAL', 'NORDESTE', 'SALVADOR', 'IMPORTADORA'}
 _NAO_ALNUM = re.compile(r'[^A-Z0-9 ]')
 _ESPACOS = re.compile(r'\s+')
 
@@ -61,6 +66,18 @@ def nome_do_extrato(desc):
     n = norm(desc)
     m = PREFIXOS.match(n)
     return n[m.end():].strip() if m else n
+
+
+# v3.0.36: históricos de banco que trazem o nome depois de um texto fixo (Bradesco e afins).
+#   Só alimenta a busca de cliente/fornecedor; a chave da memória continua a mesma.
+_COM_NOME = re.compile(r'^(?:PAGTO ELETRON(?:ICO)? COBRANCA|PAGAMENTO (?:DE )?(?:BOLETO|TITULO|COBRANCA)'
+                       r'|(?:TRANSFERENCIA PIX|PIX QR CODE (?:DINAMICO|ESTATICO)|PIX) (?:DES|REM)'
+                       r'|TED DIF TITUL CC H ?BANK DEST|TED D CC H ?BANK DEST|TRANSF CC PARA CC PJ|TRANSF CC PARA CC PF)\s+(.+?)(?:\s+\d{2}\s+\d{2})?$')
+
+
+def nome_do_historico(desc):
+    m = _COM_NOME.match(norm(desc))
+    return m.group(1).strip() if m and len(m.group(1).strip()) >= 3 else ''
 
 
 def chave_memoria(desc, positivo):
@@ -118,6 +135,14 @@ class Partes:
         for c in cands:
             if mesmo_nome(n, c):
                 return c
+        # v3.0.36: banco abrevia ou corta a razão social ('SEARA' x 'SEARA ALIMENTOS LTDA',
+        #   'TRIGAL IMPORTACAO E EXPORTACAO' x 'TRIGAL IMP. E EXP.'). Aceita só quando a primeira palavra é
+        #   distintiva (5+ letras, não genérica) e existe em UM único participante; senão, fica pendente.
+        t = (_tokens(n)[:1] or [''])[0]
+        if len(t) >= 5 and t.isalpha() and t not in _GENERICAS_INICIO:
+            unicos = {c for c in self._por_token.get(t, []) if (_tokens(c)[:1] or [''])[0] == t}
+            if len(unicos) == 1:
+                return unicos.pop()
         return None
 
 
@@ -160,6 +185,8 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         fil.setdefault((d, c), []).append((digits(fc), fn))
     regras_n = [dict(r, _p=norm(r.get('pattern'))) for r in regras if norm(r.get('pattern'))]
     empresa_cnpj = (empresa or {}).get('cnpj') or ''
+    _nome_emp = (empresa or {}).get('name') or ''
+    _propria = lambda n: bool(_nome_emp) and mesmo_nome(n, _nome_emp)
     # 1ª palavra significativa da razão social, sem espaços ("SCAGRO" casa "SC AGRO" e "SCAGRO INDUSTRIAL LTD")
     marca = next((w for w in norm((empresa or {}).get('name') or '').split() if w not in GENERICAS and len(w) >= 4), '')
 
@@ -169,15 +196,19 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
         data = str(mov.get('data', ''))[:10]
         desc = mov.get('descricao', '')
         fins = [financeiro[j] for j in vinculos.get(i, []) if 0 <= j < len(financeiro)]
-        pessoas = [f.get('pessoa', '') for f in fins if f.get('pessoa')]
+        # v3.0.38: financeiros que trazem a pessoa do título em 'favorecido' (Raffinato) também valem; a própria
+        #   empresa como pessoa do título não identifica ninguém (fica fora do nome e do agrupamento)
+        pessoas_todas = [f.get('pessoa') or f.get('favorecido') or '' for f in fins]
+        pessoas = [x for x in pessoas_todas if x and not _propria(x)]
         # v1.9.3: extratos que trazem a razão social em coluna própria (Itaú) usam esse nome
         nome_banco = str(mov.get('favorecido') or '').strip() or nome_do_extrato(desc)
         doc_mov = digits(mov.get('cnpj_cpf'))
-        texto = norm(' '.join([desc] + pessoas + [f.get('descricao', '') for f in fins]))
-        nomes = pessoas + [nome_banco]
+        texto = norm(' '.join([desc] + [x for x in pessoas_todas if x] + [f.get('descricao', '') for f in fins]))
+        nomes = pessoas + [nome_banco] + [x for x in (nome_do_historico(desc),) if x and x != nome_banco]
         sug = {'bank_row': i, 'date': data, 'amount': str(Decimal(c) / 100), 'description': desc,
                'finance_rows': vinculos.get(i, []), 'party': (pessoas[0] if pessoas else nome_banco)[:80],
-               'history': _historico(desc, fins), 'fin_description': (fins[0].get('descricao', '') if fins else '')[:160],
+               'natureza': ' / '.join(dict.fromkeys(f['complemento'] for f in fins if f.get('complemento')))[:160],
+               'history': _historico(desc, fins, _propria), 'fin_description': (fins[0].get('complemento') or (fins[0].get('descricao', '') if not _propria(fins[0].get('descricao', '')) else '') if fins else '')[:160],
                'contra': '', 'layer': 'PENDENTE', 'confidence': '',
                'reason': '', 'status': 'PENDENTE'}
 
@@ -275,20 +306,30 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                         decide(m['conta'], 'MEMORIA', 'MEDIA' if vezes >= 2 else 'BAIXA',
                                f'Memória: histórico igual aprovado com esta conta {plur(vezes, "vez", "vezes")}, a última em {m.get("ultima") or "outro extrato"}.')
                     else:
+                        pessoa = next((f.get('pessoa') for f in fins if f.get('pessoa')), '')
                         sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins
-                                         else 'Pessoa não consta nas notas da Domínio e nenhuma regra se aplica.')
+                                         else (f'O financeiro diz "{pessoa}", mas essa pessoa não consta nas notas (Domínio ou Provisões). ' if pessoa
+                                               else 'Pessoa não consta nas notas (Domínio ou Provisões). ')
+                                         + 'Importe as notas de entrada/saída do mês, cadastre a pessoa ou crie uma regra.')
         sug['lines'] = _linhas(sug, c, conta_banco)
         saida.append(sug)
     return saida
 
 
-def _historico(desc, fins):
+def _historico(desc, fins, propria=None):
     if len(fins) == 1:
         f = fins[0]
-        h = ' - '.join(x for x in (f.get('pessoa', ''), f.get('descricao', '')) if x)
+        partes = [x for x in (f.get('pessoa', ''), f.get('descricao', '')) if x and not (propria and propria(x))]
+        partes = list(dict.fromkeys(partes))
+        if f.get('complemento'):             # v3.0.39: Observação do Diário de Títulos (FÉRIAS, RESCISÃO...)
+            partes.append(f['complemento'] + (f' COMP {f["competencia"]}' if f.get('competencia') else ''))
+        h = ' - '.join(partes) or desc
     elif fins:
         pes = sorted({f.get('pessoa', '') for f in fins if f.get('pessoa')})
+        comp = sorted({f['complemento'] for f in fins if f.get('complemento')})
         h = f'{desc} ({len(fins)} lançamentos do financeiro' + (': ' + ', '.join(pes) if pes else '') + ')'
+        if comp:
+            h = f'{desc} - ' + ' / '.join(comp) + f' ({len(fins)} títulos)'
     else:
         h = desc
     return re.sub(r'\s+', ' ', h).strip()[:250]

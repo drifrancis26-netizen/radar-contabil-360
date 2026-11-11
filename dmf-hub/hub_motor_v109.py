@@ -87,6 +87,11 @@ def _plan(db, cid):
             plan.setdefault(code, {'description': desc, 'analytical': True, 'class_code': cls, 'extra': True})
     except Exception:
         pass
+    try:   # v3.0.58: contas criadas no Saldovera continuam valendo até a Domínio devolvê-las no plano reimportado
+        for code, cls, tipo, desc in db.execute('SELECT code,class_code,tipo,descricao FROM contas_novas_v358 WHERE company_id=?', (cid,)):
+            plan.setdefault(code, {'description': desc, 'analytical': tipo == 'A', 'class_code': cls, 'extra': True, 'nova': True})
+    except Exception:
+        pass
     return plan
 
 
@@ -441,6 +446,10 @@ async def _read_fiscal(req, cid):
             parsed = await run_in_threadpool(_parse_fiscal_cache, raw)
         except ValueError as e:
             raise HTTPException(422, str(e))
+        except Exception as e:   # v3.0.62: nunca devolver erro sem explicação (a tela mostrava "Resposta inválida do servidor")
+            import logging
+            logging.getLogger('saldovera').exception('Falha ao ler relatório fiscal')
+            raise HTTPException(422, f'Não consegui ler este relatório ({type(e).__name__}: {str(e)[:200]}). Nada foi gravado.')
         with _db() as db:
             _schema(db); cnpj, _ = company_record(db, cid)
         found = re.sub(r'\D', '', parsed['metadata'].get('cnpj', ''))
@@ -498,7 +507,21 @@ def fiscal_delete(company_id: str, report_id: str, req: Request):
 
 # ------------------------------------------------------------------ lançamentos
 
-def _links(r):
+# v3.0.72.1: só o financeiro do MV identifica um lote (SISPAG com a referência de cada linha) e permite desmembrar a saída do
+# banco. Contas a pagar (Tortarelli e outros) e planilhas de movimentação: cruzamento 1 para 1 com o extrato; o que não tiver
+# par fica com o movimento do banco, como antes. O valor do lançamento é sempre o do banco.
+FONTES_COM_LOTE = ('MV_EXTRATO_BANCARIO',)
+
+
+def _pessoa_fin(f):
+    return re.sub(r'\s+', ' ', str(f.get('pessoa') or f.get('favorecido') or f.get('fornecedor') or f.get('descricao') or '')).strip().upper()
+
+
+def _links(r, fraw=None, lotes=True):
+    """Movimento do banco → linhas do financeiro que o explicam.
+    lotes=False: um movimento do banco só herda várias linhas do financeiro se forem todas do MESMO favorecido (dois títulos
+    pagos juntos); grupo de pessoas diferentes não vincula. N:M no mesmo dia (vários do banco × vários do financeiro) nunca
+    vincula: cada movimento do banco herdaria pessoas e valores que não são dele."""
     links = defaultdict(list)
     for x in r.get('strong', []) + r.get('review', []):
         # par rejeitado pelo operador no confronto não pode orientar a contrapartida
@@ -506,16 +529,43 @@ def _links(r):
             continue
         links[x['bank_row']].append(x['finance_row'])
     for g in r.get('groups', []):
-        links[g['bank_row']] += list(g.get('finance_rows', []))
+        fs = list(g.get('finance_rows', []))
+        if not lotes and fraw is not None and len({_pessoa_fin(fraw[j]) for j in fs if 0 <= j < len(fraw)}) > 1:
+            continue
+        links[g['bank_row']] += fs
     for x in r.get('residual', []):
         if x.get('tipo') == 'LOTE_DO_DIA':      # dezenas de pessoas num débito: não vira "pessoa" do movimento
             continue
+        if x.get('vincula') is False:          # v3.0.32: sinal invertido / digitação são só aviso
+            continue
         if len(x['bank_rows']) == 1:
-            links[x['bank_rows'][0]] += list(x['finance_rows'])
-        else:   # N:M no mesmo dia: cada movimento do banco herda as pessoas do grupo
-            for b in x['bank_rows']:
-                links[b] += list(x['finance_rows'])
+            fs = list(x['finance_rows'])
+            if not lotes and fraw is not None and len({_pessoa_fin(fraw[j]) for j in fs if 0 <= j < len(fraw)}) > 1:
+                continue
+            links[x['bank_rows'][0]] += fs
+        # v3.0.72.1: N:M no mesmo dia não vincula (antes cada movimento do banco herdava todas as pessoas do grupo)
     return links
+
+
+def _travar_lotes(sugs):
+    # v3.0.72.2: trava do lote — partes do financeiro só aparecem no movimento se somarem exatamente o valor do banco e se
+    #   nenhuma linha do financeiro estiver em mais de um movimento (APLIC AUT e ENVIO TEV não dividem o mesmo BIGRAF)
+    _uso = defaultdict(int)
+    for s in sugs:
+        for p in s.get('lote_fin') or []:
+            _uso[p.get('linha')] += 1
+    for s in sugs:
+        lf = s.get('lote_fin') or []
+        if not lf:
+            continue
+        try:
+            ok = sum((abs(Decimal(str(p['valor']))) for p in lf), Decimal(0)) == abs(Decimal(str(s['amount'])))
+        except Exception:
+            ok = False
+        if not ok or any(_uso[p.get('linha')] > 1 for p in lf):
+            s.update(contra='', layer='PENDENTE', confidence='', status='PENDENTE', partes=[], lines=[], lote_fin=None,
+                     finance_rows=[], reason='As linhas do financeiro perto deste movimento não fecham com o valor do banco (ou já explicam outro '
+                                             'movimento): não são o mesmo pagamento. Classifique pelo extrato.')
 
 
 def memoria(db, cid, excluir=''):
@@ -579,9 +629,35 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     if not bank or not bank[0]:
         raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
     braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
-    fraw = json.loads(db.execute('SELECT rows_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()[0])
+    _fr = db.execute('SELECT rows_json,metadata_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()
+    fraw = json.loads(_fr[0])
+    _fonte_fin = str((json.loads(_fr[1] or '{}') or {}).get('source') or '')
+    _com_lote = _fonte_fin in FONTES_COM_LOTE
+    # v3.0.64: financeiro do MV: favorecido e operação saem do histórico ("REF. A COMPRA/SERV. DE ...")
+    try:
+        from mv_extrato_v301 import completar_mv
+        completar_mv(fraw)
+    except Exception:
+        pass
+    # v3.0.39: Diário de Títulos importado complementa o histórico (Observação/competência) pelo Nº do título
+    try:
+        from diario_titulos_v339 import indice, complementar
+        _diario_n = complementar(fraw, indice(db, cid))
+    except Exception:
+        _diario_n = 0
     ajinfo = {}
     if virtual:
+        # v3.0.52: históricos refeitos a cada vez (Observação primeiro, sem o nome da própria empresa); vale também para
+        #   modos só financeiro criados antes desta versão
+        try:
+            from financeiro_unico_v19 import texto_da_linha
+            from hub_setup import company_record as _cr
+            _emp = _cr(db, cid)[1]
+            for _i, _b in enumerate(braw):
+                if str(_b.get('referencia', '')).startswith('financeiro:') and _i < len(fraw):
+                    _b['descricao'] = texto_da_linha(fraw[_i], _emp) or _b.get('descricao', '')
+        except Exception:
+            pass
         # v1.9.5: com o extrato importado para conferir, o arquivo da Domínio fecha com o banco
         from financeiro_unico_v19 import movimentos_do_virtual
         braw, ajinfo = movimentos_do_virtual(db, cid, bmeta, braw, fraw)
@@ -589,6 +665,21 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     clientes, fornecedores = [], []
     for tipo, blob in db.execute('SELECT tipo,notes_json FROM motor_fiscal_v109 WHERE company_id=?', (cid,)):
         (clientes if tipo == 'saidas' else fornecedores).extend(json.loads(blob))
+    # v3.0.36: SPED importado nas Provisões também identifica clientes e fornecedores (dispensa o relatório de notas)
+    try:
+        from sped_provisao_v327 import partes_do_sped
+        _sc, _sf, _sped_arqs = partes_do_sped(db, cid, bmeta.get('start'), bmeta.get('end'))
+        clientes.extend(_sc); fornecedores.extend(_sf)
+    except Exception:
+        _sc, _sf, _sped_arqs = [], [], 0
+    # v3.0.64: notas provisionadas no Saldovera (XML e relatório de entradas do MV) também identificam fornecedores
+    try:
+        import fornecedores_pagos_v364 as FP
+        _provs = FP.provisoes(db, cid)
+        _pf = FP.partes_motor(_provs, bmeta.get('start'), bmeta.get('end'))
+        fornecedores.extend(_pf)
+    except Exception:
+        _provs, _pf = [], []
     # movimentos das OUTRAS contas da mesma empresa (transferência própria confirmada pelos dois lados)
     outros = []
     for uid, meta, rows in db.execute('''SELECT u.id,u.metadata_json,e.rows_json FROM uploads u JOIN extractions e
@@ -615,10 +706,50 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                         filiais.append((str(x.get('data', ''))[:10], cents(x['valor']), ocnpj, onome))
                     except Exception:
                         continue
-    vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r)
+    vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r, fraw, _com_lote)
     sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
+    # v3.0.66: saída do banco que junta várias linhas do financeiro (SISPAG DIVERSOS): cada linha é classificada
+    #   sozinha (fornecedor pelas notas/provisões, regra, memória) e o movimento vira um lançamento por linha
+    try:
+        _lotes = sorted({j for s in sugs if len(s.get('finance_rows') or []) > 1 for j in s['finance_rows'] if 0 <= j < len(fraw)})
+        if _lotes and not virtual and _com_lote:
+            _fl = [fraw[j] for j in _lotes]
+            _sub = classificar(_fl, bank[0], {k: [k] for k in range(len(_fl))}, _fl, params, parties, Partes(clientes),
+                               Partes(fornecedores), rules, [], {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=[])
+            import fornecedores_pagos_v364 as FP
+            _cruz = None
+            if _provs and any(f.get('operacao') for f in fraw):
+                _pags, _ = FP.pagamentos(fraw)
+                _ini = str(bmeta.get('start') or min((str(f.get('data', ''))[:10] for f in fraw), default=''))[:10]
+                _fim = str(bmeta.get('end') or max((str(f.get('data', ''))[:10] for f in fraw), default=''))[:10]
+                _cruz = FP.cruzar(_provs, _pags, _ini, _fim)
+            FP.desmembrar_lotes(sugs, fraw, {j: _sub[k] for k, j in enumerate(_lotes)}, _cruz, bank[0])
+    except Exception:
+        import logging; logging.getLogger('saldovera').exception('Desmembrar lotes do financeiro')
+    _travar_lotes(sugs)
+    # v3.0.72.1: trava final — nenhuma sugestão sai com lançamento que não some exatamente o valor do banco
+    for s in sugs:
+        ls = s.get('lines') or []
+        if not ls:
+            continue
+        try:
+            alvo = abs(Decimal(str(s['amount'])))
+            deb = sum((Decimal(str(l['value'])) for l in ls), Decimal(0))
+        except Exception:
+            alvo, deb = None, None
+        if alvo is None or deb != alvo:
+            s.update(contra='', layer='PENDENTE', confidence='', status='PENDENTE', partes=[], lines=[], lote_fin=None,
+                     reason='A sugestão não fechava com o valor do banco e foi descartada; classifique o movimento pelo extrato.')
     # v1.9.3 — movimento que é um lote do dia (SISPAG etc.): explica em vez de "sem par no financeiro"
+    # v3.0.32 — o porquê da sugestão do confronto aparece no movimento (data próxima, tarifa, sinal, digitação…)
+    ROT = {'DATA_PROXIMA': 'Data próxima no financeiro', 'NOME_NO_HISTORICO': 'Nome no histórico', 'DIFERENCA_TARIFA': 'Possível tarifa/desconto',
+           'SINAL_INVERTIDO': 'Sinal invertido no financeiro', 'DIGITACAO': 'Possível erro de digitação'}
+    for x in r.get('residual', []):
+        if x.get('tipo') in ROT:
+            for s in sugs:
+                if s['bank_row'] in x['bank_rows']:
+                    s['confronto'] = {'tipo': x['tipo'], 'rotulo': ROT[x['tipo']], 'texto': x.get('note', '')}
     for x in r.get('residual', []):
         if x.get('tipo') != 'LOTE_DO_DIA':
             continue
@@ -672,7 +803,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 'so_no_banco': ajinfo.get('so_banco', 0), 'fora_do_banco': len(ajinfo.get('fora', ()))}, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
-            'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores)},
+            'diario_titulos': _diario_n, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'das_provisoes': len(_pf), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
             'params_ok': bool(params.get('saved')), 'params': params}, plan
 
 
@@ -747,8 +878,9 @@ async def decision(company_id: str, req: Request):
         if action not in ('APROVAR', 'REJEITAR', 'REABRIR'):
             raise HTTPException(422, 'Ação inválida')
         items = obj.get('items')
-        if not isinstance(items, list) or not 1 <= len(items) <= 500:
-            raise HTTPException(422, 'Selecione de 1 a 500 movimentos')
+        # v3.0.40: até 5000 por vez — cada pedido recalcula as sugestões uma vez; lotes de 500 recalculavam várias
+        if not isinstance(items, list) or not 1 <= len(items) <= 5000:
+            raise HTTPException(422, 'Selecione de 1 a 5000 movimentos')
         if not all(isinstance(it, dict) for it in items):
             raise HTTPException(422, 'Movimento em formato inválido')
         # Justificativa opcional (pedido do usuário): a decisão continua sendo humana e auditada.
@@ -792,6 +924,20 @@ async def decision(company_id: str, req: Request):
                 'scope': 'Aprovação de lançamento sugerido para exportação; nada foi lançado na Domínio.'}
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(_corpo)
+
+
+def nome_arquivo(empresa, banco, ini, fim):
+    """v3.0.43: EMPRESA_BANCO_COMPETENCIA (ex.: RANCHO_DO_CUPIM_LAURO_BRADESCO_01-2026). Só letras sem acento,
+    números e _ (vai no cabeçalho do download e no Windows)."""
+    import unicodedata
+    def limpo(t, max_pal):
+        t = unicodedata.normalize('NFKD', str(t or '')).encode('ascii', 'ignore').decode().upper()
+        pal = [w for w in re.findall(r'[A-Z0-9]+', t) if w not in ('LTDA', 'ME', 'EPP', 'EIRELI', 'SA', 'S', 'A')]
+        return '_'.join(pal[:max_pal])
+    emp = limpo(empresa, 5) or 'EMPRESA'
+    bco = limpo(str(banco or '').split('·')[0], 3) or 'BANCO'
+    m1, m2 = f'{ini[5:7]}-{ini[:4]}', f'{fim[5:7]}-{fim[:4]}'
+    return f'{emp}_{bco}_{m1 if m1 == m2 else m1 + "_a_" + m2}'
 
 
 MAX_PARTES = 30
@@ -906,22 +1052,77 @@ def _fmt_valor(v, modo):
     return str(int(d * 100)) if modo == 'centavos' else f'{d:.2f}'.replace('.', ',')
 
 
+def _schema_exportados(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS motor_exportados_v349 (company_id TEXT NOT NULL, chave TEXT NOT NULL, bank_upload_id TEXT,
+        data TEXT, em TEXT, PRIMARY KEY(company_id, chave))''')
+
+
+def _chave_exp(out, s):
+    """Lançamento do banco identificado por conta, data, valor e histórico do banco (não pela linha do arquivo): reimportar
+    um extrato de 01/02 a 10/03 depois de outro de 01/02 a 28/02 dá a mesma chave para o mesmo movimento. Ocorrências
+    iguais no mesmo dia são numeradas."""
+    hist = re.sub(r'\s+', ' ', str(s.get('description') or '')).strip().upper()
+    base = f"{out.get('bank_code') or out.get('bank_name') or ''}|{str(s['date'])[:10]}|{Decimal(str(s['amount'])):.2f}|{hist}"
+    rep = out.setdefault('_rep_exp', {})
+    if s['bank_row'] not in rep:
+        n = sum(1 for k in rep.values() if k.rsplit('#', 1)[0] == base)
+        rep[s['bank_row']] = f'{base}#{n}'
+    return hashlib.sha256(rep[s['bank_row']].encode()).hexdigest()[:40]
+
+
+def _ja_exportados(db, cid, out, itens):
+    for s in sorted(out['items'], key=lambda s: (s['date'], s['bank_row'])):   # numeração estável das repetições
+        _chave_exp(out, s)
+    ch = {_chave_exp(out, s): s for s in itens}
+    if not ch:
+        return {}
+    q = ','.join('?' * len(ch))
+    return {k: em for k, em in db.execute(f'SELECT chave, em FROM motor_exportados_v349 WHERE company_id=? AND chave IN ({q})', (cid, *ch))}
+
+
+def _periodo_export(out, inicio, fim):
+    import calendar
+    datas = sorted(str(s['date'])[:10] for s in out['items'] if s.get('date'))
+    if not datas:
+        raise HTTPException(409, 'Nenhum lançamento para exportar')
+    ok = lambda v: bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', v or ''))
+    if not (ok(inicio) and ok(fim)):
+        # mês com mais lançamentos (o extrato de 02/02 a 31/03 com 343 de 366 em fevereiro é de fevereiro)
+        cont = defaultdict(int)
+        for d in datas:
+            cont[d[:7]] += 1
+        m = sorted(cont, key=lambda k: (-cont[k], k))[0]; y, mm = int(m[:4]), int(m[5:])
+        inicio, fim = f'{m}-01', f'{m}-{calendar.monthrange(y, mm)[1]:02d}'
+    if fim < inicio:
+        raise HTTPException(422, 'A data final do período é antes da inicial')
+    return inicio, fim
+
+
 @router.get('/company/{company_id}/motor/export')
 def export(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = '',
-           formato: str = 'dominio', valor: str = 'virgula', usuario: str = ''):
+           formato: str = 'dominio', valor: str = 'virgula', usuario: str = '', inicio: str = '', fim: str = '',
+           repetir: int = 0):
     _local(req, False); cid = only(company_id); ensure_plan(cid)
     with _db() as db:
         out, plan = _compute(db, cid, bank_upload_id, finance_source_id)
-    aprovados = [s for s in out['items'] if s['decision']['status'] == 'APROVADO']
+        _schema_exportados(db)
+    # v3.0.49: só o período escolhido (padrão: o mês principal do extrato) e nunca o que já foi para a Domínio
+    ini, fim_ = _periodo_export(out, inicio, fim)
+    no_periodo = [s for s in out['items'] if s['decision']['status'] == 'APROVADO' and ini <= str(s['date'])[:10] <= fim_]
+    with _db() as db:
+        ja = _ja_exportados(db, cid, out, no_periodo) if formato != 'csv' else {}
+    aprovados = [s for s in no_periodo if repetir == 1 or _chave_exp(out, s) not in ja]
     if not aprovados:
-        raise HTTPException(409, 'Nenhum lançamento aprovado para exportar')
+        raise HTTPException(409, f'Nenhum lançamento aprovado de {_br(ini)} a {_br(fim_)}' + (
+            f' que ainda não tenha ido para a Domínio: os {len(ja)} desse período já foram (último em {_br(max(ja.values())[:10])}). '
+            'Se você excluiu essa importação na Domínio, marque "Gerar de novo tudo do período".' if ja else ''))
     alertas = [s for s in aprovados if s.get('alerta')]
     if alertas:
         a = alertas[0]
         raise HTTPException(409, f'{plur(len(alertas), "lançamento aprovado precisa", "lançamentos aprovados precisam")} de revisão antes de exportar. '
                                  f'Ex.: {_br(a["date"])} {a["amount"]}: {a["alerta"]}')
     aprovados.sort(key=lambda s: (s['date'], s['bank_row']))
-    base = f'lancamentos_{out["company"]["cnpj"]}_{aprovados[0]["date"]}_{aprovados[-1]["date"]}'
+    base = nome_arquivo(out['company']['name'], out['bank_name'], ini, fim_)
     if formato == 'csv':
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=';')
@@ -943,19 +1144,23 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
     lancs = [{'date': s['date'], **ln} for s in aprovados for ln in s['lines']]
     contas = {k for k, v in plan.items() if v['analytical']}
     try:
-        body, info = gerar(cfg['dominio_company_code'], out['company']['cnpj'], datas[0], datas[-1], lancs, contas,
+        body, info = gerar(cfg['dominio_company_code'], out['company']['cnpj'], max(datas[0], ini), min(datas[-1], fim_), lancs, contas,
                            controle_cabecalho=cfg['controle_cabecalho'], usuario=cfg['usuario'],
                            complemento_02=cfg['complemento_02'], sequencia=cfg['sequencia'], bom=cfg['bom'])
     except ValueError as e:
         raise HTTPException(422, str(e))
     with _db() as db:   # v3.0.1: quem exportou e com qual usuário da Domínio (trilha de auditoria)
         _, quem = _chave_usuario(req)
+        agora = _now()
+        db.executemany('INSERT OR REPLACE INTO motor_exportados_v349 VALUES (?,?,?,?,?)',
+                       [(cid, _chave_exp(out, x), out['bank_upload_id'], str(x['date'])[:10], agora) for x in aprovados])
         db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, out['bank_upload_id'], -1,
-                   'EXPORTADO_DOMINIO', json.dumps({'lancamentos': info['lancamentos'], 'usuario_dominio': cfg['usuario']}),
+                   'EXPORTADO_DOMINIO', json.dumps({'lancamentos': info['lancamentos'], 'usuario_dominio': cfg['usuario'], 'inicio': ini, 'fim': fim_}),
                    f'Arquivo da Domínio com usuário {cfg["usuario"]}', _now(), quem))
     return Response(body, media_type='text/plain; charset=utf-8',
-                    headers={'Content-Disposition': f'attachment; filename="{base}_dominio.txt"', 'X-DMF-Usuario-Dominio': cfg['usuario'],
-                             'X-DMF-Lancamentos': str(info['lancamentos'])})
+                    headers={'Content-Disposition': f'attachment; filename="{base}.txt"', 'X-DMF-Usuario-Dominio': cfg['usuario'],
+                             'X-DMF-Lancamentos': str(info['lancamentos']), 'X-DMF-Ja-Exportados': str(0 if repetir else len(ja)),
+                             'X-DMF-Periodo': f'{ini}|{fim_}'})
 
 
 def _br(iso):

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Provisões · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/provisao.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="provisao"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Provisões</h1>
+    <div class="seg pv-modo" id="pvModo" role="group" aria-label="Origem das notas"><button type="button" data-v="sped" aria-pressed="true">SPED Fiscal</button><button type="button" data-v="mv" aria-pressed="false">Relatório do MV</button><button type="button" data-v="xml" aria-pressed="false">XML (serviços e mercadorias)</button></div>
+    <button type="button" class="btn ghost" id="btnContasNovas" onclick="SVContasNovas.abrir()" title="Contas que ainda não existem na Domínio e o TXT para criá-las lá">Contas novas</button>
+    <select id="selArq" aria-label="SPED importado" hidden></select>
+    <div class="top-actions">
+      <label class="btn ghost">Importar SPED (.txt)<input type="file" id="fSped" accept=".txt" hidden></label>
+      <a class="btn ghost" id="btnXlsx" href="#" hidden>Excel de conferência</a>
+      <button type="button" class="btn primary" id="btnTxt" hidden disabled>Gerar TXT da Domínio</button>
+    </div>
+  </header>
+
+  <section class="pv-vazio" id="vazio">
+    <h2>Entradas, saídas e ICMS do SPED viram lançamentos na contabilidade</h2>
+    <p>Para quando o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal.
+      Importe o SPED Fiscal (EFD ICMS/IPI, o arquivo <b>.txt</b> transmitido, não o recibo .REC).</p>
+    <ul>
+      <li><b>Entradas</b>: débito na conta do CFOP (estoque, despesa, imobilizado) × crédito no fornecedor.</li>
+      <li><b>Saídas</b>: débito no cliente/caixa × crédito na conta do CFOP (receita, devolução).</li>
+      <li><b>ICMS</b>: ICMS destacado nas saídas e ajustes da apuração, conferidos com o ICMS a recolher.</li>
+    </ul>
+    <p class="muted">O arquivo é conferido inteiro e o CNPJ precisa ser o da empresa aberta. Nada é lançado sem a sua regra por CFOP.</p>
+  </section>
+
+  <div class="pv-kpis" id="kpis" hidden></div>
+
+  <div class="pv-work" id="work" hidden>
+    <nav class="pv-lista" id="lista" aria-label="CFOPs"></nav>
+    <section class="pv-det" id="det" aria-live="polite"></section>
+  </div>
+
+  <footer class="pv-foot" id="foot" hidden></footer>
+</div>
+<section id="mvArea" hidden>
+  <div class="mv-top">
+    <select id="mvArq" aria-label="Relatório do MV importado" hidden></select>
+    <div class="top-actions">
+      <select id="mvData" aria-label="Data do lançamento" hidden><option value="emissao">Data: emissão</option><option value="competencia">Data: competência</option></select>
+      <select id="mvMes" aria-label="Mês de emissão" title="Mostrar e gerar só as notas deste mês" hidden><option value="">Todos os meses</option></select>
+      <select id="mvTipo" aria-label="Tipo de nota" title="Só mercadorias (NF-e), só serviços (NFS-e) ou só fretes (CT-e)" hidden><option value="">Mercadorias, serviços e fretes</option><option value="mercadoria">Só mercadorias (NF-e)</option><option value="servico">Só serviços (NFS-e)</option><option value="frete">Só fretes (CT-e)</option></select>
+      <label class="chk" id="mvSoNfeL" title="Mostra, classifica e gera só as notas de mercadoria; as de serviço vêm pelo XML"><input type="checkbox" id="mvSoNfe" checked> Só notas de mercadoria (NF-e)</label>
+      <label class="btn ghost" id="mvFileL">Importar relatório do MV (.pdf)<input type="file" id="mvFile" accept=".pdf" hidden></label>
+      <button type="button" class="btn ghost" id="mvDel" hidden>Excluir importação</button>
+      <button type="button" class="btn primary" id="mvGerar" hidden>Gerar CSV da Domínio</button>
+    </div>
+  </div>
+  <section class="pv-vazio" id="mvVazio">
+    <h2>Notas de entrada do SoulMV viram lançamentos na Domínio</h2>
+    <p>Importe o <b>Relatório de Nota de Entrada</b> do MV (PDF, uma nota por página). A conta contábil do MV é ignorada:
+      você classifica cada fornecedor aqui (conta de débito e conta do fornecedor) e o Saldovera guarda para os próximos meses.</p>
+    <ul>
+      <li><b>Débito</b> na conta que você escolher, pelo valor total, com o <b>setor do rateio</b> no centro de custo.</li>
+      <li><b>Crédito</b> na conta do fornecedor pelo líquido e nas contas de impostos retidos (ISS, IRRF, CSRF, PIS, COFINS, INSS).</li>
+      <li><b>Devolução</b> entra invertida. Data = emissão da nota. O arquivo segue o leiaute TXT de importação da Domínio.</li>
+    </ul>
+    <p class="muted">Cada nota é conferida (total, líquido + retenções, rateio). Nota que não fecha fica para revisar e não vai para o arquivo.</p>
+  </section>
+  <div class="pv-kpis" id="mvKpis" hidden></div>
+  <div class="pv-work" id="mvWork" hidden>
+    <nav class="pv-lista" id="mvLista" aria-label="Fornecedores"></nav>
+    <section class="pv-det" id="mvDet" aria-live="polite"></section>
+  </div>
+</section>
+<template id="mvVazioXml">
+    <h2>Notas de entrada pelo XML viram a provisão na Domínio</h2>
+    <p>Importe os <b>XML</b> das notas recebidas (um .zip com vários ou os .xml soltos): NFS-e (padrão Nacional e ABRASF), CT-e e NF-e.
+      Só entram as notas em que esta empresa é a <b>tomadora</b>; nota repetida (mesma chave) é ignorada.</p>
+    <ul>
+      <li><b>Débito</b> na conta do fornecedor (classificação guardada pelo CNPJ) pelo valor bruto, com o <b>setor</b> no centro de custo.</li>
+      <li><b>Crédito</b> na conta do fornecedor pelo líquido e nas contas de retenção: CSRF (PIS, COFINS e CSLL), IRRF, ISS e INSS.</li>
+      <li>Data = emissão (ou competência, se escolher). O arquivo segue o leiaute TXT de importação da Domínio (separador ;).</li>
+    </ul>
+    <p class="muted">Cada nota é conferida (bruto = líquido + retenções). Nota que não fecha fica para revisar e não vai para o arquivo até você decidir.</p>
+</template>
+<dialog id="mvDlg" class="dialog" aria-labelledby="mvDlgT">
+  <form method="dialog" id="mvDlgF">
+    <h2 id="mvDlgT">Arquivo TXT da Domínio</h2>
+    <p class="small muted">Entram as notas com data (emissão ou competência, conforme escolhido) no período. Nota que já foi para a Domínio não entra de novo.</p>
+    <div class="exp-datas"><label>De <input type="date" id="mvIni" required></label><label>até <input type="date" id="mvFim" required></label></div>
+    <label class="fld-cc">Centro de custo (setor) no arquivo
+      <select id="mvCc"><option value="nao">Não enviar — a empresa não usa centro de custo na Domínio</option><option value="resultado">Só em contas de resultado (despesa e custo)</option><option value="todas">Em todas as contas</option></select>
+      <span class="small muted">Se a Domínio disser "A conta … não permite rateio de centro de custo", escolha "Não enviar". Fica guardado para a empresa.</span></label>
+    <label class="chk"><input type="checkbox" id="mvRep"> Gerar de novo tudo do período (só se excluiu a importação anterior na Domínio)</label>
+    <p id="mvDlgE" class="err small" hidden></p>
+    <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary" id="mvDlgOk">Gerar CSV</button></div>
+  </form>
+</dialog>
+<datalist id="contas"></datalist>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/provisao.js"></script>
+<script src="/assets/provisao_mv.js"></script>
+<script src="/assets/contas_novas.js"></script>
+<script src="/assets/conta_pop.js"></script>
+</body>
+</html>

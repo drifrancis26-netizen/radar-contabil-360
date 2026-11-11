@@ -1,0 +1,262 @@
+"""v3.0.72 — Balancete da Domínio na Controladoria: saldos da Domínio, composição pelo Saldovera, centro de custo e grupos.
+
+Regra (AGENTS.md / ACCOUNTING_RULES): o Balancete é a fonte de SALDO. Por isso esta visão parte do balancete que o
+usuário importou da Domínio (Radar 360 › Balancete, .xlsx) e NUNCA soma nada por cima dele:
+
+  saldo anterior + débitos − créditos = saldo atual          ← números da Domínio, como vieram (conferidos na leitura)
+  movimento (débitos − créditos) = explicado + outros         ← composição
+    explicado: o que o Saldovera já classificou nessa conta no período (provisões do MV e dos XML, conciliação aprovada,
+               folha configurada), por origem e por centro de custo;
+    outros:    a diferença — lançamentos feitos direto na Domínio (ou que o Saldovera ainda não tem).
+
+Centro de custo: o balancete da Domínio não traz centro de custo; ele vem do que o Saldovera sabe (setor da nota/rateio,
+centro de custo da folha). O que não tem centro de custo identificado aparece como "sem centro de custo", nunca rateado.
+
+Grupos gerenciais: o usuário arrasta contas (ou uma conta sintética inteira, com as filhas) para grupos que ele cria
+(ex.: "Custos assistenciais", "Despesas administrativas"). Só muda a apresentação; os números continuam os da Domínio.
+"""
+from __future__ import annotations
+
+import json
+import re
+from decimal import Decimal
+
+from fastapi import APIRouter, HTTPException, Request
+
+import controladoria_v370 as C
+
+router = APIRouter()
+API = '/api/v22/company/{company_id}/controladoria/balancete-dominio'
+Z = Decimal('0')
+SEM_CC = '(sem centro de custo)'
+OUTROS = 'Outros lançamentos na Domínio'
+MAX_GRUPOS = 60
+
+
+def _iso(d):
+    m = re.fullmatch(r'(\d{2})/(\d{2})/(\d{4})', str(d or '').strip())
+    return f'{m[3]}-{m[2]}-{m[1]}' if m else str(d or '')[:10]
+
+
+def _tab(db):
+    db.execute('CREATE TABLE IF NOT EXISTS ctrl_bal_grupos_v372 (company_id TEXT PRIMARY KEY, dados TEXT NOT NULL, em TEXT NOT NULL)')
+
+
+def balancetes(db, cid):
+    """Balancetes da Domínio importados: [{'id', 'inicio', 'fim', 'nome', 'contas'}], o mais recente primeiro."""
+    out = []
+    for uid, meta, nome in db.execute("SELECT id,metadata_json,COALESCE(filename,'') FROM uploads WHERE company_id=? AND kind='balancete'", (cid,)):
+        m = json.loads(meta or '{}')
+        ini, fim = _iso(m.get('start')), _iso(m.get('end'))
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim or ''):
+            out.append({'id': uid, 'inicio': ini, 'fim': fim, 'nome': nome, 'contas': m.get('count') or 0, 'escopo': m.get('scope') or ''})
+    out.sort(key=lambda b: (b['fim'], b['inicio']), reverse=True)
+    return out
+
+
+def _linhas(db, cid, uid):
+    r = db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, uid)).fetchone()
+    if not r:
+        raise HTTPException(404, 'Balancete sem linhas guardadas; importe de novo')
+    return json.loads(r[0])
+
+
+def _nivel(classe):
+    return len([p for p in str(classe).split('.') if p])
+
+
+def _pai(classe, classes):
+    ps = str(classe).split('.')
+    for k in range(len(ps) - 1, 0, -1):
+        c = '.'.join(ps[:k])
+        if c in classes:
+            return c
+    return ''
+
+
+def _meses(ini, fim):
+    a, m = int(ini[:4]), int(ini[5:7])
+    out = []
+    while f'{a:04d}-{m:02d}' <= fim[:7]:
+        out.append(f'{a:04d}-{m:02d}')
+        m += 1
+        if m > 12:
+            a, m = a + 1, 1
+    return out
+
+
+def grupos_salvos(db, cid):
+    _tab(db)
+    r = db.execute('SELECT dados FROM ctrl_bal_grupos_v372 WHERE company_id=?', (cid,)).fetchone()
+    return json.loads(r[0]) if r else None
+
+
+def grupos_padrao(linhas):
+    """Sem grupos salvos: um grupo por conta sintética de 2º nível (ex.: 1.1 ATIVO CIRCULANTE, 4.1 CUSTOS...), com as contas
+    de 3º nível dentro (as que o usuário vai arrastar). Conta analítica de 2º nível vira um grupo com ela mesma."""
+    filhos = {}
+    for l in linhas:
+        if l['pai']:
+            filhos.setdefault(l['pai'], []).append(l['classe'])
+    nivel = 2 if any(not l['analitica'] and l['nivel'] == 2 for l in linhas) else 1
+    out = []
+    for l in linhas:
+        if l['nivel'] == nivel and (not l['analitica'] or l['pai']):
+            out.append({'nome': f'{l["classe"]} {l["nome"]}'.strip(), 'itens': filhos.get(l['classe']) or [l['classe']]})
+    return out
+
+
+def montar(db, cid, uid=''):
+    bs = balancetes(db, cid)
+    if not bs:
+        return {'balancetes': [], 'linhas': []}
+    b = next((x for x in bs if x['id'] == uid), bs[0])
+    brutos = _linhas(db, cid, b['id'])
+    linhas = []
+    for x in brutos:
+        cls = str(x.get('classificacao') or '')
+        linhas.append({'conta': str(x.get('codigo') or ''), 'classe': cls, 'nome': x.get('descricao') or '', 'analitica': x.get('analitica') == 'SIM',
+                       'anterior': C._dec(x.get('saldo_anterior_relatorio') or x.get('saldo_anterior')), 'debito': C._dec(x.get('debito')),
+                       'credito': C._dec(x.get('credito')), 'atual': C._dec(x.get('saldo_atual'))})
+    classes = {l['classe'] for l in linhas}
+    for l in linhas:
+        l['pai'] = _pai(l['classe'], classes)
+        l['nivel'] = _nivel(l['classe'])
+    # composição pelo Saldovera no período do balancete (só contas analíticas; o código reduzido é o mesmo da Domínio)
+    meses = set(_meses(b['inicio'] or b['fim'], b['fim']))
+    fatos = [f for f in C.fatos_contabil(db, cid) if f['mes'] in meses and f.get('conta')]
+    por_conta = {}
+    for f in fatos:
+        x = por_conta.setdefault(f['conta'], {'origens': {}, 'cc': {}, 'n': 0, 'total': Z})
+        x['origens'][f['pessoa']] = x['origens'].get(f['pessoa'], Z) + f['valor']
+        cc = f['centro'] or SEM_CC
+        x['cc'][cc] = x['cc'].get(cc, Z) + f['valor']
+        x['total'] += f['valor']; x['n'] += 1
+    codigos = {l['conta'] for l in linhas if l['analitica']}
+    centros = set()
+    for l in linhas:
+        mov = l['debito'] - l['credito']
+        l['movimento'] = mov
+        if not l['analitica']:
+            continue
+        x = por_conta.get(l['conta'], {'origens': {}, 'cc': {}, 'n': 0, 'total': Z})
+        outros = mov - x['total']
+        l['origens'] = {**x['origens'], **({OUTROS: outros} if outros else {})}
+        cc = dict(x['cc'])
+        if outros:
+            cc[SEM_CC] = cc.get(SEM_CC, Z) + outros
+        l['cc'] = {k: v for k, v in cc.items() if v}
+        l['explicado'] = x['total']
+        l['fatos'] = x['n']
+        centros |= set(l['cc'])
+    # contas que o Saldovera movimentou e que não estão no balancete (conta nova, outro plano): avisar, não somar
+    fora = sorted(c for c in por_conta if c not in codigos)
+    # sintéticas: somam as filhas (a Domínio já traz o saldo; a composição por CC é a soma das analíticas)
+    filhos = {}
+    for l in linhas:
+        if l['pai']:
+            filhos.setdefault(l['pai'], []).append(l)
+    por_classe = {l['classe']: l for l in linhas}
+
+    def subir(l):
+        if l['analitica']:
+            return l.get('cc', {}), l.get('origens', {}), l.get('explicado', Z)
+        cc, org, exp = {}, {}, Z
+        for f in filhos.get(l['classe'], []):
+            a, o, e = subir(f)
+            for k, v in a.items():
+                cc[k] = cc.get(k, Z) + v
+            for k, v in o.items():
+                org[k] = org.get(k, Z) + v
+            exp += e
+        l['cc'], l['origens'], l['explicado'] = {k: v for k, v in cc.items() if v}, {k: v for k, v in org.items() if v}, exp
+        return l['cc'], l['origens'], exp
+    for l in linhas:
+        if not l['pai']:
+            subir(l)
+    grupos = grupos_salvos(db, cid)
+    padrao = grupos is None
+    grupos = grupos if grupos is not None else grupos_padrao(linhas)
+    td = sum((l['debito'] for l in linhas if l['analitica']), Z)
+    tc = sum((l['credito'] for l in linhas if l['analitica']), Z)
+    s = lambda v: str(v)
+    return {
+        'balancete': b, 'balancetes': bs, 'meses': sorted(meses),
+        'linhas': [{**{k: l[k] for k in ('conta', 'classe', 'nome', 'analitica', 'pai', 'nivel')},
+                    **{k: s(l[k]) for k in ('anterior', 'debito', 'credito', 'atual', 'movimento')},
+                    'explicado': s(l.get('explicado', Z)), 'fatos': l.get('fatos', 0),
+                    'origens': {k: s(v) for k, v in (l.get('origens') or {}).items()}, 'cc': {k: s(v) for k, v in (l.get('cc') or {}).items()}}
+                   for l in linhas],
+        'centros': sorted(centros, key=lambda c: (c == SEM_CC, c)),
+        'grupos': grupos, 'grupos_padrao': padrao,
+        'debitos': s(td), 'creditos': s(tc), 'fecha': td == tc,
+        'contas_fora_do_balancete': fora,
+        'avisos': [f'Saldos e movimento da Domínio ({b["inicio"][8:]}/{b["inicio"][5:7]}/{b["inicio"][:4]} a {b["fim"][8:]}/{b["fim"][5:7]}/{b["fim"][:4]}). '
+                   'O Saldovera não soma nada por cima: ele explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha); '
+                   f'a diferença aparece como "{OUTROS}".']
+                  + ([f'{len(fora)} conta(s) com lançamento no Saldovera no período não estão neste balancete ({", ".join(fora[:6])}): '
+                      'confira se o balancete é do mesmo plano ou se faltou importar na Domínio.'] if fora else [])
+                  + ([] if td == tc else ['Débitos e créditos das contas analíticas não fecham neste balancete: confira o arquivo da Domínio.']),
+    }
+
+
+@router.get(API)
+def rota(company_id: str, req: Request, bal: str = ''):
+    cid, _db = C._ctx(req, company_id)
+    with _db() as db:
+        return montar(db, cid, bal)
+
+
+@router.get(API + '/composicao')
+def rota_composicao(company_id: str, req: Request, conta: str = '', bal: str = '', centro: str = ''):
+    """Lançamentos do Saldovera que formam a parte "explicada" da conta (ou do grupo de contas) no período do balancete."""
+    cid, _db = C._ctx(req, company_id)
+    contas = {c for c in re.split(r'[,\s]+', conta or '') if c.isdigit()}
+    if not contas or len(contas) > 2000:
+        raise HTTPException(422, 'Informe a conta')
+    with _db() as db:
+        bs = balancetes(db, cid)
+        if not bs:
+            raise HTTPException(404, 'Nenhum balancete da Domínio importado')
+        b = next((x for x in bs if x['id'] == bal), bs[0])
+        meses = set(_meses(b['inicio'] or b['fim'], b['fim']))
+        fs = [f for f in C.fatos_contabil(db, cid) if f['mes'] in meses and f['conta'] in contas
+              and (not centro or (f['centro'] or SEM_CC) == centro)]
+    fs.sort(key=lambda f: (f['data'], f['pessoa'], f['doc']))
+    return {'lancamentos': [{'data': f['data'], 'origem': f['pessoa'], 'conta': f['conta'], 'centro': f['centro'] or SEM_CC, 'doc': f['doc'],
+                             'historico': f['detalhe'], 'valor': str(f['valor'])} for f in fs[:1500]],
+            'total': str(sum((f['valor'] for f in fs), Z)), 'quantidade': len(fs), 'cortado': len(fs) > 1500}
+
+
+@router.post(API + '/grupos')
+async def rota_grupos(company_id: str, req: Request):
+    """{grupos: [{nome, itens: [classificação ou código]}]} — ordem e conteúdo dos grupos gerenciais. {padrao: true} volta ao padrão."""
+    cid, _db = C._ctx(req, company_id, True)
+    o = await req.json()
+    with _db() as db:
+        _tab(db)
+        if o.get('padrao'):
+            db.execute('DELETE FROM ctrl_bal_grupos_v372 WHERE company_id=?', (cid,))
+            return {'salvo': True, 'padrao': True}
+        gs = o.get('grupos')
+        if not isinstance(gs, list) or len(gs) > MAX_GRUPOS:
+            raise HTTPException(422, f'Envie de 0 a {MAX_GRUPOS} grupos')
+        limpos, vistos = [], set()
+        for g in gs:
+            nome = re.sub(r'\s+', ' ', str((g or {}).get('nome') or '')).strip()[:80]
+            if not nome:
+                raise HTTPException(422, 'Grupo sem nome')
+            if nome.upper() in vistos:
+                raise HTTPException(422, f'Dois grupos com o nome "{nome}"')
+            vistos.add(nome.upper())
+            itens = []
+            for i in (g.get('itens') or [])[:3000]:
+                i = str(i).strip()
+                if re.fullmatch(r'\d+(\.\d+)*', i) and i not in itens:
+                    itens.append(i)
+            limpos.append({'nome': nome, 'itens': itens})
+        todos = [i for g in limpos for i in g['itens']]
+        if len(todos) != len(set(todos)):
+            raise HTTPException(422, 'A mesma conta está em dois grupos')
+        db.execute('INSERT OR REPLACE INTO ctrl_bal_grupos_v372 VALUES (?,?,?)', (cid, json.dumps(limpos, ensure_ascii=False), C._agora()))
+    return {'salvo': True, 'grupos': limpos}

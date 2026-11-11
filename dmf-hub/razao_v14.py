@@ -1,6 +1,6 @@
 """Conciliador de Razão — confronta débitos e créditos de uma conta a partir do Razão da Domínio.
 
-Fluxo: o contador importa o PDF do Razão de uma conta (ex.: Clientes, Fornecedores, Adiantamentos);
+Fluxo: o contador importa o Razão (PDF ou, desde a v3.0.20, Excel .xls/.xlsx) de uma conta (ex.: Clientes, Fornecedores, Adiantamentos);
 os débitos ficam de um lado e os créditos do outro. O sistema:
 
   * concilia sozinho apenas o que é inequívoco: mesma data e mesmo valor, um para um, sem
@@ -282,18 +282,28 @@ async def importar(company_id: str, req: Request):
     form = await req.form(max_files=1, max_fields=2)
     try:
         up = form.get('file')
-        if not up or not str(up.filename or '').lower().endswith('.pdf'): raise HTTPException(422, 'Envie o Razão em PDF exportado da Domínio')
+        ext = str(getattr(up, 'filename', '') or '').lower().rsplit('.', 1)[-1] if up else ''
+        if not up or ext not in ('pdf', 'xls', 'xlsx'):
+            raise HTTPException(422, 'Envie o Razão exportado da Domínio em PDF ou Excel (.xls/.xlsx)')
         raw = await up.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES: raise HTTPException(413, 'Arquivo acima de 25 MB')
         filename = str(up.filename)[:200]
     finally:
         await form.close()
-    import razao_dominio
     from starlette.concurrency import run_in_threadpool
+    # v3.0.20: Razão em Excel (.xls/.xlsx) da Domínio, com a mesma prova de saldo do PDF; o tipo vem do conteúdo
+    planilha = raw[:8] == b'\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1' or raw[:2] == b'PK'
+    if ext == 'pdf' and not raw.startswith(b'%PDF-') or ext != 'pdf' and not planilha:
+        raise HTTPException(422, 'O conteúdo do arquivo não corresponde à extensão (.pdf, .xls ou .xlsx).')
     try:
-        lido = await run_in_threadpool(razao_dominio.ler, raw)   # leitura longa não trava as outras telas
+        if planilha:
+            import razao_planilha
+            lido = await run_in_threadpool(razao_planilha.ler, raw, filename)
+        else:
+            import razao_dominio
+            lido = await run_in_threadpool(razao_dominio.ler, raw)   # leitura longa não trava as outras telas
     except Exception:
-        raise HTTPException(422, 'Não foi possível ler o PDF como Razão da Domínio. Confira se é o relatório Razão (não o Balancete nem o Comparativo), salvo em PDF pela própria Domínio.')
+        raise HTTPException(422, 'Não foi possível ler o arquivo como Razão da Domínio. Confira se é o relatório Razão (não o Balancete nem o Comparativo), salvo em PDF ou Excel pela própria Domínio.')
     with _db() as db:
         cnpj, _ = company_record(db, cid)
         if lido['metadata']['cnpj'] and lido['metadata']['cnpj'] != cnpj:
@@ -303,7 +313,7 @@ async def importar(company_id: str, req: Request):
         _schema(db)
         sha = hashlib.sha256(raw).hexdigest()
         pasta = hub_api.STORE / 'razao_files' / cid; pasta.mkdir(parents=True, exist_ok=True)
-        (pasta / f'{sha}.pdf').write_bytes(raw)
+        (pasta / f'{sha}.{ext}').write_bytes(raw)                 # original guardado como veio
         contas = []
         for c in lido['contas']:
             itens = chaves(c['lancamentos'])
@@ -356,7 +366,10 @@ def _visao(db, cid, conta):
     resumo['diferenca_aberta'] = str(Decimal(resumo['debito_aberto']) - Decimal(resumo['credito_aberto']))
     # saldo final = saldo anterior + (abertos D − abertos C) + (conciliados D − conciliados C); o último termo
     # é a soma das diferenças justificadas
-    resumo['diferencas_justificadas'] = str(sum((Decimal(m['diferenca']) for m in ativas if m['id'] in set(ocup.values())), Z))
+    validas = set(ocup.values())
+    resumo['diferencas_justificadas'] = str(sum((Decimal(m['diferenca']) for m in ativas if m['id'] in validas and m['tipo'] != 'entre_contas'), Z))
+    # v3.0.20: o que foi conciliado com outra conta (o outro lado está lá) não é diferença justificada
+    resumo['entre_contas'] = str(sum((Decimal(m['diferenca']) for m in ativas if m['id'] in validas and m['tipo'] == 'entre_contas'), Z))
     return c, itens, ativas, ocup, orfas, resumo
 
 
@@ -656,6 +669,8 @@ def desfazer(company_id: str, conta: str, mid: str, req: Request):
         n = db.execute('UPDATE razao_v14_conciliacoes SET desfeito_em=? WHERE id=? AND company_id=? AND conta=? AND desfeito_em IS NULL', (agora(), mid, cid, conta)).rowcount
         if not n: raise HTTPException(404, 'Conciliação não encontrada')
         _trilha(db, cid, conta, 'desfeita', {'id': mid})
+        import razao_cruzamento_v320                    # v3.0.20: conciliação entre contas desfaz os dois lados
+        razao_cruzamento_v320.desfazer_ligada(db, cid, conta, mid)
     return {'desfeita': True}
 
 

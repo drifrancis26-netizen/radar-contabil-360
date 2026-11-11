@@ -368,6 +368,22 @@ def indicadores(est, dre):
 
 # ------------------------------------------------------------------ rota
 
+def _reanalisar_natureza(registro, plano):
+    """v3.0.25: os alertas de natureza ficam gravados na importação do balancete. Aqui eles são refeitos com a regra
+    atual e o plano atual, para que um balancete já importado também ganhe correções da regra (ex.: Lucros
+    Acumulados credora). Só os alertas de natureza são trocados; os demais continuam como foram gravados."""
+    try:
+        from radar_v1 import analyze
+        lista = [{'code': c, 'class_code': p['class_code'], 'description': p['description'], 'analytical': p['analytical']}
+                 for c, p in plano.items()]
+        novos = analyze(registro.get('rows') or [], lista)
+        regras = ('NATUREZA_INVERTIDA', 'PREJUIZO_ACUMULADO')
+        registro['alerts'] = [a for a in (registro.get('alerts') or []) if a.get('rule') not in regras] + [a for a in novos if a['rule'] in regras]
+    except Exception:
+        pass            # sem reanálise, vale o que foi gravado
+    return registro
+
+
 @router.get('/company/{company_id}/radar')
 def radar(company_id: str, req: Request):
     _local(req, False)
@@ -390,8 +406,11 @@ def radar(company_id: str, req: Request):
         from demonstrativos_v1 import _schema as _demo_schema
         _demo_schema(db)
         mapa = dict(db.execute('SELECT code,line FROM dre_map_v1 WHERE company_id=?', (cid,)).fetchall())
+    reg_bal = json.loads(bal[0]) if bal else None
+    if reg_bal:
+        reg_bal = _reanalisar_natureza(reg_bal, plano)
     out = {'company': {'id': cid, 'cnpj': cnpj, 'name': nome}, 'plan_count': len(plano),
-           'balancete': balancete(json.loads(bal[0]), mapa) if bal else None,
+           'balancete': balancete(reg_bal, mapa) if reg_bal else None,
            'comparativo': comparativo(cid, plano, json.loads(cmp_row[0]), mapa) if cmp_row else None}
     from radar_history import series_from_audits
     h = series_from_audits(hist)

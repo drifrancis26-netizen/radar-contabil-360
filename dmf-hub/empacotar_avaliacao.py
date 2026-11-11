@@ -17,7 +17,8 @@ def entra(nome: str) -> bool:
     p = Path(nome)
     if p.parts[0] in ('assets', 'exemplos'): return True
     if len(p.parts) > 1: return False
-    if nome in ('ABRIR_SALDOVERA.bat', 'ABRIR_SALDOVERA_ONLINE.bat', 'COMO_USAR.txt', 'requirements.txt'): return True
+    if nome in ('ABRIR_SALDOVERA.bat', 'ABRIR_SALDOVERA_ONLINE.bat', 'COMO_USAR.txt', 'requirements.txt',
+                'ATUALIZAR_SALDOVERA.bat', 'atualizar_saldovera.ps1'): return True   # v3.0.42: o atualizador vai junto
     if p.suffix == '.html': return True
     return p.suffix == '.py' and not nome.startswith(FORA)
 

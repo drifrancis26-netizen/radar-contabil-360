@@ -33,6 +33,31 @@ from engine import (MAX_UPLOAD_BYTES, ValidationError, read_table, list_sheets,
 
 ROOT=Path(__file__).resolve().parent
 app=FastAPI(title="Saldovera — API local", docs_url=None, redoc_url=None, openapi_url=None)
+
+# v3.0.35: compressão só dos arquivos da aplicação (/assets: JS, CSS, SVG), que não têm dado sigiloso; API fica sem
+# compressão. Reduz o que o modo online envia pela internet do escritório.
+from starlette.middleware.gzip import GZipMiddleware as _GZip
+# v3.0.47: no modo online, cada aprovação baixava a Conciliação inteira sem compressão (~560 KB no Bradesco, MB no Safra)
+#   pela internet do escritório. As respostas de DADOS da lista abaixo também vão comprimidas (~12x menores). Nunca
+#   entram: login, senha, sessão, token, usuários e convites (só caminhos desta lista, nada fora dela).
+import re as _re_gz
+_GZ_API = _re_gz.compile(r'^/api/v\d+/(company|companies)(/|$)')     # dados das empresas (lançamentos, confronto, exportações, relatórios)
+def _api_de_dados(p):
+    return bool(_GZ_API.match(p)) and not _re_gz.search(r'login|senha|sess|token|usuario|convite|auth|entrar|csrf|online|acesso|/ia(/|$)', p)
+class _GZipAssets:
+    def __init__(self, app):
+        self.app = app; self.gz = _GZip(app, minimum_size=1024)
+    async def __call__(self, scope, receive, send):
+        p = str(scope.get('path', ''))
+        if scope.get('type') == 'http' and ((p.startswith('/assets/') and not p.startswith('/assets/fonts/')) or _api_de_dados(p)):
+            return await self.gz(scope, receive, send)
+        return await self.app(scope, receive, send)
+# v3.0.73: importação que dá erro fica registrada (com cópia do envio) e queda nativa deixa rastro, em <dados>/diagnostico
+# (fica por DENTRO da compressão: lê o JSON da resposta antes de ele ser comprimido)
+import diagnostico_v3073 as _DG
+app.add_middleware(_DG.RegistroErros)
+_DG.ligar_falhas_graves()
+app.add_middleware(_GZipAssets)
 app.mount('/assets',StaticFiles(directory=ROOT/'assets'),name='assets')
 
 @app.on_event('startup')
@@ -96,8 +121,18 @@ async def _json_quebrado(request:Request,exc):
     return JSONResponse({'detail':'Conteúdo enviado não é um JSON válido'},status_code=400)
 
 
+_ULTIMO_PEDIDO=[time.monotonic()]
+def _versao():
+    vs=[p.stem.replace('ATUALIZACAO_v','').replace('_LEIA_PRIMEIRO','').replace('_','.') for p in ROOT.glob('ATUALIZACAO_v*_LEIA_PRIMEIRO.txt')]
+    try:return max(vs,key=lambda v:tuple(int(x) for x in v.split('.') if x.isdigit())) if vs else ''
+    except Exception:return ''
+_VERSAO=_versao()
+
+
 @app.middleware('http')
 async def safety(request:Request,call_next):
+    if request.url.path not in ('/api/health','/favicon.ico'):
+        _ULTIMO_PEDIDO[0]=time.monotonic()
     host=request.headers.get('host','').split(':',1)[0].lower()
     servidor=_SV.servidor()
     # v2.1.0: modo local = só este computador; modo servidor = só os domínios configurados (SALDOVERA_HOSTS)
@@ -115,12 +150,23 @@ async def safety(request:Request,call_next):
         mesma=(origin==str(request.base_url).rstrip('/')) or (servidor and origin==f'https://{host}')
         if not ok_host or not mesma:
             return JSONResponse({'detail':'Origem não autorizada'},status_code=403)
+    # v3.0.76: Saldovera Auditor — portão próprio (auditor_acesso) antes de tudo, inclusive dos arquivos /assets/auditor*
+    _aud=_AUD.e_rota_auditor(request.url.path)
+    if _aud:
+        _recusa=_AUD.portao(request)
+        if _recusa is not None:return _recusa
     _u=_SV.usuario_da_sessao(request) if servidor and not _SV.livre(request.url.path) else None
     if _u and _u.get('trocar_senha') and request.url.path not in _SV.SO_COM_SENHA_PROVISORIA:
         if request.url.path.startswith('/api/'):
             return JSONResponse({'detail':'Crie sua senha antes de continuar.'},status_code=403)
         from fastapi.responses import RedirectResponse
         return RedirectResponse('/entrar?trocar=1',status_code=303,headers={'Cache-Control':'no-store'})
+    if _u and _u.get('configurar_2fa') and request.url.path not in _CT.SO_COM_2FA_PENDENTE:
+        # v3.0.20: administrador (ou todos, conforme SALDOVERA_2FA) configura a verificação em duas etapas antes de ver dados
+        if request.url.path.startswith('/api/'):
+            return JSONResponse({'detail':'Ative a verificação em duas etapas para continuar.'},status_code=403)
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse('/entrar?duas_etapas=1',status_code=303,headers={'Cache-Control':'no-store'})
     if servidor and not _SV.livre(request.url.path) and not _u:
         # nada de dados contábeis, telas ou APIs sem login: página → tela Entrar; API → 401
         if request.url.path.startswith('/api/'):
@@ -130,7 +176,7 @@ async def safety(request:Request,call_next):
         volta=request.url.path+(('?'+request.url.query) if request.url.query else '')
         return RedirectResponse('/entrar?volta='+quote(volta,safe=''),status_code=303,headers={'Cache-Control':'no-store'})
     liberar_depois=None
-    if servidor and _u and not _SV.livre(request.url.path):
+    if servidor and _u and not _SV.livre(request.url.path) and not _aud:   # Auditor: o portão acima já decidiu
         # v3.0.1: membro da equipe só enxerga as empresas liberadas pelo administrador e as que ele cadastrou
         import acesso_v301 as _AC
         recusa,liberar_depois=await _AC.checar(request,_u)
@@ -148,8 +194,13 @@ async def safety(request:Request,call_next):
     if liberar_depois:
         import acesso_v301 as _AC
         _AC.depois(liberar_depois,_u,resp.status_code)
+    # v3.0.35: dados e páginas nunca ficam guardados; código/estilos são conferidos pelo ETag (304, sem baixar de novo);
+    # fontes e imagens da marca ficam 7 dias. Atualização muda o ETag: o navegador pega o arquivo novo na hora.
+    _p=request.url.path
+    cache=('public, max-age=604800' if _p.startswith(('/assets/fonts/','/assets/brand/')) else
+           'private, no-cache' if _p.startswith('/assets/') and resp.status_code in (200,304) else 'no-store')
     resp.headers.update({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
-                          'Cache-Control':'no-store','X-Frame-Options':'DENY',
+                          'Cache-Control':cache,'X-Frame-Options':'DENY',
                           'Cross-Origin-Resource-Policy':'same-origin'})
     if servidor:
         resp.headers['Strict-Transport-Security']='max-age=31536000'
@@ -187,10 +238,17 @@ async def bootstrap(request:Request,response:Response):
             u=s['usuario']
             return {'csrf':s['csrf'],'engine':'0.1.0','mode':'servidor','usuario':{'nome':u['nome'],'papel':u['papel']},
                     'features':['csv','xlsx','pdf_dominio','audit_zip']}
-    sid=secrets.token_urlsafe(32)
-    csrf=secrets.token_urlsafe(32)
+    # v3.0.63: cada tela (e cada script da tela) chama o bootstrap; criar sessão nova a cada chamada trocava o cookie e
+    # invalidava o token CSRF já guardado pelos outros scripts e pelas outras abas ("Validação da sessão rejeitada" ao
+    # salvar). Com uma sessão válida no cookie, devolve a mesma sessão e o mesmo token; só cria outra se não houver.
+    sid=request.cookies.get('dmf_session','')
     with _LOCK:
-        _SESSIONS[sid]={'csrf':csrf,'updated':time.monotonic()}
+        s=_SESSIONS.get(sid)
+        if s and not s.get('usuario'):
+            s['updated']=time.monotonic(); csrf=s['csrf']
+        else:
+            sid=secrets.token_urlsafe(32); csrf=secrets.token_urlsafe(32)
+            _SESSIONS[sid]={'csrf':csrf,'updated':time.monotonic()}
     response.set_cookie('dmf_session',sid,max_age=SESSION_TTL,httponly=True,samesite='strict',path='/')
     return {'csrf':csrf,'engine':'0.1.0','mode':'local','features':['csv','xlsx','pdf_dominio','audit_zip'],
             'warning':'Sem autenticação multiusuário: não publique na rede ou internet.'}
@@ -443,7 +501,9 @@ async def export(report_id:str,request:Request):
 
 @app.get('/api/health')
 async def health():
-    return {'status':'ok','engine':'0.1.0','auth':'login' if _SV.servidor() else 'local-only'}
+    # v3.0.72.6: 'ocioso_s' = segundos desde o último pedido de alguém (o vigia só atualiza com o sistema parado)
+    return {'status':'ok','engine':'0.1.0','auth':'login' if _SV.servidor() else 'local-only',
+            'ocioso_s':int(time.monotonic()-_ULTIMO_PEDIDO[0]),'versao':_VERSAO}
 
 if __name__=='__main__':
     import uvicorn
@@ -511,7 +571,13 @@ async def radar_page():
 
 # v1.2 — Demonstrativos contábeis (DRE a partir do Balancete) e gestão dos relatórios importados.
 from demonstrativos_v1 import router as demonstrativos_router
+from sped_provisao_v327 import router as sped_provisao_router
+app.include_router(sped_provisao_router)
 app.include_router(demonstrativos_router)
+
+@app.get("/provisao")
+async def provisao_page():
+    return FileResponse(ROOT/"provisao.html",media_type="text/html")
 
 @app.get("/demonstrativos")
 async def demonstrativos_page():
@@ -585,6 +651,16 @@ from ferramentas_v301 import router as _ferramentas_router   # v3.0.1: ferrament
 app.include_router(_ferramentas_router)
 from contas_balancete_v301 import router as _contas_bal_router   # v3.0.1: contas do balancete conciliadas no mês
 app.include_router(_contas_bal_router)
+import conta_v320 as _CT                                          # v3.0.20: convite, nova senha e duas etapas
+app.include_router(_CT.router)
+@app.get('/ativar')
+async def ativar_page():
+    return FileResponse(ROOT/'entrar.html',media_type='text/html')
+@app.get('/redefinir')
+async def redefinir_page():
+    return FileResponse(ROOT/'entrar.html',media_type='text/html')
+from razao_cruzamento_v320 import router as _razao_cruz_router   # v3.0.20: Razão — cruzamento entre contas
+app.include_router(_razao_cruz_router)
 
 
 @app.get('/entrar')
@@ -615,3 +691,29 @@ async def controle_page():
 @app.get("/ecd")
 async def ecd_page():
     return FileResponse(ROOT/"ecd.html",media_type="text/html")
+
+
+from hospital_v330 import router as _hospital_router   # v3.0.30 (hospital): controladoria hospitalar (só administrador, só na empresa do hospital)
+app.include_router(_hospital_router)
+from diario_titulos_v339 import router as _diario_router   # v3.0.39: Diário de Títulos (complementa históricos)
+app.include_router(_diario_router)
+from notas_mv_v353 import router as _notas_mv_router   # v3.0.53: notas de entrada do SoulMV → planilha da Domínio
+app.include_router(_notas_mv_router)
+from provisao_xml_v356 import router as _prov_xml_router   # v3.0.56: provisão pelos XML (NF-e, NFS-e, CT-e)
+app.include_router(_prov_xml_router)
+from contas_novas_v358 import router as _contas_novas_router   # v3.0.58: contas novas → TXT do plano na Domínio
+app.include_router(_contas_novas_router)
+from fornecedores_pagos_v364 import router as _forn_pagos_router   # v3.0.64: pago × em aberto em Fornecedores
+app.include_router(_forn_pagos_router)
+from financeiro_compartilhado_v368 import router as _fin_comp_router   # v3.0.68: um financeiro para várias contas
+app.include_router(_fin_comp_router)
+from lote_zip_v369 import router as _lote_zip_router   # v3.0.69: zip no Importar arquivos do mês
+app.include_router(_lote_zip_router)
+from controladoria_v370 import router as _ctrl_router   # v3.0.70: Controladoria (visão gerencial)
+app.include_router(_ctrl_router)
+from controladoria_balancete_v372 import router as _ctrl_bal_router   # v3.0.72: balancete da Domínio com composição e CC
+app.include_router(_ctrl_bal_router)
+from layouts_fila_v374 import router as _layouts_router   # v3.0.74: fila de layouts novos (aprovar/recusar)
+app.include_router(_layouts_router)
+import auditor_v376 as _AUD                                  # v3.0.76: Saldovera Auditor (/auditor)
+app.include_router(_AUD.router)

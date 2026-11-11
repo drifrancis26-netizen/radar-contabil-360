@@ -41,6 +41,15 @@ def main() -> int:
             emit("[OK] Pulando instalacao: nao e preciso acessar a internet.", log)
             return 0
         emit(f"[INFO] Bibliotecas ainda nao prontas: {message}", log)
+        # v3.0.72.2: ambiente criado sem pip (pasta nova no OneDrive, venv interrompido): instala o pip antes
+        if subprocess.run([sys.executable, "-m", "pip", "--version"], cwd=ROOT, capture_output=True).returncode:
+            emit("[INFO] O ambiente nao tem o pip. Instalando o pip (ensurepip)...", log)
+            ep = subprocess.run([sys.executable, "-m", "ensurepip", "--upgrade", "--default-pip"], cwd=ROOT, capture_output=True,
+                                text=True, errors="replace")
+            if ep.returncode:
+                emit((ep.stdout or "") + (ep.stderr or ""), log)
+                emit("[ERRO] Nao foi possivel instalar o pip neste ambiente. Apague a pasta .venv desta pasta e abra de novo.", log)
+                return 1
         cmd = [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--progress-bar", "off", "--prefer-binary", "--timeout", "15", "--retries", "1", "-r", str(ROOT / "requirements.txt")]
         emit("[INFO] Iniciando instalacao; o resultado sera registrado neste log.", log)
         try:

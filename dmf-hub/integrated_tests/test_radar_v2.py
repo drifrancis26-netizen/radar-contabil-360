@@ -128,3 +128,31 @@ def test_rota_radar_junta_relatorios_e_confere(client):
     assert d['balancete']['dre_ytd']['resultado'] == '400.00'
     assert d['check'] is None or d['check']['status'] in ('OK', 'PERIODOS_DIFERENTES')
     assert t.get('/radar').status_code == 200
+
+
+def test_radar_refaz_o_alerta_de_natureza_de_balancete_ja_importado(client):
+    """Balancete importado antes da correção ainda trazia 'conta virada' para Lucros Acumulados credora; o Radar
+    refaz os alertas de natureza com a regra atual, sem precisar reimportar."""
+    t, h = client
+    from hub_api import _db
+    from hub_v1 import tables
+    with _db() as db:
+        tables(db)
+        version = db.execute('SELECT id FROM plan_versions WHERE company_id=?', ('a',)).fetchone()[0]
+        molde = db.execute('SELECT * FROM plan_accounts WHERE company_id=? AND version_id=? LIMIT 1', ('a', version))
+        cols = [c[0] for c in molde.description]; base = dict(zip(cols, molde.fetchone()))
+        for code, cls, desc, an in (('27', '2.3.5', 'LUCROS OU PREJUÍZOS ACUMULADOS', 0), ('28', '2.3.5.01.001', 'LUCROS ACUMULADOS', 1)):
+            r = dict(base, code=code, class_code=cls, description=desc, analytical=an)
+            db.execute(f'INSERT INTO plan_accounts({",".join(cols)}) VALUES ({",".join("?" * len(cols))})', [r[c] for c in cols])
+        bal = json.loads(json.dumps(BALANCETE))
+        bal['rows'] += [_linha('27', '2.3.5', 'LUCROS OU PREJUÍZOS ACUMULADOS', '-217427.98', '0', '0'),
+                        _linha('28', '2.3.5.01.001', 'LUCROS ACUMULADOS', '-217427.98', '0', '0')]
+        bal['rows'][-1]['natureza_esperada'] = 'D'                                   # gravado pela regra antiga
+        bal['alerts'] = [{'code': '28', 'description': 'LUCROS ACUMULADOS', 'rule': 'NATUREZA_INVERTIDA', 'severity': 'REVISAR',
+                          'details': 'Saldo incompatível com natureza D; verificar Razão e exceções.'},
+                         {'code': '10', 'description': 'BANCO', 'rule': 'SEM_MOVIMENTO', 'severity': 'INFORMATIVO', 'details': 'x'}]
+        db.execute('INSERT INTO analysis_v1 VALUES (?,?,?,?,?,?,?,?)', ('b1', 'a', 'balancete', 'f' * 64, version, 'b.pdf', json.dumps(bal), '2026-04-01'))
+    d = t.get('/api/v12/company/a/radar').json()['balancete']
+    regras = [(a['rule'], a['code']) for a in d['alerts']]
+    assert ('NATUREZA_INVERTIDA', '28') not in regras and not any(r == 'NATUREZA_INVERTIDA' and c == '28' for r, c in regras)
+    assert ('SEM_MOVIMENTO', '10') in regras                      # os outros alertas gravados continuam

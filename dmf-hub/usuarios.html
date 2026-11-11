@@ -18,20 +18,26 @@
   <h1>Usuários e acessos</h1>
   <section class="us-card" id="cardNovo" hidden aria-labelledby="tNovo">
     <h2 id="tNovo">Novo usuário</h2>
-    <p class="small muted">Administradores veem todas as empresas. A equipe vê as empresas que você liberar (botão <b>Empresas</b>) e as que ela mesma cadastrar. Informe uma senha provisória e passe-a pessoalmente: no primeiro acesso a pessoa cria a própria senha.</p>
+    <p class="small muted">Administradores veem todas as empresas. A equipe vê as empresas que você liberar (botão <b>Empresas</b>) e as que ela mesma cadastrar. A pessoa recebe por e-mail um <b>convite de uso único</b> (vale 72 h) e cria a própria senha: assim o e-mail é confirmado e só ela conhece a senha. Sem e-mail configurado, o link aparece aqui para você enviar por outro meio.</p>
     <form class="us-form" id="fNovo">
       <label>Nome<input id="nNome" required maxlength="120" autocomplete="off"></label>
       <label>E-mail<input id="nEmail" type="email" required autocomplete="off"></label>
-      <label>Senha provisória<input id="nSenha" type="text" required minlength="10" autocomplete="off"></label>
       <label>Papel<select id="nPapel"><option value="membro">Equipe</option><option value="admin">Administrador</option></select></label>
-      <button type="submit" class="btn primary">Criar usuário</button>
+      <button type="submit" class="btn primary">Enviar convite</button>
     </form>
     <p class="us-msg" id="mNovo" role="status"></p>
+    <div class="us-link" id="linkBox" hidden><input id="linkTxt" readonly aria-label="Link"><button type="button" class="btn ghost small" id="linkCopiar">Copiar link</button></div>
   </section>
   <section class="us-card" id="cardLista" hidden aria-labelledby="tLista">
     <h2 id="tLista">Equipe</h2>
     <div class="us-tab"><table><thead><tr><th scope="col">Nome</th><th scope="col">E-mail</th><th scope="col">Papel</th><th scope="col">Último acesso</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead><tbody id="lista"></tbody></table></div>
     <p class="us-msg" id="mLista" role="status"></p>
+  </section>
+  <section class="us-card" id="cardSeg" hidden aria-labelledby="tSeg">
+    <h2 id="tSeg">Verificação em duas etapas</h2>
+    <p class="small muted" id="segTxt"></p>
+    <div class="us-emp-acoes"><a class="btn primary small" id="segAtivar" href="/entrar?duas_etapas=1" hidden>Ativar agora</a><button type="button" class="btn ghost small" id="segDesativar" hidden>Desativar</button></div>
+    <p class="us-msg" id="mSeg" role="status"></p>
   </section>
   <section class="us-card" id="senha" aria-labelledby="tSenha">
     <h2 id="tSenha">Trocar minha senha</h2>
@@ -73,6 +79,8 @@
 .us-emp small{display:block;color:var(--muted,#5d6c72)}
 .us-emp-acoes{display:flex;gap:8px;flex-wrap:wrap}
 .us-emp-acoes.fim{justify-content:flex-end;margin-top:8px}
+.us-link{display:flex;gap:8px;margin-top:8px}.us-link input{flex:1;height:34px;border:1px solid var(--line-strong,#ccc);border-radius:8px;padding:0 8px;font-size:13px}
+.us-link[hidden]{display:none}
 </style>
 <script>
 (function () {
@@ -80,7 +88,9 @@
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const quando = s => s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
-  const EV = { entrou: 'Entrou', saiu: 'Saiu', senha_errada: 'Senha errada', email_desconhecido: 'E-mail não cadastrado', bloqueado: 'Bloqueado (tentativas)', trocou_senha: 'Trocou a senha' };
+  const EV = { entrou: 'Entrou', saiu: 'Saiu', senha_errada: 'Senha errada', email_desconhecido: 'E-mail não cadastrado', bloqueado: 'Bloqueado (tentativas)', trocou_senha: 'Trocou a senha',
+    'entrou (duas etapas)': 'Entrou (com código)', 'entrou (código de recuperação)': 'Entrou (código de recuperação)', 'código de duas etapas errado': 'Código errado',
+    'ativou duas etapas': 'Ativou duas etapas', 'ativou o acesso (e-mail verificado)': 'Ativou o acesso (e-mail confirmado)', 'redefiniu a senha pelo link': 'Criou nova senha pelo link' };
   let csrf = '';
   async function api(url, opt = {}) {
     if (!csrf) csrf = (await (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' })).json()).csrf;
@@ -95,9 +105,10 @@
     let d;
     try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
-    $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}</td><td>${esc(u.email)}</td>
+    S_email = d.email_configurado;
+    $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
-      <td><div class="acoes">${u.papel === 'admin' ? '' : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="ferramentas">Ferramentas</button>`}<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="senha">Nova senha</button>
+      <td><div class="acoes">${u.papel === 'admin' ? '' : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="ferramentas">Ferramentas</button>`}${u.pendente ? `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="convite">Reenviar convite</button>` : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="link">Link para nova senha</button>`}${u.dois_fatores ? `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="zerar2fa" title="Celular perdido: a pessoa configura de novo no próximo acesso">Zerar 2 etapas</button>` : ''}
       <button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button></div></td></tr>`).join('');
     $('acessos').innerHTML = d.acessos.map(a => `<tr><td>${quando(a.em)}</td><td>${esc(a.email)}</td><td>${esc(EV[a.evento] || a.evento)}</td><td>${esc(a.ip)}</td></tr>`).join('');
   }
@@ -106,10 +117,14 @@
     try {
       if (b.dataset.a === 'empresas') return abrirEmpresas(b.dataset.u);
       if (b.dataset.a === 'ferramentas') return abrirFerramentas(b.dataset.u);
-      if (b.dataset.a === 'senha') {
-        const s = prompt('Senha provisória (mín. 10 caracteres). A pessoa cria a própria senha no próximo acesso:'); if (!s) return;
-        await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u), { method: 'POST', json: { senha: s } });
-        msg($('mLista'), 'Senha provisória definida. As sessões abertas dessa pessoa foram encerradas.', true);
+      if (b.dataset.a === 'convite' || b.dataset.a === 'link') {
+        const r = await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u) + (b.dataset.a === 'convite' ? '/convite' : '/link-senha'), { method: 'POST' });
+        mostraLink(r, $('mLista'), b.dataset.a === 'convite' ? 'Novo convite' : 'Link para nova senha (24 h)');
+        return;
+      } else if (b.dataset.a === 'zerar2fa') {
+        if (!confirm('Zerar a verificação em duas etapas desta pessoa? Ela configura de novo no próximo acesso.')) return;
+        await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u) + '/zerar-2fa', { method: 'POST' });
+        msg($('mLista'), 'Duas etapas zeradas. As sessões dessa pessoa foram encerradas.', true);
       } else {
         await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u), { method: 'POST', json: { ativo: b.dataset.a === 'on' } });
         msg($('mLista'), b.dataset.a === 'on' ? 'Usuário reativado.' : 'Usuário desativado e desconectado.', true);
@@ -151,13 +166,36 @@
       dlgF.close(); msg($('mLista'), r.desligadas.length ? `Ferramentas atualizadas: ${r.desligadas.length} desligada(s).` : 'Todas as ferramentas liberadas.', true); }
     catch (er) { $('dFerM').textContent = er.message; }
   };
+  let S_email = false;
+  // v3.0.20: link de convite ou de nova senha — por e-mail quando configurado; senão, para enviar por outro meio
+  function mostraLink(r, el, oque) {
+    $('linkTxt').value = r.link; $('linkBox').hidden = false;
+    el.parentNode.insertBefore($('linkBox'), el.nextSibling);
+    msg(el, r.email_enviado ? `${oque} enviado por e-mail. O link vale uma vez.` : `${oque} gerado. ${r.motivo || ''} Envie o link abaixo à pessoa por um meio de confiança (não publique).`, true);
+  }
+  $('linkCopiar').onclick = () => { $('linkTxt').select(); navigator.clipboard ? navigator.clipboard.writeText($('linkTxt').value) : document.execCommand('copy'); };
   $('fNovo').addEventListener('submit', async e => {
     e.preventDefault();
     try {
-      await api('/api/v21/usuarios', { method: 'POST', json: { nome: $('nNome').value, email: $('nEmail').value, senha: $('nSenha').value, papel: $('nPapel').value } });
-      msg($('mNovo'), 'Usuário criado. Passe a senha provisória pessoalmente.', true); $('fNovo').reset(); carregar();
+      const r = await api('/api/v21/usuarios', { method: 'POST', json: { nome: $('nNome').value, email: $('nEmail').value, papel: $('nPapel').value } });
+      mostraLink(r, $('mNovo'), 'Convite'); $('fNovo').reset(); carregar();
     } catch (er) { msg($('mNovo'), er.message); }
   });
+  async function seguranca() {
+    let c; try { c = await api('/api/auth/conta'); } catch (e) { return; }
+    if (c.modo === 'local') return;
+    $('cardSeg').hidden = false;
+    $('segTxt').textContent = c.dois_fatores ? `Ativa. Ao entrar, o Saldovera pede o código do aplicativo autenticador. Restam ${c.codigos_restantes} códigos de recuperação.`
+      : (c.obrigatorio ? 'Obrigatória para o seu acesso.' : 'Recomendada: além da senha, um código do aplicativo autenticador do celular (Google ou Microsoft Authenticator).');
+    $('segAtivar').hidden = c.dois_fatores; $('segAtivar').textContent = c.dois_fatores ? '' : 'Ativar agora';
+    $('segDesativar').hidden = !c.dois_fatores || c.obrigatorio;
+  }
+  $('segDesativar').onclick = async () => {
+    const s = prompt('Para desativar, confirme a sua senha:'); if (!s) return;
+    try { await api('/api/auth/2fa/desativar', { method: 'POST', json: { senha: s } }); msg($('mSeg'), 'Verificação em duas etapas desativada.', true); seguranca(); }
+    catch (er) { msg($('mSeg'), er.message); }
+  };
+  seguranca();
   $('fSenha').addEventListener('submit', async e => {
     e.preventDefault();
     if ($('sNova').value !== $('sNova2').value) return msg($('mSenha'), 'As senhas novas não conferem.');

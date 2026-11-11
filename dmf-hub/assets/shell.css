@@ -202,3 +202,106 @@ table .btn.primary.small:hover{background:var(--surface-2);border-color:var(--mu
 /* v3.0.1: ferramenta desligada pelo administrador */
 .sem-vero .vera-btn,.sem-vero .vera{display:none!important}
 .sv-bloq{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:70;max-width:calc(100vw - 32px);padding:12px 18px;border-radius:var(--r-lg);background:var(--solid);color:var(--on-solid);box-shadow:var(--shadow-pop);font-size:var(--fs-sm)}
+
+/* ============ v3.0.31 — camada de experiência (todas as telas) ============ */
+/* transição entre telas: o conteúdo esmaece e sobe 6px; a barra superior fica parada */
+@view-transition{navigation:auto}
+.appbar{view-transition-name:sv-appbar}
+::view-transition-old(root){animation:svSai .16s ease both}
+::view-transition-new(root){animation:svEntra .24s cubic-bezier(.2,.8,.2,1) both}
+@keyframes svSai{to{opacity:0}}
+@keyframes svEntra{from{opacity:0;transform:translateY(6px)}}
+/* barra de progresso no topo */
+#svProg{position:fixed;left:0;top:0;right:0;height:2.5px;z-index:200;transform-origin:0 50%;transform:scaleX(0);pointer-events:none;
+  background:linear-gradient(90deg,var(--brand),var(--accent));box-shadow:0 0 8px color-mix(in srgb,var(--accent) 60%,transparent);opacity:0;transition:opacity .2s}
+#svProg.on{opacity:1}#svProg.done{transition:transform .2s ease,opacity .3s .1s;opacity:0}
+/* microinterações: retorno ao clicar, foco visível só pelo teclado, seleção na cor da marca */
+.btn,button.btn,.seg button,.tabs button,.item{transition:background-color .15s var(--ease),border-color .15s var(--ease),box-shadow .15s var(--ease),transform .08s ease}
+.btn:active:not(:disabled),.seg button:active,.tabs button:active{transform:translateY(1px) scale(.985)}
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+::selection{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+html{scroll-behavior:smooth}
+/* paleta de comandos (Ctrl+K) */
+.svf-grp{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 10px 4px}
+a.svf-row.svf-cmd{grid-template-columns:28px minmax(0,1fr) auto}
+.svf-ico{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;background:var(--surface-2);color:var(--brand-ink)}
+.svf-k{font-size:11.5px;color:var(--muted)}
+a.svf-row.sel{background:var(--brand-soft);outline:none}
+a.svf-row.sel .svf-k{color:var(--brand-ink)}
+@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none}#svProg{display:none}
+  .btn:active,.seg button:active,.tabs button:active{transform:none}html{scroll-behavior:auto}}
+.svf-q input:focus-visible{outline:none}
+.sv-recentes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px}
+.sv-recentes .sv-rec-t{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+.sv-recentes a{display:inline-flex;align-items:baseline;gap:8px;padding:7px 12px;border:1px solid var(--line);border-radius:var(--r-pill,99px);background:var(--surface);color:var(--ink);text-decoration:none;font-size:13px;transition:border-color .15s,box-shadow .15s,transform .15s}
+.sv-recentes a:hover{border-color:var(--brand-line);box-shadow:var(--shadow-1);transform:translateY(-1px)}
+.sv-recentes small{color:var(--muted);font-size:11.5px}
+.sv-recentes .sv-rec-k{margin-left:auto;font-size:12px;color:var(--muted)}
+.sv-recentes kbd{font:600 11px/1 var(--font);padding:2px 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--surface-2)}
+.svf-t small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
+.ab-co.ab-co-troca{cursor:pointer;border-radius:6px;padding:3px 6px;margin:-3px -6px;transition:background-color .15s}
+.ab-co.ab-co-troca:hover{background:rgba(255,255,255,.10)}
+.ab-co.ab-co-troca::after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateY(-3px) rotate(45deg);opacity:.7}
+.ab-bell{position:relative;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:var(--r-md);border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:inherit;cursor:pointer;transition:background-color .15s}
+.ab-bell:hover{background:rgba(255,255,255,.14)}
+.ab-bell-n{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--mark);color:#1a1205;font:700 10.5px/17px var(--font);text-align:center;box-shadow:0 0 0 2px var(--night)}
+.ab-bell.atras .ab-bell-n{background:var(--neg);color:var(--on-neg);animation:svPulso 2.2s ease-in-out infinite}
+@keyframes svPulso{0%,100%{box-shadow:0 0 0 2px var(--night),0 0 0 0 color-mix(in srgb,var(--neg) 50%,transparent)}50%{box-shadow:0 0 0 2px var(--night),0 0 0 6px transparent}}
+.sv-bell-pn{position:fixed;z-index:95;width:340px;max-height:70vh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-lg,12px);box-shadow:var(--shadow-pop);padding:6px}
+.sv-bell-pn[hidden]{display:none}
+.sv-bell-h{font:600 13px/1.3 var(--font);padding:10px 10px 6px}.sv-bell-h small{color:var(--muted);font-weight:400;margin-left:6px}
+.sv-bell-i{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 10px;border-radius:8px;color:inherit;text-decoration:none}
+.sv-bell-i:hover{background:var(--brand-soft)}.sv-bell-i span{grid-column:1;font-size:12px;color:var(--muted)}
+.sv-bell-i em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.sv-bell-i.atras em{color:var(--neg);font-weight:600}
+.sv-bell-v{margin:6px 10px 10px;color:var(--muted);font-size:13px}
+.sv-bell-f{display:block;text-align:center;padding:9px;margin-top:4px;border-top:1px solid var(--line);color:var(--brand-ink);font-size:13px;text-decoration:none}
+.sv-atalhos{border:1px solid var(--line);border-radius:var(--r-lg,12px);background:var(--surface);color:var(--ink);padding:20px 24px;max-width:560px;box-shadow:var(--shadow-pop)}
+.sv-atalhos::backdrop{background:rgba(10,20,30,.45);backdrop-filter:blur(2px)}
+.sv-atalhos h2{margin:0 0 12px;font:600 18px/1.3 var(--display)}
+.sv-atalhos td{padding:7px 10px 7px 0;vertical-align:top;font-size:13.5px}.sv-atalhos td:first-child{white-space:nowrap}
+.sv-atalhos kbd{font:600 11.5px/1 var(--font);padding:3px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--surface-2)}
+.sv-atalhos p{font-size:13px;color:var(--muted)}.sv-atalhos form{text-align:right;margin-top:8px}
+
+/* ============ v3.0.34 — acabamento final (todas as telas) ============ */
+/* números alinhados em toda tabela e campo de valor: os centavos ficam um embaixo do outro */
+table,input[inputmode="decimal"],.v,.val,.valor,td.n,th.n{font-variant-numeric:tabular-nums lining-nums}
+textarea{font:inherit;color:inherit}
+/* títulos e parágrafos sem palavra órfã no fim da linha */
+h1,h2,h3,.tl{text-wrap:balance}
+p,li,.sub,.muted{text-wrap:pretty}
+a{text-underline-offset:.18em;text-decoration-thickness:from-font}
+button:disabled,.btn:disabled,.btn[aria-disabled="true"]{cursor:not-allowed}
+/* barras de rolagem finas, na cor do tema (bonitas no modo escuro) */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 22%,transparent) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ink) 20%,transparent);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--ink) 34%,transparent);background-clip:padding-box;border:2px solid transparent}
+/* janelas (dialog) entram suaves e o fundo desfoca em todas as telas */
+dialog[open]{animation:svDlg .2s cubic-bezier(.2,.8,.2,1)}
+dialog::backdrop{background:rgba(12,20,32,.42);backdrop-filter:blur(3px);animation:svFundo .2s ease}
+@keyframes svDlg{from{opacity:0;transform:translateY(8px) scale(.985)}}
+@keyframes svFundo{from{opacity:0}}
+/* campos: borda acende na cor da marca ao focar */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,select:focus,textarea:focus{border-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){dialog[open],dialog::backdrop{animation:none}}
+/* v3.0.75: navegação por seção, trilha e contexto */
+.ab-sep{flex:none;width:1px;height:22px;align-self:center;margin:0 6px;background:var(--night-3)}
+.ab-sep[hidden]{display:none}
+.sv-trilha{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-height:34px;padding:4px 28px;
+  background:var(--surface-2,var(--surface));border-bottom:1px solid var(--line);font-size:var(--fs-sm);color:var(--ink-2)}
+.sv-trilha ol{display:flex;gap:6px;margin:0;padding:0;list-style:none}
+.sv-trilha li+li::before{content:"›";margin-right:6px;color:var(--ink-3,var(--ink-2))}
+.sv-trilha li[aria-current]{color:var(--ink);font-weight:600}
+.sv-ctx{display:flex;gap:8px;flex-wrap:wrap}
+.sv-ctx-i{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.sv-ctx-i span{color:var(--ink-2)}
+.sv-ctx-i b{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--ink)}
+html{scroll-padding-top:100px}      /* foco e âncoras não ficam escondidos atrás da barra fixa */
+@media (max-width:720px){.sv-trilha{padding:4px 16px}.sv-ctx-i b{max-width:160px}}
+.sv-skip{position:absolute;left:12px;top:-60px;z-index:100;padding:10px 14px;border-radius:var(--r-md);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-2,0 2px 8px rgba(0,0,0,.2));font-weight:600}
+.sv-skip:focus{top:8px}
+main:focus{outline:none}
+.ab-aud{display:inline-flex;align-items:center;height:30px;padding:0 12px;margin-right:6px;border:1px solid #F2A541;border-radius:999px;color:#F2A541;font-size:var(--fs-sm);font-weight:600;text-decoration:none;white-space:nowrap}
+.ab-aud:hover,.ab-aud:focus-visible{background:#F2A541;color:#0B3440}

@@ -209,3 +209,222 @@ def parse_gerente_max(raw:bytes):
         'saldo_atual_impresso':br(printed_b),'liquido_movimento':br(total_credit-total_debit),
         'warnings':warnings,'requires_review':True,'kind_scope':'CAIXA POR CONTA BANCARIA'
     }}
+
+
+# ------------------------------------------------------------------ v3.0.72.8: relatório com VÁRIAS contas (caixa/banco)
+
+def eh_varias_contas(paginas_texto) -> bool:
+    """Gerente MAX com uma seção por conta (cada uma termina em "Sub Total:") — ex.: DA FEIRA GRÃOS, 16 contas."""
+    return sum(t.count('Sub Total:') for t in paginas_texto) >= 2
+
+
+def _linhas(raw):
+    with pdfplumber.open(io.BytesIO(raw)) as pdf:
+        for pn, p in enumerate(pdf.pages, 1):
+            grupos = []
+            for w in sorted(p.extract_words(x_tolerance=2, y_tolerance=3), key=lambda a: (round(a['top'], 1), a['x0'])):
+                if grupos and abs(grupos[-1][0]['top'] - w['top']) <= 2.2:
+                    grupos[-1].append(w)
+                else:
+                    grupos.append([w])
+            for g in grupos:
+                g.sort(key=lambda w: w['x0'])
+                yield pn, g
+
+
+def parse_gerente_max_contas(raw: bytes):
+    """Uma seção por conta: SALDO ANTERIOR, lançamentos e "Sub Total: crédito débito saldo acumulado". Cada conta é
+    provada (saldo anterior + lançamentos = saldo final; Sub Total = soma das linhas; saldo acumulado do Sub Total =
+    acumulado anterior + saldo da conta) e o resumo final (Total Créditos/Débitos, Saldo Atual e saldo de cada conta)
+    confere o relatório inteiro. Nada é ajustado: o que não fecha bloqueia a conta."""
+    import hashlib
+    from collections import OrderedDict
+    secoes, sec, cur, nome_pendente = [], None, None, ''
+    texto_tudo, resumo_contas, totais = [], {}, {}
+    em_resumo = False
+    for pn, g in _linhas(raw):
+        t = ' '.join(w['text'] for w in g)
+        texto_tudo.append(t)
+        if re.search(r'GERENTE MAX - O seu|P[áa]gina \d+ de \d+$', t):   # rodapé (não o fornecedor GERENTE MAX SOFTWARES)
+            continue
+        if re.match(r'(?i)^Caixa/Banco\s+Saldo', t):
+            em_resumo = True
+        for k, rx in (('anterior', r'Saldo Anterior:\s*(-?[\d.]+,\d{2})'), ('creditos', r'Total Cr[eé]ditos:\s*(-?[\d.]+,\d{2})'),
+                      ('debitos', r'Total D[eé]bitos:\s*(-?[\d.]+,\d{2})'), ('atual', r'Saldo Atual:\s*(-?[\d.]+,\d{2})')):
+            m = re.search(rx, t, re.I)
+            if m and em_resumo:
+                totais[k] = money(m.group(1))
+        if em_resumo:
+            esq = [w for w in g if w['x0'] < 330]
+            m = re.match(r'^(.*?)\s+(-?[\d.]+,\d{2})$', ' '.join(w['text'] for w in esq))
+            if m and not m.group(1).upper().startswith(('CAIXA/BANCO', 'SALDO')) and m.group(1).strip().upper() != 'TOTAL':
+                resumo_contas[m.group(1).strip()] = money(m.group(2))
+            continue
+        if re.match(r'(?i)^Data\s+Descri', t):
+            sec = {'nome': nome_pendente, 'abertura': None, 'itens': [], 'sub': None, 'pagina': pn}
+            secoes.append(sec); cur = None
+            continue
+        if g[0]['x0'] < 40 and not DATE.fullmatch(g[0]['text']):
+            nome_pendente = t.strip(); cur = None
+            continue
+        if not sec:
+            continue
+        m = re.match(r'(?i)^SALDO ANTERIOR\s+(-?[\d.]+,\d{2})$', t.strip())
+        if m:
+            sec['abertura'] = money(m.group(1)); continue
+        m = re.search(r'Sub Total:\s*(-?[\d.]+,\d{2})\s+(-?[\d.]+,\d{2})\s+(-?[\d.]+,\d{2})', t)
+        if m:
+            sec['sub'] = tuple(money(x) for x in m.groups()); cur = None; continue
+        datas = [w for w in g if w['x0'] < 95 and DATE.fullmatch(w['text'])]
+        if datas:
+            fin = [w['text'] for w in g if w['x0'] >= 600 and NUM.fullmatch(w['text'])]
+            if len(fin) != 3:
+                raise ValueError(f'Gerente MAX: linha de {datas[0]["text"]} (página {pn}, conta {sec["nome"]}) com valores fora das '
+                                 'colunas; importação bloqueada')
+            c, d, b = (money(x) for x in fin)
+            if c < 0 or d < 0 or (c and d) or not (c or d):
+                raise ValueError(f'Gerente MAX: crédito/débito incompatíveis em {datas[0]["text"]} (página {pn}); importação bloqueada')
+            faixa = lambda lo, hi: ' '.join(w['text'] for w in g if lo <= w['x0'] < hi).strip()
+            cur = {'data': datetime.strptime(datas[0]['text'], '%d/%m/%Y').date().isoformat(), 'descricao': faixa(93, 366),
+                   'pessoa': faixa(365, 512), 'documento': faixa(510, 600), 'c': c, 'd': d, 'saldo': b, 'pagina': pn}
+            sec['itens'].append(cur)
+            continue
+        if cur and not any(w['x0'] < 90 for w in g):
+            extra = ' '.join(w['text'] for w in g if 93 <= w['x0'] < 365)
+            if extra and len(cur['descricao']) + len(extra) < 600:
+                cur['descricao'] += ' ' + extra
+    primeira = ' '.join(texto_tudo[:12])
+    cnpj = re.search(r'CNPJ:\s*(\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2})', primeira)
+    per = re.search(r'Per[ií]odo de\s*(\d{2}/\d{2}/\d{4})\s*[àa-]+\s*(\d{2}/\d{2}/\d{4})', primeira, re.I)
+    if not (cnpj and per and secoes):
+        raise ValueError('Gerente MAX (várias contas): CNPJ, período ou contas não identificados')
+    ini = datetime.strptime(per.group(1), '%d/%m/%Y').date().isoformat()
+    fim = datetime.strptime(per.group(2), '%d/%m/%Y').date().isoformat()
+    nome_emp = texto_tudo[0].strip()
+    Z0 = Decimal('0')
+    acumulado = Z0
+    soma_c = soma_d = Z0
+    for s in secoes:
+        s['avisos'] = []; s['centavos'] = 0
+        if s['abertura'] is None:
+            s['avisos'].append('Conta sem SALDO ANTERIOR impresso.')
+        if s['sub'] is None:
+            s['avisos'].append('Conta sem "Sub Total" impresso.')
+        saldo = s['abertura'] or Z0
+        for it in s['itens']:
+            calc = saldo + it['c'] - it['d']
+            dif = it['saldo'] - calc
+            if dif and abs(dif) <= Decimal('0.01'):
+                s['centavos'] += 1
+            elif dif:
+                s['avisos'].append(f'{it["data"]} {it["descricao"][:40]}: saldo impresso {br(it["saldo"])} difere do calculado {br(calc)}.')
+            saldo = it['saldo']
+        s['final'] = saldo
+        c = sum((it['c'] for it in s['itens']), Z0); d = sum((it['d'] for it in s['itens']), Z0)
+        soma_c += c; soma_d += d
+        # o Gerente MAX guarda valores com mais de 2 casas: o Sub Total pode diferir alguns centavos da soma das linhas
+        # impressas (1 centavo a cada 100 linhas, teto 10 centavos) — fica como aviso; acima disso a conta não fecha
+        tol = max(min(Decimal('0.10'), Decimal(len(s['itens']) // 100 + 1) * Decimal('0.01')), s['centavos'] * Decimal('0.01'))
+        s['tol'] = tol
+        s['ressalvas'] = []
+        if s['sub']:
+            for nome, imp, calc in (('créditos', s['sub'][0], c), ('débitos', s['sub'][1], d)):
+                if imp != calc:
+                    (s['ressalvas'] if abs(imp - calc) <= tol else s['avisos']).append(
+                        f'Sub Total de {nome} impresso {br(imp)} e soma das linhas {br(calc)} (diferença {br(imp - calc)}).')
+            acumulado += saldo
+            if s['sub'][2] != acumulado:
+                (s['ressalvas'] if abs(s['sub'][2] - acumulado) <= tol else s['avisos']).append(
+                    f'Saldo acumulado do Sub Total {br(s["sub"][2])} e calculado {br(acumulado)}.')
+                acumulado = s['sub'][2]
+        impresso = next((v for k, v in resumo_contas.items() if k.upper().startswith(s['nome'].upper()[:30]) or s['nome'].upper().startswith(k.upper()[:30])), None)
+        if impresso is not None and impresso != saldo:
+            s['avisos'].append(f'Saldo da conta no resumo final {br(impresso)} difere do saldo da última linha {br(saldo)}.')
+        s['c'], s['d'] = c, d
+    avisos_gerais = []
+    tol_total = sum((s.get('tol') or Z0 for s in secoes), Z0)
+    if totais.get('creditos') is not None and (totais['creditos'], totais.get('debitos')) != (soma_c, soma_d) and \
+            max(abs(totais['creditos'] - soma_c), abs((totais.get('debitos') or Z0) - soma_d)) <= tol_total:
+        avisos_gerais.append(f'Resumo do relatório: créditos/débitos {br(totais["creditos"])}/{br(totais.get("debitos") or Z0)} e soma das '
+                             f'contas {br(soma_c)}/{br(soma_d)}: diferença de centavos do arredondamento do próprio relatório.')
+    elif totais.get('creditos') is not None and (totais['creditos'], totais.get('debitos')) != (soma_c, soma_d):
+        avisos_gerais.append(f'Resumo do relatório: créditos/débitos {br(totais["creditos"])}/{br(totais.get("debitos") or Z0)}, mas as contas '
+                             f'impressas somam {br(soma_c)}/{br(soma_d)} (diferença de {br(totais["creditos"] - soma_c)}/'
+                             f'{br((totais.get("debitos") or Z0) - soma_d)}): há movimento de conta que não saiu impresso. As contas abaixo '
+                             'fecham sozinhas; confira a conta que falta no Gerente MAX.')
+    if totais.get('atual') is not None and resumo_contas and sum(resumo_contas.values(), Z0) != totais['atual']:
+        avisos_gerais.append('A soma dos saldos por conta no resumo final difere do Saldo Atual impresso.')
+    # Divergência só no resumo geral (ex.: conta que entra no total mas não foi impressa) não bloqueia as contas que se
+    # provaram sozinhas; vai como aviso em todas as partes.
+    _gerais = avisos_gerais
+    sem_mov = [k for k in resumo_contas if not any(k.upper().startswith(s['nome'].upper()[:30]) or s['nome'].upper().startswith(k.upper()[:30]) for s in secoes)]
+    h = hashlib.sha256(raw).hexdigest()
+    partes, resumo = OrderedDict(), []
+    for i, s in enumerate(secoes, 1):
+        meses = OrderedDict()
+        for it in s['itens']:
+            meses.setdefault(it['data'][:7], []).append(it)
+        abertura = s['abertura'] or Z0
+        for mes, itens in (meses.items() or [(fim[:7], [])]):
+            fecha = itens[-1]['saldo'] if itens else abertura
+            p_ini = max(ini, mes + '-01'); p_fim = min(fim, _ultimo_dia_mes(mes))
+            chave = f's{i}|{mes}'
+            rows = []
+            for k, it in enumerate(itens, 1):
+                v = it['c'] - it['d']
+                ref = f'GMX-S{i:02d}-P{it["pagina"]:02d}-L{k:04d}'
+                desc = re.sub(r'\s+', ' ', it['descricao']).strip()
+                nf = re.search(r'\bRef Documento n[ºo]\.?\s*(\d+)\b', desc, re.I) or re.search(r'\bNF\s*/?\s*(\d{3,9})(?!\d)', desc, re.I)
+                rows.append({'data': it['data'], 'descricao': desc, 'pessoa': it['pessoa'], 'documento': it['documento'] or (nf.group(1) if nf else ''),
+                             'credito': br(it['c']), 'debito': br(it['d']), 'saldo_informado': br(it['saldo']), 'valor': br(v),
+                             'referencia': ref, 'localizador_origem': ref, 'natureza': 'C' if v > 0 else 'D', 'pagina': it['pagina'],
+                             'estorno': 'SIM' if 'ESTORNO' in desc.upper() else 'NAO',
+                             'categoria_operacional': 'TRANSFERENCIA' if re.search(r'TRANSF\.?\s*ENTRE\s*CONTAS', desc.upper()) else 'OUTRA'})
+            cc = sum((it['c'] for it in itens), Z0); dd = sum((it['d'] for it in itens), Z0)
+            caixa = s['nome'].upper().startswith('CAIXA ') and not re.search(r'BANCO|C\.C', s['nome'].upper())
+            trans = sum(1 for r in rows if r['categoria_operacional'] == 'TRANSFERENCIA')
+            av = list(s['avisos']) + _gerais + [x + ' Arredondamento do próprio relatório; valores mantidos como impressos.' for x in s['ressalvas']]
+            if s['centavos']:
+                av.append(f'O próprio relatório arredondou o saldo acumulado em 1 centavo em {plur(s["centavos"], "linha", "linhas")}; '
+                          'valores mantidos como impressos.')
+            if trans:
+                av.append(f'{plur(trans, "transferência", "transferências")} entre contas da própria empresa: importe também as outras '
+                          'contas deste relatório para o motor casar as duas pontas.')
+            partes[chave] = {'kind': 'finance', 'rows': rows, 'metadata': {
+                'source': 'GERENTE_MAX_CONTAS', 'format': 'PDF - Gerente MAX Extrato de Movimentação Financeira (várias contas)',
+                'parte': chave, 'secao': s['nome'], 'chave_secao': _chave_secao(s['nome']), 'conta_relatorio': s['nome'],
+                'account_printed': _conta_do_nome(s['nome']), 'bank_printed': s['nome'], 'cnpj': cnpj.group(1), 'company_detected': nome_emp,
+                'start': p_ini, 'end': p_fim, 'count': len(rows), 'saldo_anterior': br(abertura), 'saldo_anterior_impresso': br(abertura),
+                'saldo_final_impresso': br(fecha), 'total_creditos': br(cc), 'total_debitos': br(dd), 'liquido_movimento': br(cc - dd),
+                'netMovement': br(cc - dd), 'arredondamento_linhas': s['centavos'], 'hash': h, 'warnings': av, 'requires_review': True,
+                'kind_scope': 'CAIXA POR CONTA BANCARIA'}}
+            resumo.append({'parte': chave, 'secao': s['nome'], 'chave_secao': _chave_secao(s['nome']), 'conta': s['nome'], 'banco': s['nome'],
+                           'numero': _conta_do_nome(s['nome']), 'mes': mes, 'inicio': p_ini, 'fim': p_fim, 'caixa': caixa,
+                           'sem_movimento': not itens, 'saldo_inicial': br(abertura), 'saldo_final': br(fecha), 'linhas': len(rows),
+                           'avisos': av[:5], 'centavos': s['centavos'], 'conferido': not s['avisos'],
+                           'entradas': br(cc), 'saidas': br(dd), 'transferencias': trans})
+            abertura = fecha
+    av_rel = [f'Relatório com {len(secoes)} contas com movimento, cada uma conferida pelo próprio saldo e pelo Sub Total: importe por '
+              'Conciliação › "Importar arquivos do mês" (ou solte o arquivo na tela) e escolha a conta de cada uma.']
+    if sem_mov:
+        av_rel.append(f'Contas sem movimento no período (só no resumo): {", ".join(sem_mov)}.')
+    return {'kind': 'finance', 'rows': [], 'partes': partes, 'metadata': {
+        'source': 'GERENTE_MAX_CONTAS', 'format': 'PDF - Gerente MAX (várias contas)', 'multi_contas': True, 'partes': resumo,
+        'start': ini, 'end': fim, 'cnpj': cnpj.group(1), 'company_detected': nome_emp, 'count': sum(p['linhas'] for p in resumo),
+        'hash': h, 'total_creditos': br(soma_c), 'total_debitos': br(soma_d), 'warnings': av_rel + avisos_gerais}}
+
+
+def _ultimo_dia_mes(mes):
+    import calendar
+    a, m = int(mes[:4]), int(mes[5:7])
+    return f'{mes}-{calendar.monthrange(a, m)[1]:02d}'
+
+
+def _chave_secao(nome):
+    import sistema_controle_v320 as SC
+    return SC.chave_secao(nome)
+
+
+def _conta_do_nome(nome):
+    m = re.search(r'C\.?\s*C\.?\s*([\d.]+-?[\dXx]?)', nome or '', re.I)
+    return m.group(1) if m else ''

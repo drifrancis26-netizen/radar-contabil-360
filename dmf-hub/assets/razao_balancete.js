@@ -58,7 +58,7 @@
   function visiveis() {
     const q = norm(S.q).split(/\s+/).filter(Boolean);
     return S.d.contas.filter(c => (S.grupo === 'todas' || patrimonial(c)) && (!S.comSaldo || Number(c.saldo) !== 0 || Number(c.debito) || Number(c.credito))
-      && (!S.sit || c.situacao === S.sit) && q.every(w => norm(`${c.classificacao} ${c.codigo} ${c.descricao}`).includes(w)));
+      && (!S.sit || c.situacao === S.sit) && q.every(w => norm(`${c.classificacao} ${c.codigo} ${c.descricao} ${c.obs || ''}`).includes(w)));
   }
 
   function desenhar() {
@@ -71,10 +71,12 @@
     const base = (S.grupo === 'todas' ? d.contas : d.contas.filter(patrimonial)).filter(c => !S.comSaldo || Number(c.saldo) !== 0 || Number(c.debito) || Number(c.credito));
     const n = k => base.filter(c => c.situacao === k).length, tot = base.length || 1;
     const vis = visiveis();
+    const excelQ = new URLSearchParams({balancete:d.base.id, grupo:S.grupo, situacao:S.sit, q:S.q, com_saldo:String(S.comSaldo)});
+    const excelUrl = '/api/v14/company/' + encodeURIComponent(cid()) + '/contas-balancete.xlsx?' + excelQ;
     view.innerHTML = `
       <div class="cb-top">
         <div><h2>Contas do balancete</h2><p class="small muted">Marque a situação de cada conta no mês. A marcação fica guardada para este balancete (data final ${esc(d.base.end)}) e mostra quem marcou e quando.</p></div>
-        <div class="cb-acoes"><label class="cb-bal"><span class="sr-only">Balancete</span><select id="cbBal">${d.balancetes.map(b => `<option value="${esc(b.id)}" ${b.id === d.base.id ? 'selected' : ''}>${esc(b.start)} a ${esc(b.end)}${b.label ? ' · ' + esc(b.label) : ''}</option>`).join('')}</select></label>
+        <div class="cb-acoes"><a class="btn ghost" id="cbExcel" href="${esc(excelUrl)}" title="Exportar as contas com os filtros atuais e as observações completas">Exportar Excel</a><label class="cb-bal"><span class="sr-only">Balancete</span><select id="cbBal">${d.balancetes.map(b => `<option value="${esc(b.id)}" ${b.id === d.base.id ? 'selected' : ''}>${esc(b.start)} a ${esc(b.end)}${b.label ? ' · ' + esc(b.label) : ''}</option>`).join('')}</select></label>
           <label class="btn ghost">Importar balancete<input type="file" id="cbFile" accept=".pdf,.csv,.xlsx,.xls" hidden></label></div>
       </div>
       <p class="small muted" id="cbSt" hidden></p>
@@ -83,7 +85,7 @@
       <div class="cb-filtros">
         <div class="seg" role="radiogroup" aria-label="Contas">${[['patr', 'Patrimoniais'], ['todas', 'Todas']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${S.grupo === k}" data-g="${k}">${l}</button>`).join('')}</div>
         <select id="cbSit" aria-label="Situação"><option value="">Todas as situações</option>${Object.entries(SIT).map(([k, l]) => `<option value="${k}" ${S.sit === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <input type="search" id="cbQ" placeholder="Buscar conta: código, classificação ou nome" value="${esc(S.q)}" aria-label="Buscar conta">
+        <input type="search" id="cbQ" placeholder="Buscar conta ou observação" value="${esc(S.q)}" aria-label="Buscar conta">
         <label class="check small"><input type="checkbox" id="cbSaldo" ${S.comSaldo ? 'checked' : ''}> <span>Só com saldo ou movimento</span></label>
       </div>
       <div class="cb-lote" id="cbLote" hidden><span id="cbLoteN"></span><button type="button" class="btn primary small" data-lote="conciliada">Marcar como conciliadas</button><button type="button" class="btn ghost small" data-lote="analise">Em análise</button><button type="button" class="btn ghost small" data-lote="nao_aplica">Não se aplica</button><button type="button" class="btn link" data-lote="limpar">Limpar seleção</button></div>
@@ -101,7 +103,7 @@
       <td class="ev">${evh}</td>
       <td><select class="cb-sit" data-sit="${esc(c.codigo)}" aria-label="Situação de ${esc(c.descricao)}">${Object.entries(SIT).map(([k, l]) => `<option value="${k}" ${c.situacao === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         ${c.por ? `<small class="cb-por">${esc(c.por)} · ${esc(new Date(c.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</small>` : ''}</td>
-      <td><button type="button" class="cb-obs${c.obs ? ' tem' : ''}" data-obs="${esc(c.codigo)}" title="${esc(c.obs || 'Anotar')}">${c.obs ? esc(c.obs) : 'Anotar'}</button></td></tr>`;
+      <td class="cb-obs-cell"><button type="button" class="cb-obs${c.obs ? ' tem' : ''}" data-obs="${esc(c.codigo)}" aria-label="${esc('Ler ou editar observação de ' + c.descricao)}" title="Ler ou editar observação">${c.obs ? esc(c.obs) : 'Anotar'}</button></td></tr>`;
   }
   async function marcar(contas, situacao, obs) {
     const corpo = { fim: S.d.base.end, contas, situacao }; if (obs !== undefined) corpo.obs = obs;
@@ -111,9 +113,44 @@
         c.situacao = situacao; if (obs !== undefined) c.obs = obs;
         if (situacao === 'pendente' && !c.obs) { c.por = ''; c.em = ''; } else { c.por = r.por; c.em = r.em; }
       }
-      S.sel.clear(); desenhar();
-    } catch (e) { toast(e.message, true); }
+      S.sel.clear(); desenhar(); return true;
+    } catch (e) { toast(e.message, true); return false; }
   }
+  // Uma janela própria permite ler, selecionar e editar o texto inteiro no celular e no desktop.
+  const obsDialog = document.createElement('dialog');
+  obsDialog.className = 'dialog cb-obs-dialog'; obsDialog.id = 'cbObsDialog';
+  obsDialog.setAttribute('aria-labelledby','cbObsTitle');
+  obsDialog.innerHTML = `<form id="cbObsForm"><h2 id="cbObsTitle">Observação da conta</h2>
+    <p class="muted small" id="cbObsAccount"></p><p class="muted small" id="cbObsAudit"></p>
+    <label class="cb-obs-label" for="cbObsText">Observação completa</label>
+    <textarea id="cbObsText" rows="8" maxlength="500" aria-describedby="cbObsCount"></textarea>
+    <p class="small muted" id="cbObsCount" aria-live="polite"></p><p id="cbObsError" role="alert"></p>
+    <div class="dialog-actions"><button type="button" class="btn ghost" id="cbObsCancel">Cancelar</button><button class="btn primary" id="cbObsSave">Salvar observação</button></div></form>`;
+  document.body.appendChild(obsDialog);
+  let obsAccount = null;
+  const countObs = () => { $('cbObsCount').textContent = `${$('cbObsText').value.length}/500 caracteres · a observação não altera a situação da conta`; };
+  function editarObservacao(c) {
+    obsAccount = c;
+    $('cbObsAccount').textContent = `${c.descricao} · código ${c.codigo} · competência até ${S.d.base.end}`;
+    $('cbObsAudit').textContent = c.por ? `Última alteração: ${c.por} · ${new Date(c.em).toLocaleString('pt-BR')}` : 'Ainda sem anotação.';
+    $('cbObsText').value = c.obs || ''; $('cbObsError').textContent = ''; countObs();
+    obsDialog.showModal(); $('cbObsText').focus();
+  }
+  $('cbObsText').oninput = countObs;
+  $('cbObsCancel').onclick = () => obsDialog.close();
+  obsDialog.addEventListener('close', () => {
+    if (obsAccount) { const b = view.querySelector(`[data-obs="${CSS.escape(obsAccount.codigo)}"]`); if (b) b.focus(); }
+  });
+  $('cbObsForm').onsubmit = async e => {
+    e.preventDefault(); if (!obsAccount || $('cbObsSave').disabled) return;
+    const text = $('cbObsText').value.trim();
+    if (text.length > 500) { $('cbObsError').textContent = 'Use até 500 caracteres. O texto foi mantido para revisão.'; return; }
+    $('cbObsSave').disabled = true; $('cbObsError').textContent = '';
+    const ok = await marcar([obsAccount.codigo], obsAccount.situacao, text);
+    $('cbObsSave').disabled = false;
+    if (ok) { obsDialog.close(); toast('Observação salva por inteiro.'); }
+    else $('cbObsError').textContent = 'Não foi possível salvar. O texto continua aqui; confira a mensagem e tente novamente.';
+  };
   function ligarImport() {
     const f = $('cbFile'); if (!f) return;
     f.onchange = async () => {
@@ -136,9 +173,7 @@
     view.querySelectorAll('[data-sit]').forEach(s => s.onchange = () => marcar([s.dataset.sit], s.value));
     view.querySelectorAll('[data-usar]').forEach(b => b.onclick = () => marcar([b.dataset.usar], 'conciliada'));
     view.querySelectorAll('[data-obs]').forEach(b => b.onclick = () => {
-      const c = S.d.contas.find(x => x.codigo === b.dataset.obs); if (!c) return;
-      const v = prompt(`Observação para ${c.descricao}:`, c.obs || ''); if (v === null) return;
-      marcar([c.codigo], c.situacao, v.trim());
+      const c = S.d.contas.find(x => x.codigo === b.dataset.obs); if (c) editarObservacao(c);
     });
     const lote = () => { $('cbLote').hidden = !S.sel.size; $('cbLoteN').textContent = `${S.sel.size} conta${S.sel.size === 1 ? '' : 's'} selecionada${S.sel.size === 1 ? '' : 's'}`; };
     view.querySelectorAll('[data-pick]').forEach(cb => cb.onchange = () => { cb.checked ? S.sel.add(cb.dataset.pick) : S.sel.delete(cb.dataset.pick); cb.closest('tr').classList.toggle('sel', cb.checked); lote(); });

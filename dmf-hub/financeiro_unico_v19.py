@@ -21,6 +21,7 @@ from __future__ import annotations
 from texto_pt import plur
 import hashlib
 import json
+import re
 import secrets
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -40,6 +41,11 @@ ORIGEM = 'financeiro'
 
 def _now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+def _vs(x):
+    """Valor de um saldo do metadado, venha como {'valor': ..} (leitores de banco) ou como texto (leitor universal)."""
+    return x.get('valor') if isinstance(x, dict) else (x if x not in ('',) else None)
 
 
 def _num(v):
@@ -68,13 +74,32 @@ def eh_virtual(meta):
 
 # ------------------------------------------------------------------ linhas
 
-def linhas_do_financeiro(rows):
+def texto_da_linha(r, empresa=''):
+    """v3.0.52: histórico da linha do modo só financeiro. A Observação do lançamento vem primeiro ("CEASA",
+    "TRANSPORTE PEDRO"); a pessoa do título entra depois, exceto quando é a própria empresa (Raffinato lança muito
+    título no nome da empresa, e o histórico virava só "RANCHO DO CUPIM LAURO DE FREITAS" sem dizer o que era)."""
+    from classifier_v109 import mesmo_nome
+    pessoa = str(r.get('pessoa') or r.get('favorecido') or '').strip()
+    desc = str(r.get('descricao') or '').strip()
+    obs = re.sub(r'\s+', ' ', str(r.get('observacao_grupo') or r.get('observacao') or '')).strip()
+    propria = lambda n: bool(empresa and n) and mesmo_nome(n, empresa)
+    if propria(pessoa):
+        pessoa = ''
+    if propria(desc) or (pessoa and desc.upper() == pessoa.upper()):
+        desc = ''
+    partes = []
+    for x in (obs, desc, pessoa):
+        if x and not any(x.upper() in p.upper() for p in partes):
+            partes.append(x)
+    return ' - '.join(partes)
+
+
+def linhas_do_financeiro(rows, empresa=''):
     """Financeiro -> linhas no formato do extrato. A linha i continua sendo a linha i do financeiro."""
     out = []
     for i, r in enumerate(rows):
         pessoa = str(r.get('pessoa') or '').strip()
-        desc = str(r.get('descricao') or '').strip()
-        texto = desc if (not pessoa or pessoa.upper() in desc.upper()) else f'{pessoa} - {desc}' if desc else pessoa
+        texto = texto_da_linha(r, empresa) or str(r.get('descricao') or '').strip()
         out.append({'data': str(r.get('data', ''))[:10], 'valor': r.get('valor'), 'descricao': texto or 'Sem descrição',
                     'favorecido': pessoa, 'documento': r.get('documento', ''), 'natureza': r.get('natureza', ''),
                     'estorno': r.get('estorno', 'NAO'), 'referencia': f'financeiro:{i}'})
@@ -145,7 +170,7 @@ def movimentos_do_virtual(db, cid, meta, braw, fin_rows):
                        'referencia': f'extrato:{uid}:{idx_b[i]}', 'origem': 'extrato'})
     return linhas, {'extrato_id': uid, 'extrato_nome': m.get('filename') or '', 'ajustes': ajustes, 'fora': fora,
                     'base': base, 'so_banco': len(so_banco),
-                    'saldo_anterior': (m.get('saldo_anterior') or {}).get('valor'), 'saldo_final': (m.get('saldo_final') or {}).get('valor')}
+                    'saldo_anterior': _vs(m.get('saldo_anterior')), 'saldo_final': _vs(m.get('saldo_final'))}
 
 
 def _carregar_financeiro(db, cid, fid):
@@ -210,6 +235,21 @@ def saldo_inicial(db, cid, meta, fin_meta, fin_rows, codigo):
 
 # ------------------------------------------------------------------ conferência
 
+def _aplicacao_automatica(db, cid, meta, data_saldo):
+    """Saldo da aplicação automática no extrato real da mesma conta que termina na data do saldo (ou None)."""
+    data_saldo = str(data_saldo or '')[:10]
+    achado = None
+    for m_json, quando in db.execute("SELECT metadata_json,imported_at FROM uploads WHERE company_id=? AND kind='bank'", (cid,)):
+        m = json.loads(m_json or '{}')
+        if eh_virtual(m) or m.get('bank_id') != meta.get('bank_id') or m.get('saldo_aplicacao_final') in (None, ''):
+            continue
+        sf = m.get('saldo_final') or {}
+        fim = str((sf.get('data') if isinstance(sf, dict) else '') or m.get('end') or '')[:10]
+        if fim == data_saldo and (not achado or quando > achado[1]):
+            achado = (_num(m['saldo_aplicacao_final']), quando)
+    return achado[0] if achado else None
+
+
 def conferencia(db, cid, upload_id):
     from hub_motor_v109 import _schema as _ms  # noqa: F401  (garante as tabelas do motor)
     up = db.execute("SELECT filename,metadata_json FROM uploads WHERE company_id=? AND id=? AND kind='bank'", (cid, upload_id)).fetchone()
@@ -241,6 +281,17 @@ def conferencia(db, cid, upload_id):
         return out
     esperado = ini + mov
     dif = banco - esperado
+    # v3.0.41: banco com aplicação automática (Safra: SALDO APLIC AUTOMATICA). O financeiro costuma tratar conta e
+    #   aplicação como uma conta só; se conta corrente + aplicação do mesmo dia fecha com o financeiro, o mês fecha.
+    aplic = _aplicacao_automatica(db, cid, meta, out['data_saldo_banco']) if abs(dif) >= TOL else None
+    if aplic is not None and abs(banco + aplic - esperado) < TOL:
+        out.update(saldo_esperado=_s(esperado), diferenca=_s(Z), status='ok', aplicacao_automatica=_s(aplic),
+                   saldo_conta_corrente=_s(banco), saldo_banco=_s(banco + aplic),
+                   detalhe=(f'Conta corrente R$ {_m(banco)} + aplicação automática R$ {_m(aplic)} = R$ {_m(banco + aplic)} em '
+                            f'{_br(out["data_saldo_banco"])}, igual ao saldo do financeiro (R$ {_m(ini)} + R$ {_m(mov)}). O financeiro trata a '
+                            f'aplicação automática como parte do banco: na contabilidade, R$ {_m(aplic)} fica em aplicação financeira '
+                            '(reclassifique no fechamento) e os rendimentos da aplicação entram pelo extrato.'))
+        return out
     out.update(saldo_esperado=_s(esperado), diferenca=_s(dif),
                status='ok' if abs(dif) < TOL else 'centavos' if abs(dif) < Decimal('1.00') else 'divergente')
     if out['status'] == 'centavos':
@@ -306,11 +357,11 @@ def _o_que_falta(db, cid, meta, fin_rows, saldo_ini=None, dif=None, periodo_impr
             out['extrato_parcial'] = (f'O extrato importado cobre {_br(str(m.get("start"))[:10])} a {_br(str(m.get("end"))[:10])}; '
                                       f'a conferência linha a linha vale só para {_br(a)} a {_br(b)}. Importe o extrato do período inteiro.')
         # saldo de abertura: o do extrato × o usado na conferência
-        sa = m.get('saldo_anterior') or {}
+        sa = _vs(m.get('saldo_anterior'))
         dif_ini = None
-        if saldo_ini is not None and sa.get('valor') not in (None, '') and str(m.get('start') or '')[:10] <= ini:
-            dif_ini = _num(sa['valor']) - saldo_ini
-            out.update(saldo_inicial_banco=_s(_num(sa['valor'])), diferenca_saldo_inicial=_s(dif_ini))
+        if saldo_ini is not None and sa not in (None, '') and str(m.get('start') or '')[:10] <= ini:
+            dif_ini = _num(sa) - saldo_ini
+            out.update(saldo_inicial_banco=_s(_num(sa)), diferenca_saldo_inicial=_s(dif_ini))
         if dif is not None and 'extrato_parcial' not in out:
             partes = []
             if dif_ini:
@@ -352,7 +403,11 @@ async def criar_ou_atualizar(company_id: str, req: Request):
                 raise HTTPException(409, 'O financeiro não tem movimentos')
             datas = sorted(str(r.get('data', ''))[:10] for r in fin_rows if r.get('data'))
             inicio = str(fin_meta.get('start') or datas[0])[:10]; fim = str(fin_meta.get('end') or datas[-1])[:10]
-            linhas = linhas_do_financeiro(fin_rows)
+            try:
+                _emp = company_record(db, cid)[1]
+            except Exception:
+                _emp = ''
+            linhas = linhas_do_financeiro(fin_rows, _emp)
             sha = hashlib.sha256(f'financeiro:{cid}:{fid}'.encode()).hexdigest()
             antigo = db.execute("SELECT id,metadata_json FROM uploads WHERE company_id=? AND kind='bank' AND sha256=?", (cid, sha)).fetchone()
             meta_ant = json.loads(antigo[1]) if antigo else {}

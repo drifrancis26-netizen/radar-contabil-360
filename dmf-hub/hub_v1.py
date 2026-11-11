@@ -1,6 +1,7 @@
 """Additive v1 APIs. Isolated company history; no accounting postings."""
 from texto_pt import plur
 import hashlib,json,secrets,re,io,zipfile
+from balancete_soulmv_v302 import eh_balancete_soulmv, parse_balancete_soulmv
 from datetime import datetime,timezone
 from pathlib import Path
 from fastapi import APIRouter,Request,HTTPException
@@ -30,42 +31,87 @@ def tables(db):
 
 @router.post('/company/{company_id}/audit')
 async def audit(company_id:str,req:Request):
-    _local(req);cid=only(company_id);version=ensure_plan(cid)['version_id']
-    form=await req.form(max_files=1,max_fields=3)
+    _local(req);cid=only(company_id)
+    form=await req.form(max_files=1,max_fields=12)
     try:
         f=form.get('file')
-        if not f:raise HTTPException(422,'Selecione um balancete')
+        if not f or not f.filename:raise HTTPException(422,'Selecione um balancete')
         raw=await f.read(MAX_BYTES+1)
         if len(raw)>MAX_BYTES:raise HTTPException(413,'Máximo 15 MB')
+        digest=hashlib.sha256(raw).hexdigest()
+        # Fonte isolada e reconhecida por cabeçalho, não por nome do arquivo.
+        soulmv=False
+        if raw.startswith(b'%PDF-'):
+            from hub_imports import _pdf_text
+            soulmv=eh_balancete_soulmv(_pdf_text(raw)[:2])
         with _db() as db:
-            tax=company_record(db,cid)[0]
-            plan=[dict(zip(('code','class_code','description','analytical'),x)) for x in db.execute('SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=?',(cid,version))]
-        try:
-            data=balance_pdf(raw,plan) if raw.startswith(b'%PDF-') else process(raw,f.filename,'balancete')
-            if re.sub(r'\D','',data['metadata'].get('cnpj',''))!=tax:raise ValueError('CNPJ do balancete diferente da empresa ativa')
-            data['alerts']=analyze(data['rows'],plan)
-            complete=data['metadata'].get('complete',True) and not any(x['rule']=='CONTA_FORA_PLANO' for x in data['alerts'])
-            data['ratios']=ratios_from_complete_balancete(data['rows'],complete)
-            if not complete:
-                rejected=int(data['metadata'].get('rejected_count') or 0)
-                unmapped=sum(a['rule']=='CONTA_FORA_PLANO' for a in data['alerts'])
-                issues=[]
-                if rejected: issues.append(f'{plur(rejected, "linha rejeitada", "linhas rejeitadas")} pelo extrator')
-                if unmapped: issues.append(f'{plur(unmapped, "conta", "contas")} fora do Plano de Contas ativo')
-                if not issues: issues.append('inconsistência de completude do documento')
-                data['ratios']={'status':'INCOMPLETO',
-                    'reason':'Índices suspensos até revisar: '+', '.join(issues)+'. Importar Balancete XLSX íntegro, atualizar Plano de Contas ou revisar classificação; Comparativo de Movimento não substitui fechamento patrimonial.'}
-            data['dashboard']=dashboard(data['rows'],complete)
-        except ValueError as ex:raise HTTPException(422,str(ex))
-        digest=hashlib.sha256(raw).hexdigest();uid=secrets.token_urlsafe(16);now=datetime.now(timezone.utc).isoformat()
+            tax,nome=company_record(db,cid)
+        if soulmv:
+            try:
+                data=parse_balancete_soulmv(raw)
+            except ValueError as ex:raise HTTPException(422,str(ex)) from ex
+            meta=data['metadata']
+            do_pdf=re.sub(r'\D','',meta.get('cnpj') or '')
+            if do_pdf and do_pdf!=tax:
+                raise HTTPException(409,'CNPJ do Balancete SoulMV não corresponde à empresa selecionada. Nada foi gravado.')
+            # Previa totalmente sem escrita, inclusive sem exigir plano da Domínio.
+            if str(form.get('action') or '').lower()=='preview':
+                return {'preview':True,'saved':False,'sha256':digest,'metadata':meta,
+                        'company':{'id':cid,'name':nome,'cnpj':tax},'rows':data['rows'][:15],
+                        'message':'Confira identificação, período, escopo e alertas. O PDF não traz CNPJ: confirme o CNPJ da empresa cadastrada antes de salvar.'}
+            if str(form.get('confirmed_hash') or '')!=digest:
+                raise HTTPException(409,'Primeiro confira a prévia do SoulMV e confirme o mesmo arquivo. Nenhum dado foi gravado.')
+            if not do_pdf and re.sub(r'\D','',str(form.get('confirmed_cnpj') or ''))!=tax:
+                raise HTTPException(409,'Digite o CNPJ da empresa cadastrada para vincular o Balancete SoulMV sem CNPJ impresso.')
+            if meta['scope']=='CONSOLIDADO' and str(form.get('confirm_scope') or '').lower()!='true':
+                raise HTTPException(409,'Confirme expressamente que o Balancete Consolidado pertence à empresa selecionada.')
+            version='SOULMV:'+str(meta.get('source_plan') or 'SEM_PLANO')[:40]
+            meta['identity_confirmed_by_user']=not bool(do_pdf)
+            meta['source_account_type']='CLASSIFICACAO_SOULMV'
+            meta['complete']=True
+            data['alerts']=[{'code':'','description':'SOULMV','rule':'REVISAR_ORIGEM','details':x,'severity':'ATENÇÃO'} for x in meta['warnings']]
+            # Sem códigos reduzidos Domínio no documento, não confrontar indevidamente
+            # contra plano reduzido de outro ERP e não publicar índices como homologados.
+            data['ratios']={'status':'NAO_HOMOLOGADO','reason':'Plano e sinal do Balancete SOULMV não foram homologados para índices patrimoniais. DRE de resultado permitida com alerta de balanço.'}
+            data['dashboard']=dashboard(data['rows'],True)
+        else:
+            version=ensure_plan(cid)['version_id']
+            with _db() as db:
+                plan=[dict(zip(('code','class_code','description','analytical'),x)) for x in db.execute('SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=?',(cid,version))]
+            try:
+                data=balance_pdf(raw,plan) if raw.startswith(b'%PDF-') else process(raw,f.filename,'balancete')
+                if re.sub(r'\D','',data['metadata'].get('cnpj',''))!=tax:raise ValueError('CNPJ do balancete diferente da empresa ativa')
+                data['alerts']=analyze(data['rows'],plan)
+                complete=data['metadata'].get('complete',True) and not any(x['rule']=='CONTA_FORA_PLANO' for x in data['alerts'])
+                data['ratios']=ratios_from_complete_balancete(data['rows'],complete)
+                if not complete:
+                    rejected=int(data['metadata'].get('rejected_count') or 0)
+                    unmapped=sum(a['rule']=='CONTA_FORA_PLANO' for a in data['alerts'])
+                    issues=[]
+                    if rejected: issues.append(f'{plur(rejected, "linha rejeitada", "linhas rejeitadas")} pelo extrator')
+                    if unmapped: issues.append(f'{plur(unmapped, "conta", "contas")} fora do Plano de Contas ativo')
+                    if not issues: issues.append('inconsistência de completude do documento')
+                    data['ratios']={'status':'INCOMPLETO',
+                        'reason':'Índices suspensos até revisar: '+', '.join(issues)+'. Importar Balancete XLSX íntegro, atualizar Plano de Contas ou revisar classificação; Comparativo de Movimento não substitui fechamento patrimonial.'}
+                data['dashboard']=dashboard(data['rows'],complete)
+            except ValueError as ex:raise HTTPException(422,str(ex)) from ex
+        uid=secrets.token_urlsafe(16);now=datetime.now(timezone.utc).isoformat()
         data.update(company_id=cid,plan_version=version,sha256=digest,filename=Path(f.filename).name,saved_at=now)
         folder=hub_api.STORE/'analysis_files'/cid;folder.mkdir(parents=True,exist_ok=True)
         target=folder/(digest+'.bin')
-        if not target.exists():target.write_bytes(raw)
         with _db() as db:
             tables(db)
-            db.execute('INSERT OR IGNORE INTO analysis_v1 VALUES (?,?,?,?,?,?,?,?)',(uid,cid,'balancete',digest,version,Path(f.filename).name,json.dumps(data,ensure_ascii=False,default=str),now))
-        return data
+            old=db.execute('SELECT id FROM analysis_v1 WHERE company_id=? AND kind=? AND sha256=? AND plan_version=?',
+                           (cid,'balancete',digest,version)).fetchone()
+            if old:return {'saved':True,'duplicate':True,'id':old[0],'metadata':data['metadata'],'rows':data['rows']}
+            if not target.exists():
+                import os
+                temp=folder/('.'+secrets.token_hex(8)+'.tmp')
+                with temp.open('xb') as stream:stream.write(raw)
+                os.replace(temp,target)
+            db.execute('INSERT INTO analysis_v1 VALUES (?,?,?,?,?,?,?,?)',
+                       (uid,cid,'balancete',digest,version,Path(f.filename).name,json.dumps(data,ensure_ascii=False,default=str),now))
+        return {'saved':True,**data}
     finally:await form.close()
 
 @router.get('/company/{company_id}/audit/latest')
@@ -111,7 +157,7 @@ def original(company_id:str,kind:str,record_id:str,req:Request):
         company_record(db,cid);tables(db);source_tables(db)
         row=db.execute(f'SELECT sha256,filename FROM {table} WHERE company_id=? AND id=?',(cid,record_id)).fetchone()
     if not row:raise HTTPException(404,'Documento ausente nesta empresa')
-    path=hub_api.STORE/folder/cid/(row[0]+'.bin')
+    path=hub_api.STORE/folder/cid/(row[0].split('#')[0]+'.bin')      # v3.0.20: parte de relatório com várias contas
     if not path.is_file():raise HTTPException(404,'Original indisponível')
     return FileResponse(path,filename=row[1],media_type='application/octet-stream')
 

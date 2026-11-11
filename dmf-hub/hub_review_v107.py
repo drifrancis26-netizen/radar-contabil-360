@@ -7,7 +7,7 @@ is distinct from the v1 approved allocations and does not affect accounting.
 from __future__ import annotations
 from texto_pt import seguro
 import csv, hashlib, io, json, re, secrets, sqlite3
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 from datetime import datetime, timezone
 from decimal import Decimal
 from fastapi import APIRouter, Request, HTTPException
@@ -62,8 +62,23 @@ def _load(db,cid,bank_id,fin_id):
     f=next((x for x in finances if x[0]==fin_id),None)
     if not b or not f:raise HTTPException(404,'Fonte não pertence à empresa ativa')
     bm=json.loads(b[3]);fm=json.loads(f[3]);
-    if not bm.get('bank_id') or bm['bank_id']!=fm.get('bank_id'):
+    import financeiro_compartilhado_v368 as _FC   # v3.0.68: o financeiro pode estar ligado a várias contas
+    if not bm.get('bank_id') or not _FC.aceita_conta(fm,bm['bank_id']):
         raise HTTPException(409,'Extrato e financeiro devem pertencer à mesma conta bancária confirmada')
+    # v3.0.45: e ao mesmo mês. Dias em comum precisam cobrir ao menos metade do período mais curto; assim o financeiro
+    #   de janeiro (que vai até 02/02) nunca é conciliado com o extrato de fevereiro. O modo só financeiro é o próprio par.
+    if bm.get('finance_source_id')!=f[0] and bm.get('start') and fm.get('start'):
+        from datetime import date
+        def _d(v):
+            try:return date.fromisoformat(str(v)[:10])
+            except ValueError:return None
+        a0,a1,b0,b1=_d(bm.get('start')),_d(bm.get('end') or bm.get('start')),_d(fm.get('start')),_d(fm.get('end') or fm.get('start'))
+        if all((a0,a1,b0,b1)):
+            comum=(min(a1,b1)-max(a0,b0)).days+1
+            curto=min((a1-a0).days,(b1-b0).days)+1
+            if comum<=0 or comum*2<curto:
+                raise HTTPException(409,f'Extrato ({a0:%d/%m/%Y} a {a1:%d/%m/%Y}) e financeiro ({b0:%d/%m/%Y} a {b1:%d/%m/%Y}) '
+                                        'são de meses diferentes: importe o extrato do mesmo mês ou use o modo só financeiro.')
     raw=json.dumps([cid,b[0],b[2],f[0],f[2]],separators=(',',':'))
     fingerprint=hashlib.sha256(raw.encode('utf-8')).hexdigest()
     return (b,json.loads(b[4])),(f,json.loads(f[4])),fingerprint,sources
@@ -113,15 +128,49 @@ def _build(braw,fraw):
     from reconciliation_residual_v108 import sugerir_residuais
     g_bank={g['bank_row'] for g in groups};g_fin={i for g in groups for i in g.get('finance_rows',[])}
     residual=sugerir_residuais([x for x in only_bank if x['row'] not in g_bank],[x for x in only_fin if x['row'] not in g_fin],ambiguos=ambiguous)
+    # v3.0.32 — data próxima, nome no histórico, tarifa, sinal invertido, digitação (só sugestão, candidato único)
+    from reconciliation_proximos_v332 import sugerir as _proximos
+    r_b={b for x in residual for b in x['bank_rows']};r_f={f for x in residual for f in x['finance_rows']}
+    novos=_proximos(only_bank,only_fin,braw,fraw,ambiguos=ambiguous,usados_b=g_bank|r_b,usados_f=g_fin|r_f)
+    # par resolvido pelo nome sai do "lote do dia" (os dois lados perdem o mesmo valor: o lote continua fechando)
+    nb={b for x in novos if x['tipo']=='NOME_NO_HISTORICO' for b in x['bank_rows']};nf={f for x in novos if x['tipo']=='NOME_NO_HISTORICO' for f in x['finance_rows']}
+    if nb:
+        ajust=[]
+        for x in residual:
+            if x.get('tipo')=='LOTE_DO_DIA' and (nb&set(x['bank_rows']) or nf&set(x['finance_rows'])):
+                x=dict(x,bank_rows=[b for b in x['bank_rows'] if b not in nb],finance_rows=[f for f in x['finance_rows'] if f not in nf])
+                tb=sum(_cent(braw[b]['valor']) for b in x['bank_rows']);tf=sum(_cent(fraw[f]['valor']) for f in x['finance_rows'])
+                if not x['bank_rows'] or not x['finance_rows']:continue
+                x.update(bank_total=str(Decimal(tb)/100),finance_total=str(Decimal(tf)/100),diferenca=str(Decimal(tb-tf)/100))
+            ajust.append(x)
+        residual=ajust
+    residual=residual+novos
     for x in (strong,review):x.sort(key=lambda v:(v['date'],v['bank_row']),reverse=True)
     return {'strong':strong,'review':review,'ambiguous':ambiguous,'only_bank':only_bank,
             'only_finance':only_fin,'groups':groups,'residual':residual,'count_bank':len(braw),'count_finance':len(fraw)}
+
+# v3.0.44: o confronto (_build) só depende das linhas do extrato e do financeiro, que não mudam ao aprovar.
+#   Com 3279 linhas (Safra) levava ~2 s por vez e cada aprovação refazia 2-3 vezes. Guarda os 8 últimos pelo
+#   hash das próprias linhas (qualquer mudança nelas gera outra chave) e devolve sempre uma cópia.
+_BUILD_CACHE=OrderedDict()
+def _build_memo(braw_json,fraw_json,braw,fraw):
+    import copy
+    k=hashlib.sha256((braw_json or '').encode('utf-8')+b'|'+(fraw_json or '').encode('utf-8')).hexdigest()
+    if k in _BUILD_CACHE:
+        _BUILD_CACHE.move_to_end(k);return copy.deepcopy(_BUILD_CACHE[k])
+    r=_build(braw,fraw)
+    _BUILD_CACHE[k]=copy.deepcopy(r)
+    while len(_BUILD_CACHE)>8:_BUILD_CACHE.popitem(last=False)
+    return r
 
 def _result(db,cid,bid,fid):
     _schema(db)
     b,f,fingerprint,sources=_load(db,cid,bid,fid)
     if not b:return {'ready':False,'sources':sources,'reason':'Selecione o extrato e o financeiro da mesma conta.'}
-    r=_build(b[1],f[1]);r['ready']=True;r['sources']=sources;r['bank_upload_id']=b[0][0];r['finance_source_id']=f[0][0];r['source_fingerprint']=fingerprint
+    import financeiro_compartilhado_v368 as _FC
+    _fraw,_fjson,_info=_FC.aplicar(db,cid,json.loads(b[0][3]),f[0][0],json.loads(f[0][3]),f[1],f[0][4],b[1])
+    r=_build_memo(b[0][4],_fjson,b[1],_fraw)
+    _FC.finalizar(r,_info,{x['row'] for x in (_info or {}).get('outra_conta',[])});r['ready']=True;r['sources']=sources;r['bank_upload_id']=b[0][0];r['finance_source_id']=f[0][0];r['source_fingerprint']=fingerprint
     decisions=list(db.execute('''SELECT bank_row,finance_row,status,rationale,reviewed_at FROM review_decisions_v107
       WHERE company_id=? AND bank_upload_id=? AND finance_source_id=?''',(cid,b[0][0],f[0][0])))
     saved={(x[0],x[1]):{'status':x[2],'rationale':x[3],'reviewed_at':x[4]} for x in decisions}

@@ -28,6 +28,33 @@ def titular_confere(impresso, cadastrado):
         return 'CORTADO'
     return None
 
+def titular_abreviado(impresso, cadastrado):
+    """v3.0.38: nome abreviado pelo banco (CAIXA imprime "RESTAURANTE R DO CUPIM LAURO LTD").
+    Cada palavra impressa precisa casar, NA ORDEM, com uma palavra da razão social: igual, a inicial ("R" = RANCHO)
+    ou o começo da palavra com ao menos 2 letras ("LTD" = LTDA). O banco pode omitir palavras ("DE FREITAS").
+    Exige: a 1ª palavra igual, ao menos 4 palavras inteiras iguais e a última impressa casando com a última da razão
+    social (LTDA, ME, EIRELI, S/A...). Só é usado junto com agência e conta conferidas."""
+    a = [w for w in name_key_words(impresso).split() if w]
+    b = [w for w in name_key_words(cadastrado).split() if w]
+    if len(a) < 4 or not b or a[0] != b[0] or len(a) > len(b):
+        return False
+    j = 0; inteiras = 0; ultimo = -1
+    for x in a:
+        while j < len(b):
+            y = b[j]; j += 1
+            if x == y:
+                inteiras += 1; ultimo = j - 1; break
+            if (len(x) == 1 and y.startswith(x)) or (len(x) >= 2 and y.startswith(x)):
+                ultimo = j - 1; break
+        else:
+            return False
+    return inteiras >= 4 and ultimo == len(b) - 1
+
+
+def name_key_words(value):
+    return re.sub(r'[^A-Z0-9 ]', '', unicodedata.normalize('NFKD', str(value or '').upper()).encode('ascii', 'ignore').decode())
+
+
 def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     """Validate bank, account and legal owner; never mistake empty registration for a bad PDF.
 
@@ -37,9 +64,18 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     """
     from_account = str(meta.get('account') or '').strip()
     saved_account = str(bank[3] or '').strip()
+    caixa_op = digits(meta.get('operacao')) if meta.get('bank') == 'CAIXA' else ''
+    # v3.0.38: na CAIXA, quem cadastrou só a operação (1292) no número da conta ainda não vinculou a conta: vale como
+    # conta sem número (prévia + confirmação explícita do vínculo), nunca como conta conferida
+    if caixa_op and saved_account and digits(saved_account).lstrip('0') == caixa_op.lstrip('0'):
+        saved_account = ''
     if not from_account:
         raise ValueError('Extrato sem identificação confiável da conta bancária')
     statement_key = account_key(from_account)
+    # v3.0.38: CAIXA imprime agência | operação | conta; o cadastro pode ter a conta com a operação na frente (1292...)
+    if saved_account and meta.get('bank') == 'CAIXA' and meta.get('operacao') and \
+            account_key(saved_account) == (digits(meta['operacao']) + digits(from_account)).lstrip('0'):
+        statement_key = account_key(saved_account)
     # v1.9.5: OFX do Itaú traz ACCTID = agência + conta ("8885" + "997869")
     if saved_account and meta.get('bank') == 'OFX' and bank[2] and statement_key == (digits(bank[2]) + digits(saved_account)).lstrip('0'):
         statement_key = account_key(saved_account)
@@ -51,16 +87,29 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     compe = meta.get('compe') or meta.get('bank_id_ofx')
     registered_compe = digits(bank[1])
     if compe and registered_compe and digits(compe).zfill(3) != registered_compe.zfill(3):
-        raise ValueError('Banco do extrato diferente do banco da conta cadastrada')
+        # v3.0.38: o campo COMPE só aceita 3 dígitos; na CAIXA é comum digitar ali a agência (3462 → "346").
+        # Só vale se a conta cadastrada for da CAIXA e o "COMPE" for exatamente o começo da agência do extrato;
+        # o vínculo confirmado na prévia grava o COMPE certo (104) e a agência.
+        compe_e_agencia = bool(caixa_op and meta.get('branch') and any(k in name_key(str(bank[0])) for k in ('CAIXA', 'CEF'))
+                               and len(registered_compe) == 3 and digits(meta['branch']).startswith(registered_compe))
+        if not compe_e_agencia:
+            raise ValueError(f'Banco do extrato diferente do banco da conta cadastrada (extrato: {meta.get("bank") or ""} {digits(compe).zfill(3)}; '
+                             f'cadastro: {bank[0]} {registered_compe}). Confira o COMPE da conta em Configuração › Contas bancárias.')
     # When COMPE was omitted, explicitly compare the institution's recognizable name.
     if not registered_compe and meta.get('bank') and meta['bank'] != 'OFX':
         bank_name = name_key(str(bank[0]))
         pdf_bank = name_key(str(meta['bank']))
-        known = {'SANTANDER': ('SANTANDER',), 'BANCODOBRASIL': ('BANCODOBRASIL', 'BB'), 'ITAU': ('ITAU',), 'BRADESCO': ('BRADESCO',)}
+        known = {'SANTANDER': ('SANTANDER',), 'BANCODOBRASIL': ('BANCODOBRASIL', 'BB'), 'ITAU': ('ITAU',), 'BRADESCO': ('BRADESCO',),
+                 'CAIXA': ('CAIXA', 'CEF'), 'SAFRA': ('SAFRA',),   # v3.0.38
+                 'BANCODONORDESTE': ('NORDESTE', 'BNB')}          # v3.0.69
         candidates = known.get(pdf_bank, (pdf_bank,))
         if not any(k in bank_name for k in candidates):
             raise ValueError('Nome da instituição bancária diferente do extrato; selecione outra conta')
-    if meta.get('branch') and bank[2] and account_key(meta['branch']) != account_key(bank[2]):
+    agencia_ok = bool(meta.get('branch') and bank[2] and account_key(meta['branch']) == account_key(bank[2]))
+    # v3.0.38: CAIXA imprime "agência | operação | conta"; operação digitada no campo agência também identifica
+    if not agencia_ok and caixa_op and bank[2] and digits(bank[2]).lstrip('0') == caixa_op.lstrip('0'):
+        agencia_ok = True
+    if meta.get('branch') and bank[2] and not agencia_ok:
         raise ValueError('Agência do extrato diferente da conta cadastrada')
     linked = bool(saved_account)
     holder = 'CNPJ' if meta.get('cnpj') else 'NOME_EXATO'
@@ -73,10 +122,22 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
             holder = 'CNPJ_FILIAL'
     elif meta.get('company_detected'):
         conf = titular_confere(meta['company_detected'], name)
+        if not conf and meta.get('nome_abreviado_pelo_banco') and titular_abreviado(meta['company_detected'], name) \
+                and ((agencia_ok and (linked or allow_unlinked))
+                     or (allow_unlinked and not linked and not str(bank[2] or '').strip())):
+            # v3.0.38: CAIXA abrevia ("R DO CUPIM"); só vale com a agência (ou operação) cadastrada igual e a conta
+            # igual, ou na prévia/vínculo explícito de conta ainda sem número e sem agência (o operador confirma
+            # agência e número do extrato, que ficam gravados; a importação seguinte já exige os dois iguais)
+            conf = 'ABREVIADO'
         if not conf:
             raise ValueError('Titular do extrato diferente da razão social cadastrada')
         if conf == 'CORTADO':
             holder = 'NOME_CORTADO_PELO_BANCO'
+        if conf == 'ABREVIADO':
+            holder = 'NOME_ABREVIADO_PELO_BANCO'
+        # v3.0.38: SAFRA imprime a raiz do CNPJ: se vier, precisa ser a da empresa
+        if meta.get('cnpj_raiz') and digits(meta['cnpj_raiz'])[-8:] != digits(cnpj)[:8]:
+            raise ValueError('Raiz do CNPJ do extrato diferente da empresa')
     elif linked and ((re.search(r'-[\dXx]$', from_account) and meta.get('branch') and bank[2])
                      or (meta.get('bank') == 'OFX' and len(digits(from_account).lstrip('0')) >= 6)):
         # v1.9.5: o extrato do Bradesco não imprime titular; agência + conta com dígito iguais às da conta
@@ -85,6 +146,11 @@ def validate_identity(meta, bank, cnpj, name, *, allow_unlinked=False):
     elif meta.get('bank') == 'OFX' and linked and len(digits(from_account).lstrip('0')) >= 4:
         # v1.9.10: OFX nunca traz o titular; conta com número curto igual ao da conta cadastrada nesta empresa basta
         holder = 'CONTA_CADASTRADA'
+    elif meta.get('titular_impresso') and not linked and allow_unlinked and \
+            name_key_words(meta['titular_impresso']).split()[:1] == name_key_words(name).split()[:1]:
+        # v3.0.69: Banco do Brasil abrevia o titular ("TORTARELLI COM DE T L EPP"): na prévia de conta ainda sem número,
+        # a 1ª palavra igual à razão social basta para mostrar; o operador confirma o vínculo e a conta fica gravada
+        holder = 'VINCULO_A_CONFIRMAR'
     elif meta.get('bank') == 'OFX' and not linked and allow_unlinked:
         # v1.9.10: conta cadastrada ainda sem número — só na prévia; o operador confirma o vínculo e o número fica gravado
         holder = 'VINCULO_A_CONFIRMAR'
@@ -135,7 +201,10 @@ def santander_ibpj(pages):
 
 
 # ---------------------------------------------------------------- Itaú (v1.9.3)
-ITAU_SALDO = re.compile(r'(?i)^SALDO\s+(ANTERIOR|TOTAL\s+DISPON[IÍ]VEL\s+DIA|DO\s+DIA|EM\s+CONTA\s+CORRENTE)\b')
+ITAU_SALDO = re.compile(r'(?i)^SALDO\s+(ANTERIOR|TOTAL\s+DISPON[IÍ]VEL\s+DIA|DO\s+DIA|EM\s+CONTA\s+CORRENTE|MOVIMENTA[ÇC][ÃA]O\s+CONTA|APLIC\.?\s*AUT\.?)\b')
+# v3.0.71.1: conta com aplicação automática ("Extrato Unificado"): APL/RES APLIC AUT são transferências entre a conta
+# corrente e a aplicação; o saldo da conta é "SALDO MOVIMENTAÇÃO CONTA" e o "SALDO TOTAL DISPONÍVEL DIA" é conta + aplicação.
+ITAU_TRANSF_APLIC = re.compile(r'(?i)^(APL|RES)\s+APLIC')
 _VAL = re.compile(r'^-?[\d.]+,\d{2}$')
 _DT = re.compile(r'^\d{2}/\d{2}/\d{4}$')
 
@@ -250,6 +319,15 @@ def itau_lancamentos(raw):
     avisos_saldo = []
     seen = Counter()
     corrente = None
+    # v3.0.71.1: com aplicação automática há duas provas por dia, as duas obrigatórias:
+    #   conta corrente: saldo anterior + todos os movimentos             = SALDO MOVIMENTAÇÃO CONTA
+    #   total:          saldo anterior + movimentos exceto APL/RES APLIC  = SALDO TOTAL DISPONÍVEL DIA
+    #   e no mesmo dia: SALDO TOTAL DISPONÍVEL DIA = MOVIMENTAÇÃO CONTA + APLIC. AUT.
+    # O saldo anterior impresso pode ser o da conta ou o total; a cadeia que não fechar no 1º dia é ancorada no 1º saldo
+    # impresso dela (a outra cadeia já conferiu aquele dia), e isso fica dito nos avisos.
+    com_aplic = bool(re.search(r'(?im)^\d{2}/\d{2}/\d{4}\s+SALDO\s+MOVIMENTA[ÇC][ÃA]O\s+CONTA', texto))
+    total, total_anc, total_pend, conta_ancorada, conf_total, ultimo_aplic = None, False, None, False, 0, None
+    no_dia = {}
     for it in itens:
         p = it['p']
         juntar = lambda k: ' '.join(' '.join(x[k]) for x in it['antes'] + [p] + it['depois'] if x[k]).strip()
@@ -261,8 +339,47 @@ def itau_lancamentos(raw):
             if len(v) != 1:
                 recusadas.append((it['pagina'], lanc[:60])); continue
             valor = dec(v[0])
-            if m.group(1).upper() == 'ANTERIOR':
-                abertura = {'data': data, 'valor': br(valor)}; corrente = valor
+            tipo = m.group(1).upper()
+            if com_aplic and tipo != 'ANTERIOR':
+                no_dia.setdefault(data, {})[tipo[:5]] = valor
+                if tipo.startswith('TOTAL'):
+                    if total is not None and total != valor:
+                        if not total_anc:            # 1º dia: pode ser que o saldo anterior seja o da conta; decide no MOVIMENTAÇÃO
+                            total_pend = (data, total, valor)
+                        else:
+                            falhas.append(f'{data} (saldo total): calculado {br(total)}, impresso {br(valor)}')
+                    elif total is not None:
+                        conf_total += 1
+                    total_anc = True
+                    total = valor
+                elif tipo.startswith('MOVIM'):
+                    conta_bate = corrente is None or corrente == valor
+                    if total_pend and total_pend[0] == data:
+                        if conta_bate and not conta_ancorada:
+                            avisos_saldo.append(f'O saldo anterior impresso é o da conta corrente; o saldo total (conta + aplicação) foi '
+                                                f'ancorado em {data} e conferido dia a dia a partir daí.')
+                        else:
+                            falhas.append(f'{data} (saldo total): calculado {br(total_pend[1])}, impresso {br(total_pend[2])}')
+                    elif not conta_bate:
+                        if not conta_ancorada and conf_total:
+                            avisos_saldo.append(f'O saldo anterior impresso é o saldo total (conta + aplicação); o saldo da conta corrente '
+                                                f'foi ancorado em {data} ({br(valor)}) e conferido dia a dia a partir daí.')
+                        else:
+                            falhas.append(f'{data} (conta corrente): calculado {br(corrente)}, impresso {br(valor)}')
+                    if conta_bate and corrente is not None:
+                        conferidos += 1
+                    total_pend = None
+                    conta_ancorada = True
+                    corrente = valor
+                    saldos.append({'data': data, 'valor': br(valor), 'pagina': it['pagina']})
+                else:
+                    ultimo_aplic = {'data': data, 'valor': br(valor)}
+                d = no_dia[data]
+                if {'TOTAL', 'MOVIM', 'APLIC'} <= set(d) and d['TOTAL'] != d['MOVIM'] + d['APLIC']:
+                    falhas.append(f'{data}: saldo total {br(d["TOTAL"])} ≠ conta {br(d["MOVIM"])} + aplicação {br(d["APLIC"])}')
+                continue
+            if tipo == 'ANTERIOR':
+                abertura = {'data': data, 'valor': br(valor)}; corrente = valor; total = valor
             else:
                 saldos.append({'data': data, 'valor': br(valor), 'pagina': it['pagina']})
                 if m.group(1).upper().startswith('EM') and corrente is not None and corrente != valor:
@@ -286,6 +403,8 @@ def itau_lancamentos(raw):
             recusadas.append((it['pagina'], f'{it["data"]} {lanc} valor zero'[:60])); continue
         if corrente is not None:
             corrente += valor
+        if com_aplic and total is not None and not ITAU_TRANSF_APLIC.match(lanc):
+            total += valor
         desc = lanc if not razao or razao.upper() in lanc.upper() else f'{lanc} - {razao}'
         fp = hashlib.sha256(f'{account_key(conta)}|{data}|{desc}|{valor}'.encode()).hexdigest(); seen[fp] += 1
         rows.append({'data': data, 'descricao': desc, 'favorecido': razao or re.sub(r'^(?:PIX (?:RECEBIDO|ENVIADO)|TED(?: RECEBIDA| ENVIADA)?)\s*', '', lanc, flags=re.I),
@@ -301,6 +420,11 @@ def itau_lancamentos(raw):
     fim = saldos[-1] if saldos else None
     avisos = [f'Saldos diários conferidos: {conferidos} de {len(saldos)} dias fecham com o saldo anterior + movimentos lidos.' if abertura
               else 'O extrato não traz o saldo anterior: os saldos diários não puderam ser conferidos linha a linha.']
+    if com_aplic:
+        avisos.append(f'Conta com aplicação automática: o saldo da conta corrente é o "SALDO MOVIMENTAÇÃO CONTA"; o saldo total '
+                      f'(conta + aplicação) também foi conferido em {plur(conf_total, "dia", "dias")}. APL/RES APLIC AUT são transferências para a aplicação.'
+                      + (f' Saldo em aplicação automática em {ultimo_aplic["data"][8:]}/{ultimo_aplic["data"][5:7]}/{ultimo_aplic["data"][:4]}: '
+                         f'{ultimo_aplic["valor"]} (confira com a conta de aplicação no balancete).' if ultimo_aplic else ''))
     avisos += avisos_saldo
     if soltas:
         avisos.append(f'{plur(soltas, "trecho", "trechos")} de texto fora da tabela foram ignorados (cabeçalho, rodapé ou quebra de página).')

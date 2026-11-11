@@ -15,6 +15,12 @@ echo ==========================================================
 echo Programa: %CD%
 echo Dados:    %DMF_DATA_DIR%
 echo.
+rem v3.0.72.6: dentro do OneDrive a sincronizacao do .venv deixa tudo lento para a equipe
+echo "%CD%" | findstr /I "OneDrive" >nul && (
+    echo [ATENCAO] O Saldovera esta dentro do OneDrive. A sincronizacao deixa o sistema LENTO para a equipe.
+    echo           Instale em C:\Saldovera: extraia o zip la uma vez e abra por aquela pasta.
+    echo.
+)
 if not exist "server.py" (
     echo [ERRO] Extraia TODO o ZIP em uma pasta antes de abrir.
     echo Clique com o botao direito no ZIP e escolha "Extrair tudo".

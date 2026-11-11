@@ -54,6 +54,9 @@ _LAYOUT_ANTIGO = re.compile(r'não reconhecido|não homologad|sem leitor|não po
 def classificar(e):
     """Erro de importação → {'codigo', 'mensagem', 'pode_ensinar', 'titulo'}. Ensinar só aparece quando pode ajudar."""
     msg = str(getattr(e, 'detail', '') or e)
+    if type(e).__name__ == 'TipoErrado':        # v3.0.71: arquivo de outro tipo — a tela oferece "Importar como …"
+        return {'codigo': 'tipo_errado', 'mensagem': msg, 'pode_ensinar': False, 'titulo': 'Arquivo de outro tipo',
+                'detectado': getattr(e, 'detectado', ''), 'pedido': getattr(e, 'pedido', '')}
     if isinstance(e, ArquivoIlegivel):
         tit = 'Arquivo protegido por senha' if e.codigo == 'senha' else 'Arquivo corrompido'
         return {'codigo': e.codigo, 'mensagem': msg, 'pode_ensinar': False, 'titulo': tit}

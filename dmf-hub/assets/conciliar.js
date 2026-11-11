@@ -42,7 +42,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const body = await r.json().catch(() => ({ detail: 'Resposta inválida do servidor' }));
     if (r.status === 403 && /sess/i.test(String(body.detail))) await bootstrap();
     if (!r.ok) { const d = body.detail; const e = new Error(typeof d === 'string' ? d : (d && d.mensagem) || 'Não foi possível concluir a operação'); e.status = r.status;
-      if (d && typeof d === 'object') { e.codigo = d.codigo; e.pode_ensinar = !!d.pode_ensinar; e.titulo = d.titulo; } throw e; }
+      if (d && typeof d === 'object') { e.codigo = d.codigo; e.pode_ensinar = !!d.pode_ensinar; e.titulo = d.titulo; e.detectado = d.detectado; } throw e; }
     return body;
   }
   let toastTimer;
@@ -72,6 +72,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('bankAccount').innerHTML = '<option>—</option>'; hideResults(); disableSlots(true); notice(''); renderSetup();
   }
   async function loadCompany(cid) {
+    if (cid !== S.cid) S.ctMes = '';                 // v3.0.75: outra empresa = competência dela, não a da anterior
     Object.assign(S, { newCompany: false, cid, review: null, motor: null }); remember('cid', cid); hideResults();
     await refreshConfig();
     const banks = S.detail.banks || [];
@@ -111,12 +112,32 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   async function loadContas() {
     const box = $('contas');
     const banks = (S.detail && S.detail.banks) || [];
-    if (banks.length < 2) { box.hidden = true; return; }
+    // v3.0.23: botão sempre à vista no topo (empresa com plano e pelo menos uma conta bancária)
+    const podeLote = !!(S.detail && S.detail.plan && banks.length);
+    $('btnLote').hidden = !podeLote;
+    if (!$('topFiles').dataset.on) { $('topFiles').dataset.on = '1'; $('topFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); }; }
+    if (banks.length < 2) {
+      // v3.0.23: com uma conta só não há "Contas do mês", mas importar vários arquivos de uma vez (ex.: relatório do
+      // financeiro com várias contas, extratos de vários meses) continua precisando do botão: fica sempre à vista
+      if (!banks.length || !(S.detail && S.detail.plan)) { box.hidden = true; return; }
+      box.innerHTML = `<header class="ct-head"><div><h2>Importar vários arquivos</h2><p class="small muted">Extratos e relatórios financeiros de várias contas ou meses de uma vez, inclusive relatório do financeiro com várias contas. Também dá para arrastar os arquivos para qualquer ponto da tela.</p></div>
+        <div class="ct-tools"><label class="btn primary small">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label></div></header>`;
+      box.hidden = false;
+      $('ctFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); };
+      return;
+    }
+    // v3.0.75: competência que veio no endereço (?mes=) ou que esta aba já usava nesta empresa
+    if (!S.ctMes && S.ctMesCid !== S.cid) {
+      S.ctMesCid = S.cid;
+      const u = new URLSearchParams(location.search).get('mes'), ctx = window.SVContexto ? SVContexto.ler() : {};
+      S.ctMes = /^\d{4}-\d{2}$/.test(u || '') ? u : /^\d{4}-\d{2}$/.test(ctx.competencia || '') ? ctx.competencia : '';
+    }
     let j; try { j = await api('/api/v18/company/' + enc(S.cid) + '/contas' + (S.ctMes ? '?mes=' + enc(S.ctMes) : '')); } catch (e) { box.hidden = true; return; }
     S.ctMes = j.mes; S.ct = { lista: j.contas, res: {} };
+    if (window.SVContexto && j.mes) SVContexto.definir({ competencia: j.mes });
     const meses = j.meses.length > 1 ? `<label class="picker small"><span>Mês</span><select id="ctMes">${j.meses.map(m => `<option value="${m}" ${m === j.mes ? 'selected' : ''}>${esc(monthName(m + '-01').replace(/^de /, ''))}</option>`).join('')}</select></label>` : `<span class="muted small">${esc(monthName((j.mes || '') + '-01').replace(/^de /, ''))}</span>`;
     box.innerHTML = `<header class="ct-head"><div><h2>Contas do mês</h2><p class="small muted" id="ctResumo">Conferindo ${j.contas.length} contas…</p></div>
-        <div class="ct-tools">${meses}<label class="btn ghost small">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
+        <div class="ct-tools">${meses}<label class="btn ghost small" title="Extratos e financeiros de várias contas e meses de uma vez, inclusive relatório do financeiro com várias contas">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
       <div class="ct-grid" id="ctGrid" ${S.ctFechado ? 'hidden' : ''}>${j.contas.map(cardConta).join('')}</div>`;
     box.hidden = false;
     $('ctToggle').onclick = () => { S.ctFechado = !S.ctFechado; $('ctGrid').hidden = S.ctFechado; $('ctToggle').textContent = S.ctFechado ? 'Mostrar' : 'Recolher'; $('ctToggle').setAttribute('aria-expanded', String(!S.ctFechado)); };
@@ -165,10 +186,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   async function abrirConta(id) {
     const r = S.ct && S.ct.res[id];
     $('bankAccount').value = id;
-    await loadBank(id, r && r.ids ? { bank: r.ids.bank_upload_id, finance: r.ids.finance_source_id } : undefined);
+    await loadBank(id, r && r.ids ? { bank: r.ids.bank_upload_id, finance: r.ids.finance_source_id } : (r ? { bank: '', finance: '' } : undefined));
     const alvo = document.querySelector('.sources'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  function marcarContaAtual() { document.querySelectorAll('.ct-card').forEach(el => el.classList.toggle('cur', el.dataset.ct === S.bankId)); }
+  function marcarContaAtual() {
+    document.querySelectorAll('.ct-card').forEach(el => el.classList.toggle('cur', el.dataset.ct === S.bankId));
+    const c = ((S.ct && S.ct.lista) || []).find(x => x.bank_id === S.bankId);      // v3.0.75: conta em uso na trilha
+    if (window.SVContexto && c) SVContexto.definir({ conta: [c.nome, c.conta].filter(Boolean).join(' · ') });
+  }
 
   /* v1.9.4 — selo do banco: sigla curta nas cores do Saldovera (não reproduz a marca do banco).
      Reconhece pelo COMPE ou pelo nome; banco desconhecido usa as iniciais do nome cadastrado. */
@@ -579,6 +604,21 @@ ${DARF_ATIVO ? `
   const dias = iso => iso ? Date.parse(String(iso).slice(0, 10) + 'T00:00:00Z') / 864e5 : NaN;
   const overlap = (a, b) => a && b ? Math.max(0, Math.min(dias(a.end), dias(b.end)) - Math.max(dias(a.start), dias(b.start)) + 1) || 0 : 0;
   // v1.9.2 — "extrato" que na verdade é o próprio financeiro (modo só financeiro)
+  // v3.0.45: extrato e financeiro só formam par se forem do mesmo mês: os dias em comum cobrem ao menos metade do
+  //   período mais curto (o financeiro de janeiro que vai até 02/02 não casa com o de fevereiro)
+  const tam = x => dias(x.end) - dias(x.start) + 1;
+  const casa = (a, b) => { const o = overlap(a, b); return o > 0 && o * 2 >= Math.min(tam(a), tam(b)); };
+  const mesDe = x => x && x.start ? new Date(Date.parse(String(x.start).slice(0, 10) + 'T12:00:00Z') + 864e5 * Math.floor(tam(x) / 2)).toISOString().slice(0, 7) : '';
+  const mesNome = ym => ym ? ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+ym.slice(5) - 1] + '/' + ym.slice(0, 4) : '';
+  function pairBank() {
+    // escolheu o financeiro: o extrato tem de ser do mesmo mês (ou o modo só financeiro dele); sem isso, nada é mostrado
+    const f = S.sources.finance.find(x => x.id === S.sel.finance); if (!f) return;
+    const virt = S.sources.bank.find(b => b.origem === 'financeiro' && b.finance_source_id === f.id);
+    const cur = S.sources.bank.find(x => x.id === S.sel.bank);
+    const alvo = virt || (cur && cur.origem !== 'financeiro' && casa(cur, f) ? cur : null)
+      || S.sources.bank.filter(b => b.origem !== 'financeiro' && casa(b, f)).sort((p, q) => overlap(q, f) - overlap(p, f))[0];
+    S.sel.bank = alvo ? alvo.id : ''; renderSaved('bank');
+  }
   const virtual = () => { const b = S.sources.bank.find(x => x.id === S.sel.bank); return b && b.origem === 'financeiro' ? b : null; };
   function pairFinance() {
     // escolhe o financeiro que mais cobre o período do extrato escolhido (se o atual não cobre nada)
@@ -588,29 +628,31 @@ ${DARF_ATIVO ? `
       return;
     }
     const cur = S.sources.finance.find(x => x.id === S.sel.finance);
-    if (cur && overlap(b, cur) > 0) return;
-    const best = S.sources.finance.map(x => [overlap(b, x), x]).filter(([o]) => o > 0).sort((p, q) => q[0] - p[0])[0];
-    if (best) { S.sel.finance = best[1].id; renderSaved('finance'); }
+    if (cur && casa(b, cur)) return;
+    const best = S.sources.finance.map(x => [overlap(b, x), x]).filter(([o, x]) => casa(b, x)).sort((p, q) => q[0] - p[0])[0];
+    S.sel.finance = best ? best[1].id : ''; renderSaved('finance');      // v3.0.45: sem financeiro do mês, nada fica escolhido
   }
   async function refreshSources(prefer) {
     const all = (await api('/api/v9/company/' + enc(S.cid) + '/imports')).sources || {};
     for (const kind of ['bank', 'finance']) {
-      S.sources[kind] = (all[kind] || []).filter(x => x.bank_id === S.bankId)
+      S.sources[kind] = (all[kind] || []).filter(x => x.bank_id === S.bankId || (kind === 'finance' && (x.bank_ids || []).includes(S.bankId)))
         .sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')) || String(b.created_at).localeCompare(String(a.created_at)));
-      const list = S.sources[kind], keep = prefer && prefer[kind] ? prefer[kind] : S.sel[kind];
-      S.sel[kind] = list.some(x => x.id === keep) ? keep : (list[0] ? list[0].id : '');
+      // v3.0.45: vindo de "Contas do mês", vale exatamente o arquivo do mês (vazio = nada escolhido)
+      const fixo = prefer && kind in prefer, list = S.sources[kind], keep = fixo ? prefer[kind] : S.sel[kind];
+      S.sel[kind] = list.some(x => x.id === keep) ? keep : (fixo ? '' : (list[0] ? list[0].id : ''));
       renderSaved(kind);
     }
     // ao abrir a tela (nada escolhido ainda): o extrato mais recente que tem financeiro do mesmo período
-    const primeira = !(prefer && (prefer.bank || prefer.finance)) && !S.paired;
+    const primeira = !prefer && !S.paired;
     if (primeira) {
       S.paired = true;
       // v1.9.5: conta em modo só financeiro abre nele (o extrato, se houver, é só para conferir)
       const par = S.sources.bank.find(b => b.origem === 'financeiro' && S.sources.finance.some(f => f.id === b.finance_source_id))
-        || S.sources.bank.find(b => S.sources.finance.some(f => overlap(b, f) > 0));
+        || S.sources.bank.find(b => S.sources.finance.some(f => casa(b, f)));
       if (par && par.id !== S.sel.bank) { S.sel.bank = par.id; renderSaved('bank'); }
     }
-    if (!(prefer && prefer.finance)) pairFinance();
+    if (!prefer || !('finance' in prefer)) pairFinance();
+    else if (!('bank' in prefer)) pairBank();          // importou um financeiro: o extrato tem de ser do mesmo mês
   }
   const shortName = f => { const s = String(f || '').replace(/^[0-9a-f]{8}-/, ''); return s.length > 34 ? s.slice(0, 31) + '…' : s; };
   const periodLabel = x => x.start && x.end ? `${dateFull(x.start)} a ${dateFull(x.end)}` : 'período não informado';
@@ -628,13 +670,53 @@ ${DARF_ATIVO ? `
     if (!cur) { body.innerHTML = '<p class="muted small">Importe o arquivo do mês.</p>'; return; }
     const warn = (cur.warnings || []).filter(w => !/^Identificador GMX|^Gerente MAX: movimenta|^Sem extrato do banco/.test(w));
     const semExtrato = cur.origem === 'financeiro' ? '<span class="slot-tag">Sem extrato: movimentos do financeiro</span>' : '';
-    body.innerHTML = `${semExtrato}<dl class="facts"><div><dt>Período</dt><dd>${esc(periodLabel(cur))}</dd></div><div><dt>Movimentos</dt><dd>${esc(cur.count)}</dd></div><div><dt>Salvo em</dt><dd>${esc(dateFull(String(cur.created_at || '').slice(0, 10)))}</dd></div></dl>
+    // v3.0.68: relatório sem banco usado em várias contas
+    const ids = cur.bank_ids && cur.bank_ids.length ? cur.bank_ids : [cur.bank_id];
+    const nomeConta = id => { const b = (S.detail.banks || []).find(x => x.id === id); return b ? b.name + (b.account_number ? ' · ' + b.account_number : '') : 'conta removida'; };
+    const contasFin = kind === 'finance' && cur.origem !== 'financeiro' && cur.origem !== 'extrato' && (S.detail.banks || []).length > 1
+      ? `<div class="fin-contas"><span>${ids.length > 1 ? `Usado em ${ids.length} contas: ${ids.map(nomeConta).map(esc).join(', ')}` : 'Usado só nesta conta'}</span><button type="button" class="btn link" id="finContas">${ids.length > 1 ? 'Alterar contas' : 'Usar em várias contas'}</button></div>` : '';
+    body.innerHTML = `${semExtrato}${contasFin}<dl class="facts"><div><dt>Período</dt><dd>${esc(periodLabel(cur))}</dd></div><div><dt>Movimentos</dt><dd>${esc(cur.count)}</dd></div><div><dt>Salvo em</dt><dd>${esc(dateFull(String(cur.created_at || '').slice(0, 10)))}</dd></div></dl>
       ${warn.length ? `<details class="more"><summary>${plur(warn.length, 'aviso', 'avisos')} do leitor</summary><ul class="alerts">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}`;
+    const fc = body.querySelector('#finContas'); if (fc) fc.onclick = () => escolherContasFin(cur);
+  }
+  /* v3.0.68 — um financeiro (sem banco no relatório) para várias contas */
+  function escolherContasFin(cur) {
+    let dlg = $('finContasDlg');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'finContasDlg'; dlg.className = 'dialog'; document.body.appendChild(dlg); }
+    const atuais = new Set(cur.bank_ids && cur.bank_ids.length ? cur.bank_ids : [cur.bank_id]);
+    dlg.innerHTML = `<form method="dialog"><h2>Contas deste relatório financeiro</h2>
+      <p class="small muted">Marque as contas bancárias de onde saem os pagamentos deste relatório. Ao conciliar cada conta, o Saldovera deixa nela só o que casar com o extrato dela; o que casou com o extrato de outra conta sai da lista, e o que não casou com nenhuma fica pendente.</p>
+      <div class="fc-lista">${(S.detail.banks || []).map(b => `<label><input type="checkbox" value="${esc(b.id)}" ${atuais.has(b.id) ? 'checked' : ''}> <b>${esc(b.name)}</b> <small>${esc([b.branch, b.account_number].filter(Boolean).join(' · ') || 'sem número')}</small></label>`).join('')}</div>
+      <label class="fc-conf"><input type="checkbox" id="fcConf"> Confirmo que este relatório traz pagamentos das contas marcadas.</label>
+      <p class="err small" id="fcErr" hidden></p>
+      <div class="dialog-actions"><button value="cancel" class="btn ghost">Cancelar</button><button type="button" class="btn primary" id="fcOk">Salvar</button></div></form>`;
+    dlg.querySelector('#fcOk').onclick = async () => {
+      const ids = [...dlg.querySelectorAll('.fc-lista input:checked')].map(i => i.value), err = dlg.querySelector('#fcErr');
+      if (!ids.length) { err.textContent = 'Marque ao menos uma conta.'; err.hidden = false; return; }
+      if (!dlg.querySelector('#fcConf').checked) { err.textContent = 'Confirme que o relatório traz pagamentos dessas contas.'; err.hidden = false; return; }
+      try {
+        await api('/api/v22/company/' + enc(S.cid) + '/financeiro/' + enc(cur.id) + '/contas', { method: 'POST', json: { bank_ids: ids, confirmed: true } });
+        dlg.close(); await refreshSources(); autoRun(true);
+      } catch (e) { err.textContent = e.message; err.hidden = false; }
+    };
+    dlg.showModal();
   }
   function wireSlot(kind) {
     const s = slot(kind), input = part(kind, 'file'), saved = part(kind, 'saved');
-    const go = f => (kind === 'fiscal' ? previewFiscal : preview)(kind, f);
-    if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); if (kind === 'bank') pairFinance(); autoRun(); });
+    // v3.0.45: o Diário de Títulos solto (ou escolhido) no quadro do extrato/financeiro é guardado como complemento,
+    //   não lido como financeiro (antes dava "Layout ainda não conhecido")
+    const go = async f => {
+      if (kind !== 'fiscal' && /\.zip$/i.test(f.name)) return importarLote([f]);   // v3.0.69: zip abre na importação em lote
+      if (kind !== 'fiscal' && /\.pdf$/i.test(f.name)) {
+        try {
+          const fd = new FormData(); fd.append('file', f);
+          const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: fd });
+          if (r.kind === 'diario_titulos') return salvarDiario(f);
+        } catch (_) { /* sem identificação: segue a leitura normal do quadro */ }
+      }
+      return (kind === 'fiscal' ? previewFiscal : preview)(kind, f);
+    };
+    if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); if (kind === 'bank') pairFinance(); else pairBank(); autoRun(); });
     const del = part(kind, 'del'); if (del) del.addEventListener('click', () => excluirArquivo(kind));
     input.addEventListener('change', () => { if (input.files[0]) go(input.files[0]); input.value = ''; });
     s.addEventListener('dragover', e => { e.preventDefault(); if (!s.classList.contains('off')) s.classList.add('dragover'); });
@@ -708,11 +790,26 @@ ${DARF_ATIVO ? `
       if (kind === 'bank') { f.append('kind', 'bank'); f.append('bank_id', S.bankId); f.append('action', 'preview');
         const r = await api(C() + '/upload', { method: 'POST', body: f }); meta = r.metadata || {}; count = (r.rows || []).length; sha = r.sha256; meta._link = !!r.requires_bank_link; }
       else { const r = await api('/api/v7/company/' + enc(S.cid) + '/finance/inspect', { method: 'POST', body: f });
-        if (!r.valid) { const e = new Error(r.reason || 'Leitura não homologada para este arquivo.'); if (r.codigo) { e.codigo = r.codigo; e.pode_ensinar = !!r.pode_ensinar; e.titulo = r.titulo; } throw e; }
+        if (r.metadata && r.metadata.multi_contas) {
+          // v3.0.20: relatório com várias contas não cabe no quadro de uma conta: vai para a importação em lote
+          S.busy[kind] = false; renderSummary(kind);
+          toast('Este relatório traz várias contas: abrindo a importação de vários arquivos para você escolher a conta de cada uma.');
+          return importarLote([file]);
+        }
+        if (!r.valid) { const e = new Error(r.reason || 'Leitura não homologada para este arquivo.'); if (r.codigo) { e.codigo = r.codigo; e.pode_ensinar = !!r.pode_ensinar; e.titulo = r.titulo; e.detectado = r.detectado; } throw e; }
         meta = r.metadata || {}; count = r.rows_count || 0; }
       renderPreview(kind, file, meta, count, sha);
     } catch (e) {
+      // v3.0.71: arquivo de outro tipo — leva direto para o quadro certo (o leitor do outro tipo confere tudo de novo)
+      if (e.codigo === 'tipo_errado' && (e.detectado === 'bank' || e.detectado === 'finance') && e.detectado !== kind && !file._trocado) {
+        S.busy[kind] = false; renderSummary(kind); file._trocado = true;
+        toast(`Este arquivo é ${e.detectado === 'bank' ? 'um extrato bancário' : 'um relatório financeiro'}: levei para o quadro ${e.detectado === 'bank' ? '"Extrato"' : '"Financeiro"'}.`);
+        return preview(e.detectado, file);
+      }
       failBody(kind, e, () => renderSummary(kind), file);
+      if (e.codigo === 'tipo_errado' && /folha por centro de custo/i.test(e.message)) {
+        part(kind, 'body').querySelector('.row-actions').insertAdjacentHTML('afterbegin', `<a class="btn primary small" href="/controladoria?c=${enc(S.cid)}#fontes">Abrir Controladoria › Fontes</a>`);
+      }
       // cadastro com número errado: oferece corrigir pelo número que o extrato mostra
       const m = /o (?:PDF|extrato) identifica ([\w.\/-]+), mas o cadastro selecionado é ([\w.\/-]+)/.exec(e.message || '');
       const b = (S.detail.banks || []).find(x => x.id === S.bankId);
@@ -729,7 +826,7 @@ ${DARF_ATIVO ? `
     }
   }
   function renderPreview(kind, file, meta, count, sha) {
-    const net = kind === 'bank' ? meta.netMovement : meta.liquido_movimento;
+    const net = kind === 'bank' ? meta.netMovement : (meta.liquido_movimento ?? meta.netMovement);
     const period = meta.start && meta.end ? `${dateFull(meta.start)} a ${dateFull(meta.end)}` : '—';
     const who = [meta.company_detected, meta.bank, meta.account || meta.account_printed].filter(Boolean).join(' · ');
     const warns = (meta.warnings || []).filter(w => !/^Identificador GMX|^Gerente MAX: movimenta/.test(w));
@@ -864,14 +961,14 @@ ${DARF_ATIVO ? `
       if (e.submitter && e.submitter.value === 'cancel') return;
       e.preventDefault();
       const saldo = $('sfSaldo').value.trim();
-      if (toNum(saldo) === null) { $('sfErr').textContent = 'Informe o saldo final do banco, por exemplo 12.345,67.'; $('sfErr').hidden = false; return; }
+      if (saldo && toNum(saldo) === null) { $('sfErr').textContent = 'O saldo final precisa ser um valor, por exemplo 12.345,67 (ou deixe em branco).'; $('sfErr').hidden = false; return; }
       const ini = $('sfIni').value.trim();
       if (ini && toNum(ini) === null) { $('sfErr').textContent = 'O saldo inicial precisa ser um valor, por exemplo 10.000,00.'; $('sfErr').hidden = false; return; }
       $('sfOk').disabled = true;
       try {
-        const r = await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico', { method: 'POST', json: { finance_source_id: fin.id, saldo_final: { valor: saldo, data: $('sfData').value }, saldo_inicial: ini } });
+        const r = await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico', { method: 'POST', json: { finance_source_id: fin.id, saldo_final: { valor: saldo, data: saldo ? $('sfData').value : '' }, saldo_inicial: ini } });
         d.close('ok'); await refreshSources({ bank: r.upload_id, finance: fin.id });
-        toast('Modo só financeiro ativado para este mês. Nada foi aprovado.'); autoRun();
+        toast(saldo ? 'Modo só financeiro ativado para este mês. Nada foi aprovado.' : 'Modo só financeiro ativado sem saldo do banco: os lançamentos saem, sem a conferência de saldo. Nada foi aprovado.'); autoRun();
       } catch (x) { $('sfErr').textContent = x.message; $('sfErr').hidden = false; }
       finally { $('sfOk').disabled = false; }
     };
@@ -889,11 +986,14 @@ ${DARF_ATIVO ? `
 
   /* ---------------- conciliação + lançamentos ---------------- */
   let runSeq = 0;
-  async function autoRun(keepTab) {
+  // v3.0.47: soMotor = depois de aprovar/reabrir, só os lançamentos mudam; o confronto extrato × financeiro e a conferência
+  //   de saldo são os mesmos e não são baixados de novo (no modo online isso era a maior parte da espera)
+  async function autoRun(keepTab, soMotor) {
     if (!S.sel.bank || !S.sel.finance) {
       hideResults(); $('empty').hidden = !S.cid || !(S.detail && S.detail.plan && (S.detail.banks || []).length);
       $('empty').textContent = !S.sel.bank && !S.sel.finance ? 'Importe o extrato e o relatório financeiro do mesmo mês para ver o fechamento e os lançamentos.'
-        : !S.sel.bank ? 'Falta o extrato bancário desta conta.' : 'Falta o relatório financeiro desta conta.';
+        : !S.sel.bank ? `Falta o extrato bancário${mesDe(S.sources.finance.find(x => x.id === S.sel.finance)) ? ' de ' + mesNome(mesDe(S.sources.finance.find(x => x.id === S.sel.finance))) : ''} desta conta. Importe o extrato do mês ou use o modo só financeiro. Nada do mês anterior aparece aqui; só as regras e contas guardadas valem para o mês novo.`
+        : `Falta o relatório financeiro${mesDe(S.sources.bank.find(x => x.id === S.sel.bank)) ? ' de ' + mesNome(mesDe(S.sources.bank.find(x => x.id === S.sel.bank))) : ''} desta conta.`;
       return;
     }
     const seq = ++runSeq;
@@ -903,13 +1003,31 @@ ${DARF_ATIVO ? `
       if (v && v.finance_source_id && S.sel.finance !== v.finance_source_id) { S.sel.finance = v.finance_source_id; renderSaved('finance'); }
       const q = `bank_upload_id=${enc(S.sel.bank)}&finance_source_id=${enc(S.sel.finance)}`;
       let r, conf = null;
+      if (soMotor && S.review && S.q === q && S.cfg) {
+        let m = null, merr = '';
+        try { m = await api(M() + '/lancamentos?' + q); } catch (e) { merr = e.message; }
+        if (seq !== runSeq) return;
+        if (m) {
+          Object.assign(S, { motor: m, motorErr: merr });
+          S.lpicked.clear();
+          for (const it of m.items) for (const ln of it.lines || []) { if (ln.debit_name) S.accNames[ln.debit] = ln.debit_name; if (ln.credit_name) S.accNames[ln.credit] = ln.credit_name; }
+          renderClosing(); renderTabs(); renderPanel();
+          if (S.ct && S.ct.lista.some(c => c.bank_id === S.bankId)) {
+            const id = S.bankId; api('/api/v18/company/' + enc(S.cid) + '/contas/' + enc(id) + '/resumo?mes=' + enc(S.ctMes)).then(x => { S.ct.res[id] = x; preencherConta(id); resumoContas(); }).catch(() => {});
+          }
+          return;
+        }
+      }
       if (v) {   // sem confronto com banco: a prova é a conferência de saldo
         conf = await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico/' + enc(v.id));
         r = { virtual: true, bank_upload_id: v.id, finance_source_id: v.finance_source_id, count_bank: v.count, only_bank: [], only_finance: [], groups: [], residual: [], ambiguous: [],
               sources: { banks: [{ id: v.id, metadata: { start: v.start, end: v.end } }], financial: [] } };
-      } else r = await api(`/api/v10/company/${enc(S.cid)}/review?${q}`);
+      }
+      // v3.0.47: confronto e lançamentos em paralelo (antes um esperava o outro)
       let m = null, merr = '';
-      if (S.cfg) { try { m = await api(M() + '/lancamentos?' + q); } catch (e) { merr = e.message; } }
+      const pm = S.cfg ? api(M() + '/lancamentos?' + q).catch(e => { merr = e.message; return null; }) : Promise.resolve(null);
+      if (!v) r = await api(`/api/v10/company/${enc(S.cid)}/review?${q}`);
+      m = await pm;
       if (seq !== runSeq) return;
       Object.assign(S, { review: r, motor: m, motorErr: merr, q, conf });
       S.lpicked.clear();
@@ -990,7 +1108,7 @@ ${DARF_ATIVO ? `
     if (r.virtual) { renderClosingSF(); return; }
     const bsrc = (r.sources.banks || []).find(x => x.id === r.bank_upload_id) || {}, fsrc = (r.sources.financial || []).find(x => x.id === r.finance_source_id) || {};
     const bm = bsrc.metadata || {}, fm = fsrc.metadata || {};
-    const nb = toNum(bm.netMovement), nf = toNum(fm.liquido_movimento);
+    const nb = toNum(bm.netMovement), nf = toNum(fm.liquido_movimento ?? fm.netMovement);
     $('closingTitle').textContent = 'Fechamento ' + monthName(bm.start || fm.start);
     $('closingPeriod').textContent = `Extrato ${dateFull(bm.start)} a ${dateFull(bm.end)} · financeiro ${dateFull(fm.start)} a ${dateFull(fm.end)}`;
     const semComum = bm.start && fm.start && !overlap(bm, fm);
@@ -1022,7 +1140,8 @@ ${DARF_ATIVO ? `
       const resid = (r.residual || []).reduce((n, x) => n + cents(x.diferenca), 0);
       const pend = d.onlyBank.reduce((n, x) => n + cents(x.amount), 0) - d.onlyFin.reduce((n, x) => n + cents(x.amount), 0);
       note.textContent = dc === 0 ? 'Banco e financeiro fecham no período.'
-        : resid + pend === dc ? `Explicada: ${money(resid / 100)} em lançamentos do financeiro com centavos diferentes do banco` + (pend ? ` e ${money(pend / 100)} em pendências do confronto.` : '.')
+        : resid + pend === dc ? (resid ? `Explicada: ${money(resid / 100)} em diferenças já sugeridas no confronto (centavos, tarifas, sinal ou digitação)` + (pend ? ` e ${money(pend / 100)} em pendências do confronto.` : '.')
+          : `Explicada pelos movimentos que estão só no banco ou só no financeiro (pendências do confronto): ${money(pend / 100)}.`)
         : 'Não é explicada só por centavos e pendências: confira saldo inicial e movimentos fora do período.';
     }
     renderMeter(r, d);
@@ -1068,7 +1187,11 @@ ${DARF_ATIVO ? `
   function renderPanel() { $('panel').innerHTML = S.tab === 'lanc' ? panelLanc() : panelPending(derived()); wirePanel(); }
 
   /* ---------- Lançamentos ---------- */
-  const LAYER = { DARF: ['DARF', 'ok'], SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const LAYER = { DARF: ['DARF', 'ok'], SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], LOTE: ['Desmembrado pelo financeiro', 'ok'], PENDENTE: ['Sem contrapartida', 'due'] };
+  // v3.0.72.2: só é lote se as partes do financeiro somarem exatamente o valor do banco (centavos)
+  const somaCent = ps => ps.reduce((t, p) => t + Math.round(Math.abs(toNum(p.valor) || 0) * 100), 0);
+  const ehLote = x => !isDone(x) && (x.lote_fin || []).length > 1 && somaCent(x.lote_fin) === Math.round(Math.abs(toNum(x.amount) || 0) * 100);
+  const loteFalta = x => ehLote(x) ? x.lote_fin.filter(p => !p.conta).length : 0;
   const isDone = x => x.decision.status === 'APROVADO';
   const sgnOf = x => toNum(x.amount) > 0 ? '+' : '-';
   // ainda sem contrapartida: nem sugerida pelo motor, nem digitada, nem aprovada
@@ -1104,6 +1227,11 @@ ${DARF_ATIVO ? `
     const draft = S.draft[x.bank_row];
     // v3.0.1: lançamento desmembrado (aprovado em várias contas ou sugerido pelo DARF)
     const partes = partesOf(x);
+    if (ehLote(x) && !partes && S.editing !== x.bank_row && !draft) {     // v3.0.66: SISPAG = uma conta por linha do financeiro
+      const f = loteFalta(x), n = x.lote_fin.length;
+      const html = `<button type="button" class="acc-split${f ? ' falta' : ''}" data-split="${x.bank_row}" title="Uma conta para cada lançamento do financeiro"><b>${n} lançamentos</b><small>${f ? `${f} sem conta` : 'todos com conta'}</small></button>`;
+      return out ? [html, accTxt(bankSide)] : [accTxt(bankSide), html];
+    }
     if (partes && S.editing !== x.bank_row) {
       const html = `<button type="button" class="acc-split" data-split="${x.bank_row}" title="${esc(partes.map(p => p.conta + ' ' + (S.accNames[p.conta] || '') + ': ' + money(p.valor)).join('\n'))}"><b>${partes.length} contas</b><small>${esc(partes.map(p => p.conta).join(' · '))}</small></button>`;
       return out ? [html, accTxt(bankSide)] : [accTxt(bankSide), html];
@@ -1120,9 +1248,17 @@ ${DARF_ATIVO ? `
     const fn = S.motor.fiscal_notes || {};
     const semNotas = !fn.clientes && !fn.fornecedores ? 'Nenhum relatório de notas da Domínio importado (passo 4).'
       : !fn.clientes ? 'Falta o relatório de Saídas da Domínio (clientes).' : !fn.fornecedores ? 'Falta o relatório de Entradas da Domínio (fornecedores).' : '';
+    const sp = fn.do_sped || {};
+    const temMv = L.some(x => (x.lote_fin || []).length);
+    const comp = S.review && S.review.compartilhado;
+    const compTxt = comp ? `Financeiro usado em ${comp.contas.length} contas. ${plur(comp.outra_conta.length, 'lançamento casou', 'lançamentos casaram')} com o extrato de outra conta (${money(comp.outra_conta_total)}) e ${comp.outra_conta.length === 1 ? 'saiu' : 'saíram'} desta lista; ${plur(comp.nenhum_banco, 'ficou', 'ficaram')} sem par em nenhuma conta (aba Pendências).`
+      + (comp.em_duvida ? ` ${plur(comp.em_duvida, 'lançamento tem', 'lançamentos têm')} movimento igual em duas contas: confira.` : '')
+      + (comp.faltam_extratos.length ? ` Falta o extrato do período de: ${comp.faltam_extratos.join(', ')} — até importar, os pagamentos dela aparecem aqui como pendência.` : '') : '';
+    const doProv = fn.das_provisoes ? `Fornecedores também identificados pelas Provisões (${fn.das_provisoes} nota${fn.das_provisoes === 1 ? '' : 's'} de XML e do MV).` : '';
+    const doSped = sp.arquivos ? `Clientes e fornecedores também identificados pelo SPED das Provisões (${sp.arquivos} arquivo${sp.arquivos > 1 ? 's' : ''}: ${sp.clientes} nota${sp.clientes === 1 ? '' : 's'} de saída, ${sp.fornecedores} de entrada).` : '';
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
                 sug: ['Sugeridos a aprovar', x => x.status === 'SUGERIDO' && !isDone(x)], apr: ['Aprovados', isDone] };
-    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo));
+    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.natureza, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo, (x.lote_fin || []).map(p => p.pessoa).join(' ')));
     const appr = L.filter(isDone).length;
     const selectable = S.lfilter === 'apr' ? vis.filter(isDone) : vis.filter(x => !isDone(x));
     const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
@@ -1148,6 +1284,9 @@ ${DARF_ATIVO ? `
       ${semContra || respondidos ? `<div class="client-bar" title="O cliente descreve cada operação na planilha e você importa a resposta: a descrição aparece no lançamento e entra no histórico. A conta continua sendo sua."><div><b>${semContra ? `${plur(semContra, 'lançamento', 'lançamentos')} sem contrapartida:` : 'Respostas do cliente:'}</b> <span>peça a descrição ao cliente.${respondidos ? ` <b>${plur(respondidos, 'já respondido', 'já respondidos')}.</b>` : ''}</span></div>
         <div class="row-actions"><button type="button" class="btn ghost small" data-ag="mensagem" ${semContra ? '' : 'disabled'}>Mensagem ao cliente</button><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
+      ${doSped ? `<div class="hint-bar"><span>${esc(doSped)}</span></div>` : ''}
+      ${compTxt ? `<div class="hint-bar${comp.faltam_extratos.length ? ' warn' : ''}"><span>${esc(compTxt)}</span></div>` : ''}
+      ${temMv || doProv ? `<div class="hint-bar"><span>${esc(doProv || 'Financeiro do MV com favorecido em cada pagamento.')} Veja o que foi pago e o que fica em aberto em Fornecedores.</span><button type="button" class="btn ghost small" id="fornPago">Pago × em aberto</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
         <div class="nat-grid">${groups.slice(0, 9).map((g, i) => `<div class="nat"><div class="nat-txt"><b>${esc(g.key)}</b><small>${g.items.length} movimentos · ${money(g.total / 100)} · ${g.sign === '+' ? 'entradas' : 'saídas'}</small><small class="muted">ex.: ${esc(g.items[0].description)}</small></div>
@@ -1166,6 +1305,7 @@ ${DARF_ATIVO ? `
   S._vg = [];
   function chaveGrupo(x) {
     const sg = sgnOf(x);
+    if (ehLote(x)) return ['L|' + x.bank_row, x.description];          // v3.0.66: lote do financeiro não recebe conta de grupo
     if (['CLIENTE', 'FORNECEDOR', 'GRUPO'].includes(x.layer) && x.party) return ['P|' + normTxt(x.party) + sg, x.party];
     // mesma natureza = mesmas 3 primeiras palavras do histórico (sem números); "DEB AUTOR SEM PARAR" não se
     // mistura com "DEB AUTOR SEGURO". A chave curta (patternOf) continua sendo a sugestão de regra.
@@ -1316,10 +1456,22 @@ ${DARF_ATIVO ? `
     return `<details class="rules-box"><summary>Regras da empresa (${rules.length})</summary><table class="mini"><thead><tr><th>Histórico contém</th><th>Sentido</th><th>Conta</th><th></th></tr></thead><tbody>${rules.map(r =>
       `<tr><td>${esc(r.pattern)}</td><td>${r.sign === '+' ? 'Entradas' : r.sign === '-' ? 'Saídas' : 'Ambos'}</td><td>${esc(r.account)} · ${esc(r.account_name || '')}</td><td><button type="button" class="btn link" data-del-rule="${esc(r.id)}">Remover</button></td></tr>`).join('')}</tbody></table></details>`;
   }
+  /* v3.0.64 — saída do banco que é um lote do financeiro do MV (SISPAG DIVERSOS): quem recebeu, quanto e se tem nota */
+  const SIT_CLS = t => /^nota/.test(t) ? 'ok' : /^adiantamento/.test(t) ? 'adj' : t ? 'bad' : '';
+  function loteFin(x) {
+    const ps = x.lote_fin || [];
+    if (!ps.length || (ps.length > 1 && !ehLote(x) && !isDone(x))) return '';
+    if (ps.length === 1) return ps[0].situacao ? `<span class="mks"><span class="mk ${SIT_CLS(ps[0].situacao)}">${esc(ps[0].situacao)}</span></span>` : '';
+    const conta = p => p.conta ? `<span class="lf-ct"><b class="num">${esc(p.conta)}</b> ${esc(S.accNames[p.conta] || '')}</span>` : '<span class="lf-ct sem">sem conta</span>';
+    const lin = ps.map(p => `<li><div class="lf-l1"><span class="lf-nome" title="${esc(p.pessoa || p.descricao)}">${esc(p.pessoa || p.descricao)}</span><span class="lf-v num">${money(p.valor)}</span></div>
+      <div class="lf-l2"><span class="lf-op">${esc(p.operacao || '')}${p.referencia ? ' ' + esc(p.referencia) : ''}</span>${p.situacao ? `<span class="lf-sit ${SIT_CLS(p.situacao)}">${esc(p.situacao)}</span>` : ''}${conta(p)}</div></li>`).join('');
+    return `<details class="lote-fin"${ps.length <= 6 ? ' open' : ''}><summary>${ps.length} lançamentos do financeiro</summary><ul>${lin}</ul></details>`;
+  }
   // v1.9.5 — o que mudou por causa do extrato do banco (modo só financeiro conferido com o extrato)
   function marcasBanco(x) {
     const m = [];
     if (x.ajuste_banco) m.push(`<span class="mk adj" title="O financeiro dizia ${esc(money(x.ajuste_banco.financeiro))}; vai para a Domínio o valor do banco">Valor do banco (financeiro ${esc(money(x.ajuste_banco.financeiro))})</span>`);
+    if (x.confronto) m.push(`<span class="mk ${x.confronto.tipo === 'SINAL_INVERTIDO' || x.confronto.tipo === 'DIGITACAO' ? 'bad' : 'adj'}" title="${esc(x.confronto.texto)}">${esc(x.confronto.rotulo)}</span>`);
     if (x.origem === 'extrato') m.push('<span class="mk bank">Só no extrato</span>');
     if (x.fora_do_banco) m.push('<span class="mk bad">Não aparece no extrato</span>');
     if (x.alerta) m.push(`<span class="mk bad" title="${esc(x.alerta)}">Revisar aprovação</span>`);
@@ -1348,12 +1500,46 @@ ${DARF_ATIVO ? `
     return `<tr class="${done ? 'is-done' : ''}${S.kf === 'r:' + x.bank_row ? ' kf' : ''}" data-row="${x.bank_row}" data-kf="r:${x.bank_row}">
       <td class="sel">${(S.lfilter === 'apr') === done ? `<input type="checkbox" data-lpick="${x.bank_row}" ${S.lpicked.has(x.bank_row) ? 'checked' : ''} aria-label="Selecionar">` : ''}</td>
       <td class="d">${date(x.date)}</td>
-      <td class="desc">${esc(x.description)}<small>${esc(x.party)}${x.origem === 'extrato' ? ' · veio do extrato do banco' : x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${marcasBanco(x)}${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
+      <td class="desc">${esc(x.description)}${x.natureza ? `<span class="natureza" title="Observação do título no Diário de Títulos">${esc(x.natureza)}</span>` : ''}<small>${esc(x.party)}${x.origem === 'extrato' ? ' · veio do extrato do banco' : x.finance_rows.length ? ` · ${x.finance_rows.length} lanç. no financeiro` : ' · sem par no financeiro'}</small>${loteFin(x)}${marcasBanco(x)}${x.client_note ? `<span class="client-note" title="Resposta do cliente">${esc([x.client_note.tipo, x.client_note.descricao, x.client_note.documento && 'doc. ' + x.client_note.documento, x.client_note.obs].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td class="acc">${deb}</td><td class="acc">${cred}</td>
       <td class="v ${sign(x.amount)}">${money(x.amount)}</td>
       <td class="why"><span class="tag ${cls}">${esc(lab)}${!manual && x.confidence && x.confidence !== 'REGRA' ? ' · ' + esc(({ ALTA: 'alta', MEDIA: 'média', BAIXA: 'baixa' })[x.confidence] || x.confidence.toLowerCase()) : ''}</span>${(t => `<small title="${esc(t)}">${esc(t)}</small>`)(manual ? (split ? `${x.lines.length} contas, todas contra o banco.` : x.contra ? `Sugestão do motor era ${x.contra}.` : 'Conta definida na aprovação.') : x.reason)}</td>
       <td class="act">${x.fora_do_banco && !done ? `<span class="tag bad" title="${esc(x.reason)}">Fora do banco</span>` : editing ? `<button type="button" class="btn ghost small" data-save="${x.bank_row}">Aprovar</button>${S.editing === x.bank_row ? `<button type="button" class="btn link muted-link" data-cancel="1">Cancelar</button>` : ''}`
-        : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>` : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}${!done && !x.fora_do_banco ? `<button type="button" class="btn link muted-link" data-split="${x.bank_row}" title="Dividir este valor em várias contas (ex.: guia com INSS e IRRF)">Desmembrar</button>` : ''}</td></tr>`;
+        : done ? `<span class="done-cell"><span class="tag ok">Aprovado</span><button type="button" class="btn link muted-link" data-unapprove="${x.bank_row}">Desaprovar</button></span>`
+        : loteFalta(x) ? `<button type="button" class="btn ghost small" data-split="${x.bank_row}">Completar contas</button>`
+        : `<button type="button" class="btn ghost small" data-one="${x.bank_row}">Aprovar</button>`}${!done && !x.fora_do_banco ? `<button type="button" class="btn link muted-link" data-split="${x.bank_row}" title="${ehLote(x) ? 'Ver e alterar a conta de cada lançamento do financeiro' : 'Dividir este valor em várias contas (ex.: guia com INSS e IRRF)'}">${ehLote(x) ? 'Ver partes' : 'Desmembrar'}</button>` : ''}</td></tr>`;
+  }
+
+  /* ---------- v3.0.64 — Fornecedores: pago × em aberto (provisões × financeiro do MV) ---------- */
+  const SIT_N = { paga: ['Paga', 'ok'], parcial: ['Paga em parte', 'info'], aberta: ['Em aberto', 'warn'] };
+  async function abrirPagoAberto() {
+    const ds = S.motor.items.map(x => String(x.date).slice(0, 10)).sort();
+    const ini = ds[0].slice(0, 8) + '01', ult = ds[ds.length - 1];
+    const fim = ult.slice(0, 8) + String(new Date(+ult.slice(0, 4), +ult.slice(5, 7), 0).getDate()).padStart(2, '0');
+    const fid = (virtual() || {}).finance_source_id || S.sel.finance;
+    const q = `inicio=${ini}&fim=${fim}&finance_source_id=${enc(fid)}`;
+    const base = '/api/v22/company/' + enc(S.cid) + '/fornecedores/pagos-abertos';
+    const dlg = $('fpDialog'), body = $('fpBody');
+    $('fpTitle').textContent = `Fornecedores: pago × em aberto · ${date(ini)} a ${date(fim)}`;
+    body.innerHTML = '<p class="muted small">Cruzando provisões e pagamentos…</p>';
+    $('fpXlsx').onclick = () => { location.href = base + '.xlsx?' + q; };
+    dlg.showModal();
+    let c;
+    try { c = await api(base + '?' + q); } catch (e) { body.innerHTML = `<p class="err">${esc(e.message || 'Não foi possível cruzar')}</p>`; return; }
+    const r = c.resumo, f = S.fpFiltro || 'aberta';
+    const notas = c.notas.filter(n => f === 'todas' || (f === 'aberta' ? n.situacao !== 'paga' : n.situacao === 'paga')).filter(n => n.do_periodo || f !== 'aberta');
+    const semNota = c.pagamentos.filter(p => p.situacao === 'sem_nota');
+    body.innerHTML = `<div class="fp-res">
+        <div><small>Provisionado no período</small><b class="num">${money(r.provisionado)}</b><small>${plur(r.notas_periodo, 'nota', 'notas')} (XML ${c.provisoes.xml} · MV ${c.provisoes.mv})</small></div>
+        <div><small>Pago dessas notas</small><b class="num">${money(r.pago_das_notas)}</b><small>${plur(r.pagas, 'nota paga', 'notas pagas')}</small></div>
+        <div class="fp-ab"><small>Fica em aberto em Fornecedores</small><b class="num">${money(r.em_aberto)}</b><small>${plur(r.notas_abertas, 'nota', 'notas')}${r.vencidas ? ` · <span class="neg">${r.vencidas} vencida${r.vencidas > 1 ? 's' : ''}</span>` : ''}</small></div>
+        <div class="fp-sn"><small>Pago sem nota provisionada</small><b class="num">${money(r.pago_sem_nota)}</b><small>${plur(semNota.length, 'pagamento', 'pagamentos')} · adiant. ${money(r.adiantamentos_sem_nota)}</small></div></div>
+      <p class="small muted">Casamento por fornecedor e valor (líquido da nota, parcela ou soma do fornecedor). É conferência: nada é baixado nem lançado.${c.estornos_ignorados ? ` ${plur(c.estornos_ignorados, 'estorno do MV ignorado', 'estornos do MV ignorados')}.` : ''}</p>
+      <h3 class="fp-h">Pagamentos sem nota provisionada <span class="num">${semNota.length}</span></h3>
+      ${semNota.length ? `<div class="fp-scroll"><table class="mini fp-t"><thead><tr><th>Data</th><th>Favorecido</th><th>Operação</th><th class="v">Valor</th><th>O que conferir</th></tr></thead><tbody>${semNota.map(p => `<tr><td>${date(p.data)}</td><td>${esc(p.pessoa)}</td><td>${esc(p.operacao)}${p.referencia ? ' · ' + esc(p.referencia) : ''}</td><td class="v num">${money(p.valor)}</td><td class="small">${esc(p.motivo || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Todos os pagamentos do financeiro têm nota provisionada.</p>'}
+      <div class="fp-hd"><h3 class="fp-h">Notas</h3><div class="seg" role="radiogroup">${[['aberta', 'Em aberto'], ['paga', 'Pagas'], ['todas', 'Todas']].map(([k, l]) => `<button type="button" role="radio" aria-checked="${f === k}" data-fpf="${k}">${l}</button>`).join('')}</div></div>
+      ${notas.length ? `<div class="fp-scroll"><table class="mini fp-t"><thead><tr><th>Situação</th><th>Fornecedor</th><th>Nota</th><th>Emissão</th><th class="v">Líquido</th><th class="v">Em aberto</th><th>Vencimento</th></tr></thead><tbody>${notas.map(n => `<tr><td><span class="tag ${SIT_N[n.situacao][1]}">${SIT_N[n.situacao][0]}</span></td><td>${esc(n.fornecedor)}<small class="muted"> · ${esc(n.origem)}</small></td><td>${esc(n.numero)}</td><td>${date(n.emissao)}</td><td class="v num">${money(n.valor)}</td><td class="v num">${+n.aberto ? money(n.aberto) : '—'}</td><td class="small${/^venceu/.test(n.aviso) ? ' neg' : ''}">${esc(n.aviso || (n.vencimento ? date(n.vencimento) : ''))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small muted">Nenhuma nota neste filtro.</p>'}`;
+    body.querySelectorAll('[data-fpf]').forEach(b => b.onclick = () => { S.fpFiltro = b.dataset.fpf; abrirPagoAberto(); });
   }
 
   /* ---------- Pendências do confronto ---------- */
@@ -1410,6 +1596,7 @@ ${DARF_ATIVO ? `
     p.querySelectorAll('[data-unapprove]').forEach(b => b.onclick = () => unapproveOne(+b.dataset.unapprove));
     p.querySelectorAll('[data-split]').forEach(b => b.onclick = () => openSplit(+b.dataset.split));
     p.querySelectorAll('[data-export]').forEach(b => b.onclick = () => download(b.dataset.export, b));
+    const fpb = p.querySelector('#fornPago'); if (fpb) fpb.onclick = () => abrirPagoAberto();
     const cr = $('clientReply'); if (cr) cr.onchange = async () => {
       const file = cr.files[0]; cr.value = ''; if (!file) return;
       try {
@@ -1431,7 +1618,7 @@ ${DARF_ATIVO ? `
   const byRow = r => S.motor.items.find(i => i.bank_row === r);
   function syncBtn() { renderPanel(); }
   async function decide(action, items) {
-    for (let i = 0; i < items.length; i += 500) await api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action, items: items.slice(i, i + 500) } });
+    for (let i = 0; i < items.length; i += 5000) await api(M() + '/decision', { method: 'POST', json: { bank_upload_id: S.review.bank_upload_id, finance_source_id: S.review.finance_source_id, action, items: items.slice(i, i + 5000) } });
   }
   async function approve(items, quiet) {
     try {
@@ -1439,8 +1626,8 @@ ${DARF_ATIVO ? `
       S.undo = items.map(it => it.bank_row);
       if (!quiet) toastUndo(`${plur(items.length, 'lançamento aprovado', 'lançamentos aprovados')}.`);
       for (const it of items) delete S.draft[it.bank_row];
-      S.lpicked.clear(); S.editing = null; await autoRun(true); return true;
-    } catch (e) { toast(e.message, true); await autoRun(true); return false; }
+      S.lpicked.clear(); S.editing = null; await autoRun(true, true); return true;
+    } catch (e) { toast(e.message, true); await autoRun(true, true); return false; }
   }
   async function approveRows(rows) {
     const com = rows.filter(r => contaEfetiva(byRow(r))), sem = rows.length - com.length;
@@ -1473,8 +1660,10 @@ ${DARF_ATIVO ? `
   function openSplit(row) {
     const x = byRow(row); if (!x) return;
     const dlg = $('splitDialog'), done = isDone(x), alvo = cents(x.amount) < 0 ? -cents(x.amount) : cents(x.amount);
-    const base = partesOf(x) || [{ conta: contaEfetiva(x), valor: (alvo / 100).toFixed(2), historico: '' }, { conta: '', valor: '', historico: '' }];
-    $('splitTitle').textContent = done ? 'Lançamento desmembrado' : 'Desmembrar lançamento';
+    const rot = p => [p.pessoa || p.descricao, p.operacao, p.situacao].filter(Boolean).join(' · ') + (p.conta ? '' : (p.motivo ? ' — ' + p.motivo : ''));
+    const base = (ehLote(x) && !S.draft[x.bank_row] ? x.lote_fin.map((p, i) => ({ conta: (x.partes && x.partes[i] && x.partes[i].conta) || p.conta, valor: (x.partes && x.partes[i] && x.partes[i].valor) || p.valor, historico: p.historico, rotulo: rot(p) })) : null)
+      || partesOf(x) || [{ conta: contaEfetiva(x), valor: (alvo / 100).toFixed(2), historico: '' }, { conta: '', valor: '', historico: '' }];
+    $('splitTitle').textContent = done ? 'Lançamento desmembrado' : ehLote(x) ? `Desmembrar pelo financeiro (${x.lote_fin.length} lançamentos)` : 'Desmembrar lançamento';
     $('splitMov').innerHTML = `${esc(dateFull(x.date))} · ${esc(x.description)} · <b class="num">${esc(money(x.amount))}</b>` +
       (x.darf ? `<br>${esc(x.reason || '')}` : '') +
       (done ? '<br>Para alterar, desaprove o lançamento primeiro.' : '<br>Cada parte vai para uma conta e tem o banco como contrapartida. A soma precisa fechar com o valor do banco.');
@@ -1484,9 +1673,9 @@ ${DARF_ATIVO ? `
       : `<div class="split-row" data-sp="${i}">${acct('sp' + i, p.conta, '', { placeholder: 'Conta', aria: 'Conta da parte ' + (i + 1) })}
           <input class="v-in" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Valor da parte ${i + 1}" value="${esc(fmt(p.valor))}">
           <input class="h-in" maxlength="200" autocomplete="off" placeholder="Histórico (opcional)" aria-label="Histórico da parte ${i + 1}" value="${esc(p.historico || '')}">
-          <button type="button" class="rm" aria-label="Remover parte ${i + 1}" title="Remover">×</button></div>`;
+          <button type="button" class="rm" aria-label="Remover parte ${i + 1}" title="Remover">×</button>${p.rotulo ? `<small class="sp-rot">${esc(p.rotulo)}</small>` : ''}</div>`;
     const ler = () => [...$('splitRows').querySelectorAll('[data-sp]')].map(r => ({ conta: (r.querySelector('[data-acct]').value || '').trim(),
-      valor: r.querySelector('.v-in').value.trim(), historico: r.querySelector('.h-in').value.trim() }));
+      valor: r.querySelector('.v-in').value.trim(), historico: r.querySelector('.h-in').value.trim(), rotulo: (r.querySelector('.sp-rot') || {}).textContent || '' }));
     const desenhar = partes => {
       $('splitRows').innerHTML = (done ? '' : '<div class="split-head"><span>Conta</span><span>Valor</span><span>Histórico</span><span></span></div>') + partes.map(linha).join('');
       $('splitRows').querySelectorAll('.rm').forEach((b, i) => b.onclick = () => { const l = ler(); if (l.length <= 2) { toast('São pelo menos 2 partes. Para uma conta só, use Aprovar.', true); return; } l.splice(i, 1); desenhar(l); saldo(); });
@@ -1557,6 +1746,12 @@ ${DARF_ATIVO ? `
     try { meu = (await api('/api/v11/meu-usuario-dominio')).usuario || ''; } catch (_) {}
     let modo = 'padrao'; try { modo = localStorage.getItem('sv.dominio.usuario.modo') || (meu ? 'meu' : 'padrao'); } catch (_) {}
     $('usrPadrao').textContent = padrao; $('usrMeu').value = meu; $('usrErr').hidden = true;
+    // v3.0.49: período do arquivo = mês principal do extrato (o usuário pode mudar)
+    { const ds = (S.motor && S.motor.items || []).map(x => String(x.date).slice(0, 10)).filter(Boolean).sort();
+      if (ds.length) { const cont = {}; ds.forEach(d => { cont[d.slice(0, 7)] = (cont[d.slice(0, 7)] || 0) + 1; });
+        const m = Object.keys(cont).sort((a, b) => cont[b] - cont[a] || (a < b ? -1 : 1))[0], fimM = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
+        $('expIni').value = m + '-01'; $('expFim').value = fimM; }
+      $('expRepetir').checked = false; }
     dlg.querySelectorAll('[name=usrModo]').forEach(r => { r.checked = r.value === modo; });
     const sync = () => { const m = dlg.querySelector('[name=usrModo]:checked').value === 'meu', v = $('usrMeu').value.trim();
       $('usrMeu').disabled = !m; $('usrGuardar').disabled = !m; $('usrAviso').hidden = !(m && v.length > 7); };
@@ -1571,6 +1766,8 @@ ${DARF_ATIVO ? `
         if (m === 'meu' && !/^[A-Z0-9][A-Z0-9 ._-]{0,29}$/.test(v)) { $('usrErr').textContent = 'Informe seu usuário da Domínio: até 30 caracteres, letras e números.'; $('usrErr').hidden = false; $('usrMeu').focus(); return; }
         try { localStorage.setItem('sv.dominio.usuario.modo', m); } catch (_) {}
         if (m === 'meu' && $('usrGuardar').checked && v !== meu) { try { await api('/api/v11/meu-usuario-dominio', { method: 'POST', json: { usuario: v } }); } catch (_) {} }
+        if (!$('expIni').value || !$('expFim').value || $('expFim').value < $('expIni').value) { $('usrErr').textContent = 'Informe o período: a data final não pode ser antes da inicial.'; $('usrErr').hidden = false; $('expIni').focus(); return; }
+        S.expPer = { inicio: $('expIni').value, fim: $('expFim').value, repetir: $('expRepetir').checked ? 1 : 0 };
         dlg.close(); resolve(m === 'meu' ? v : padrao);
       };
       dlg.onclose = () => resolve(null);
@@ -1582,7 +1779,7 @@ ${DARF_ATIVO ? `
     if (fmt === 'dominio') { usuario = await escolherUsuario(); if (!usuario) return; }
     btn.disabled = true;
     try {
-      const url = fmt === 'pendencias' ? M() + '/pendencias.xlsx?' + S.q : M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : '&usuario=' + enc(usuario));
+      const url = fmt === 'pendencias' ? M() + '/pendencias.xlsx?' + S.q : M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : '&usuario=' + enc(usuario) + (S.expPer ? `&inicio=${S.expPer.inicio}&fim=${S.expPer.fim}&repetir=${S.expPer.repetir}` : ''));
       const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) {
         const b = await r.json().catch(() => ({})); const msg = typeof b.detail === 'string' ? b.detail : 'Não foi possível gerar o arquivo';
@@ -1592,7 +1789,7 @@ ${DARF_ATIVO ? `
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}, conferido antes de baixar.`);
+      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : `Arquivo da Domínio gerado: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para a Domínio ficou fora', 'lançamentos que já tinham ido para a Domínio ficaram fora') + ' (sem duplicar).' : ''}`);
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {
@@ -1645,7 +1842,8 @@ ${DARF_ATIVO ? `
         });
         if (rows.length) await approve(rows, true);
         (rows.length ? toastUndo : toast)(`${rows.length ? plur(rows.length, 'lançamento aprovado', 'lançamentos aprovados') : 'Nenhum lançamento alterado'}${ruleOn ? ' e regra salva para os próximos meses' : ''}.`);
-        await reloadAll();
+        // v3.0.40: approve() já refez a conciliação; refazer de novo aqui dobrava a espera
+        if (rows.length) { await refreshConfig(); renderSetup(); } else await reloadAll();
       } catch (e) { toast(e.message, true); }
     };
   }
@@ -1693,7 +1891,9 @@ ${DARF_ATIVO ? `
         const f = new FormData(); f.append('file', file);
         const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: f });
         kind = r.kind; nome = r.name || '';
+        if (r.multi_contas) return importarLote(files);   // v3.0.20: relatório com várias contas vai sempre pelo lote
       } catch (err) { avisos.push(`${file.name}: ${err.message}`); continue; }
+      if (kind === 'diario_titulos') { salvarDiario(file); continue; }   // v3.0.39: só complementa os históricos
       const dest = { bank: 'bank', finance: 'finance', notas: 'fiscal' }[kind];
       if (!dest && !kind && /\.(csv|xlsx)$/i.test(file.name)) { abrir.push([null, file]); continue; }
       if (!dest) {
@@ -1713,6 +1913,15 @@ ${DARF_ATIVO ? `
       if (primeiro) { alvo.scrollIntoView({ behavior: 'smooth', block: 'center' }); primeiro = false; }
       (dest === 'fiscal' ? previewFiscal : preview)(dest, file);
     }
+  }
+  // v3.0.39: Diário de Títulos do Raffinato: guarda e refaz as sugestões com a Observação de cada título no histórico
+  async function salvarDiario(file) {
+    try {
+      const f = new FormData(); f.append('file', file);
+      const r = await api('/api/v339/company/' + enc(S.cid) + '/diario-titulos', { method: 'POST', body: f });
+      toast(`Diário de Títulos guardado: ${r.titulos} títulos (${r.com_observacao} com observação), total ${r.total} conferido. Os históricos passam a trazer a observação de cada título.`);
+      if (S.motor) autoRun();
+    } catch (err) { toast(`${file.name}: ${err.message}`, true); }
   }
   /* ---------------- v1.9.6 — agentes da Conciliação ---------------- */
   const AG = () => '/api/v19/company/' + enc(S.cid) + '/agentes';
@@ -1771,8 +1980,28 @@ ${DARF_ATIVO ? `
   }
 
   /* ---------------- v1.9.5 — importação em lote: financeiros e extratos de todas as contas ---------------- */
+  /* v3.0.69 — zip: o Saldovera abre e devolve os arquivos soltos (contas a pagar juntos; partes do extrato da mesma conta juntas) */
+  async function abrirZips(files) {
+    const out = [], avisos = [];
+    for (const f of files) {
+      if (!/\.zip$/i.test(f.name)) { out.push(f); continue; }
+      const fd = new FormData(); fd.append('file', f);
+      const r = await api('/api/v22/company/' + enc(S.cid) + '/lote/desempacotar', { method: 'POST', body: fd });
+      for (const a of r.arquivos) {
+        const bin = atob(a.b64), u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        out.push(new File([u8], a.nome));
+      }
+      avisos.push(...(r.avisos || []));
+    }
+    return { files: out, avisos };
+  }
   async function importarLote(files) {
     const dlg = $('loteDialog'), banks = S.detail.banks || [];
+    if (files.some(f => /\.zip$/i.test(f.name))) {
+      try { const z = await abrirZips(files); files = z.files; S.loteAvisosZip = z.avisos; }
+      catch (e) { notice(esc(e.message || 'Não foi possível abrir o zip')); return; }
+    } else S.loteAvisosZip = [];
     const L = files.map(f => ({ file: f, st: 'lendo' }));
     S.lote = L; $('loteErr').hidden = true; $('loteOk').disabled = true; $('loteOk').textContent = 'Importar';
     const optBanks = sel => `<option value="">— escolha a conta —</option>` + banks.map(b => `<option value="${esc(b.id)}" ${b.id === sel ? 'selected' : ''}>${esc(b.name)} · ${esc(b.account_number || 'sem número')}</option>`).join('');
@@ -1780,19 +2009,20 @@ ${DARF_ATIVO ? `
     const desenhar = () => {
       const lidos = L.filter(x => x.st !== 'lendo').length;
       const usar = L.filter(x => x.usar);
-      $('loteStatus').textContent = lidos < L.length ? `Lendo ${lidos + 1} de ${L.length}… (cada arquivo é conferido antes de ir para a lista)`
-        : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados. Confira a conta de cada um.`;
+      $('loteStatus').textContent = (S.loteAvisosZip && S.loteAvisosZip.length ? S.loteAvisosZip.join(' ') + ' ' : '') + (lidos < L.length ? `Lendo ${lidos + 1} de ${L.length}… (cada arquivo é conferido antes de ir para a lista; PDFs grandes podem levar até 1 ou 2 minutos — não feche esta janela)`
+        : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados. Confira a conta de cada um.`);
       const temFin = usar.some(x => x.r.tipo === 'finance');
       $('loteModo').innerHTML = temFin ? `<fieldset class="seg-radio"><legend class="small">Como trabalhar estas contas</legend>
         <label><input type="radio" name="loteModo" value="sofin" ${S.loteModo !== 'ambos' ? 'checked' : ''}> <b>Só o financeiro</b><small>Os lançamentos vêm do financeiro; o extrato, quando vier junto, serve para conferir o saldo e acertar o arquivo da Domínio.</small></label>
         <label><input type="radio" name="loteModo" value="ambos" ${S.loteModo === 'ambos' ? 'checked' : ''}> <b>Extrato + financeiro</b><small>Os lançamentos vêm do extrato, com a pessoa do financeiro.</small></label></fieldset>` : '';
       $('loteModo').querySelectorAll('input').forEach(i => i.onchange = () => { S.loteModo = i.value; });
       $('loteTab').innerHTML = `<table class="mini"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Conta</th><th>Período</th><th>Situação</th></tr></thead><tbody>${L.map((x, i) => {
+        if (x.expandido) return '';                 // v3.0.20: relatório de várias contas aparece pelas suas partes
         const r = x.r || {};
-        const conta = x.st === 'lendo' ? '' : (r.tipo === 'finance' || r.tipo === 'bank') && !r.erro ? `<select data-lb="${i}">${optBanks(x.bank)}</select>` : '';
+        const conta = x.st === 'lendo' ? '' : (r.tipo === 'finance' || r.tipo === 'bank') && !r.erro ? `<select data-lb="${i}">${optBanks(x.bank)}${r.tipo === 'finance' && banks.length > 1 ? `<option value="*" ${x.bank === '*' ? 'selected' : ''}>Todas as contas (relatório sem banco)</option>` : ''}</select>` : '';
         const sit = x.st === 'lendo' ? '<span class="spinner" aria-hidden="true"></span>' : x.st === 'feito' ? `<span class="tag ok">${esc(x.msg || 'Importado')}</span>` : x.st === 'falhou' ? `<span class="tag bad">Erro</span><small>${esc(x.msg)}</small>`
           : x.usar ? `<span class="tag ok">Pronto</span><small>${esc(r.motivo || '')}</small>` : `<span class="tag">Fica de fora</span><small>${esc(x.motivo || r.erro || r.nome_tipo || '')}</small>`;
-        return `<tr class="${x.usar ? '' : 'off'}"><td title="${esc(x.file.name)}">${esc(x.file.name)}</td><td>${esc(TIPO[r.tipo] || '—')}</td><td>${conta}</td><td class="num">${r.inicio ? esc(dateFull(r.inicio)) + ' a ' + esc(dateFull(r.fim)) : ''}${r.linhas ? `<small>${r.linhas} mov.</small>` : ''}</td><td class="sit">${sit}</td></tr>`; }).join('')}</tbody></table>`;
+        return `<tr class="${x.usar ? '' : 'off'}"><td title="${esc(x.file.name)}">${esc(x.file.name)}${x.secao ? `<small>${esc(x.secao)}</small>` : ''}</td><td>${esc(TIPO[r.tipo] || '—')}</td><td>${conta}</td><td class="num">${r.inicio ? esc(dateFull(r.inicio)) + ' a ' + esc(dateFull(r.fim)) : ''}${r.linhas ? `<small>${r.linhas} mov.</small>` : ''}</td><td class="sit">${sit}</td></tr>`; }).join('')}</tbody></table>`;
       $('loteTab').querySelectorAll('[data-lb]').forEach(el => el.onchange = () => { L[+el.dataset.lb].bank = el.value; decidir(); desenhar(); });
       if (!S.loteFeito) { $('loteOk').disabled = lidos < L.length || !usar.length || S.loteRodando; $('loteOk').textContent = `Importar ${plur(usar.length, 'arquivo', 'arquivos')}`; }
     };
@@ -1803,7 +2033,7 @@ ${DARF_ATIVO ? `
         const r = x.r; x.usar = false; x.motivo = '';
         if (!r || x.st !== 'pronto') continue;
         if (!(r.tipo === 'finance' || r.tipo === 'bank') || r.erro) { x.motivo = r.erro || r.nome_tipo || 'não é extrato nem financeiro'; continue; }
-        if (!x.bank) { x.motivo = r.motivo || 'escolha a conta'; continue; }
+        if (!x.bank) { x.motivo = r.fora || r.motivo || 'escolha a conta'; continue; }
         const k = x.bank + '|' + r.tipo + '|' + (r.fim || r.inicio || '').slice(0, 7);   // OFX do Itaú começa no último dia do mês anterior
         const ofx = /\.ofx$/i.test(x.file.name);
         const outro = visto[k];
@@ -1816,14 +2046,32 @@ ${DARF_ATIVO ? `
         visto[k] = x; x.usar = true;
       }
     };
-    $('loteCancel').onclick = () => { S.loteCancelado = true; };
+    const lendo = new Set();                 // v3.0.71: leituras em andamento (Cancelar interrompe; prazo evita espera sem fim)
+    $('loteCancel').onclick = () => { S.loteCancelado = true; lendo.forEach(c => c.abort('cancelado')); };
     S.loteCancelado = false; S.loteRodando = false; S.loteFeito = false; $('loteCancel').textContent = 'Cancelar';
     desenhar(); if (!dlg.open) dlg.showModal();
     const fila = L.map((x, i) => i);
     const worker = async () => { while (fila.length && !S.loteCancelado) { const i = fila.shift(), x = L[i];
-      try { const f = new FormData(); f.append('file', x.file); x.r = await api('/api/v18/company/' + enc(S.cid) + '/lote/identificar', { method: 'POST', body: f }); x.bank = x.r.bank_id || ''; }
-      catch (e) { x.r = { erro: e.message }; }
-      x.st = 'pronto'; decidir(); desenhar(); } };
+      const ctl = new AbortController(); lendo.add(ctl);
+      const prazo = setTimeout(() => ctl.abort('prazo'), 240000);
+      try { const f = new FormData(); f.append('file', x.file); x.r = await api('/api/v18/company/' + enc(S.cid) + '/lote/identificar', { method: 'POST', body: f, signal: ctl.signal }); x.bank = x.r.bank_id || ''; }
+      catch (e) { x.r = { erro: ctl.signal.aborted ? (ctl.signal.reason === 'prazo' ? 'A leitura passou de 4 minutos e foi interrompida. Tente este arquivo sozinho; se for um PDF muito grande, emita em períodos menores.' : 'Leitura cancelada.') : e.message }; }
+      finally { clearTimeout(prazo); lendo.delete(ctl); }
+      if (x.r && x.r.tipo === 'diario_titulos') {   // v3.0.39: guarda o Diário de Títulos à parte (não é movimento)
+        x.st = 'pronto'; x.usar = false; x.r.fora = 'Diário de Títulos: guardado para complementar os históricos'; salvarDiario(x.file); desenhar(); continue;
+      }
+      if (x.r && x.r.multi_contas) {
+        // v3.0.20: um PDF com várias contas (e meses) → uma linha por conta e mês; caixa e conta sem movimento ficam de fora
+        x.expandido = true; x.st = 'pronto';
+        for (const p of x.r.partes || []) {
+          const fora = p.caixa ? 'caixa sem extrato de banco (escolha uma conta para incluir)' : p.sem_movimento ? 'sem movimento no período' : '';
+          L.push({ file: x.file, st: 'pronto', parte: p.parte, secao: `${p.secao} · ${p.mes.slice(5)}/${p.mes.slice(0, 4)}`, bank: p.bank_id || '',
+                   r: { tipo: 'finance', nome_tipo: x.r.nome_tipo, inicio: p.inicio, fim: p.fim, linhas: p.linhas, motivo: p.motivo, fora,
+                        erro: p.conferido ? '' : 'saldo não fecha no relatório: ' + (p.avisos || []).join(' '),
+                        avisos: p.centavos ? [`arredondamento de 1 centavo do relatório em ${plur(p.centavos, 'linha', 'linhas')}`] : [] } });
+        }
+      } else x.st = 'pronto';
+      decidir(); desenhar(); } };
     await Promise.all([worker(), worker(), worker()]);
     $('loteOk').onclick = async ev => {
       ev.preventDefault(); if (S.loteFeito) { dlg.close(); return; } if (S.loteRodando) return; S.loteRodando = true; $('loteOk').disabled = true;
@@ -1833,9 +2081,13 @@ ${DARF_ATIVO ? `
         try {
           const f = new FormData(); f.append('file', x.file);
           if (x.r.tipo === 'finance') {
-            f.append('confirm_company', 'true'); f.append('bank_id', x.bank); f.append('confirm_bank_link', 'true');
+            const todas = x.bank === '*';           // v3.0.68: um relatório para todas as contas
+            f.append('confirm_company', 'true'); f.append('bank_id', todas ? banks[0].id : x.bank); f.append('confirm_bank_link', 'true');
+            if (todas) f.append('bank_ids', banks.map(b => b.id).join(','));
+            if (x.parte) f.append('parte', x.parte);
             const r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f });
-            feitos.fin[x.bank] = { id: r.source_id, fim: x.r.fim }; x.msg = r.duplicate ? 'Já estava salvo' : 'Financeiro salvo';
+            if (!todas) feitos.fin[x.bank] = { id: r.source_id, fim: x.r.fim };   // compartilhado não vira "só financeiro"
+            x.msg = (r.duplicate ? 'Já estava salvo' : 'Financeiro salvo') + (todas ? ` · ${banks.length} contas` : '');
           } else {
             x.saldoDia = x.r.saldo_por_dia || {};
             f.append('kind', 'bank'); f.append('bank_id', x.bank); f.append('action', 'preview');

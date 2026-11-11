@@ -21,6 +21,7 @@
   <div class="pickers">
     <label class="picker" hidden><span>Empresa</span><select id="company"></select></label>
     <label class="picker"><span>Conta</span><select id="bankAccount"></select></label>
+    <label class="btn ghost small" id="btnLote" hidden title="Vários extratos e financeiros de uma vez, de várias contas ou meses, inclusive relatório do financeiro com várias contas. Também dá para arrastar os arquivos para a tela.">Importar vários arquivos<input type="file" id="topFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label>
     <button type="button" class="btn ghost small" id="btnCfg" aria-controls="setup" hidden>Configuração</button>
   </div>
 </header>
@@ -67,7 +68,7 @@
       </header>
       <div class="slot-body" data-role="body"></div>
       <label class="drop" data-role="drop">
-        <input type="file" accept=".pdf,.ofx,.csv,.txt,.xlsx" data-role="file">
+        <input type="file" accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" data-role="file">
         <span class="drop-main">Importar extrato</span>
         <span class="drop-sub">Solte o PDF/OFX aqui ou clique para escolher</span>
       </label>
@@ -80,7 +81,7 @@
       </header>
       <div class="slot-body" data-role="body"></div>
       <label class="drop" data-role="drop">
-        <input type="file" accept=".pdf,.csv,.txt,.xlsx" data-role="file">
+        <input type="file" accept=".pdf,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" data-role="file">
         <span class="drop-main">Importar financeiro</span>
         <span class="drop-sub">Gerente MAX em PDF, CSV ou XLSX</span>
       </label>
@@ -134,6 +135,12 @@
       <small id="usrAviso" class="usr-aviso" hidden>Usuário com mais de 7 letras: na primeira vez, importe um arquivo de teste na Domínio para confirmar.</small>
       <label class="check small"><input type="checkbox" id="usrGuardar" checked> <span>Guardar meu usuário para as próximas vezes</span></label>
     </div>
+    <fieldset class="exp-per">
+      <legend>Período do arquivo</legend>
+      <p class="small muted">Só entram lançamentos aprovados com data neste período. O que já foi para a Domínio em outro arquivo fica fora, para não duplicar.</p>
+      <div class="exp-datas"><label>De <input type="date" id="expIni" required></label><label>até <input type="date" id="expFim" required></label></div>
+      <label class="check small"><input type="checkbox" id="expRepetir"> <span>Gerar de novo tudo do período (só se você excluiu a importação anterior na Domínio)</span></label>
+    </fieldset>
     <p id="usrErr" class="err small" hidden></p>
     <div class="dialog-actions">
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
@@ -184,6 +191,7 @@
     <p class="small muted">A conta entra no plano do Saldovera como analítica e pode ser usada na hora. Confira que ela já existe na Domínio com este código: se não existir, a Domínio recusa o arquivo.</p>
     <p id="adErr" class="err small" hidden></p>
     <div class="dialog-actions">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close();SVContasNovas.abrir({descricao:document.getElementById('adDesc').value})">Ainda não existe na Domínio: criar conta nova</button>
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
       <button value="ok" class="btn primary">Incluir conta</button>
     </div>
@@ -193,11 +201,11 @@
 <dialog id="sfDialog" class="dialog" aria-labelledby="sfTitle">
   <form method="dialog" id="sfForm">
     <h2 id="sfTitle">Usar só o financeiro</h2>
-    <p class="muted small">Os movimentos vêm do relatório financeiro, que já traz a pessoa e a descrição. Para provar que ele fecha com o banco, o Saldovera confere: <b>saldo inicial + movimento do financeiro = saldo final no banco</b>. Nada é aprovado sozinho.</p>
+    <p class="muted small">Os movimentos vêm do relatório financeiro, que já traz a pessoa e a descrição. Se você informar o saldo final do banco, o Saldovera confere: <b>saldo inicial + movimento do financeiro = saldo final no banco</b>. Sem o saldo, os lançamentos saem do mesmo jeito, só sem essa conferência. Nada é aprovado sozinho.</p>
     <p class="small" id="sfFin"></p>
     <div class="grid2">
-      <label class="field">Saldo final no banco (R$)<input id="sfSaldo" inputmode="decimal" autocomplete="off" required placeholder="0,00"></label>
-      <label class="field">Na data<input id="sfData" type="date" required></label>
+      <label class="field"><span class="lbl">Saldo final no banco (R$) <span class="opt">opcional</span></span><input id="sfSaldo" inputmode="decimal" autocomplete="off" placeholder="Em branco: sem conferência de saldo"></label>
+      <label class="field">Na data<input id="sfData" type="date"></label>
       <label class="field span"><span class="lbl">Saldo inicial da conta (R$) <span class="opt">opcional</span></span><input id="sfIni" inputmode="decimal" autocomplete="off" placeholder="Em branco: usa o Balancete do mês anterior"><small>Informe só se não houver Balancete do mês anterior importado.</small></label>
     </div>
     <p id="sfErr" class="err small" hidden></p>
@@ -216,6 +224,17 @@
     <div class="dialog-actions">
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
       <button value="ok" class="btn danger" id="delOk">Excluir</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="fpDialog" class="dialog wide fp-dlg" aria-labelledby="fpTitle">
+  <form method="dialog">
+    <h2 id="fpTitle">Fornecedores: pago × em aberto</h2>
+    <div id="fpBody"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" id="fpXlsx">Baixar planilha</button>
+      <button value="cancel" class="btn primary">Fechar</button>
     </div>
   </form>
 </dialog>
@@ -245,5 +264,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/ensinar.js"></script>
 <script src="/assets/conciliar.js"></script>
+<script src="/assets/contas_novas.js"></script>
 </body>
 </html>

@@ -3,11 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Saldovera · Conciliação e controle para escritórios contábeis</title>
-<meta name="description" content="Saldovera concilia extrato e financeiro com prova em cada número, lê extratos de qualquer banco e controla a documentação da carteira do escritório contábil. Nada é lançado sem aprovação humana.">
+<title>Saldovera · Conciliação, provisões e fechamento contábil para escritórios</title>
+<meta name="description" content="Saldovera é a plataforma de fechamento contábil para escritórios: conciliação bancária com prova, provisões por XML do SIEG, Razão, demonstrativos e ECD, com aprovação da equipe antes de qualquer lançamento na Domínio.">
+<link rel="canonical" href="https://saldovera.com.br/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="Saldovera">
+<meta property="og:url" content="https://saldovera.com.br/">
 <meta property="og:title" content="Saldovera — o saldo que confere">
-<meta property="og:description" content="Conciliação bancária, leitura de extratos e controle da carteira para escritórios contábeis.">
-<meta property="og:image" content="https://saldovera.com.br/_site/img/conciliacao.webp">
+<meta property="og:description" content="Conciliação, provisões, Razão, demonstrativos e ECD para escritórios contábeis, com a prova de cada número e aprovação humana.">
+<meta property="og:image" content="https://saldovera.com.br/_site/img/compartilhar.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Saldovera: o saldo que confere. Fechamento contábil com prova para escritórios.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" as="image" href="/_site/img/conciliacao-topo.webp" type="image/webp">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "@id": "https://saldovera.com.br/#org", "name": "Saldovera", "url": "https://saldovera.com.br/", "logo": "https://saldovera.com.br/_site/brand/saldovera-simbolo-512.png", "contactPoint": {"@type": "ContactPoint", "contactType": "sales", "telephone": "+55-71-99251-7972", "areaServed": "BR", "availableLanguage": "Portuguese"}}, {"@type": "SoftwareApplication", "name": "Saldovera", "url": "https://saldovera.com.br/", "applicationCategory": "BusinessApplication", "applicationSubCategory": "Fechamento contábil para escritórios de contabilidade", "operatingSystem": "Web", "inLanguage": "pt-BR", "publisher": {"@id": "https://saldovera.com.br/#org"}, "description": "Conciliação bancária com prova, provisões por XML do SIEG, Razão, demonstrativos e ECD para escritórios contábeis, com aprovação humana antes de qualquer lançamento na Domínio.", "screenshot": "https://saldovera.com.br/_site/img/conciliacao.webp"}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "O Saldovera faz lançamentos sozinho?", "acceptedAnswer": {"@type": "Answer", "text": "Não. Ele sugere a contrapartida de cada movimento e mostra o motivo, mas só exporta o que uma pessoa da equipe aprovou. Nada é pago, baixado ou lançado automaticamente."}}, {"@type": "Question", "name": "Quais arquivos ele lê?", "acceptedAnswer": {"@type": "Answer", "text": "Extratos em PDF, OFX, CSV e Excel, relatórios financeiros dos sistemas dos clientes e os relatórios exportados da Domínio (plano de contas, notas, balancete, comparativo e Razão). Se um extrato vier num layout desconhecido, você ensina o layout uma vez."}}, {"@type": "Question", "name": "O Saldovera faz provisão de notas de entrada?", "acceptedAnswer": {"@type": "Answer", "text": "Sim. Ele lê os XML do SIEG (NFS-e, NF-e e CT-e), o SPED Fiscal ou o relatório do MV. Só entram as notas em que a empresa é a tomadora, as canceladas ficam de fora, as retenções são conferidas com o líquido e o CFOP da NF-e diz se há o que pagar. A classificação fica guardada por fornecedor e pode valer por NCM."}}, {"@type": "Question", "name": "Preciso usar a Domínio?", "acceptedAnswer": {"@type": "Answer", "text": "O arquivo de lançamentos sai no leiaute de importação da Domínio e também em planilha (Excel ou CSV). Se o escritório usa outro sistema contábil, fale com a gente na demonstração."}}, {"@type": "Question", "name": "Como sei que a leitura está certa?", "acceptedAnswer": {"@type": "Answer", "text": "O Saldovera usa os saldos e totais impressos no próprio arquivo como prova: saldo inicial mais movimentos tem que dar o saldo final. Se não fechar, ele mostra onde está a diferença e não ajusta valor nenhum."}}, {"@type": "Question", "name": "Os dados do meu escritório ficam separados dos outros?", "acceptedAnswer": {"@type": "Answer", "text": "Sim. Cada escritório tem um banco de dados e uma pasta de arquivos próprios, e o acesso é individual, por convite do administrador do escritório."}}, {"@type": "Question", "name": "Preciso usar inteligência artificial?", "acceptedAnswer": {"@type": "Answer", "text": "Não. A IA vem desligada e as ferramentas funcionam com as regras do Saldovera. Se o escritório quiser, escolhe o provedor e autoriza empresa por empresa; o que a IA sugere continua dependendo da sua aprovação."}}, {"@type": "Question", "name": "Como funciona a demonstração?", "acceptedAnswer": {"@type": "Answer", "text": "Uma conversa de 30 minutos, com as ferramentas abertas, nos casos que importam para o seu escritório. Pode trazer um extrato de exemplo sem dados reais."}}]}]}</script>
 <meta name="theme-color" content="#0A3440">
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
@@ -18,10 +29,11 @@
 <header class="topo">
   <div class="faixa">
     <a href="/" class="marca" aria-label="Saldovera, início"><img src="/assets/brand/saldovera-simbolo.svg" alt="" width="34" height="34"><span>saldo<b>vera</b></span></a>
-    <nav class="menu" aria-label="Seções">
-      <a href="#video">Vídeo</a><a href="#como">Como funciona</a><a href="#funcoes">Ferramentas</a><a href="#seguranca">Segurança</a><a href="#duvidas">Dúvidas</a>
+    <nav class="menu" id="menu" aria-label="Seções">
+      <a href="#funcoes">Ferramentas</a><a href="#como">Como funciona</a><a href="#video">Vídeo</a><a href="#seguranca">Segurança</a><a href="#duvidas">Dúvidas</a><a href="#demo" class="menu-demo">Solicitar demonstração</a>
     </nav>
     <a class="bt bt-linha" id="entrarTopo" href="https://app.saldovera.com.br/_sv/entrar">Entrar</a>
+    <button type="button" class="menu-bt" id="menuBt" aria-label="Abrir o menu" aria-expanded="false" aria-controls="menu"><span></span><span></span><span></span></button>
   </div>
 </header>
 
@@ -29,24 +41,25 @@
 <section class="heroi">
   <div class="faixa heroi-g">
     <div class="heroi-txt">
-      <p class="selo">Para escritórios de contabilidade</p>
+      <p class="selo">Fechamento contábil para escritórios</p>
       <h1>O saldo que <em>confere</em>.</h1>
-      <p class="lead">O Saldovera cruza extrato bancário e relatório financeiro, lê o arquivo do jeito que o cliente mandar e mostra, linha a linha, por que cada número fecha. Sua equipe aprova; nada é lançado sozinho.</p>
+      <p class="lead">Conciliação, provisões, Razão, demonstrativos e ECD num só lugar. O Saldovera lê o arquivo do jeito que o cliente mandar, mostra por que cada número fecha e devolve o lançamento pronto para a Domínio. Sua equipe aprova; nada é lançado sozinho.</p>
       <div class="ctas">
         <a class="bt bt-ambar" href="#demo">Solicitar demonstração</a>
-        <a class="bt bt-claro" id="zapHeroi" href="#" target="_blank" rel="noopener"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5.1 5.1 0 0 0 1 2.7 11.6 11.6 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg>Falar comigo</a>
+        <a class="bt bt-claro" id="zapHeroi" href="#" target="_blank" rel="noopener"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5.1 5.1 0 0 0 1 2.7 11.6 11.6 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg>Falar no WhatsApp</a>
       </div>
       <a class="ver-video" href="#video"><span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>Ver o Saldovera em 2 minutos</a>
       <ul class="provas" aria-label="Destaques">
-        <li><b>84 de 84</b> cenários de extratos e relatórios do banco de testes lidos com o resultado esperado</li>
+        <li><b>Prova em cada número</b> saldo inicial + movimentos = saldo do extrato e do balancete</li>
         <li><b>Aprovação humana</b> em todo lançamento</li>
         <li><b>Banco separado</b> para cada escritório</li>
       </ul>
     </div>
     <figure class="tela tela-heroi">
-      <div class="janela"><span></span><span></span><span></span><b>app.saldovera.com.br</b></div>
-      <img src="/_site/img/conciliacao.webp" width="1600" height="1000" alt="Tela de conciliação do Saldovera com dados fictícios: contas do mês, extrato e financeiro importados e fechamento conferido com o balancete">
-      <figcaption>Dados fictícios de demonstração.</figcaption>
+      <div class="janela"><span></span><span></span><span></span><b>app.saldovera.com.br/conciliacao</b></div>
+      <img src="/_site/img/conciliacao-topo.webp" width="1472" height="700" fetchpriority="high" alt="Tela de conciliação do Saldovera com dados fictícios: contas do mês, extrato e financeiro importados e fechamento conferido com o balancete">
+      <div class="prova-selo" aria-hidden="true"><span class="ok-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span><span><b>Saldo do banco confere com o balancete</b>R$ 223.407,83 = R$ 223.407,83 · setembro/2026</span></div>
+      <figcaption>Empresa fictícia de demonstração.</figcaption>
     </figure>
   </div>
 </section>
@@ -56,7 +69,7 @@
     <div class="video-txt">
       <p class="sobre claro">Em 2 minutos</p>
       <h2 id="vid-t">Veja um fim de mês com o Saldovera</h2>
-      <p>Do arquivo que o cliente manda ao lançamento aprovado: controle de documentos, conciliação com prova, Radar 360, demonstrativos e o Vero.</p>
+      <p>Do arquivo que o cliente manda ao lançamento aprovado: controle de documentos, conciliação com prova, o Radar 360 (o balancete em painel), demonstrativos e o Vero, a busca em português.</p>
     </div>
     <div class="video-quadro">
       <video id="videoSv" controls preload="none" playsinline poster="/_site/video/capa.webp" width="1280" height="720">
@@ -71,10 +84,29 @@
 <section class="dores" aria-labelledby="dor-t">
   <div class="faixa">
     <h2 id="dor-t" class="sr">Problemas que o Saldovera resolve</h2>
-    <div class="dores-g">
+    <div class="dores-g dores-4">
       <article><h3>Cada cliente manda um formato</h3><p>PDF de banco, OFX, planilha do ERP, CSV com vírgula ou ponto. O Saldovera lê todos, confere saldo e totais e, se não reconhecer, você ensina o layout uma vez.</p></article>
       <article><h3>Conciliar toma o mês</h3><p>Extrato e financeiro se cruzam por data, valor e documento, com agrupamentos sugeridos. Você revisa só o que precisa de olhar humano.</p></article>
+      <article><h3>Provisão de notas na mão</h3><p>O zip de XML do SIEG vira lançamento de provisão: só as notas da empresa, canceladas fora, retenções conferidas e CFOP dizendo se há o que pagar.</p></article>
       <article><h3>Documento que não chegou</h3><p>O controle da carteira mostra quem mandou extrato, aplicação e financeiro, o que falta e quem cobrar, antes do prazo apertar.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="funcoes" id="funcoes" aria-labelledby="fun-t">
+  <div class="faixa">
+    <p class="sobre">Funcionalidades</p>
+    <h2 id="fun-t">Conheça as ferramentas por dentro</h2>
+    <p class="fun-lead">Escolha uma ferramenta e veja as telas como elas são. Os números marcados explicam o que cada parte faz.</p>
+    <div class="tour" id="tour">
+      <div class="tour-lista" role="tablist" aria-label="Ferramentas do Saldovera" aria-orientation="vertical"></div>
+      <div class="tour-palco"></div>
+    </div>
+    <p class="tour-nota">Telas do próprio Saldovera, preenchidas com uma empresa e um escritório fictícios.</p>
+    <div class="cards cards3">
+      <article><h3>Funciona com a Domínio</h3><p>Lê o plano de contas, notas, balancete, comparativo e Razão exportados da Domínio e devolve o arquivo de lançamentos aprovados para importar, inclusive as contas novas criadas no Saldovera.</p></article>
+      <article><h3>Equipe com acessos próprios</h3><p>Cada pessoa com o seu usuário, convite pelo administrador do escritório e registro dos acessos.</p></article>
+      <article><h3>Originais guardados</h3><p>Todo arquivo importado fica guardado como chegou, e o mesmo arquivo nunca entra duas vezes.</p></article>
     </div>
   </div>
 </section>
@@ -91,23 +123,6 @@
   </div>
 </section>
 
-<section class="funcoes" id="funcoes" aria-labelledby="fun-t">
-  <div class="faixa">
-    <p class="sobre">Funcionalidades</p>
-    <h2 id="fun-t">Conheça as ferramentas por dentro</h2>
-    <p class="fun-lead">Escolha uma ferramenta e veja as telas como elas são. Os números marcados explicam o que cada parte faz.</p>
-    <div class="tour" id="tour">
-      <div class="tour-lista" role="tablist" aria-label="Ferramentas do Saldovera" aria-orientation="vertical"></div>
-      <div class="tour-palco"></div>
-    </div>
-    <p class="tour-nota">Telas reais do Saldovera com uma empresa e um escritório fictícios.</p>
-    <div class="cards cards3">
-      <article><h3>Funciona com a Domínio</h3><p>Lê o plano de contas, notas, balancete, comparativo e Razão exportados da Domínio e devolve o arquivo de lançamentos aprovados para importar.</p></article>
-      <article><h3>Equipe com acessos próprios</h3><p>Cada pessoa com o seu usuário, convite pelo administrador do escritório e registro dos acessos.</p></article>
-      <article><h3>Originais guardados</h3><p>Todo arquivo importado fica guardado como chegou, e o mesmo arquivo nunca entra duas vezes.</p></article>
-    </div>
-  </div>
-</section>
 
 <section class="seg" id="seguranca" aria-labelledby="seg-t">
   <div class="faixa seg-g">
@@ -128,10 +143,12 @@
 
 <section class="duvidas" id="duvidas" aria-labelledby="duv-t">
   <div class="faixa duv-g">
-    <div><p class="sobre">Dúvidas</p><h2 id="duv-t">Perguntas frequentes</h2><p class="duv-lead">Não achou o que procura? <a href="#demo">Fale comigo</a>.</p></div>
+    <div><p class="sobre">Dúvidas</p><h2 id="duv-t">Perguntas frequentes</h2><p class="duv-lead">Não achou o que procura? <a href="#demo">Fale com a gente</a>.</p></div>
     <div class="duv-lista">
       <details><summary>O Saldovera faz lançamentos sozinho?</summary><p>Não. Ele sugere a contrapartida de cada movimento e mostra o motivo, mas só exporta o que uma pessoa da equipe aprovou. Nada é pago, baixado ou lançado automaticamente.</p></details>
       <details><summary>Quais arquivos ele lê?</summary><p>Extratos em PDF, OFX, CSV e Excel, relatórios financeiros dos sistemas dos clientes e os relatórios exportados da Domínio (plano de contas, notas, balancete, comparativo e Razão). Se um extrato vier num layout desconhecido, você ensina o layout uma vez.</p></details>
+      <details><summary>O Saldovera faz provisão de notas de entrada?</summary><p>Sim. Ele lê os XML do SIEG (NFS-e, NF-e e CT-e), o SPED Fiscal ou o relatório do MV. Só entram as notas em que a empresa é a tomadora, as canceladas ficam de fora, as retenções são conferidas com o líquido e o CFOP da NF-e diz se há o que pagar. A classificação fica guardada por fornecedor e pode valer por NCM.</p></details>
+      <details><summary>Preciso usar a Domínio?</summary><p>O arquivo de lançamentos sai no leiaute de importação da Domínio e também em planilha (Excel ou CSV). Se o escritório usa outro sistema contábil, fale com a gente na demonstração.</p></details>
       <details><summary>Como sei que a leitura está certa?</summary><p>O Saldovera usa os saldos e totais impressos no próprio arquivo como prova: saldo inicial mais movimentos tem que dar o saldo final. Se não fechar, ele mostra onde está a diferença e não ajusta valor nenhum.</p></details>
       <details><summary>Os dados do meu escritório ficam separados dos outros?</summary><p>Sim. Cada escritório tem um banco de dados e uma pasta de arquivos próprios, e o acesso é individual, por convite do administrador do escritório.</p></details>
       <details><summary>Preciso usar inteligência artificial?</summary><p>Não. A IA vem desligada e as ferramentas funcionam com as regras do Saldovera. Se o escritório quiser, escolhe o provedor e autoriza empresa por empresa; o que a IA sugere continua dependendo da sua aprovação.</p></details>
@@ -145,7 +162,7 @@
     <div class="demo-txt">
       <p class="sobre">Demonstração</p>
       <h2 id="demo-t">Veja o Saldovera com os casos do seu escritório</h2>
-      <p>Uma conversa de 30 minutos para mostrar a conciliação, a leitura de extratos e o controle da carteira. Se quiser, traga um extrato de exemplo sem dados reais.</p>
+      <p>Uma conversa de 30 minutos, com as ferramentas abertas, nos casos do seu escritório: conciliação, provisões por XML, demonstrativos e controle da carteira. Se quiser, traga um extrato ou um zip de XML de exemplo, sem dados reais.</p>
       <div class="contatos">
         <a class="contato" id="zapDemo" href="#" target="_blank" rel="noopener"><span class="ic zap" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5.1 5.1 0 0 0 1 2.7 11.6 11.6 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg></span><span><b>WhatsApp</b>(71) 99251-7972</span></a>
         <a class="contato" id="mail" href="#"><span class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span><b>E-mail</b><span id="mailTxt"></span></span></a>
@@ -176,9 +193,11 @@
   <div class="faixa rod-g">
     <img src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera" width="130" height="34">
     <nav aria-label="Rodapé"><a href="#video">Vídeo</a><a href="#funcoes">Ferramentas</a><a href="#duvidas">Dúvidas</a><a href="#demo">Demonstração</a><a href="/privacidade">Privacidade</a><a href="https://app.saldovera.com.br/_sv/entrar" id="entrarRod">Entrar</a></nav>
-    <p>© <span id="ano"></span> Saldovera. As telas desta página usam dados fictícios.</p>
+    <!-- Quando houver: razão social, CNPJ e cidade aqui (ex.: "Saldovera Tecnologia Ltda · CNPJ 00.000.000/0001-00 · Salvador/BA"). -->
+    <p>© <span id="ano"></span> Saldovera. As telas desta página mostram empresas fictícias.</p>
   </div>
 </footer>
+<a class="zap-flutua" id="zapFlutua" href="#" target="_blank" rel="noopener" aria-label="Falar no WhatsApp"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 0 0 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5.1 5.1 0 0 0 1 2.7 11.6 11.6 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg></a>
 <script src="/assets/mascote.js"></script>
 <script src="/_site/site.js"></script>
 <script src="/_site/tour.js"></script>

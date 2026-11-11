@@ -20,6 +20,16 @@
           d: 'No painel da empresa, o Saldovera marca sozinho o que consegue conferir e deixa o resto para a equipe marcar, incluindo se o saldo do banco bate com o balancete.',
           m: [[818, 305, 537, 167, 'Saldo do banco confere com o balancete'], [962, 108, 230, 40, 'Quanto do fechamento já está pronto']] }
       ] },
+    { id: 'provisoes', nome: 'Provisões por XML', sub: 'NFS-e, NF-e e CT-e do SIEG', rota: 'provisao',
+      ic: '<path d="M9 4h6l4 4v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M14 4v5h5M8.5 14l2 2 4-4"/>',
+      passos: [
+        { img: 'prov-servicos', t: 'As notas do mês, por fornecedor',
+          d: 'Importe o zip de XML do SIEG: entram só as notas em que a empresa é a tomadora, as canceladas ficam de fora e as retenções são conferidas com o líquido. O Saldovera sugere a conta pelo que outros fornecedores do mesmo serviço já usam.',
+          m: [[40, 246, 340, 646, 'Fornecedores com o tipo de serviço (LC 116) ou mercadoria'], [417, 414, 1122, 84, 'Conta sugerida, com o motivo: nada é gravado sem você'], [417, 562, 1122, 277, 'Mesmas contas para vários fornecedores do mesmo serviço, de uma vez']] },
+        { img: 'prov-mercadorias', t: 'Mercadoria: CFOP e NCM em cada item',
+          d: 'Na NF-e, o CFOP do fornecedor diz se há o que pagar: remessa, conserto e bonificação não viram provisão. O NCM de cada item permite classificar estoque, consumo e imobilizado, e o que passa de R$ 1.200 por unidade vem sinalizado.',
+          m: [[512, 655, 132, 52, 'CFOP do fornecedor: venda, há o que pagar'], [427, 762, 1102, 129, 'Itens com NCM: a conta pode valer por NCM em todas as notas'], [669, 797, 127, 23, 'Possível imobilizado']] }
+      ] },
     { id: 'leitura', nome: 'Leitura de extratos', sub: 'PDF, OFX, CSV e Excel', rota: 'conciliacao',
       ic: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
       passos: [
@@ -123,7 +133,7 @@
     </div>
     <div class="tour-tela">
       <div class="janela"><span></span><span></span><span></span><b id="tourUrl"></b></div>
-      <button type="button" class="tour-img" id="tourAmpliar" aria-label="Ampliar a tela"><img id="tourImg" alt="" width="1600" height="900"><span class="tour-marcas" id="tourMarcas"></span>
+      <button type="button" class="tour-img" id="tourAmpliar" aria-label="Ampliar a tela"><img id="tourImg" alt="" width="1600" height="900" loading="lazy" decoding="async"><span class="tour-marcas" id="tourMarcas"></span>
         <span class="tour-zoom" aria-hidden="true">${svg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M11 8v6M8 11h6"/>')}Ampliar</span></button>
     </div>`;
   const $ = id => document.getElementById(id);

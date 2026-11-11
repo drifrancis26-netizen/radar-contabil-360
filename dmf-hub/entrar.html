@@ -4,16 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
 <title>Entrar · Saldovera</title>
 <script src="/assets/theme.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/conta.css">
+<style>
+.ent-link{background:none;border:0;padding:0;color:var(--brand-ink,#2f4bd8);font:inherit;font-size:var(--fs-sm);cursor:pointer;text-decoration:underline;align-self:flex-start}
+.ent-ok{margin:0;padding:10px 12px;border-radius:var(--r-md);background:var(--pos-soft,#e6f4ec);color:var(--pos,#1e7f55);font-size:var(--fs-sm)}
+.ent-ok[hidden]{display:none}
+.ent-qr{display:flex;justify-content:center;padding:8px;background:#fff;border-radius:var(--r-md);border:1px solid var(--line)}
+.ent-qr svg{width:180px;height:180px}
+.ent-seg{font-family:ui-monospace,Consolas,monospace;font-size:13px;word-break:break-all;background:var(--surface-2);padding:8px 10px;border-radius:var(--r-md)}
+.ent-codigos{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-family:ui-monospace,Consolas,monospace;font-size:14px;margin:0;padding:0;list-style:none}
+.ent-codigos li{background:var(--surface-2);padding:6px 8px;border-radius:6px;text-align:center}
+.ent-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.ent-forca{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.ent-forca i{display:block;height:100%;width:0;background:var(--neg);transition:width .2s}
+</style>
 </head>
 <body class="app sv-entrar">
 <main class="ent">
   <div class="ent-marca"><img src="/assets/brand/saldovera-logo.svg" alt="Saldovera" class="ent-logo claro"><img src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera" class="ent-logo escuro"></div>
+
   <form class="ent-card" id="form" novalidate>
     <h1>Entrar</h1>
     <p class="muted small">Acesso restrito à equipe do escritório.</p>
@@ -21,7 +36,39 @@
     <label class="ent-campo">Senha<input type="password" id="senha" autocomplete="current-password" required></label>
     <p class="ent-erro" id="erro" role="alert" hidden></p>
     <button type="submit" class="btn primary ent-btn" id="btn">Entrar</button>
+    <button type="button" class="ent-link" id="irEsqueci">Esqueci minha senha</button>
   </form>
+
+  <form class="ent-card" id="fCodigo" hidden novalidate>
+    <h1>Verificação em duas etapas</h1>
+    <p class="muted small">Abra o aplicativo autenticador (Google ou Microsoft Authenticator) e digite o código de 6 dígitos do Saldovera. Sem o celular, use um dos códigos de recuperação.</p>
+    <label class="ent-campo">Código<input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></label>
+    <p class="ent-erro" id="erroC" role="alert" hidden></p>
+    <button type="submit" class="btn primary ent-btn" id="btnC">Confirmar</button>
+    <button type="button" class="ent-link" data-volta-login>Voltar</button>
+  </form>
+
+  <form class="ent-card" id="fEsqueci" hidden novalidate>
+    <h1>Nova senha</h1>
+    <p class="muted small">Informe o seu e-mail de acesso. Se ele estiver cadastrado, enviamos um link para criar uma nova senha (vale por 1 hora).</p>
+    <label class="ent-campo">E-mail<input type="email" id="emailE" autocomplete="username" required></label>
+    <p class="ent-erro" id="erroE" role="alert" hidden></p>
+    <p class="ent-ok" id="okE" role="status" hidden></p>
+    <button type="submit" class="btn primary ent-btn" id="btnE">Enviar link</button>
+    <button type="button" class="ent-link" data-volta-login>Voltar para entrar</button>
+  </form>
+
+  <form class="ent-card" id="fToken" hidden novalidate>
+    <h1 id="tTok">Crie sua senha</h1>
+    <p class="muted small" id="sTok"></p>
+    <label class="ent-campo">Nova senha<input type="password" id="tNova" autocomplete="new-password" minlength="10" required></label>
+    <div class="ent-forca" aria-hidden="true"><i id="forca"></i></div>
+    <label class="ent-campo">Repita a nova senha<input type="password" id="tNova2" autocomplete="new-password" minlength="10" required></label>
+    <p class="muted small">Mínimo de 10 caracteres. Uma frase com palavras e números é mais segura e fácil de lembrar.</p>
+    <p class="ent-erro" id="erroT" role="alert" hidden></p>
+    <button type="submit" class="btn primary ent-btn" id="btnT">Salvar e entrar</button>
+  </form>
+
   <form class="ent-card" id="troca" hidden novalidate>
     <h1>Crie sua senha</h1>
     <p class="muted small">Sua senha foi definida pelo administrador. Escolha uma senha só sua para continuar (mínimo de 10 caracteres).</p>
@@ -31,45 +78,138 @@
     <p class="ent-erro" id="erro2" role="alert" hidden></p>
     <button type="submit" class="btn primary ent-btn">Salvar e continuar</button>
   </form>
-  <p class="ent-rodape small muted">Conexão protegida. Nunca informe sua senha por e-mail ou mensagem.</p>
+
+  <form class="ent-card" id="f2fa" hidden novalidate>
+    <h1>Ative a verificação em duas etapas</h1>
+    <p class="muted small">Proteção exigida para o seu acesso. 1) Instale o Google Authenticator ou o Microsoft Authenticator no celular. 2) Leia o QR code abaixo. 3) Digite o código de 6 dígitos que aparecer.</p>
+    <div class="ent-qr" id="qr" aria-label="QR code para o aplicativo autenticador"></div>
+    <details><summary class="small">Não consegue ler o QR code?</summary><p class="small muted">Digite esta chave no aplicativo (tipo: baseada em tempo):</p><p class="ent-seg" id="segredo"></p></details>
+    <label class="ent-campo">Código de 6 dígitos<input id="cod2fa" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+    <p class="ent-erro" id="erro2fa" role="alert" hidden></p>
+    <button type="submit" class="btn primary ent-btn" id="btn2fa">Ativar</button>
+    <button type="button" class="ent-link" id="sair2fa">Sair</button>
+  </form>
+
+  <section class="ent-card" id="fCodigos" hidden>
+    <h1>Guarde seus códigos de recuperação</h1>
+    <p class="muted small">Se perder o celular, cada código abaixo permite entrar <b>uma vez</b>. Guarde num lugar seguro (gerenciador de senhas ou papel). Eles não serão mostrados de novo.</p>
+    <ul class="ent-codigos" id="listaCodigos"></ul>
+    <div class="ent-acoes"><button type="button" class="btn ghost" id="copiarCod">Copiar</button><button type="button" class="btn ghost" id="baixarCod">Baixar .txt</button></div>
+    <label class="small"><input type="checkbox" id="guardei"> Guardei os códigos</label>
+    <button type="button" class="btn primary ent-btn" id="continuar" disabled>Continuar</button>
+  </section>
+
+  <p class="ent-rodape small muted">Conexão protegida. O Saldovera nunca pede sua senha ou código por e-mail ou mensagem.</p>
 </main>
 <script>
 (function () {
   'use strict';
   if (window.SVReveal) window.SVReveal.done();          // tela simples: aparece na hora
   const $ = id => document.getElementById(id);
-  const volta = (() => { const v = new URLSearchParams(location.search).get('volta') || '/'; return /^\/(?!\/)[^\\]*$/.test(v) && !v.startsWith('/entrar') ? v : '/'; })();
-  let senhaAtual = '';
+  const qs = new URLSearchParams(location.search);
+  const volta = (() => { const v = qs.get('volta') || '/'; return /^\/(?!\/)[^\\]*$/.test(v) && !/^\/(entrar|ativar|redefinir)/.test(v) ? v : '/'; })();
+  const CARDS = ['form', 'fCodigo', 'fEsqueci', 'fToken', 'troca', 'f2fa', 'fCodigos'];
+  const mostra = id => { CARDS.forEach(c => { $(c).hidden = c !== id; }); const f = $(id).querySelector('input'); if (f) f.focus(); };
+  let senhaAtual = '', desafio = '', csrf = '';
   const erro = (el, msg) => { el.textContent = msg; el.hidden = !msg; };
-  async function post(url, corpo, csrf) {
-    const h = { 'content-type': 'application/json' }; if (csrf) h['x-dmf-csrf'] = csrf;
-    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: h, body: JSON.stringify(corpo) });
+  async function pegaCsrf() { if (!csrf) csrf = (await (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' })).json()).csrf; return csrf; }
+  async function req(url, corpo, comCsrf) {
+    const h = { 'content-type': 'application/json' }; if (comCsrf) h['x-dmf-csrf'] = await pegaCsrf();
+    const r = await fetch(url, { method: corpo === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store', headers: h, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
     const b = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível entrar agora.');
+    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir agora.');
     return b;
   }
-  if (new URLSearchParams(location.search).get('trocar') === '1') { $('form').hidden = true; $('troca').hidden = false; $('atualBox').hidden = false; }
+  // depois de uma senha certa: código, troca de senha provisória, configurar duas etapas ou entrar
+  async function seguir(r) {
+    csrf = '';
+    if (r.codigo) { desafio = r.desafio; mostra('fCodigo'); return; }
+    if (r.trocar_senha) { mostra('troca'); return; }
+    if (r.configurar_2fa) { await abrir2fa(); return; }
+    // v3.0.49: a próxima tela dá bom dia/boa tarde pelo primeiro nome
+    try { const eu = await fetch('/api/auth/eu', { credentials: 'same-origin', cache: 'no-store' }).then(x => x.ok ? x.json() : {});
+      sessionStorage.setItem('sv.saudar', String(eu.nome || '')); } catch (_) { try { sessionStorage.setItem('sv.saudar', ''); } catch (__) {} }
+    location.replace(volta);
+  }
+  document.querySelectorAll('[data-volta-login]').forEach(b => b.onclick = () => mostra('form'));
+  $('irEsqueci').onclick = () => { $('emailE').value = $('email').value; erro($('erroE'), ''); $('okE').hidden = true; mostra('fEsqueci'); };
+
   $('form').addEventListener('submit', async ev => {
     ev.preventDefault();
     const email = $('email').value.trim(), senha = $('senha').value;
     if (!email || !senha) return erro($('erro'), 'Informe e-mail e senha.');
     $('btn').disabled = true; $('btn').textContent = 'Entrando…'; erro($('erro'), '');
-    try {
-      const r = await post('/api/auth/entrar', { email, senha });
-      if (r.trocar_senha) { senhaAtual = senha; $('form').hidden = true; $('troca').hidden = false; $('nova').focus(); return; }
-      location.replace(volta);
-    } catch (e) { erro($('erro'), e.message); $('senha').select(); }
+    try { const r = await req('/api/auth/entrar', { email, senha }); senhaAtual = senha; await seguir(r); }
+    catch (e) { erro($('erro'), e.message); $('senha').select(); }
     finally { $('btn').disabled = false; $('btn').textContent = 'Entrar'; }
   });
+  $('fCodigo').addEventListener('submit', async ev => {
+    ev.preventDefault(); $('btnC').disabled = true; erro($('erroC'), '');
+    try { await seguir(await req('/api/auth/codigo', { desafio, codigo: $('codigo').value })); }
+    catch (e) { erro($('erroC'), e.message); $('codigo').select(); if (/Entre de novo/.test(e.message)) setTimeout(() => mostra('form'), 1800); }
+    finally { $('btnC').disabled = false; }
+  });
+  $('fEsqueci').addEventListener('submit', async ev => {
+    ev.preventDefault(); $('btnE').disabled = true; erro($('erroE'), '');
+    try { const r = await req('/api/auth/esqueci', { email: $('emailE').value.trim() }); $('okE').textContent = r.mensagem; $('okE').hidden = false; }
+    catch (e) { erro($('erroE'), e.message); }
+    finally { $('btnE').disabled = false; }
+  });
+
+  // link do e-mail: /ativar?t=… (convite) ou /redefinir?t=… (nova senha)
+  const tok = qs.get('t'), rota = location.pathname;
+  if (tok && (rota === '/ativar' || rota === '/redefinir')) {
+    history.replaceState(null, '', rota);                         // o token não fica na barra nem no histórico
+    req('/api/auth/token?t=' + encodeURIComponent(tok)).then(d => {
+      $('tTok').textContent = d.tipo === 'convite' ? 'Ative seu acesso' : 'Crie uma nova senha';
+      $('sTok').textContent = (d.tipo === 'convite' ? `Olá, ${d.nome}. Crie a senha do seu acesso (${d.email}). ` : `Nova senha para ${d.email}. `) + 'Este link só pode ser usado uma vez.';
+      mostra('fToken');
+    }).catch(e => { mostra('form'); erro($('erro'), e.message); });
+    $('fToken').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      if ($('tNova').value !== $('tNova2').value) return erro($('erroT'), 'As senhas não conferem.');
+      $('btnT').disabled = true; erro($('erroT'), '');
+      try { await seguir(await req(rota === '/ativar' ? '/api/auth/ativar' : '/api/auth/redefinir', { t: tok, senha: $('tNova').value })); }
+      catch (e) { erro($('erroT'), e.message); }
+      finally { $('btnT').disabled = false; }
+    });
+  }
+  $('tNova').addEventListener('input', e => {
+    const s = e.target.value, n = [/[a-z]/, /[A-Z]/, /\d/, /[^\w]/].filter(r => r.test(s)).length + (s.length >= 14 ? 2 : s.length >= 10 ? 1 : 0);
+    const f = $('forca'); f.style.width = Math.min(100, n * 17) + '%'; f.style.background = n >= 5 ? 'var(--pos,#1e7f55)' : n >= 3 ? '#c98a00' : 'var(--neg)';
+  });
+
+  // senha provisória (usuários antigos)
+  if (qs.get('trocar') === '1') { mostra('troca'); $('atualBox').hidden = false; }
   $('troca').addEventListener('submit', async ev => {
     ev.preventDefault();
     if ($('nova').value !== $('nova2').value) return erro($('erro2'), 'As senhas não conferem.');
-    try {
-      const { csrf } = await (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' })).json();
-      await post('/api/auth/senha', { atual: senhaAtual || $('atual').value, nova: $('nova').value }, csrf);
-      location.replace(volta);
-    } catch (e) { erro($('erro2'), e.message); }
+    try { await req('/api/auth/senha', { atual: senhaAtual || $('atual').value, nova: $('nova').value }, true); const eu = await req('/api/auth/eu'); await seguir({ configurar_2fa: eu.configurar_2fa }); }
+    catch (e) { erro($('erro2'), e.message); }
   });
+
+  // configurar duas etapas
+  async function abrir2fa() {
+    mostra('f2fa'); erro($('erro2fa'), '');
+    try { const d = await req('/api/auth/2fa/novo'); $('qr').innerHTML = d.qr_svg; $('segredo').textContent = d.segredo.replace(/(.{4})/g, '$1 ').trim(); $('cod2fa').focus(); }
+    catch (e) { erro($('erro2fa'), e.message); }
+  }
+  if (qs.get('duas_etapas') === '1') abrir2fa();
+  $('f2fa').addEventListener('submit', async ev => {
+    ev.preventDefault(); $('btn2fa').disabled = true; erro($('erro2fa'), '');
+    try {
+      const r = await req('/api/auth/2fa/ativar', { codigo: $('cod2fa').value }, true);
+      $('listaCodigos').innerHTML = r.codigos_recuperacao.map(c => `<li>${c}</li>`).join('');
+      S_codigos = r.codigos_recuperacao; mostra('fCodigos');
+    } catch (e) { erro($('erro2fa'), e.message); $('cod2fa').select(); }
+    finally { $('btn2fa').disabled = false; }
+  });
+  let S_codigos = [];
+  $('copiarCod').onclick = () => navigator.clipboard && navigator.clipboard.writeText(S_codigos.join('\n'));
+  $('baixarCod').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['Saldovera - códigos de recuperação (cada um vale uma vez)\n\n' + S_codigos.join('\n') + '\n'], { type: 'text/plain' })); a.download = 'saldovera-codigos-recuperacao.txt'; a.click(); };
+  $('guardei').onchange = e => { $('continuar').disabled = !e.target.checked; };
+  $('continuar').onclick = () => location.replace(volta);
+  $('sair2fa').onclick = async () => { try { await req('/api/auth/sair', {}, true); } catch (e) { /* já saiu */ } location.replace('/entrar'); };
 })();
 </script>
 </body>

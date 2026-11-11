@@ -51,6 +51,13 @@ def only(id):
     if not SAFE_ID.fullmatch(str(id)): raise HTTPException(422,'Empresa inválida')
     return str(id)
 
+def check_plan_company(metadata, registered):
+    # Normalize both sides: company records may contain a formatted CNPJ.
+    detected=re.sub(r'\D','',str(metadata.get('cnpj') or ''))
+    expected=re.sub(r'\D','',str(registered or ''))
+    if detected and detected != expected:
+        raise HTTPException(409, f'CNPJ do Plano de Contas não corresponde à empresa. No arquivo: {metadata.get("cnpj")}. No cadastro: {registered}. Nada foi importado.')
+
 def company_record(db,company_id):
     rec=db.execute('SELECT cnpj,name FROM companies WHERE company_id=?',(company_id,)).fetchone()
     if not rec:raise HTTPException(404,'Empresa ainda não registrada no servidor local')
@@ -241,7 +248,10 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
             _meta_agrees(m,cnpj,name,'bank')
             current=db.execute('SELECT name,compe,branch,account_number FROM bank_accounts WHERE id=? AND company_id=?',(bank_id,cid)).fetchone()
             if not current:raise HTTPException(404,'Conta bancária não encontrada nesta empresa')
-            if str(current[3] or '').strip():
+            from bank_adapters import digits as _dg
+            _op=_dg(m.get('operacao')) if m.get('bank')=='CAIXA' else ''
+            _so_op=bool(_op and _dg(current[3]).lstrip('0')==_op.lstrip('0'))   # v3.0.38: CAIXA com só a operação (1292) no número
+            if str(current[3] or '').strip() and not _so_op:
                 raise HTTPException(409,'Esta conta já tem número. Não é permitido sobrescrevê-la pelo extrato')
             from bank_adapters import validate_identity
             try:
@@ -249,12 +259,17 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
             except ValueError as ex:raise HTTPException(409,str(ex)) from ex
             account=str(m.get('account') or '').strip()
             branch=str(current[2] or m.get('branch') or '').strip()
+            if _op and m.get('branch') and (not str(current[2] or '').strip() or _dg(current[2]).lstrip('0')==_op.lstrip('0')):
+                branch=str(m.get('branch')).strip()      # v3.0.38: CAIXA — a agência do extrato substitui a operação digitada no campo agência
             compe=str(current[1] or m.get('compe') or '').strip()
+            if _op and m.get('compe') and m.get('branch') and _dg(m['branch']).startswith(_dg(current[1])) and len(_dg(current[1]))==3 \
+                    and _dg(current[1])!=_dg(m['compe']):
+                compe=str(m['compe'])          # v3.0.38: CAIXA — agência digitada no campo COMPE (3462 → "346") vira 104
             if not account or not re.fullmatch(r'[\d.\s/-]+',account):
                 raise HTTPException(422,'Número do extrato inválido ou ausente')
             try:
                 db.execute('UPDATE bank_accounts SET account_number=?,branch=?,compe=? WHERE id=? AND company_id=? AND account_number=?',
-                           (account,branch,compe,bank_id,cid,''))
+                           (account,branch,compe,bank_id,cid,str(current[3] or '') if _so_op else ''))
             except sqlite3.IntegrityError:
                 raise HTTPException(409,'Esta conta bancária já existe no cadastro da empresa')
         return {'linked':True,'account_number':account,'branch':branch,'compe':compe,
@@ -270,8 +285,7 @@ async def plan_inspect(company_id:str,req:Request):
         form,up,data=await multipart(req)
         with _db() as db:make_tables(db);cnpj,name=company_record(db,id)
         parsed=await _rtp(parse_plan,data,up.filename)
-        detected=re.sub(r'\D','',parsed['metadata']['cnpj'])
-        if detected and detected!=cnpj:raise HTTPException(409,'CNPJ do Plano de Contas não corresponde à empresa')
+        check_plan_company(parsed['metadata'],cnpj)
         return {'metadata':parsed['metadata'],'preview':parsed['rows']}
     except ValueError as e:raise HTTPException(422,str(e)) from e
     finally:
@@ -286,8 +300,7 @@ async def plan_save(company_id:str,req:Request):
         parsed=await _rtp(parse_plan,data,up.filename)
         with _db() as db:
             make_tables(db);cnpj,name=company_record(db,id)
-            detected=re.sub(r'\D','',parsed['metadata']['cnpj'])
-            if detected and detected!=cnpj:raise HTTPException(409,'CNPJ do Plano não corresponde ao cadastro')
+            check_plan_company(parsed['metadata'],cnpj)
             vhash=parsed['metadata']['hash'];existing=db.execute('SELECT id FROM plan_versions WHERE company_id=? AND hash=?',(id,vhash)).fetchone()
             if existing:return {'saved':True,'duplicate':True,'version_id':existing[0]}
             v=secrets.token_urlsafe(13)
@@ -330,6 +343,8 @@ async def scoped_upload(company_id:str,req:Request):
             from ensinar_v202 import http_erro
             raise http_erro(ex) from ex
         meta=parsed['metadata']
+        if kind=='balancete' and meta.get('source_system')=='SOULMV':
+            raise HTTPException(409, 'Balancete SOULMV: use Demonstrativos > Balancetes para conferir a prévia, confirmar o CNPJ e gerar a DRE. Nada foi gravado.')
         bank_id=str(form.get('bank_id') or '')
         with _db() as db:
             make_tables(db);cnpj,name=company_record(db,id)
@@ -339,6 +354,9 @@ async def scoped_upload(company_id:str,req:Request):
                 if not b:raise HTTPException(409,'Selecione uma conta cadastrada na empresa ativa')
                 from bank_adapters import validate_identity
                 pending_link = not bool(str(b[3] or '').strip())
+                if not pending_link and meta.get('bank')=='CAIXA' and meta.get('operacao'):
+                    from bank_adapters import digits as _dg   # v3.0.38: só a operação (1292) no número = conta ainda não vinculada
+                    pending_link = _dg(b[3]).lstrip('0')==_dg(meta['operacao']).lstrip('0')
                 try:
                     meta['identity_validation']=validate_identity(meta,b,cnpj,name,allow_unlinked=(pending_link and str(form.get('action'))=='preview'))
                 except ValueError as ex:raise HTTPException(409,str(ex))

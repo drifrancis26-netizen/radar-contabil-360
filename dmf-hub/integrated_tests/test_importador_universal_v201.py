@@ -156,6 +156,10 @@ def test_ofx_truncado_e_fitid_repetido_bloqueiam():
     dup = ok.replace('</STMTTRN>', '</STMTTRN><STMTTRN><DTPOSTED>20260902<TRNAMT>99.00<FITID>1</STMTTRN>', 1)
     with pytest.raises(Bloqueado, match='FITID'):
         process(dup.encode(), 'x.ofx', 'bank')
+    # v3.0.72.2: padrão Santander (FITID = CHECKNUM = código do tipo, repetido em transações diferentes) é lido
+    s1 = ok.replace('<FITID>1</STMTTRN>', '<FITID>1<CHECKNUM>1<MEMO>GETNET VISA</STMTTRN>')
+    san = s1.replace('</STMTTRN>', '</STMTTRN><STMTTRN><DTPOSTED>20260902<TRNAMT>99.00<FITID>1<CHECKNUM>1<MEMO>GETNET ELO</STMTTRN>', 1)
+    assert [r['referencia'] for r in process(san.encode(), 'x.ofx', 'bank')['rows']] == ['1', '1#2']
 
 
 def test_texto_com_formula_sai_seguro_na_exportacao():
@@ -180,8 +184,11 @@ def test_bateria_84_casos(tmp_path):
     spec.loader.exec_module(aval)
     import math
     aval.math = math
-    (BATERIA / 'RELATORIOS').mkdir(exist_ok=True)
+    # v3.0.20: o relatório vai para a pasta temporária; antes cada execução regravava o arquivo versionado
+    # tests/fixtures_universais/RELATORIOS/resultado_avaliacao.json (o gabarito continua lido da bateria)
+    aval.BASE = tmp_path
+    (tmp_path / 'RELATORIOS').mkdir(exist_ok=True)
     codigo = aval.evaluate(str(saida))
-    rel = json.loads((BATERIA / 'RELATORIOS' / 'resultado_avaliacao.json').read_text(encoding='utf-8'))['resumo']
+    rel = json.loads((tmp_path / 'RELATORIOS' / 'resultado_avaliacao.json').read_text(encoding='utf-8'))['resumo']
     assert rel['falhas_criticas'] == 0, rel
     assert rel['aprovados'] == 84 and codigo == 0, rel

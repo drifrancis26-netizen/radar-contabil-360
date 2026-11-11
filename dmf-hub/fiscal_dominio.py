@@ -246,6 +246,9 @@ def parse_paginas(paginas):
         raise ValueError('CNPJ da empresa não identificado no relatório fiscal')
     if not per:
         raise ValueError('Período não identificado no relatório fiscal')
+    from fiscal_paisagem_v362 import eh_paisagem, parse as _paisagem     # v3.0.62: layout com Data Entrada e CNPJ
+    if eh_paisagem(pdf.pages[0]):
+        return _paisagem(pdf.pages, tipo, cnpj.group(1), per.groups(), nome)
     sentido = 'recebida' if tipo == 'entradas' else 'emitida'
 
     notas = []

@@ -145,7 +145,7 @@ def test_fluxo_completo_sugere_aprova_e_exporta_somente_aprovados(client):
     r = t.get(f'/api/v11/company/a/motor/export?{Q}')
     assert r.status_code == 422 and 'código da empresa' in r.json()['detail']       # sem código Domínio, sem arquivo
     assert t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h).status_code == 200
-    raw = t.get(f'/api/v11/company/a/motor/export?{Q}').content
+    raw = t.get(f'/api/v11/company/a/motor/export?{Q}&repetir=1').content
     assert raw[:2] == b'01'                                                   # sem BOM, como o modelo validado
     linhas = raw.decode('ascii').split('\r\n')
     assert linhas[-1] == '' and all(linhas[:-1])
@@ -385,12 +385,12 @@ def test_usuario_da_dominio_no_arquivo(client):
     t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h)
     padrao = t.get(f'/api/v11/company/a/motor/export?{Q}').content.decode('ascii').split('\r\n')[1]
     assert padrao[20:50] == 'GERENTE'.ljust(30) and len(padrao) == 150
-    r = t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=adriana.souza')
+    r = t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=adriana.souza&repetir=1')
     l02 = r.content.decode('ascii').split('\r\n')[1]
     assert r.headers['x-dmf-usuario-dominio'] == 'ADRIANA.SOUZA'
     assert l02[20:50] == 'ADRIANA.SOUZA'.ljust(30) and len(l02) == 150 and l02[:20] == padrao[:20]
-    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=' + 'X' * 31).status_code == 422
-    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=a%3Bb').status_code == 422
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=' + 'X' * 31 + '&repetir=1').status_code == 422
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=a%3Bb&repetir=1').status_code == 422
     # cada pessoa guarda o próprio usuário da Domínio
     assert t.get('/api/v11/meu-usuario-dominio').json() == {'usuario': ''}
     assert t.post('/api/v11/meu-usuario-dominio', json={'usuario': 'adriana'}, headers=h).json() == {'usuario': 'ADRIANA'}
@@ -400,3 +400,16 @@ def test_usuario_da_dominio_no_arquivo(client):
     with _db() as db:
         usados = [r[0] for r in db.execute("SELECT rationale FROM motor_audit_v109 WHERE action='EXPORTADO_DOMINIO' ORDER BY reviewed_at")]
     assert usados == ['Arquivo da Domínio com usuário GERENTE', 'Arquivo da Domínio com usuário ADRIANA.SOUZA']
+
+
+def test_exportar_duas_vezes_nao_duplica(client):
+    """v3.0.49: o mesmo lançamento não vai duas vezes para a Domínio, a menos que se peça 'gerar de novo'."""
+    t, h = client
+    t.post('/api/v11/company/a/motor/params', json=PARAMS, headers=h)
+    t.post('/api/v11/company/a/motor/decision', json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR',
+                                                      'items': [{'bank_row': 0}]}, headers=h)
+    t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h)
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}').status_code == 200
+    r = t.get(f'/api/v11/company/a/motor/export?{Q}')
+    assert r.status_code == 409 and 'já foram' in r.json()['detail']
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}&repetir=1').status_code == 200
