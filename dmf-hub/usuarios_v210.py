@@ -432,3 +432,38 @@ def backup_agora(req: Request):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(time.strftime('%Y-%m-%d %H:%M:%S'), encoding='utf-8')
     return {'ok': True}
+
+
+# ------------------------------------------------------------------ v3.0.88: conta de e-mail para convites (só administrador)
+
+@router.get('/api/v21/email')
+def email_ver(req: Request):
+    exige(req, admin=True)
+    import conta_v320
+    return conta_v320.email_situacao()
+
+
+@router.post('/api/v21/email')
+async def email_gravar(req: Request):
+    exige(req, admin=True)
+    import conta_v320
+    try:
+        return conta_v320.email_salvar(await req.json())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post('/api/v21/email/teste')
+def email_teste(req: Request):
+    """Manda um e-mail de teste para o próprio administrador (não aceita outro destino)."""
+    u = exige(req, admin=True)
+    import conta_v320
+    para = (u or {}).get('email') or ''
+    if not para:
+        raise HTTPException(400, 'Entre com seu usuário para testar.')
+    ok, erro = conta_v320.enviar(para, 'Saldovera: teste de e-mail',
+                                 'Este é um teste do e-mail de convites do Saldovera. Se chegou, os convites e links de senha '
+                                 'passam a ir direto para a caixa de cada pessoa.\n')
+    if not ok:
+        raise HTTPException(502, erro)
+    return {'ok': True, 'para': para}

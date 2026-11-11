@@ -49,6 +49,28 @@
     </form>
     <p class="us-msg" id="mSenha" role="status"></p>
   </section>
+  <section class="us-card" id="cardEmail" hidden aria-labelledby="tEmail">
+    <h2 id="tEmail">E-mail para convites</h2>
+    <p class="small" id="emTxt"></p>
+    <details class="small" id="emAjuda"><summary>Como criar a senha de app no Gmail (2 minutos)</summary>
+      <ol>
+        <li>Entre na conta Google que vai enviar os convites e abra <b>myaccount.google.com/apppasswords</b>.</li>
+        <li>Se o Google pedir, ative antes a <b>Verificação em duas etapas</b> (Segurança → Verificação em duas etapas).</li>
+        <li>Dê o nome <b>Saldovera</b> e clique em Criar. Copie a senha de 16 letras que aparece.</li>
+        <li>Cole aqui embaixo, salve e clique em <b>Enviar teste</b>. A senha normal da conta não funciona.</li>
+      </ol>
+    </details>
+    <form class="us-form" id="fEmail" autocomplete="off">
+      <label>Serviço<select id="emPreset"><option value="gmail">Gmail</option><option value="m365">Microsoft 365 / Outlook da empresa</option><option value="brevo">Brevo</option><option value="outro">Outro</option></select></label>
+      <label>E-mail que envia<input id="emUsuario" type="email" required placeholder="escritorio@gmail.com"></label>
+      <label>Senha de app<input id="emSenha" type="password" autocomplete="new-password" placeholder="16 letras"></label>
+      <label class="em-av" hidden>Servidor<input id="emHost" placeholder="smtp.gmail.com"></label>
+      <label class="em-av" hidden>Porta<input id="emPorta" type="number" value="587"></label>
+      <label class="em-av" hidden>Remetente (se diferente)<input id="emRem" type="email"></label>
+      <div class="us-emp-acoes"><button type="submit" class="btn primary small">Salvar</button><button type="button" class="btn ghost small" id="emTeste">Enviar teste para mim</button><button type="button" class="btn link muted-link" id="emApagar" hidden>Remover</button></div>
+    </form>
+    <p class="us-msg" id="mEmail" role="status"></p>
+  </section>
   <section class="us-card" id="cardBackup" hidden aria-labelledby="tBk">
     <h2 id="tBk">Cópias de segurança</h2>
     <p class="small" id="bkTxt"></p>
@@ -115,6 +137,51 @@
     return b;
   }
   const msg = (el, t, ok) => { el.textContent = t; el.className = 'us-msg ' + (ok ? 'ok' : 'err'); };
+  const EM_PRESET = { gmail: ['smtp.gmail.com', 587], m365: ['smtp.office365.com', 587], brevo: ['smtp-relay.brevo.com', 587], outro: ['', 587] };
+  function emPreset() {
+    const p = $('emPreset').value, [h, pt] = EM_PRESET[p];
+    document.querySelectorAll('#fEmail .em-av').forEach(l => { l.hidden = p !== 'outro' && p !== 'brevo'; });
+    if (p !== 'outro') { $('emHost').value = h; $('emPorta').value = pt; }
+    $('emAjuda').hidden = p !== 'gmail';
+    $('emSenha').placeholder = p === 'gmail' ? '16 letras' : 'senha';
+    $('emSenha').closest('label').firstChild.textContent = p === 'gmail' ? 'Senha de app' : p === 'brevo' ? 'Chave SMTP' : 'Senha';
+  }
+  async function carregarEmail() {
+    let e; try { e = await api('/api/v21/email'); } catch (_) { return; }
+    $('cardEmail').hidden = false;
+    if (e.configurado) {
+      $('emTxt').innerHTML = e.origem === 'ambiente' ? `✓ Convites saem por <b>${esc(e.remetente)}</b> (configurado no servidor).`
+        : `✓ Convites e links de senha saem por <b>${esc(e.remetente)}</b>. A senha fica só neste computador.`;
+      const p = Object.keys(EM_PRESET).find(k => EM_PRESET[k][0] === e.host) || 'outro';
+      $('emPreset').value = p; emPreset();
+      $('emUsuario').value = e.usuario || ''; $('emHost').value = e.host; $('emPorta').value = e.porta; $('emRem').value = e.remetente !== e.usuario ? e.remetente : '';
+      $('emSenha').placeholder = e.tem_senha ? 'guardada' : $('emSenha').placeholder;
+      $('emApagar').hidden = e.origem !== 'tela';
+      $('fEmail').querySelectorAll('input,select,button[type=submit]').forEach(x => { x.disabled = e.origem === 'ambiente'; });
+    } else {
+      $('emTxt').innerHTML = 'Ainda sem e-mail: convites e links de senha aparecem na tela para você mandar por WhatsApp. Informe uma conta para que cheguem direto na caixa de cada pessoa.';
+      emPreset();
+    }
+  }
+  $('emPreset').addEventListener('change', emPreset);
+  $('fEmail').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    try {
+      await api('/api/v21/email', { method: 'POST', json: { host: $('emHost').value.trim(), porta: +$('emPorta').value, usuario: $('emUsuario').value.trim(), senha: $('emSenha').value, remetente: $('emRem').value.trim() || $('emUsuario').value.trim() } });
+      $('emSenha').value = ''; await carregarEmail(); S_email = true;
+      msg($('mEmail'), 'Salvo. Agora clique em "Enviar teste para mim" para conferir.', true);
+    } catch (e) { msg($('mEmail'), e.message, false); }
+  });
+  $('emTeste').addEventListener('click', async () => {
+    msg($('mEmail'), 'Enviando…', true);
+    try { const r = await api('/api/v21/email/teste', { method: 'POST' }); msg($('mEmail'), `Teste enviado para ${r.para}. Confira a caixa de entrada (e o spam). Se chegou, os convites já vão por e-mail.`, true); }
+    catch (e) { msg($('mEmail'), e.message, false); }
+  });
+  $('emApagar').addEventListener('click', async () => {
+    if (!confirm('Remover a conta de e-mail? Os convites voltam a aparecer na tela para você enviar.')) return;
+    try { await api('/api/v21/email', { method: 'POST', json: { apagar: true } }); S_email = false; await carregarEmail(); msg($('mEmail'), 'Removido.', true); }
+    catch (e) { msg($('mEmail'), e.message, false); }
+  });
   async function carregarUso() {
     let u; try { u = await api('/api/v387/uso?dias=30'); } catch (e) { return; }
     $('cardUso').hidden = false;
@@ -149,7 +216,7 @@
     let d;
     try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
-    carregarBackup(); carregarUso();
+    carregarBackup(); carregarUso(); carregarEmail();
     S_email = d.email_configurado;
     $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
@@ -216,7 +283,7 @@
   function mostraLink(r, el, oque) {
     $('linkTxt').value = r.link; $('linkBox').hidden = false;
     el.parentNode.insertBefore($('linkBox'), el.nextSibling);
-    msg(el, r.email_enviado ? `${oque} enviado por e-mail. O link vale uma vez.` : `${oque} gerado. ${r.motivo || ''} Envie o link abaixo à pessoa por um meio de confiança (não publique).`, true);
+    msg(el, r.email_enviado ? `${oque} enviado por e-mail. O link vale uma vez.` : `${oque} gerado. ${r.motivo || ''} Envie o link abaixo à pessoa por um meio de confiança (não publique).${S_email ? '' : ' Para os próximos irem direto por e-mail, preencha "E-mail para convites" mais abaixo.'}`, true);
   }
   $('linkCopiar').onclick = () => { $('linkTxt').select(); navigator.clipboard ? navigator.clipboard.writeText($('linkTxt').value) : document.execCommand('copy'); };
   $('fNovo').addEventListener('submit', async e => {

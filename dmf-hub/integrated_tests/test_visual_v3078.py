@@ -133,3 +133,10 @@ def test_v3088_entrar_painel_nao_corta_a_logo():
     assert 'saldovera-painel.svg) left center/contain' in regra and 'linear-gradient' in regra and '/cover' not in regra
     svg = (A / 'brand' / 'saldovera-painel.svg').read_text(encoding='utf-8')
     assert 'meet' in svg and 'width="720"' not in svg          # sem o retângulo de fundo do painel inteiro
+
+
+def test_v3088_cartao_email_para_convites():
+    h = (RAIZ / 'usuarios.html').read_text(encoding='utf-8')
+    assert 'id="cardEmail" hidden' in h and "api('/api/v21/email')" in h and "/api/v21/email/teste" in h
+    assert 'myaccount.google.com/apppasswords' in h and 'E-mail para convites' in h
+    assert '#cardEmail [hidden]{display:none!important}' in (A / 'conta.css').read_text(encoding='utf-8')
