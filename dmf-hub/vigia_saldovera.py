@@ -35,6 +35,11 @@ FORA = {'.venv', '_anterior', 'atualizacao', '__pycache__'}
 OCIOSO_S = 120          # sem uso há 2 minutos
 ESPERA_MAX_S = 20 * 60  # ou depois de 20 minutos esperando
 PY = sys.executable
+REINICIAR = 99
+try:
+    _MEU_CODIGO = Path(__file__).read_bytes()      # para saber se uma atualização trouxe um vigia novo
+except OSError:
+    _MEU_CODIGO = b''
 
 
 def log(msg):
@@ -139,6 +144,11 @@ def copiar(src: Path, dst: Path):
             alvo.mkdir(parents=True, exist_ok=True)
         else:
             alvo.parent.mkdir(parents=True, exist_ok=True)
+            try:                    # igual não é copiado: o .bat em execução não pode mudar debaixo do cmd
+                if alvo.exists() and alvo.stat().st_size == p.stat().st_size and alvo.read_bytes() == p.read_bytes():
+                    continue
+            except OSError:
+                pass
             shutil.copy2(p, alvo)
 
 
@@ -209,6 +219,11 @@ def atualizar(z: Path, proc, urgente=False, pid=None):
     if pid:
         fila(pid, status='aplicado', aplicado_em=datetime.now().isoformat(timespec='seconds'), versao=versao)
     status(situacao='no_ar', versao=versao, ultima_atualizacao=datetime.now().isoformat(timespec='seconds'), erro=None)
+    if _MEU_CODIGO and (RAIZ / 'vigia_saldovera.py').read_bytes() != _MEU_CODIGO:
+        # v3.0.74.1: a atualização trouxe um vigia novo — fecha o Saldovera e recomeça com ele (cerca de 10 s fora do ar)
+        log('O próprio vigia mudou nesta versão: reiniciando o vigia.')
+        matar(proc)
+        sys.exit(REINICIAR)          # o ABRIR_SALDOVERA_ONLINE.bat abre o vigia de novo (código 99)
     return proc
 
 

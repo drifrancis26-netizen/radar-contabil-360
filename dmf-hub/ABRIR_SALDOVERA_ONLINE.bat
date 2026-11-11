@@ -41,7 +41,10 @@ if errorlevel 1 (
 echo O vigia mantem o Saldovera no ar e aplica atualizacoes sozinho: basta colocar o
 echo Saldovera_ATUAL.zip na pasta "atualizacao" desta instalacao. NAO feche esta janela.
 echo.
+:vigia
 ".venv\Scripts\python.exe" -u vigia_saldovera.py
+rem v3.0.74.1: codigo 99 = o vigia foi atualizado e pediu para ser aberto de novo
+if errorlevel 99 if not errorlevel 100 goto vigia
 echo.
 echo Saldovera online encerrado: a equipe nao consegue mais entrar ate voce abrir este arquivo de novo.
 pause
