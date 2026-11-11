@@ -1,5 +1,5 @@
-SALDOVERA v3.0.89 — ATUALIZAÇÃO
-11/11/2026 · inclui tudo da v3.0.20 até a v3.0.89 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.90 — ATUALIZAÇÃO
+11/11/2026 · inclui tudo da v3.0.20 até a v3.0.90 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.90) Relatório financeiro emitido por outra empresa do mesmo grupo (outro CNPJ, ex.: Grãos da Terra no financeiro da Feira Grãos): a prévia pede para confirmar uma vez e o Saldovera passa a aceitar esse CNPJ nesta empresa.
 0. (v3.0.89) E-mail para convites configurado na própria tela Usuários (Gmail com senha de app, Microsoft 365, Brevo ou outro), com botão de teste; a senha fica só neste computador.
 0. (v3.0.88) Tela Entrar: a logo do painel não é mais cortada em janelas largas e baixas.
 0. (v3.0.87) Backup completo automático toda noite (banco + originais, conferido, 7 diários/5 semanais/12 mensais, em C:\SALDOVERA\backups) com situação em Usuários; Razão e Conciliação muito mais rápidos com listas grandes; uso das telas e erros de tela para o administrador; pacote só sai se tudo compila e todas as telas abrem.
