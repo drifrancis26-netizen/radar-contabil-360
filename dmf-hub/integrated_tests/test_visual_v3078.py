@@ -63,3 +63,15 @@ def test_v3081_painel_proximo_passo_e_fechamento_em_cartoes():
     assert 'px-ir' in js and 'Resolver agora' in js and "i.status === 'divergente'" in js
     assert 'id="prox"' in (RAIZ / 'inicio.html').read_text(encoding='utf-8')
     assert '.closing .ledger:not(.sf) .ledger-diff:has(strong.zero)' in (A / 'conciliar.css').read_text(encoding='utf-8')
+
+
+def test_v3082_sistema_comum_das_telas():
+    css = (A / 'telas.css').read_text(encoding='utf-8')
+    js = (A / 'nav.js').read_text(encoding='utf-8')
+    assert '/assets/telas.css' in js and 'sv-tl-ic' in js and 'window.SV_ICO' in js
+    for sel in ('.sv-tl-ic', '.rz-empty', '.pv-vazio', '.ecd-vazio', '.kpis .kpi', '.fx-side input'):
+        assert sel in css
+    for t in ('--brand:', '--accent:', '--font:'):                # tokens só em dmf_ds.css
+        assert t not in css
+    cc = (A / 'conciliar.css').read_text(encoding='utf-8')
+    assert 'table.lanc td.act{white-space:normal;width:1%}' in cc

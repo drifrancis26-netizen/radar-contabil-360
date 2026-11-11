@@ -52,6 +52,9 @@
     const sc = document.createElement('script'); sc.src = '/assets/conta.js'; sc.defer = true; document.head.appendChild(sc);
     const la = document.createElement('script'); la.src = '/assets/layouts_aviso.js'; la.defer = true; document.head.appendChild(la); }   // v3.0.74
   // v3.0.78: refino visual comum (por último, para valer sobre o estilo base de cada tela)
+  // v3.0.82: sistema comum das telas (cabeçalho, cartões principais, estados vazios, indicadores)
+  if (!document.querySelector('link[href="/assets/telas.css"]')) {
+    const r2 = document.createElement('link'); r2.rel = 'stylesheet'; r2.href = '/assets/telas.css'; document.head.appendChild(r2); }
   if (!document.querySelector('link[href="/assets/refino.css"]')) {
     const r = document.createElement('link'); r.rel = 'stylesheet'; r.href = '/assets/refino.css'; document.head.appendChild(r); }
   // v3.0.31: camada de experiência comum (progresso, pré-carregamento, atalho "/")
@@ -111,6 +114,15 @@
       voltar: I('<path d="M15 18l-6-6 6-6"/>'),
       recolher: I('<rect x="3.500" y="4.500" width="17" height="15" rx="2.500"/><path d="M9 4.500v15"/>')
     };
+    window.SV_ICO = ICO;
+    // v3.0.82: o título de cada tela leva o mesmo ícone do menu (identidade comum a todas as ferramentas)
+    const chipTitulo = () => {
+      const h = document.querySelector('.topline h1.tl, .topbar .topbar-title, .ag-top h1');
+      if (!h || h.querySelector('.sv-tl-ic') || !ICO[active]) return;
+      const i = document.createElement('span'); i.className = 'sv-tl-ic'; i.setAttribute('aria-hidden', 'true'); i.innerHTML = ICO[active];
+      h.prepend(i); h.classList.add('sv-tl');
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', chipTitulo); else chipTitulo();
     const mq = window.matchMedia('(min-width: 900px)');
     const R = document.documentElement;
     const lado = document.createElement('aside'); lado.className = 'sv-lado'; lado.id = 'svLado'; lado.setAttribute('aria-label', 'Menu do ' + APP);
