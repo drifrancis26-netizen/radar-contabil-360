@@ -128,5 +128,54 @@
     }).catch(() => {});
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sino); else setTimeout(sino, 0);
+  // ---------------------------------------------------------------- v3.0.78: botão "processando" até a resposta do servidor
+  // O botão clicado que dispara um envio (POST/PUT/PATCH/DELETE à API) mostra que está processando e não aceita
+  // clique duplo; ao responder, um brilho verde (confirmado) ou um balanço curto (falhou). Não mexe em disabled:
+  // quem decide se o botão volta a valer é a própria tela.
+  let ultimo = null, quandoClicou = 0;
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button,.btn,[role=button]');
+    if (!b || b.closest('form[method=dialog]')) return;
+    ultimo = b; quandoClicou = performance.now();
+  }, true);
+  const envio = window.fetch;
+  if (envio) window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const metodo = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+    const b = (metodo !== 'GET' && metodo !== 'HEAD' && /\/api\//.test(url) && ultimo && performance.now() - quandoClicou < 800 && document.contains(ultimo)) ? ultimo : null;
+    if (b) { ultimo = null; b.classList.remove('sv-feito', 'sv-falhou'); b.classList.add('sv-ocupado'); b.setAttribute('aria-busy', 'true'); }
+    const p = envio.apply(this, arguments);
+    if (b) {
+      const fim = ok => { b.classList.remove('sv-ocupado'); b.removeAttribute('aria-busy'); void b.offsetWidth; b.classList.add(ok ? 'sv-feito' : 'sv-falhou');
+        setTimeout(() => b.classList.remove('sv-feito', 'sv-falhou'), 950); };
+      p.then(r => fim(r && r.ok), () => fim(false));
+    }
+    return p;
+  };
+  // ---------------------------------------------------------------- v3.0.78: voltar devolve a posição da tela
+  // Guarda a rolagem por endereço (empresa, competência e filtros vão no endereço) nesta aba; ao voltar com o botão
+  // Voltar do navegador, devolve a posição assim que a tela tiver altura para isso (até 3 s ou até a pessoa rolar).
+  const chaveRol = () => 'sv.rol.' + location.pathname + location.search + location.hash;
+  const guardar = () => { try { sessionStorage.setItem(chaveRol(), String(Math.round(scrollY))); } catch (_) {} };
+  addEventListener('pagehide', guardar);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardar(); });
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href]'); if (a) guardar(); }, true);
+  try {
+    const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    const y = +(sessionStorage.getItem(chaveRol()) || 0);
+    if (nav && nav.type === 'back_forward' && y > 0) {
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      let mexeu = false; const parar = () => { mexeu = true; };
+      addEventListener('wheel', parar, { once: true, passive: true }); addEventListener('touchstart', parar, { once: true, passive: true });
+      addEventListener('keydown', parar, { once: true });
+      const t0 = performance.now();
+      const tenta = () => {
+        if (mexeu) return;
+        if (document.documentElement.scrollHeight - innerHeight >= y - 4) { scrollTo({ top: y, behavior: 'instant' }); return; }
+        if (performance.now() - t0 < 3000) setTimeout(tenta, 120);
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tenta); else tenta();
+    }
+  } catch (_) { /* sem armazenamento: o navegador decide */ }
   window.SVUx = { atalhos };
 })();

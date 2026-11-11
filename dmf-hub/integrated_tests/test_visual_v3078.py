@@ -1,0 +1,40 @@
+"""v3.0.78 — renovação visual: marca vetorial, refino comum carregado em todas as telas, movimento reduzido respeitado."""
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+RAIZ = Path(__file__).resolve().parents[1]
+A = RAIZ / 'assets'
+
+
+def test_marca_vetorial_valida_sem_fonte_externa():
+    for n in ('saldovera-logo', 'saldovera-logo-negativo', 'saldovera-logo-mono', 'saldovera-simbolo', 'saldovera-simbolo-branco',
+              'saldovera-simbolo-mono', 'favicon', 'saldovera-auditor', 'saldovera-auditor-negativo', 'saldovera-auditor-simbolo', 'saldovera-painel'):
+        s = (A / 'brand' / f'{n}.svg').read_text(encoding='utf-8')
+        ET.fromstring(s)                       # XML válido
+        assert '<text' not in s                # nome em curvas: não depende da fonte instalada no computador
+    for n in ('favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'saldovera-simbolo-512.png'):
+        assert (A / 'brand' / n).stat().st_size > 200
+
+
+def test_refino_em_todas_as_telas():
+    assert '/assets/refino.css' in (A / 'nav.js').read_text(encoding='utf-8')
+    for f in ['entrar.html', 'auditor.html', 'workspace.html', *sorted(str(p.relative_to(RAIZ)) for p in (RAIZ / 'plataforma' / 'telas').glob('*.html'))]:
+        assert '/assets/refino.css' in (RAIZ / f).read_text(encoding='utf-8'), f
+
+
+def test_refino_preserva_cores_e_respeita_movimento_reduzido():
+    css = (A / 'refino.css').read_text(encoding='utf-8')
+    assert 'prefers-reduced-motion:reduce' in css and 'forced-colors' in css and 'tabular-nums' in css
+    for t in ('--brand:', '--accent:', '--ink:', '--bg:', '--font:'):   # cores e fontes continuam só em dmf_ds.css
+        assert t not in css
+
+
+def test_auditor_assinatura_propria():
+    h = (RAIZ / 'auditor.html').read_text(encoding='utf-8')
+    assert 'aud-selo' in h and 'saldovera-auditor-simbolo.svg' in h
+
+
+def test_ux_ocupado_nao_toca_disabled():
+    js = (A / 'ux.js').read_text(encoding='utf-8')
+    assert 'sv-ocupado' in js and 'aria-busy' in js and '.disabled =' not in js
+    assert "nav.type === 'back_forward'" in js
