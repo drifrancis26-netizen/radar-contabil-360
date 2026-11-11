@@ -30,7 +30,7 @@ def test_tela_pede_confirmacao_e_rota_exige():
     js = (raiz / 'assets' / 'conciliar.js').read_text(encoding='utf-8')
     assert 'data-role="grupo"' in js and "f.append('aceitar_cnpj_grupo', go.cnpj)" in js and "f.append('aceitar_cnpj_grupo', m[1])" in js
     rota = (raiz / 'hub_v08.py').read_text(encoding='utf-8')
-    assert 'max_fields=8' in rota and "form.get('aceitar_cnpj_grupo')" in rota and "kind=='finance' and result['metadata'].get('bank_id')" in rota
+    assert 'max_fields=10' in rota and "form.get('aceitar_cnpj_grupo')" in rota and "kind=='finance' and result['metadata'].get('bank_id')" in rota
 
 
 def test_fluxo_completo(tmp_path, monkeypatch):

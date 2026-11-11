@@ -412,23 +412,26 @@
     if (S.bdPrevia) return balancetePrevia();
     if (!S.bd || S.bd._bal !== (S.bdBal || '')) { S.bd = await api(A() + '/balancete-dominio' + (S.bdBal ? '?bal=' + enc(S.bdBal) : '')); S.bd._bal = S.bdBal || ''; }
     const bd = vistaNat(S.bd);
-    if (!bd.balancetes.length) return `<div class="ct-vazio"><h2>Importe o balancete da Domínio</h2><p>Esta visão parte do <b>balancete da Domínio</b> (Excel), que é a fonte dos saldos. O Saldovera explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha) e separa por centro de custo. Importe o balancete no <b>Radar 360 › Balancete</b>.</p>
+    if (!bd.balancetes.length) return `<div class="ct-vazio"><h2>Importe o balancete da Domínio</h2><p>Esta visão parte do <b>balancete da Domínio</b> (Excel ou PDF), que é a fonte dos saldos. O Saldovera explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha) e separa por centro de custo. Importe o balancete no <b>Radar 360 › Balancete</b>.</p>
       <p><a class="btn primary" href="/radar?c=${enc(S.cid)}">Ir para o Radar 360</a> <button type="button" class="btn ghost" id="bdPrevia">Ver a prévia do que o Saldovera já classificou</button></p></div>`;
     const b = bd.balancete, q = (S.bdBusca || '').toLowerCase().trim(), cc = !!S.bdCc, visao = S.bdVisao || 'grupos';
     const an = bd.linhas.filter(l => l.analitica), mov = an.reduce((s, l) => s + Math.abs(D(l.movimento)), 0), exp = an.reduce((s, l) => s + Math.min(Math.abs(D(l.explicado)), Math.abs(D(l.movimento))), 0);
     const pct = mov ? Math.round(exp / mov * 100) : 0;
     const per = `${dataBr(b.inicio)} a ${dataBr(b.fim)}`;
     const topo = `<div class="ct-barra"><label>Balancete <select id="bdBal">${bd.balancetes.map(x => `<option value="${esc(x.id)}"${x.id === b.id ? ' selected' : ''}>${dataBr(x.inicio)} a ${dataBr(x.fim)}${x.nome ? ' · ' + esc(x.nome.slice(0, 40)) : ''}</option>`).join('')}</select></label>
-        <div class="seg bd-seg" role="group" aria-label="Visão"><button type="button" data-bdv="grupos" aria-pressed="${visao === 'grupos'}">Grupos gerenciais</button><button type="button" data-bdv="plano" aria-pressed="${visao === 'plano'}">Plano de contas</button></div>
+        <div class="seg bd-seg" role="group" aria-label="Visão"><button type="button" data-bdv="grupos" aria-pressed="${visao === 'grupos'}">Grupos gerenciais</button><button type="button" data-bdv="plano" aria-pressed="${visao === 'plano'}">Plano de contas</button><button type="button" data-bdv="imob" aria-pressed="${visao === 'imob'}">Imobilizado</button></div>
         <label class="ck"><input type="checkbox" id="bdCc"${cc ? ' checked' : ''}> Por centro de custo</label>
         <input type="search" id="bdBusca" placeholder="Buscar conta ou grupo" value="${esc(S.bdBusca || '')}"><span class="esp"></span>
         <span class="ct-selo ${bd.fecha ? 'ok' : 'bad'}">${bd.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'}</span>
         <button type="button" class="btn ghost small" id="bdCsv">Baixar CSV</button><button type="button" class="btn link" id="bdPrevia">Prévia do Saldovera</button></div>
       <div class="bd-kpis"><div><small>Período (Domínio)</small><b>${per}</b></div><div><small>Débitos</small><b class="num">${money(D(bd.debitos))}</b></div><div><small>Créditos</small><b class="num">${money(D(bd.creditos))}</b></div>
-        <div title="Quanto do movimento das contas analíticas o Saldovera já explica com lançamentos próprios (provisões, conciliação, folha)"><small>Explicado pelo Saldovera</small><b class="num">${pct}%</b><span class="bd-meter"><i style="width:${pct}%"></i></span></div></div>
+        ${bd.usa_saldovera ? `<div title="Quanto do movimento das contas analíticas o Saldovera já explica com lançamentos próprios (provisões, conciliação, folha)"><small>Explicado pelo Saldovera</small><b class="num">${pct}%</b><span class="bd-meter"><i style="width:${pct}%"></i></span></div>`
+          : (() => { const cm = an.filter(l => D(l.debito) || D(l.credito)), cr = cm.filter(l => l.razao).length, p2 = cm.length ? Math.round(cr / cm.length * 100) : 0;
+              return `<div title="Contas com movimento no período que têm o Razão da Domínio importado"><small>Contas com Razão</small><b class="num">${cr} de ${cm.length}</b><span class="bd-meter"><i style="width:${p2}%"></i></span></div>`; })()}</div>
+      <label class="ck small bd-fonte"><input type="checkbox" id="bdFonte"${bd.usa_saldovera ? ' checked' : ''}> Usar também o que o Saldovera classificou (provisões do MV/XML, conciliação, folha)${bd.fonte_auto ? ' <span class="muted">· automático: desligado quando há Razão importado</span>' : ''}</label>
       ${natBarra(bd)}
       <div class="ct-avisos">${bd.avisos.map(a => `<p>${esc(a)}</p>`).join('')}${bd.razao_contas ? '' : '<p>Importe o <b>Razão</b> da Domínio do mesmo período (tela Razão) para ver, ao clicar numa conta, os lançamentos que formam o saldo.</p>'}</div>`;
-    return topo + (visao === 'plano' ? bdPlano(bd, q, cc) : bdGrupos(bd, q, cc));
+    return topo + (visao === 'plano' ? bdPlano(bd, q, cc) : visao === 'imob' ? bdImob(bd, q) : bdGrupos(bd, q, cc));
   }
   function bdGrupos(bd, q, cc) {
     const dono = atribuir(bd), an = bd.linhas.filter(l => l.analitica), porClasse = Object.fromEntries(bd.linhas.map(l => [l.classe, l]));
@@ -456,6 +459,25 @@
         <ul class="bd-lista">${sem.map(l => chip(l.classe, [l], -1)).join('') || '<li class="bd-vazio">Todas as contas estão em algum grupo</li>'}</ul></section></div>
       <p class="muted small ct-info">Arraste uma conta (ou uma conta sintética inteira, com as filhas) para outro grupo, ou use "mover…". Os números são os da Domínio; o grupo só muda a apresentação.</p>`;
   }
+  /* v3.0.100: imobilizado (classe 1.3 / "IMOBILIZADO" no plano): saldo, adições e baixas; clique abre o Razão e os produtos da nota */
+  function bdImob(bd, q) {
+    const raiz = bd.linhas.filter(l => !l.analitica && /IMOBILIZADO/i.test(l.nome)).map(l => l.classe);
+    const base = raiz.length ? raiz : ['1.3'];
+    const dentro = l => base.some(r => l.classe === r || l.classe.startsWith(r + '.'));
+    const ls = bd.linhas.filter(l => dentro(l) && (D(l.anterior) || D(l.debito) || D(l.credito) || D(l.atual) || !l.analitica))
+      .filter(l => !q || `${l.conta} ${l.classe} ${l.nome}`.toLowerCase().includes(q));
+    const an = ls.filter(l => l.analitica);
+    if (!an.length) return '<div class="ct-vazio"><h2>Sem imobilizado neste balancete</h2><p>Nenhuma conta do grupo Imobilizado (1.3) tem saldo ou movimento no período.</p></div>';
+    const t = k => somaL(an, k);
+    const min = Math.min(...ls.map(l => l.nivel));
+    return `<div class="bd-kpis bd-imobk"><div><small>Saldo anterior</small><b class="num">${money(t('anterior'))}</b></div><div><small>Adições (débitos)</small><b class="num">${money(t('debito'))}</b></div>
+        <div><small>Baixas / depreciação (créditos)</small><b class="num">${money(t('credito'))}</b></div><div><small>Saldo atual</small><b class="num">${money(t('atual'))}</b></div></div>
+      <div class="ct-scroll bd-plano bd-imob"><table class="ct-t ct-bal"><thead><tr><th>Conta</th><th class="v">Saldo anterior</th><th class="v">Adições</th><th class="v">Baixas</th><th class="v">Saldo atual</th><th></th></tr></thead><tbody>
+      ${ls.map(l => `<tr data-cls="${esc(l.classe)}" class="${l.analitica ? '' : 'sint'}" tabindex="0"><td style="padding-left:${8 + (l.nivel - min) * 14}px"><span class="num muted">${esc(l.classe)}</span> ${esc(l.nome)}${l.analitica ? `<small class="muted"> · ${esc(l.conta)}</small>` : ''}</td>
+        <td class="v num">${money(D(l.anterior))}</td><td class="v num">${D(l.debito) ? money(D(l.debito)) : '<span class="z">—</span>'}</td><td class="v num">${D(l.credito) ? money(D(l.credito)) : '<span class="z">—</span>'}</td>
+        <td class="v num tot${D(l.atual) < 0 ? ' neg' : ''}">${money(D(l.atual))}</td><td class="v small">${l.analitica ? (l.razao ? 'ver bens →' : '<span class="muted">sem Razão</span>') : ''}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small ct-info">Clique numa conta para ver os lançamentos do Razão; em cada lançamento com nota fiscal, "produtos" abre os itens do XML (descrição, NCM, quantidade e valor).</p>`;
+  }
   function bdPlano(bd, q, cc) {
     const ab = S.bdAbertos = S.bdAbertos || new Set(bd.linhas.filter(l => l.nivel <= 1).map(l => l.classe));
     const cs = cc ? bd.centros : [];
@@ -479,7 +501,7 @@
     $('detCorpo').innerHTML = `<div class="bd-ponte"><span><small>Saldo anterior</small><b class="num">${money(somaL(ls, 'anterior'))}</b></span><span class="op">+</span><span><small>Débitos</small><b class="num">${money(somaL(ls, 'debito'))}</b></span><span class="op">−</span><span><small>Créditos</small><b class="num">${money(somaL(ls, 'credito'))}</b></span><span class="op">=</span><span class="tot"><small>Saldo atual</small><b class="num">${money(somaL(ls, 'atual'))}</b></span></div>
       <div class="bd-cols"><section><h4>De onde vem o movimento (${money(mv)})</h4>${barras(org)}</section><section><h4>Por centro de custo</h4>${barras(cc, true)}</section></div>
       <h4>Lançamentos da Domínio (Razão)</h4><div id="bdRazao" class="small muted">carregando…</div>
-      <h4>Lançamentos do Saldovera nesta composição</h4><div id="bdLanc" class="small muted">carregando…</div>`;
+      ${bd.usa_saldovera ? '<h4>Lançamentos do Saldovera nesta composição</h4><div id="bdLanc" class="small muted">carregando…</div>' : '<div id="bdLanc" hidden></div>'}`;
     $('dlgDet').showModal();
     try {
       const contas = [...new Set(ls.map(l => l.conta))].join(','), r = await api(A() + '/balancete-dominio/composicao?bal=' + enc(bd.balancete.id) + '&conta=' + enc(contas));
@@ -487,7 +509,8 @@
       $('bdLanc').className = '';
       $('bdLanc').innerHTML = r.quantidade ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Origem</th><th>Conta</th><th>Centro de custo</th><th>Natureza</th><th>Doc.</th><th>Histórico</th><th class="v">Valor</th></tr></thead><tbody>${r.lancamentos.map(x => `<tr><td>${dataBr(x.data)}</td><td>${esc(x.origem)}</td><td>${esc(x.conta)}</td><td>${esc(x.centro)}</td><td>${esc(x.natureza || '')}</td><td>${esc(x.doc)}</td><td class="small">${esc(x.historico)}</td><td class="v num${D(x.valor) < 0 ? ' neg' : ''}">${money(D(x.valor))}</td></tr>`).join('')}</tbody></table>`
         : '<p class="muted small">O Saldovera não tem lançamentos nestas contas no período: todo o movimento veio de lançamentos feitos direto na Domínio.</p>';
-      $('detTot').textContent = `${r.quantidade.toLocaleString('pt-BR')} lançamento(s) do Saldovera · ${money(D(r.total))} · diferença para a Domínio: ${money(mv - D(r.total))}`;
+      $('detTot').textContent = bd.usa_saldovera ? `${r.quantidade.toLocaleString('pt-BR')} lançamento(s) do Saldovera · ${money(D(r.total))} · diferença para a Domínio: ${money(mv - D(r.total))}`
+        : `${(r.razao && r.razao.lancamentos.length || 0).toLocaleString('pt-BR')} lançamento(s) do Razão da Domínio`;
       $('detCsv').onclick = () => baixar(`composicao_${titulo.replace(/[^\w À-ÿ-]+/g, ' ').trim().slice(0, 40)}.csv`, [['Data', 'Origem', 'Conta', 'Centro de custo', 'Documento', 'Histórico', 'Valor'], ...r.lancamentos.map(x => [dataBr(x.data), x.origem, x.conta, x.centro, x.doc, x.historico, x.valor.replace('.', ',')])]);
     } catch (e) { $('bdLanc').textContent = e.message; }
   }
@@ -501,13 +524,27 @@
     const meses = {}; rz.lancamentos.forEach(x => { const m = x.data.slice(0, 7); meses[m] = (meses[m] || 0) + (x.lado === 'D' ? 1 : -1) * D(x.valor); });
     let sd = conf.reduce((t, k) => t + D(k.x.saldo_anterior), 0);
     el.className = '';
-    el.innerHTML = `<p class="${todos ? 'bd-ok' : 'warn'} small">${todos ? '✓ O Razão confere com o balancete (débitos e créditos do período).' : '⚠ O Razão não bate com o balancete em: ' + conf.filter(k => !k.ok).map(k => `${esc(k.c)} (Razão D ${money(D(k.x.debito))} C ${money(D(k.x.credito))} × balancete D ${money(D(k.b.debito || 0))} C ${money(D(k.b.credito || 0))})`).join('; ') + '. Confira se o Razão é do mesmo período.'}${faltam ? ` ${faltam} conta(s) sem Razão importado.` : ''}</p>
+    const temNf = x => /\b(NFS-?e|NF-?e|NFe|NF|CT-?e)\s*\d/i.test(x.historico);
+    el.innerHTML = `${rz.repetidos ? `<p class="warn small">⚠ ${rz.repetidos} lançamento(s) a mais aparecem repetidos no Razão (mesmo dia, conta, valor e histórico), somando ${money(D(rz.repetidos_valor))} em excesso: possível duplicidade na Domínio (ou Razão emitido antes de excluir um lote). Estão marcados abaixo.</p>` : ''}<p class="${todos ? 'bd-ok' : 'warn'} small">${todos ? '✓ O Razão confere com o balancete (débitos e créditos do período).' : '⚠ O Razão não bate com o balancete em: ' + conf.filter(k => !k.ok).map(k => `${esc(k.c)} (Razão D ${money(D(k.x.debito))} C ${money(D(k.x.credito))} × balancete D ${money(D(k.b.debito || 0))} C ${money(D(k.b.credito || 0))})`).join('; ') + '. Confira se o Razão é do mesmo período.'}${faltam ? ` ${faltam} conta(s) sem Razão importado.` : ''}</p>
       <div class="bd-meses small">${Object.entries(meses).sort().map(([m, v]) => `<span>${nomeMes(m)} <b class="num${v < 0 ? ' neg' : ''}">${money(v)}</b></span>`).join('')}</div>
       <table class="ct-t ct-det"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th><th>C. part.</th><th class="v">Débito</th><th class="v">Crédito</th><th class="v">Saldo</th></tr></thead><tbody>
       <tr class="muted"><td></td><td></td><td>Saldo anterior</td><td></td><td></td><td></td><td class="v num">${money(sd)}</td></tr>
-      ${rz.lancamentos.map(x => { sd += (x.lado === 'D' ? 1 : -1) * D(x.valor); return `<tr><td>${dataBr(x.data)}</td><td>${esc(x.conta)}</td><td class="small">${esc(x.historico)}</td><td>${esc(x.contrapartida)}</td><td class="v num">${x.lado === 'D' ? money(D(x.valor)) : ''}</td><td class="v num">${x.lado === 'C' ? money(D(x.valor)) : ''}</td><td class="v num${sd < 0 ? ' neg' : ''}">${money(sd)}</td></tr>`; }).join('')}</tbody></table>
+      ${rz.lancamentos.map((x, i) => { sd += (x.lado === 'D' ? 1 : -1) * D(x.valor); return `<tr${x.repetido ? ' class="bd-rep" title="Repetido: mesmo dia, conta, valor e histórico"' : ''}><td>${dataBr(x.data)}</td><td>${esc(x.conta)}</td><td class="small">${x.repetido ? '<b class="bd-reptag">repetido</b> ' : ''}${esc(x.historico)}${temNf(x) ? ` <button type="button" class="btn link bd-nf" data-nf="${i}" aria-expanded="false">produtos</button>` : ''}</td><td>${esc(x.contrapartida)}</td><td class="v num">${x.lado === 'D' ? money(D(x.valor)) : ''}</td><td class="v num">${x.lado === 'C' ? money(D(x.valor)) : ''}</td><td class="v num${sd < 0 ? ' neg' : ''}">${money(sd)}</td></tr>`; }).join('')}</tbody></table>
       ${rz.cortado ? '<p class="small muted">Mostrando os 3.000 primeiros lançamentos.</p>' : ''}
       <p><button type="button" class="btn ghost small" id="bdRzCsv">Baixar o Razão desta composição (CSV)</button></p>`;
+    el.querySelectorAll('[data-nf]').forEach(b => b.onclick = async () => {
+      const tr = b.closest('tr'), prox = tr.nextElementSibling;
+      if (prox && prox.classList.contains('bd-nfrow')) { prox.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+      const x = rz.lancamentos[+b.dataset.nf], nova = document.createElement('tr'); nova.className = 'bd-nfrow'; nova.innerHTML = '<td colspan="7" class="small muted">buscando a nota…</td>'; tr.after(nova); b.setAttribute('aria-expanded', 'true');
+      try {
+        const n = await api(A() + '/nota-do-lancamento?historico=' + enc(x.historico) + '&valor=' + enc(x.valor) + '&data=' + enc(x.data));
+        nova.firstElementChild.innerHTML = !n.achada ? `Nota ${esc(n.numero)} não encontrada nos XML importados${n.ambigua ? ` (${n.ambigua} notas com esse número; o histórico não diz o fornecedor)` : ''}. Importe o XML em Provisões › XML para ver os produtos.`
+          : `<div class="bd-nf"><b>${esc(n.modelo)} ${esc(n.numero)}</b> · ${esc(n.fornecedor)} · ${dataBr(n.emissao)} · total ${money(D(n.total))}
+            ${n.itens.length ? `<table class="ct-t ct-det"><thead><tr><th>Produto</th><th>NCM</th><th>CFOP</th><th class="v">Qtd.</th><th class="v">Unitário</th><th class="v">Valor</th></tr></thead><tbody>${n.itens.map(i => `<tr><td>${esc(i.produto)}</td><td>${esc(i.ncm)}</td><td>${esc(i.cfop)}</td><td class="v num">${Number(i.quantidade || 0).toLocaleString('pt-BR')} ${esc(i.unidade)}</td><td class="v num">${money(D(i.unitario || 0))}</td><td class="v num">${money(D(i.valor || 0))}</td></tr>`).join('')}</tbody></table>`
+              : `<p>${esc(n.descricao || 'Nota de serviço: sem itens de produto.')}</p>`}</div>`;
+        nova.firstElementChild.classList.remove('muted');
+      } catch (e) { nova.firstElementChild.textContent = e.message; }
+    });
     $('bdRzCsv').onclick = () => baixar('razao_composicao.csv', [['Data', 'Conta', 'Histórico', 'Contrapartida', 'Débito', 'Crédito'], ...rz.lancamentos.map(x => [dataBr(x.data), x.conta, x.historico, x.contrapartida, x.lado === 'D' ? x.valor.replace('.', ',') : '', x.lado === 'C' ? x.valor.replace('.', ',') : ''])]);
   }
   /* v3.0.99: regras da natureza gerencial (ordem importa: a primeira que casa vence) */
@@ -562,6 +599,7 @@
     if ($('bdNatCfg')) $('bdNatCfg').onclick = natRegras;
     $('bdBal').onchange = e => { S.bdBal = e.target.value; S.bdAbertos = null; desenhar(); };
     root.querySelectorAll('[data-bdv]').forEach(b => b.onclick = () => { S.bdVisao = b.dataset.bdv; desenhar(); });
+    if ($('bdFonte')) $('bdFonte').onchange = async e => { try { await api(A() + '/natureza', { method: 'POST', json: { saldovera: e.target.checked } }); S.bd = null; desenhar(); } catch (err) { toast(err.message, true); } };
     $('bdCc').onchange = e => { S.bdCc = e.target.checked; desenhar(); };
     let tb; $('bdBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(() => { S.bdBusca = e.target.value; desenhar().then(() => { const b = $('bdBusca'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }); }, 250); };
     $('bdCsv').onclick = () => { const cs = bd.centros; baixar(`balancete_${bd.balancete.fim}.csv`, [['Classificação', 'Código', 'Conta', 'Analítica', 'Saldo anterior', 'Débitos', 'Créditos', 'Saldo atual', 'Explicado pelo Saldovera', ...cs],

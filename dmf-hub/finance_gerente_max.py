@@ -31,6 +31,8 @@ def conta_da_capa(linha_conta:str, first:str)->dict:
     account_match=re.search(r'C\.C\s*([\d.-]+)',first,re.I)
     # v1.9.5: "BRADESCO 7914 38-8 GO", "ITAU 8885 99587-1 ES", "BANCO BTG 50/02094657-0" (banco agência conta [UF])
     solta=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+(\d{2,5})\s*[\s/]\s*([\d.]+-[\dXx])(?:\s+([A-Z]{2}))?\s*$',linha_conta.strip())
+    # v3.0.100: "ITAU 63231-8 SC TRANSPORTE" / "ITAU 99795-0 SC HOLDING" (banco conta-dígito + apelido da conta)
+    apelido=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+([\d.]{4,}-[\dXx])\s+(?![A-Z]{2}$)(\S.*)$',linha_conta.strip())
     # v3.0.91: "ITAU 99786-9 BA" (banco conta-dígito UF, SEM agência — SC AGRO): a conta completa com dígito basta;
     # a agência fica em branco e o cadastro decide (a conferência da conta exige igualdade exata com o dígito)
     sem_ag=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+([\d.]{4,}-[\dXx])(?:\s+([A-Z]{2}))?\s*$',linha_conta.strip())
@@ -47,6 +49,9 @@ def conta_da_capa(linha_conta:str, first:str)->dict:
         bank_printed,account_printed=sem_ag.group(1).strip(),sem_ag.group(2)
         uf_printed=sem_ag.group(3) or ''
         account_full=norm_account(account_printed)
+    elif apelido and not pipe:
+        bank_printed,account_printed=apelido.group(1).strip(),apelido.group(2)
+        account_full=norm_account(account_printed)
     elif pipe:
         bank_printed,branch_printed,account_printed=pipe.group(1).strip(),pipe.group(2),pipe.group(3)
         if '-' in account_printed:account_full=norm_account(account_printed)
@@ -55,7 +60,10 @@ def conta_da_capa(linha_conta:str, first:str)->dict:
         account_printed=account_match.group(1)
         if norm_account(account_printed).endswith('0') and account_printed[-1].isdigit():
             account_full=norm_account(account_printed)
-    else:raise ValueError('Conta bancária não identificada na capa do relatório')
+    else:
+        # v3.0.100: capa sem conta reconhecível não recusa mais o arquivo: o operador confirma a conta na importação
+        # (o relatório continua tendo de fechar linha a linha e no saldo final).
+        return {'bank_printed':'','branch_printed':'','account_printed':'','uf_printed':'','account_full':None,'conta_nao_identificada':True,'linha_conta':linha_conta[:120]}
     if not bank_printed:
         up=linha_conta.upper()
         bank_printed=next((b for b in ('SANTANDER','ITAU','ITAÚ','BRADESCO','BANCO DO BRASIL','SICOOB','SICREDI','INTER','NUBANK','BTG','SAFRA','BANRISUL','CAIXA ECONOMICA','CAIXA ECONÔMICA','NORDESTE') if b in up),'')
@@ -218,6 +226,7 @@ def parse_gerente_max(raw:bytes):
         'arredondamento_linhas':len(arred),'arredondamento_total':br(sum((d for _,d in arred),Decimal('0'))),
         'account_incomplete':bool(not account_full), 'account':account_full or '',
         'account_candidate_from_movements':detected_candidate,
+        'conta_nao_identificada':bool(_cc.get('conta_nao_identificada')),'linha_conta_capa':_cc.get('linha_conta',''),
         'start':period_start,'end':period_end,'count':len(allrows),'pages':len(pages),
         'page_counts':page_rows,'total_creditos':br(total_credit),'total_debitos':br(total_debit),
         'saldo_atual_impresso':br(printed_b),'liquido_movimento':br(total_credit-total_debit),

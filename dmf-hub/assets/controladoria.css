@@ -274,3 +274,11 @@
 #dlgNat footer{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 @media (max-width:640px){#dlgNat .nat-g{grid-template-columns:1fr}}
 #dlgNat form>*:not(header){margin-left:20px;margin-right:20px}#dlgNat .nat-t{width:calc(100% - 40px)}#dlgNat footer{padding-bottom:16px}
+/* v3.0.100: imobilizado, fonte da composição, notas no Razão, repetidos */
+.bd-fonte{display:block;margin:6px 0 2px}
+.bd-imobk{margin-bottom:10px}
+.bd-rep td{background:color-mix(in srgb, var(--warn, #b7791f) 9%, transparent)}
+.bd-reptag{font-size:11px;color:var(--warn-ink, #8a5a00);text-transform:uppercase;letter-spacing:.02em}
+.bd-nf.btn.link{padding:0 4px;font-size:12px}
+.bd-nfrow > td{background:var(--surface-2, #f6f4ef);padding:8px 12px}
+div.bd-nf .ct-t{margin-top:6px}

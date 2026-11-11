@@ -875,12 +875,25 @@ ${DARF_ATIVO ? `
           r = await api(C() + '/upload', { method: 'POST', body: f }); newId = r.upload_id; }
         else { f.append('confirm_company', 'true'); f.append('bank_id', S.bankId); f.append('confirm_bank_link', 'true');
           if (go && !go.aceito && okg && okg.checked) f.append('aceitar_cnpj_grupo', go.cnpj);
-          r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f }); newId = r.source_id; }
+          r = await postFinanceiro(f, file.name); newId = r.source_id; }
         S.busy[kind] = false; await refreshSources({ [kind]: newId });
         toast(r.duplicate ? 'Este arquivo já estava salvo. Ele foi selecionado.' : (kind === 'bank' ? 'Extrato salvo.' : 'Financeiro salvo.'));
         autoRun();
       } catch (e) { failBody(kind, e, () => renderSummary(kind)); toast(e.message, true); }
     };
+  }
+  /* v3.0.100: conta, banco, agência ou CNPJ que não conferem (ou capa sem conta) pedem confirmação do operador em vez de
+     recusar o arquivo; o relatório continua tendo de fechar linha a linha e no saldo final */
+  async function postFinanceiro(f, nome) {
+    const url = '/api/v4/company/' + enc(S.cid) + '/sources/finance';
+    try { return await api(url, { method: 'POST', body: f }); }
+    catch (e) {
+      const msg = String(e.message || '');
+      if (!msg.startsWith('CONFIRMAR: ') || f.has('confirmar_divergencia')) throw e;
+      if (!confirm(`"${nome}"\n\n${msg.slice(11)}\n\nO relatório fecha linha a linha e no saldo final. Importar nesta conta mesmo assim? (fica registrado quem confirmou)`)) throw new Error('Importação não confirmada: nada foi gravado.');
+      f.append('confirmar_divergencia', 'true');
+      return await api(url, { method: 'POST', body: f });
+    }
   }
   function renderFiscal() {
     if (S.busy.fiscal) return;
@@ -2127,13 +2140,13 @@ ${DARF_ATIVO ? `
             if (todas) f.append('bank_ids', banks.map(b => b.id).join(','));
             if (x.parte) f.append('parte', x.parte);
             let r;
-            try { r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f }); }
+            try { r = await postFinanceiro(f, x.file.name); }
             catch (e) {
               // v3.0.90: relatório emitido por outra empresa do grupo (outro CNPJ): pergunta uma vez e o Saldovera lembra
               const m = /CNPJ do arquivo \(([\d./-]+)\) difere do cadastro/.exec(e.message || '');
               if (!m || !confirm(`"${x.file.name}" foi emitido pelo CNPJ ${m[1]}, diferente do cadastro desta empresa.\n\nÉ empresa do mesmo grupo e o relatório é desta conta? Aceitar o CNPJ ${m[1]} para esta empresa (vale para os próximos relatórios).`)) throw e;
               f.append('aceitar_cnpj_grupo', m[1]);
-              r = await api('/api/v4/company/' + enc(S.cid) + '/sources/finance', { method: 'POST', body: f });
+              r = await postFinanceiro(f, x.file.name);
             }
             if (!todas) feitos.fin[x.bank] = { id: r.source_id, fim: x.r.fim };   // compartilhado não vira "só financeiro"
             x.msg = (r.duplicate ? 'Já estava salvo' : 'Financeiro salvo') + (todas ? ` · ${banks.length} contas` : '');

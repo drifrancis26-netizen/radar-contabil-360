@@ -30,6 +30,7 @@ API = '/api/v22/company/{company_id}/controladoria/balancete-dominio'
 Z = Decimal('0')
 SEM_CC = '(sem centro de custo)'
 OUTROS = 'Outros lançamentos na Domínio'
+RAZAO = 'Lançamentos da Domínio (Razão)'
 MAX_GRUPOS = 60
 
 
@@ -42,19 +43,43 @@ def _tab(db):
     db.execute('CREATE TABLE IF NOT EXISTS ctrl_bal_grupos_v372 (company_id TEXT PRIMARY KEY, dados TEXT NOT NULL, em TEXT NOT NULL)')
 
 
+RADAR = 'a:'     # v3.0.100: balancete importado pelo Radar 360 (tabela analysis_v1), além do importado pela Controladoria/uploads
+
+
 def balancetes(db, cid):
-    """Balancetes da Domínio importados: [{'id', 'inicio', 'fim', 'nome', 'contas'}], o mais recente primeiro."""
+    """Balancetes da Domínio importados: [{'id', 'inicio', 'fim', 'nome', 'contas'}], o mais recente primeiro.
+    v3.0.100: inclui o balancete importado no Radar 360 (PDF ou Excel) — antes só o da tabela uploads aparecia e a
+    Controladoria pedia para importar de novo."""
     out = []
     for uid, meta, nome in db.execute("SELECT id,metadata_json,COALESCE(filename,'') FROM uploads WHERE company_id=? AND kind='balancete'", (cid,)):
         m = json.loads(meta or '{}')
         ini, fim = _iso(m.get('start')), _iso(m.get('end'))
         if re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim or ''):
-            out.append({'id': uid, 'inicio': ini, 'fim': fim, 'nome': nome, 'contas': m.get('count') or 0, 'escopo': m.get('scope') or ''})
-    out.sort(key=lambda b: (b['fim'], b['inicio']), reverse=True)
+            out.append({'id': uid, 'inicio': ini, 'fim': fim, 'nome': nome, 'contas': m.get('count') or 0, 'escopo': m.get('scope') or '', 'em': ''})
+    if C._existe(db, 'analysis_v1'):
+        vistos = set()
+        for aid, nome, em, rj in db.execute("SELECT id,filename,created_at,result_json FROM analysis_v1 WHERE company_id=? AND kind='balancete' "
+                                            "ORDER BY created_at DESC", (cid,)):
+            try:
+                m = (json.loads(rj or '{}').get('metadata') or {})
+            except Exception:
+                continue
+            ini, fim = _iso(m.get('start')), _iso(m.get('end'))
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim or '') or (ini, fim) in vistos:
+                continue                      # do mesmo período, vale o importado por último
+            vistos.add((ini, fim))
+            out.append({'id': RADAR + aid, 'inicio': ini, 'fim': fim, 'nome': nome or '', 'contas': m.get('count') or 0,
+                        'escopo': m.get('scope') or '', 'em': em or ''})
+    out.sort(key=lambda b: (b['fim'], b['em'], b['inicio']), reverse=True)
     return out
 
 
 def _linhas(db, cid, uid):
+    if str(uid).startswith(RADAR):
+        r = db.execute("SELECT result_json FROM analysis_v1 WHERE company_id=? AND id=? AND kind='balancete'", (cid, uid[len(RADAR):])).fetchone()
+        if not r:
+            raise HTTPException(404, 'Balancete não encontrado; importe de novo no Radar 360')
+        return json.loads(r[0]).get('rows') or []
     r = db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, uid)).fetchone()
     if not r:
         raise HTTPException(404, 'Balancete sem linhas guardadas; importe de novo')
@@ -124,7 +149,11 @@ def montar(db, cid, uid=''):
         l['nivel'] = _nivel(l['classe'])
     # composição pelo Saldovera no período do balancete (só contas analíticas; o código reduzido é o mesmo da Domínio)
     meses = set(_meses(b['inicio'] or b['fim'], b['fim']))
-    fatos = [f for f in C.fatos_contabil(db, cid) if f['mes'] in meses and f.get('conta')]
+    import controladoria_natureza_v3099 as N
+    ncfg = N.config(db, cid)
+    tem_razao = {r[0] for r in db.execute('SELECT conta FROM razao_v14_contas WHERE company_id=?', (cid,))} if C._existe(db, 'razao_v14_contas') else set()
+    usa_sv = N.usa_saldovera(ncfg, bool(tem_razao))
+    fatos = [f for f in C.fatos_contabil(db, cid) if f['mes'] in meses and f.get('conta')] if usa_sv else []
     por_conta = {}
     for f in fatos:
         x = por_conta.setdefault(f['conta'], {'origens': {}, 'cc': {}, 'n': 0, 'total': Z})
@@ -141,7 +170,8 @@ def montar(db, cid, uid=''):
             continue
         x = por_conta.get(l['conta'], {'origens': {}, 'cc': {}, 'n': 0, 'total': Z})
         outros = mov - x['total']
-        l['origens'] = {**x['origens'], **({OUTROS: outros} if outros else {})}
+        rot = RAZAO if (not usa_sv and l['conta'] in tem_razao) else OUTROS
+        l['origens'] = {**x['origens'], **({rot: outros} if outros else {})}
         cc = dict(x['cc'])
         if outros:
             cc[SEM_CC] = cc.get(SEM_CC, Z) + outros
@@ -175,10 +205,7 @@ def montar(db, cid, uid=''):
         if not l['pai']:
             subir(l)
     # v3.0.99: natureza gerencial (CAPEX × OPEX…) pelas regras da empresa
-    import controladoria_natureza_v3099 as N
-    ncfg = N.config(db, cid)
     ntot = N.aplicar(ncfg, linhas)
-    tem_razao = {r[0] for r in db.execute('SELECT conta FROM razao_v14_contas WHERE company_id=?', (cid,))} if C._existe(db, 'razao_v14_contas') else set()
     grupos = grupos_salvos(db, cid)
     padrao = grupos is None
     grupos = grupos if grupos is not None else grupos_padrao(linhas)
@@ -196,13 +223,16 @@ def montar(db, cid, uid=''):
                    for l in linhas],
         'natureza': {**ncfg, 'totais': {k: s(v) for k, v in ntot.items()}},
         'razao_contas': len(tem_razao & codigos),
+        'usa_saldovera': usa_sv, 'fonte_auto': ncfg.get('saldovera') is None,
         'centros': sorted(centros, key=lambda c: (c == SEM_CC, c)),
         'grupos': grupos, 'grupos_padrao': padrao,
         'debitos': s(td), 'creditos': s(tc), 'fecha': td == tc,
         'contas_fora_do_balancete': fora,
         'avisos': [f'Saldos e movimento da Domínio ({b["inicio"][8:]}/{b["inicio"][5:7]}/{b["inicio"][:4]} a {b["fim"][8:]}/{b["fim"][5:7]}/{b["fim"][:4]}). '
-                   'O Saldovera não soma nada por cima: ele explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha); '
-                   f'a diferença aparece como "{OUTROS}".']
+                   + ('O Saldovera não soma nada por cima: ele explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha); '
+                      f'a diferença aparece como "{OUTROS}".' if usa_sv else
+                      'Composição só pela Domínio: Balancete (saldos) e Razão (lançamentos). Os relatórios do MV e o que o Saldovera classificou '
+                      'não entram nesta visão; centro de custo vem das regras de natureza por conta.')]
                   + ([f'{len(fora)} conta(s) com lançamento no Saldovera no período não estão neste balancete ({", ".join(fora[:6])}): '
                       'confira se o balancete é do mesmo plano ou se faltou importar na Domínio.'] if fora else [])
                   + ([] if td == tc else ['Débitos e créditos das contas analíticas não fecham neste balancete: confira o arquivo da Domínio.']),
@@ -229,10 +259,12 @@ def rota_composicao(company_id: str, req: Request, conta: str = '', bal: str = '
             raise HTTPException(404, 'Nenhum balancete da Domínio importado')
         b = next((x for x in bs if x['id'] == bal), bs[0])
         meses = set(_meses(b['inicio'] or b['fim'], b['fim']))
-        fs = [f for f in C.fatos_contabil(db, cid) if f['mes'] in meses and f['conta'] in contas
-              and (not centro or (f['centro'] or SEM_CC) == centro)]
         import controladoria_natureza_v3099 as N
         ncfg = N.config(db, cid)
+        tem = C._existe(db, 'razao_v14_contas') and db.execute('SELECT 1 FROM razao_v14_contas WHERE company_id=? LIMIT 1', (cid,)).fetchone()
+        usa_sv = N.usa_saldovera(ncfg, bool(tem))
+        fs = [f for f in C.fatos_contabil(db, cid) if f['mes'] in meses and f['conta'] in contas
+              and (not centro or (f['centro'] or SEM_CC) == centro)] if usa_sv else []
         classe = {str(x.get('codigo')): str(x.get('classificacao') or '') for x in _linhas(db, cid, b['id'])}
         rz = N.razao_da_conta(db, cid, sorted(contas), b['inicio'] or b['fim'], b['fim'])
     fs.sort(key=lambda f: (f['data'], f['pessoa'], f['doc']))
@@ -243,7 +275,7 @@ def rota_composicao(company_id: str, req: Request, conta: str = '', bal: str = '
         rz['lancamentos'] = rz['lancamentos'][:3000]
     return {'lancamentos': [{'data': f['data'], 'origem': f['pessoa'], 'conta': f['conta'], 'centro': f['centro'] or SEM_CC, 'doc': f['doc'],
                              'historico': f['detalhe'], 'valor': str(f['valor']), 'natureza': nat(f)} for f in fs[:1500]],
-            'total': str(sum((f['valor'] for f in fs), Z)), 'quantidade': len(fs), 'cortado': len(fs) > 1500, 'razao': rz}
+            'total': str(sum((f['valor'] for f in fs), Z)), 'quantidade': len(fs), 'cortado': len(fs) > 1500, 'razao': rz, 'usa_saldovera': usa_sv}
 
 
 @router.post(API + '/grupos')

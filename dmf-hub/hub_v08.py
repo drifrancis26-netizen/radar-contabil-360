@@ -223,7 +223,7 @@ def source_tables(db):
 async def sources_save(company_id:str,kind:str,req:Request):
     _local(req);id=only(company_id);ensure_plan(id)
     if kind not in ('payroll','finance','support'):raise HTTPException(422,'Tipo de fonte não habilitado')
-    form=await req.form(max_files=1,max_fields=8)   # v3.0.90: + aceitar_cnpj_grupo
+    form=await req.form(max_files=1,max_fields=10)   # v3.0.90: + aceitar_cnpj_grupo; v3.0.100: + confirmar_divergencia
     try:
         file=form.get('file')
         if not file:raise HTTPException(422,'Arquivo não enviado')
@@ -262,28 +262,43 @@ async def sources_save(company_id:str,kind:str,req:Request):
             if not current_bank[3]:raise HTTPException(409,'Cadastre o número completo da conta bancária antes de vincular este relatório')
             from bank_adapters import name_key
             meta_g=result['metadata']
+            # v3.0.100: conta/banco/agência que não conferem (ou capa sem conta) viram confirmação do operador, não recusa.
+            # O que continua bloqueando: o relatório não fechar linha a linha e no saldo final (leitor).
+            confirma=str(form.get('confirmar_divergencia') or '')=='true'
+            divergencias=[]
+            def diverge(msg):
+                if not confirma:raise HTTPException(409,'CONFIRMAR: '+msg+' Se você conferiu que o relatório é desta conta, confirme para importar mesmo assim.')
+                divergencias.append(msg)
             # zeros à esquerda não contam (Itaú imprime 0099786-9 no extrato e 99786-9 no Gerente MAX)
             reported=digits(meta_g.get('account_printed')).lstrip('0')
             saved=digits(current_bank[3]).lstrip('0')
             # v1.9.5: conta curta com dígito impresso (Bradesco "45-0") também é identificação completa
             completo=bool(re.search(r'-\s*[\dXx]\s*$',str(meta_g.get('account_printed') or ''))) and len(reported)>=2
-            if (len(reported)<5 and not completo) or not saved.startswith(reported) or (completo and saved!=reported):
-                raise HTTPException(409,'A conta do relatório financeiro não corresponde à conta selecionada')
+            if meta_g.get('conta_nao_identificada'):
+                diverge(f'A capa do relatório não traz a conta bancária de forma reconhecível ("{meta_g.get("linha_conta_capa") or "sem linha da conta"}").')
+            elif (len(reported)<5 and not completo) or not saved.startswith(reported) or (completo and saved!=reported):
+                diverge(f'A conta impressa no relatório ({meta_g.get("account_printed")}) não corresponde à conta selecionada ({current_bank[3]}).')
             candidate=str(meta_g.get('account_candidate_from_movements') or '')
             if candidate and saved!=digits(candidate).lstrip('0'):
-                raise HTTPException(409,'Número completo citado nas movimentações não corresponde à conta selecionada. Verifique o dígito.')
+                diverge('Número completo citado nas movimentações não corresponde à conta selecionada.')
             # "BANCO BTG" x "BTG PACTUAL": compara sem a palavra BANCO
             banco_rel=name_key(re.sub(r'(?i)\bBANCO\b','',str(meta_g.get('bank_printed') or '')))
             if banco_rel and banco_rel not in name_key(current_bank[0]):
-                raise HTTPException(409,f'O relatório financeiro é da conta {meta_g.get("bank_printed")}; escolha a conta desse banco')
+                diverge(f'O relatório é do banco {meta_g.get("bank_printed")} e a conta selecionada é {current_bank[0]}.')
             ag_rel=digits(meta_g.get('branch_printed')).lstrip('0');ag_cad=digits(current_bank[2] or '').lstrip('0')
             if ag_rel and ag_cad and ag_rel!=ag_cad:
                 # v1.9.5: o Gerente MAX às vezes imprime a agência sem um dígito ("ITAU 885 51147-0" para 8885);
                 # com a conta completa conferida, isso vira aviso em vez de bloqueio.
                 if not (len(ag_rel)>=3 and (ag_cad.endswith(ag_rel) or ag_cad.startswith(ag_rel)) and len(reported)>=5 and '-' in str(meta_g.get('account_printed') or '')):
-                    raise HTTPException(409,'Agência do relatório financeiro diferente da conta selecionada')
+                    diverge(f'Agência do relatório ({meta_g.get("branch_printed")}) diferente da conta selecionada ({current_bank[2]}).')
                 result['metadata'].setdefault('warnings',[]).append(f'Agência impressa no relatório ({meta_g.get("branch_printed")}) difere da cadastrada ({current_bank[2]}); a conta confere, provavelmente erro de digitação no cadastro do ERP.')
             result['metadata']['bank_id']=selected_bank_id
+            if divergencias:
+                try:
+                    import usuarios_v210 as _SV;_u=_SV.usuario_da_sessao(req) or {}
+                except Exception:_u={}
+                result['metadata']['divergencias_confirmadas']=divergencias
+                result['metadata']['warnings'].append('Vínculo confirmado pelo operador ('+(_u.get('email') or _u.get('nome') or 'operador')+') apesar de: '+' '.join(divergencias))
             result['metadata']['bank_account_confirmed']=saved
             result['metadata']['warnings'].append('Vínculo bancário confirmado pelo operador a partir do prefixo impresso; conferir dígito no documento bancário original.')
         elif kind=='finance' and selected_bank_id:
@@ -319,8 +334,13 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 import grupo_cnpj_v3090 as _GC
                 import titular_v3095 as _TIT
                 outra=_TIT.outra_empresa(db,id,result['metadata'])
-                if outra:    # v3.0.95: CNPJ de outra empresa cadastrada: quase certo que é a empresa errada na tela
-                    raise HTTPException(409,f'Este relatório é de {outra} (CNPJ {_GC.fmt(found)}), outra empresa cadastrada no Saldovera. Abra essa empresa e importe lá.')
+                if outra and not (kind=='finance' and result['metadata'].get('bank_id') and str(form.get('confirmar_divergencia') or '')=='true'):
+                    # v3.0.95: CNPJ de outra empresa cadastrada: quase certo que é a empresa errada na tela.
+                    # v3.0.100: com a conta bancária desta empresa escolhida, o operador pode confirmar (ex.: Gerente MAX que imprime o CNPJ do grupo)
+                    raise HTTPException(409,f'CONFIRMAR: Este relatório foi emitido com o CNPJ de {outra} ({_GC.fmt(found)}), outra empresa cadastrada no Saldovera. '
+                                        'Se ele é mesmo desta conta (o sistema financeiro imprime o CNPJ do grupo), confirme para importar mesmo assim; senão, abra essa empresa e importe lá.')
+                if outra:
+                    result['metadata'].setdefault('warnings',[]).append(f'CNPJ impresso é de {outra} ({_GC.fmt(found)}); importado nesta empresa por confirmação do operador.')
                 grupo=None
                 if not filial and kind=='finance' and result['metadata'].get('bank_id'):
                     grupo=_GC.aceitos(db,id).get(found)
@@ -329,6 +349,7 @@ async def sources_save(company_id:str,kind:str,req:Request):
                             import usuarios_v210 as _SV;u=_SV.usuario_da_sessao(req) or {}
                         except Exception:u={}
                         grupo=_GC.aceitar(db,id,found,result['metadata'].get('company_detected') or '',u.get('email') or u.get('nome') or 'operador')
+                if outra and not grupo:grupo={'nome':outra,'aceito_por':'operador (confirmação na importação)','aceito_em':datetime.now(timezone.utc).isoformat()}
                 if not (filial or grupo):
                     raise HTTPException(409,f'CNPJ do arquivo ({_GC.fmt(found)}) difere do cadastro. Se for empresa do mesmo grupo, importe pelo botão '
                                         '"Importar financeiro" da conta e confirme na prévia.' if kind=='finance' else 'CNPJ do arquivo difere do cadastro')

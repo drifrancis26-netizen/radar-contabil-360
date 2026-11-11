@@ -44,6 +44,13 @@ def config(db, cid) -> dict:
     return {**json.loads(r[0]), 'sugerido': False} if r else {**json.loads(json.dumps(PADRAO)), 'sugerido': True}
 
 
+def usa_saldovera(cfg, tem_razao) -> bool:
+    """v3.0.100: de onde vem a composição. 'saldovera' True/False é escolha do usuário; sem escolha (None), com o Razão
+    da Domínio importado a composição é só Balancete + Razão (relatórios do MV e classificações do Saldovera ficam fora)."""
+    v = cfg.get('saldovera')
+    return (not tem_razao) if v is None else bool(v)
+
+
 def _casa_conta(valor, conta, classe):
     v = str(valor).strip()
     return bool(v) and (conta == v or classe == v or classe.startswith(v + '.'))
@@ -112,7 +119,76 @@ def razao_da_conta(db, cid, contas, inicio, fim):
                          'periodo_razao': [ri, rf], 'cobre_periodo': cobre and ri <= inicio, 'arquivo': arq,
                          'anterior_incompleto': ri > inicio}
     out.sort(key=lambda x: (x['data'], x['conta']))
-    return {'lancamentos': out, 'contas': resumo}
+    # v3.0.100: mesmo dia, conta, lado, valor e histórico mais de uma vez = possível lançamento em duplicidade (só aviso)
+    vez = {}
+    for x in out:
+        k = (x['data'], x['conta'], x['lado'], x['valor'], x['historico'])
+        vez[k] = vez.get(k, 0) + 1
+    rep, n, ja = Z, 0, set()
+    for x in out:
+        k = (x['data'], x['conta'], x['lado'], x['valor'], x['historico'])
+        if vez[k] > 1:
+            x['repetido'] = True
+            if k in ja:                      # o excesso: tudo menos a primeira vez
+                rep += Decimal(x['valor']); n += 1
+            ja.add(k)
+    return {'lancamentos': out, 'contas': resumo, 'repetidos': n, 'repetidos_valor': str(rep)}
+
+
+NF = re.compile(r'\b(NFS-?e|NF-?e|NFe|NF|CT-?e|NOTA FISCAL)\s*(?:N[º°O.]*\s*)?(\d{1,15})', re.I)
+
+
+def _palavras(t):
+    return {w for w in re.findall(r'[A-Z0-9]{3,}', re.sub(r'[^A-Z0-9 ]', ' ', str(t or '').upper()))
+            if w not in {'LTDA', 'COMERCIO', 'SERVICOS', 'PRODUTOS', 'EIRELI', 'DISTRIBUIDORA', 'REF', 'VALOR'}}
+
+
+def nota_do_lancamento(db, cid, historico, valor='', data=''):
+    """Nota fiscal (XML importado) citada no histórico de um lançamento do Razão: número + fornecedor; devolve os itens.
+    Usa só os XML (documento fiscal), nunca os relatórios do MV."""
+    m = NF.search(historico or '')
+    if not m or not C._existe(db, 'notas_xml_v356'):
+        return None
+    num = m[2].lstrip('0')
+    resto = (historico or '')[m.end():]
+    alvo = _palavras(resto)
+    cands = []
+    for blob, in db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=?', (cid,)):
+        try:
+            n = json.loads(blob)
+        except Exception:
+            continue
+        if str(n.get('numero') or '').lstrip('0') != num:
+            continue
+        pts = len(alvo & _palavras(n.get('fornecedor'))) * 10
+        try:
+            pts += 5 if valor and abs(Decimal(str(n.get('total'))) - Decimal(str(valor))) < Decimal('0.05') else 0
+        except Exception:
+            pass
+        pts += 1 if data and str(n.get('emissao') or '')[:7] == str(data)[:7] else 0
+        cands.append((pts, n))
+    if not cands:
+        return {'numero': num, 'achada': False}
+    cands.sort(key=lambda x: -x[0])
+    pts, n = cands[0]
+    if pts < 10 and len(cands) > 1:
+        return {'numero': num, 'achada': False, 'ambigua': len(cands)}
+    itens = [{'n': i.get('n'), 'produto': i.get('produto') or '', 'ncm': i.get('ncm') or '', 'cfop': i.get('cfop') or '',
+              'quantidade': str(i.get('quantidade') or ''), 'unidade': i.get('unidade') or '', 'unitario': str(i.get('unitario') or ''),
+              'valor': str(i.get('valor') or '')} for i in (n.get('itens') or [])]
+    return {'numero': num, 'achada': True, 'modelo': n.get('modelo') or '', 'fornecedor': n.get('fornecedor') or '',
+            'cnpj': n.get('fornecedor_cod') or '', 'emissao': n.get('emissao') or '', 'total': str(n.get('total') or ''),
+            'chave': n.get('chave') or '', 'descricao': n.get('descricao') or '', 'itens': itens}
+
+
+@router.get('/api/v22/company/{company_id}/controladoria/nota-do-lancamento')
+def rota_nota(company_id: str, req: Request, historico: str = '', valor: str = '', data: str = ''):
+    cid, _db = C._ctx(req, company_id)
+    with _db() as db:
+        r = nota_do_lancamento(db, cid, historico[:400], valor[:20], data[:10])
+    if r is None:
+        raise HTTPException(404, 'O histórico não cita número de nota fiscal')
+    return r
 
 
 @router.get(API)
@@ -131,6 +207,11 @@ async def rota_salvar(company_id: str, req: Request):
         if o.get('padrao'):
             db.execute('DELETE FROM ctrl_natureza_v3099 WHERE company_id=?', (cid,))
             return config(db, cid)
+        if set(o) == {'saldovera'}:                       # v3.0.100: só a fonte da composição
+            atual = config(db, cid); atual.pop('sugerido', None)
+            atual['saldovera'] = None if o['saldovera'] is None else bool(o['saldovera'])
+            db.execute('INSERT OR REPLACE INTO ctrl_natureza_v3099 VALUES (?,?,?)', (cid, json.dumps(atual, ensure_ascii=False), C._agora()))
+            return {**atual, 'sugerido': False}
         nats = []
         for n in o.get('naturezas') or []:
             n = re.sub(r'\s+', ' ', str(n or '')).strip()[:40]
@@ -152,6 +233,7 @@ async def rota_salvar(company_id: str, req: Request):
             if t == 'conta' and not re.fullmatch(r'\d+(\.\d+)*', v):
                 raise HTTPException(422, f'Conta "{v}": use o código reduzido (1099) ou o começo da classificação (4.2.1)')
             regras.append({'tipo': t, 'valor': v[:40], 'natureza': n})
-        dados = {'naturezas': nats, 'padrao': padrao, 'escopo': escopo, 'regras': regras}
+        ant = config(db, cid).get('saldovera')
+        dados = {'naturezas': nats, 'padrao': padrao, 'escopo': escopo, 'regras': regras, 'saldovera': o.get('saldovera', ant)}
         db.execute('INSERT OR REPLACE INTO ctrl_natureza_v3099 VALUES (?,?,?)', (cid, json.dumps(dados, ensure_ascii=False), C._agora()))
     return {**dados, 'sugerido': False}
