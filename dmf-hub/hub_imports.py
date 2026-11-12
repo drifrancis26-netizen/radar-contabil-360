@@ -152,6 +152,9 @@ def _pdf_text(raw,primeiras=None):
 def parse_bank_pdf(raw):
     # v3.0.31 (outra conversa): CAIXA (Extrato por período) e SAFRA (Extrato de Movimentação) têm leitor próprio, com texto
     # pelo pypdfium2 (o Safra de 120 páginas levava ~15 s só no pdfplumber e caía no leitor universal).
+    import bancos_coop_v3119 as _COOP                # v3.0.119: SICOOB (SISBR) e SICREDI
+    _lido=_COOP.ler(raw)
+    if _lido is not None:return _lido
     import bancos_v3031 as _B31
     _lido=_B31.ler(raw)
     if _lido is not None:return _lido
@@ -432,6 +435,10 @@ def identify_document(raw,filename):
     if ext=='.xlsx' and _F.eh_movimentacoes(raw):
         return {'kind':'finance','name':'Movimentações (várias contas de pagamento)','confidence':'CABEÇALHO','multi_contas':True}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
+    import bancos_coop_v3119 as _COOP                 # v3.0.119: SICOOB e SICREDI
+    try:_id=_COOP.identificar(raw)
+    except Exception:_id=None
+    if _id:return _id
     import bancos_v3031 as _B31                       # v3.0.31: CAIXA e SAFRA
     try:_id=_B31.identificar(raw)
     except Exception:_id=None

@@ -926,13 +926,19 @@ ${DARF_ATIVO ? `
     const ests = [...new Set(list.map(x => x.cnpj || ''))].filter(Boolean);
     if (ests.length > 1) {
       const est = c => { const d = String(c).replace(/\D/g, ''); return d.slice(8, 12) === '0001' ? 'Matriz' : 'Filial ' + d.slice(8, 12); };
-      body.innerHTML = ests.sort().map(c => ['saidas', 'entradas'].map(t => { const x = list.find(y => y.cnpj === c && y.tipo === t); return x
+      body.innerHTML = omieRows(list) + ests.sort().map(c => ['saidas', 'entradas'].map(t => { const x = list.find(y => y.cnpj === c && y.tipo === t && y.relatorio !== 'omie_titulos'); return x
         ? `<div class="fiscal-row"><span class="tag ok">${est(c)} · ${t === 'saidas' ? 'Saídas' : 'Entradas'}</span><span>${esc(dateFull(x.start))} a ${esc(dateFull(x.end))} · ${esc(x.count)} notas · ${esc(x.parties)} ${t === 'saidas' ? 'clientes' : 'fornecedores'}</span></div>` : ''; }).join('')).join('');
       return;
     }
     body.innerHTML = (so('saidas') ? '' : row('saidas', 'Saídas', 'clientes')) + (so('entradas') ? '' : row('entradas', 'Entradas', 'fornecedores'))
       + (tem('servicos_prestados') ? row('saidas', 'Serviços prestados', 'clientes', 'servicos_prestados') : '')
-      + (tem('servicos_tomados') ? row('entradas', 'Serviços tomados', 'fornecedores', 'servicos_tomados') : '');
+      + (tem('servicos_tomados') ? row('entradas', 'Serviços tomados', 'fornecedores', 'servicos_tomados') : '')
+      + omieRows(list);
+  }
+  // v3.0.119: títulos em aberto do Omie (Contas a Pagar/Receber) — identificam quem recebeu o boleto pelo valor e vencimento
+  function omieRows(list) {
+    return ['entradas', 'saidas'].map(t => { const x = list.find(y => y.tipo === t && y.relatorio === 'omie_titulos'); return x
+      ? `<div class="fiscal-row"><span class="tag ok">Omie · ${t === 'entradas' ? 'A pagar' : 'A receber'}</span><span>vencimentos ${esc(dateFull(x.start))} a ${esc(dateFull(x.end))} · ${esc(x.count)} títulos em aberto · ${esc(x.parties)} ${t === 'entradas' ? 'fornecedores' : 'clientes'}</span></div>` : ''; }).join('');
   }
   // v3.0.118: .zip com os Acompanhamentos da matriz e das filiais — prévia de cada relatório, depois salva tudo de uma vez
   async function previewFiscalLote(kind, file) {
@@ -973,7 +979,7 @@ ${DARF_ATIVO ? `
     try {
       const f = new FormData(); f.append('file', file);
       const r = await api(M() + '/fiscal/inspect', { method: 'POST', body: f });
-      const m = r.metadata || {}, label = m.relatorio === 'servicos_prestados' ? 'Serviços prestados (clientes)' : m.relatorio === 'servicos_tomados' ? 'Serviços tomados (fornecedores)' : r.tipo === 'saidas' ? 'Saídas (clientes)' : 'Entradas (fornecedores)';
+      const m = r.metadata || {}, label = m.relatorio === 'omie_titulos' ? (r.tipo === 'saidas' ? 'Omie · Contas a Receber em aberto (clientes)' : 'Omie · Contas a Pagar em aberto (fornecedores)') : m.relatorio === 'servicos_prestados' ? 'Serviços prestados (clientes)' : m.relatorio === 'servicos_tomados' ? 'Serviços tomados (fornecedores)' : r.tipo === 'saidas' ? 'Saídas (clientes)' : 'Entradas (fornecedores)';
       const body = part('fiscal', 'body'); S.busy.fiscal = 'previa';
       body.innerHTML = `<div class="preview"><h3>${label}: prévia (ainda não salva)</h3>
         <dl class="facts"><div><dt>Período</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Notas</dt><dd>${esc(m.count)}</dd></div><div><dt>Total geral</dt><dd class="num">${esc(money(m.total_geral))}</dd></div></dl>

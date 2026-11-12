@@ -425,7 +425,13 @@ def _parse_fiscal_cache(raw):
     hit = _FISCAL_CACHE.get(key)
     if hit and time.monotonic() - hit[0] < 1200:
         return copy.deepcopy(hit[1])
-    parsed = parse_fiscal_dominio(raw)
+    import omie_titulos_v3119 as _OMIE                    # v3.0.119: Contas a Pagar/Receber do Omie (Excel)
+    if raw.startswith(b'PK\x03\x04'):
+        if not _OMIE.eh_omie(raw):
+            raise ValueError('Planilha não reconhecida: aqui entram o PDF de Acompanhamento da Domínio ou o Contas a Pagar/Receber do Omie em Excel')
+        parsed = _OMIE.ler(raw)
+    else:
+        parsed = parse_fiscal_dominio(raw)
     if len(_FISCAL_CACHE) >= 4:
         _FISCAL_CACHE.pop(next(iter(_FISCAL_CACHE)))
     _FISCAL_CACHE[key] = (time.monotonic(), copy.deepcopy(parsed))
@@ -454,7 +460,9 @@ async def _read_fiscal(req, cid):
         with _db() as db:
             _schema(db); cnpj, _ = company_record(db, cid)
         found = re.sub(r'\D', '', parsed['metadata'].get('cnpj', ''))
-        if found != cnpj:
+        # v3.0.119: títulos do Omie da filial/matriz (mesma raiz) também identificam quem recebe o pagamento
+        omie_ok = parsed['metadata'].get('relatorio') == 'omie_titulos' and found[:8] == cnpj[:8]
+        if found != cnpj and not omie_ok:
             raise HTTPException(409, f'O relatório é do CNPJ {parsed["metadata"].get("cnpj")}, não da empresa selecionada')
         parsed['metadata']['parties'] = len({n['parte_nome'] for n in parsed['notas']})
         return parsed, raw, f.filename, str(form.get('confirmed_hash') or '')
@@ -479,8 +487,9 @@ async def fiscal_save(company_id: str, req: Request):
         digest = hashlib.sha256(raw).hexdigest()
         if confirmed != digest:
             raise HTTPException(409, 'Leia e confira a prévia do relatório antes de salvar')
-        keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'parte_documento', 'valor', 'valor_liquido', 'cfop', 'zerada')
-        notes = [{k: n.get(k) for k in keep} for n in parsed['notas']]
+        keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'parte_documento', 'valor', 'valor_liquido', 'cfop', 'zerada',
+                'vencimento', 'parcela', 'origem')   # v3.0.119: títulos do Omie
+        notes = [{k: n.get(k) for k in keep if n.get(k) is not None} for n in parsed['notas']]
         with _db() as db:
             _schema(db)
             old = db.execute('SELECT id FROM motor_fiscal_v109 WHERE company_id=? AND tipo=? AND sha256=?', (cid, parsed['tipo'], digest)).fetchone()

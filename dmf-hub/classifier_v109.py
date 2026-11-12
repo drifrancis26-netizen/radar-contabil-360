@@ -109,12 +109,21 @@ def mesmo_nome(a, b):
     return False
 
 
+def _perto(d1, d2, dias):
+    from datetime import date
+    try:
+        return abs((date.fromisoformat(str(d1)[:10]) - date.fromisoformat(str(d2)[:10])).days) <= dias
+    except Exception:
+        return False
+
+
 class Partes:
     """Índice de nomes (clientes das notas de saída, fornecedores das notas de entrada)."""
 
     def __init__(self, notas):
         self.nomes = {}          # nome normalizado -> {'numeros': set, 'docs': set, 'contas': {conta: vezes}}
         self.por_doc = {}        # v3.0.102: CNPJ/CPF da nota -> nome normalizado
+        self.titulos_por_valor = {}   # v3.0.119: centavos -> [(nome, título do Omie)]
         for n in notas:
             nome = norm(n.get('parte_nome'))
             if not nome:
@@ -128,8 +137,13 @@ class Partes:
             except Exception:
                 vb = vl = None
             if vb:
-                x['notas'].append({'numero': str(n.get('numero') or '').lstrip('0'), 'data': str(n.get('data') or '')[:10],
-                                   'centavos': {int(vb * 100), int(vl * 100)}, 'origem': n.get('origem') or 'Domínio'})
+                nt = {'numero': str(n.get('numero') or '').lstrip('0'), 'data': str(n.get('data') or '')[:10],
+                      'centavos': {int(vb * 100), int(vl * 100)}, 'origem': n.get('origem') or 'Domínio',
+                      'titulo': bool(n.get('vencimento')), 'parcela': str(n.get('parcela') or '')}
+                x['notas'].append(nt)
+                if nt['titulo']:                 # v3.0.119: título em aberto (Omie) — achado pelo valor, sem nome no banco
+                    for cv in nt['centavos']:
+                        self.titulos_por_valor.setdefault(cv, []).append((nome, nt))
             doc = digits(n.get('parte_doc') or n.get('parte_documento'))
             if len(doc) in (11, 14):
                 x['docs'].add(doc)
@@ -149,12 +163,25 @@ class Partes:
         sendo várias, a mais recente antes do movimento — e diz quantas havia. Ponto de conferência, não baixa."""
         cands = {}
         for nt in (self.nomes.get(nome) or {}).get('notas') or []:
-            if abs(centavos) in nt['centavos'] and (not data or not nt['data'] or nt['data'] <= data):
-                cands.setdefault(nt['numero'], nt)
+            if abs(centavos) not in nt['centavos']:
+                continue
+            if nt.get('titulo'):                # título: vencimento até 5 dias antes ou depois do movimento
+                if not _perto(nt['data'], data, 5):
+                    continue
+            elif data and nt['data'] and nt['data'] > data:
+                continue
+            cands.setdefault((nt['numero'], nt.get('parcela', '')) if nt['numero'] else (id(nt),), nt)
         if not cands:
             return None, 0
         melhor = max(cands.values(), key=lambda nt: nt['data'])
         return melhor, len(cands)
+
+    def titulo_do_valor(self, centavos, data, dias=5):
+        """v3.0.119: o débito/crédito sem nome (boleto: "DÉB.TIT.COMPE EFETIVADO") é de UM título em aberto do Omie com o
+        mesmo valor e vencimento a até `dias` dias? Devolve (nome, título) só quando é um único título; senão None."""
+        achados = [(nm, nt) for nm, nt in self.titulos_por_valor.get(abs(centavos), []) if _perto(nt['data'], data, dias)]
+        unicos = {(nm, nt['numero'], nt['parcela'], nt['data']): (nm, nt) for nm, nt in achados}
+        return next(iter(unicos.values())) if len(unicos) == 1 else None
 
     def conta(self, nome):
         """Conta do participante nas Provisões, se for uma só (crédito da regra do fornecedor)."""
@@ -350,6 +377,29 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                     decide('', papel.upper(), conf, motivo + f' Empresa usa conta analítica por {papel}: cadastre a conta deste {papel}.', nome_nota)
                 else:
                     decide(conta_unica, papel.upper(), conf, motivo, nome_nota)
+            elif idx.titulo_do_valor(c, data):
+                # v3.0.119: banco sem nome (boleto), mas o valor é o de UM título em aberto do Omie com vencimento próximo
+                nome_nota, nt = idx.titulo_do_valor(c, data)
+                exc = _conta_parte(partes_cadastradas, papel, nome_nota)
+                dt = nt['data']
+                motivo = (f'Valor igual ao do título {("NF " + nt["numero"]) if nt["numero"] else "sem NF"}'
+                          + (f' parcela {nt["parcela"]}' if nt['parcela'] else '') + f' de {nome_nota.title()}'
+                          + f', vencimento {dt[8:10]}/{dt[5:7]}/{dt[:4]} ({nt["origem"]}). O banco não traz o nome: confira o comprovante.'
+                          + ' O título segue sem baixa no Omie.')
+                if nt['numero']:
+                    sug['nota_ref'] = nt['numero']
+                    sug['history'] = (sug['history'] + f' - {nome_nota[:40]} - NF {nt["numero"]}')[:250]
+                else:
+                    sug['history'] = (sug['history'] + f' - {nome_nota[:40]}')[:250]
+                conta_prov = idx.conta(nome_nota)
+                if exc:
+                    decide(exc.get('account_in') if c > 0 else exc.get('account_out'), papel.upper(), 'MEDIA', motivo + ' Conta analítica cadastrada.', nome_nota)
+                elif conta_prov and (modo == 'analitica' or not conta_unica):
+                    decide(conta_prov, papel.upper(), 'MEDIA', motivo + f' Conta do {papel} nas Provisões: {conta_prov}.', nome_nota)
+                elif modo == 'analitica':
+                    decide('', papel.upper(), 'MEDIA', motivo + f' Empresa usa conta analítica por {papel}: cadastre a conta deste {papel}.', nome_nota)
+                else:
+                    decide(conta_unica, papel.upper(), 'MEDIA', motivo, nome_nota)
             else:
                 # 4. regras por histórico
                 sinal = '+' if c > 0 else '-'
