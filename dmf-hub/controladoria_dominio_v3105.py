@@ -74,6 +74,30 @@ def base(db, cid) -> dict:
         if um_mes and mes not in por_mes:
             por_mes[mes] = b
             lista_b[-1]['usado'] = True
+    # v3.0.115: um balancete de vários meses importado DEPOIS (ex.: 01/08 a 30/09, reemitido sem filtro de centro de custo)
+    # substitui os mensais antigos do período: esses meses passam a usar o movimento do Razão, e a conferência compara o
+    # Razão com o balancete do período inteiro.
+    periodos = [b for b in bals if (b['inicio'] or b['fim'])[:7] != b['fim'][:7]]
+    superados = {}
+    for mes, b in list(por_mes.items()):
+        novo = next((p for p in periodos if (p['inicio'] or '')[:7] <= mes <= p['fim'][:7] and (p.get('em') or '') > (b.get('em') or '')), None)
+        if novo:
+            del por_mes[mes]; superados[b['id']] = novo
+    conf_periodos = []
+    vistos_p = set()
+    for p in periodos:
+        if (p['inicio'], p['fim']) in vistos_p:
+            continue
+        vistos_p.add((p['inicio'], p['fim']))
+        mais_novo_mensal = any(b['inicio'][:7] >= (p['inicio'] or '')[:7] and b['fim'][:7] <= p['fim'][:7] and (b.get('em') or '') > (p.get('em') or '')
+                               for b in por_mes.values())
+        if not mais_novo_mensal:
+            conf_periodos.append(p)
+    for l in lista_b:
+        if l['id'] in superados:
+            l['usado'] = False; l['substituido_por'] = superados[l['id']]['nome']
+        if any(l['id'] == p['id'] for p in conf_periodos):
+            l['periodo_conferencia'] = True
     bal_out = {}
     for mes, b in por_mes.items():
         linhas, sint = [], []
@@ -156,7 +180,35 @@ def base(db, cid) -> dict:
             'meses': meses, 'contas': contas, 'balancetes': bal_out, 'balancetes_lista': lista_b,
             'razao': {'arquivos': sorted(arqs.values(), key=lambda a: a['em'], reverse=True), 'lanc': lanc},
             'natureza': {k: ncfg.get(k) for k in ('naturezas', 'padrao', 'escopo', 'regras', 'sugerido')},
-            'conferencia': conferencia(contas, bal_out, lanc, soltas)}
+            'conferencia': {**conferencia(contas, bal_out, lanc, soltas), 'periodos': conf_periodo(db, cid, conf_periodos, contas, lanc)}}
+
+
+def conf_periodo(db, cid, periodos, contas, lanc) -> list:
+    """v3.0.115: Razão × balancete de vários meses (ex.: 01/08 a 30/09), conta a conta, no período inteiro do balancete."""
+    out = []
+    for p in periodos[:4]:
+        ini, fim = p['inicio'] or '', p['fim']
+        bal, td, tc = {}, 0, 0
+        for r in B._linhas(db, cid, p['id']):
+            cod = str(r.get('codigo') or '')
+            if not cod or str(r.get('analitica') or '').upper() != 'SIM':
+                continue
+            d, c = _c(r.get('debito')), _c(r.get('credito'))
+            bal[cod] = (d, c); td += d; tc += c
+        rz = {}
+        for x in lanc:
+            if ini <= x[0] <= fim:
+                a = rz.setdefault(x[1], [0, 0]); a[x[2]] += x[3]
+        tem_rz = bool(rz)
+        dif = []
+        for k in set(bal) | set(rz):
+            bd, bc = bal.get(k, (0, 0)); rd, rc = rz.get(k, (0, 0))
+            if tem_rz and (bd, bc) != (rd, rc):
+                dif.append({'conta': k, 'c': contas.get(k, {}).get('c', ''), 'n': contas.get(k, {}).get('n', ''), 'bd': bd, 'rd': rd, 'bc': bc, 'rc': rc})
+        dif.sort(key=lambda x: -max(abs(x['bd'] - x['rd']), abs(x['bc'] - x['rc'])))
+        out.append({'nome': p['nome'], 'inicio': ini, 'fim': fim, 'debitos': td, 'creditos': tc, 'fecha': td == tc,
+                    'com_razao': tem_rz, 'quantidade': len(dif), 'itens': dif[:600]})
+    return out
 
 
 def conferencia(contas, bals, lanc, soltas) -> dict:
@@ -196,6 +248,13 @@ def conferencia(contas, bals, lanc, soltas) -> dict:
                 falta.append({'data': data, 'historico': g['linhas'][0][4], 'falta_lado': 'D' if g['saldo'] < 0 else 'C', 'valor': abs(g['saldo']),
                               'contas': sorted({x[1] for x in g['linhas']}), 'contrapartidas': cps,
                               'resultado': any((contas.get(c, {}).get('c') or '')[:1] in ('3', '4') for c in cps)})
+            # v3.0.115: dentro de um mesmo lote, linhas com histórico diferente (ex.: "CSRF RETIDA ...", "INSS RETIDO ..." no lote
+            # da nota, ou o saldo de abertura 691 × capital 167) viram grupos "sozinhos" que se anulam no mesmo dia. Se tudo o que
+            # sobrou num dia soma zero, o dia está completo e nada falta; um lado ausente de verdade deixa o dia desequilibrado.
+            por_dia = {}
+            for f in falta:
+                por_dia[f['data']] = por_dia.get(f['data'], 0) + (f['valor'] if f['falta_lado'] == 'C' else -f['valor'])
+            falta = [f for f in falta if por_dia[f['data']] != 0]
             falta.sort(key=lambda f: -f['valor'])
             m['sem_outro_lado'] = {'quantidade': len(falta), 'debitos_faltando': sum(f['valor'] for f in falta if f['falta_lado'] == 'D'),
                                    'creditos_faltando': sum(f['valor'] for f in falta if f['falta_lado'] == 'C'), 'itens': falta[:600]}

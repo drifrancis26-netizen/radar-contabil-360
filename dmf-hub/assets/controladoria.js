@@ -790,7 +790,12 @@
     $('pDe').innerHTML = opts; $('pAte').innerHTML = opts; $('pDe').value = dom.D.de; $('pAte').value = dom.D.ate; $('periodo').hidden = !b.meses.length;
     // v3.0.114: filtro por centro de custo (lançamentos com CC importados em Demonstrativos)
     const ccs = (b.cc && b.cc.centros) || [];
-    $('pCCw').hidden = !ccs.length;
+    $('pCCw').hidden = !ccs.length; $('pCCimp').hidden = !!ccs.length;
+    $('pCCfile').onchange = async e => {        // importa aqui mesmo o TXT de lote com CC (mesmo endpoint dos Demonstrativos)
+      const f = e.target.files[0]; if (!f) return; const fd = new FormData(); fd.append('file', f);
+      try { const r = await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/importar', { method: 'POST', body: fd });
+        toast(`Lançamentos com centro de custo importados: ${r.linhas.toLocaleString('pt-BR')} linhas.`); await modoDominio(); desenhar(); }
+      catch (err) { toast(err.message, true); } e.target.value = ''; };
     if (ccs.length) {
       const atual = S.cc && ccs.some(c => c.cc === S.cc) ? S.cc : '';
       $('pCC').innerHTML = '<option value="">Todos</option>' + ccs.map(c => `<option value="${esc(c.cc)}">${esc(c.cc === 'sem' ? 'Sem centro de custo' : c.cc + (c.nome ? ' · ' + c.nome : ''))}</option>`).join('');
