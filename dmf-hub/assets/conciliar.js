@@ -722,6 +722,20 @@ ${DARF_ATIVO ? `
     //   não lido como financeiro (antes dava "Layout ainda não conhecido")
     const go = async f => {
       if (kind !== 'fiscal' && /\.zip$/i.test(f.name)) return importarLote([f]);   // v3.0.69: zip abre na importação em lote
+      if (kind !== 'fiscal' && /\.xlsx$/i.test(f.name)) {
+        // v3.0.121: o Contas a Pagar/Receber do Omie (títulos em aberto) não é financeiro de baixas: vai para as Notas,
+        //   onde identifica o fornecedor do boleto pelo valor e vencimento
+        try {
+          const fd = new FormData(); fd.append('file', f);
+          const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: fd });
+          if (r.omie_titulos) {
+            toast('Este é o Contas a Pagar/Receber do Omie (títulos em aberto, sem data de baixa). Ele entra em "Notas da Domínio" e identifica o fornecedor do boleto pelo valor e vencimento.');
+            S.setupOpen = true; renderSetup();
+            const alvo = slot('fiscal'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return previewFiscal('fiscal', f);
+          }
+        } catch (_) { /* sem identificação: segue a leitura normal do quadro */ }
+      }
       if (kind !== 'fiscal' && /\.pdf$/i.test(f.name)) {
         try {
           const fd = new FormData(); fd.append('file', f);
@@ -982,10 +996,13 @@ ${DARF_ATIVO ? `
       const m = r.metadata || {}, label = m.relatorio === 'omie_titulos' ? (r.tipo === 'saidas' ? 'Omie · Contas a Receber em aberto (clientes)' : 'Omie · Contas a Pagar em aberto (fornecedores)') : m.relatorio === 'servicos_prestados' ? 'Serviços prestados (clientes)' : m.relatorio === 'servicos_tomados' ? 'Serviços tomados (fornecedores)' : r.tipo === 'saidas' ? 'Saídas (clientes)' : 'Entradas (fornecedores)';
       const body = part('fiscal', 'body'); S.busy.fiscal = 'previa';
       body.innerHTML = `<div class="preview"><h3>${label}: prévia (ainda não salva)</h3>
-        <dl class="facts"><div><dt>Período</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Notas</dt><dd>${esc(m.count)}</dd></div><div><dt>Total geral</dt><dd class="num">${esc(money(m.total_geral))}</dd></div></dl>
+        ${m.relatorio === 'omie_titulos' ? `<dl class="facts"><div><dt>Vencimentos</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Títulos em aberto</dt><dd>${esc(m.count)}</dd></div><div><dt>Total em aberto</dt><dd class="num">${esc(money(m.total_geral))}</dd></div></dl>
+        <p class="small muted">${esc(m.parties)} ${r.tipo === 'saidas' ? 'clientes' : 'fornecedores'} · CNPJ ${esc(m.cnpj)} · a soma dos títulos confere com o total da planilha. Os títulos não comprovam pagamento: servem para achar o fornecedor do boleto pelo valor e vencimento (até 5 dias).</p>
+        <label class="check"><input type="checkbox" data-role="ok"> <span>Conferi empresa e total no Omie.</span></label>`
+        : `<dl class="facts"><div><dt>Período</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Notas</dt><dd>${esc(m.count)}</dd></div><div><dt>Total geral</dt><dd class="num">${esc(money(m.total_geral))}</dd></div></dl>
         <p class="small muted">${esc(m.parties)} ${r.tipo === 'saidas' ? 'clientes' : 'fornecedores'} · a soma das notas confere com o total impresso e com ${esc(m.blocos_conferidos)} subtotais.</p>
-        <label class="check"><input type="checkbox" data-role="ok"> <span>Conferi empresa, período e total no relatório da Domínio.</span></label>
-        <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>Salvar notas</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
+        <label class="check"><input type="checkbox" data-role="ok"> <span>Conferi empresa, período e total no relatório da Domínio.</span></label>`}
+        <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>${m.relatorio === 'omie_titulos' ? 'Salvar títulos' : 'Salvar notas'}</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
       const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]');
       ok.onchange = () => { save.disabled = !ok.checked; };
       body.querySelector('[data-act=cancel]').onclick = () => { S.busy.fiscal = false; renderFiscal(); };

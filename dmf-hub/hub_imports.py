@@ -432,6 +432,10 @@ def identify_document(raw,filename):
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
     if ext in ('.ofx','.qfx'):return {'kind':'bank','name':'Extrato bancário OFX','confidence':'ESTRUTURADO'}
+    if ext=='.xlsx':                                   # v3.0.121: Contas a Pagar/Receber do Omie (títulos em aberto) vai para Notas
+        import omie_titulos_v3119 as _OMIE
+        if _OMIE.eh_omie(raw):
+            return {'kind':'notas','name':'Contas a Pagar/Receber do Omie (títulos em aberto)','confidence':'CABEÇALHO','omie_titulos':True}
     if ext=='.xlsx' and _F.eh_movimentacoes(raw):
         return {'kind':'finance','name':'Movimentações (várias contas de pagamento)','confidence':'CABEÇALHO','multi_contas':True}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}

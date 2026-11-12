@@ -118,3 +118,10 @@ def test_boleto_sem_nome_acha_o_titulo_pelo_valor_e_vencimento():
     assert classificar([mov('-450,50', '2026-06-29')], '504', {}, [], P, (), Partes([]), idx)[0]['layer'] == 'PENDENTE'
     # vencimento longe do débito: não casa
     assert classificar([mov('-1.000,00', '2026-06-10')], '504', {}, [], P, (), Partes([]), idx)[0]['layer'] == 'PENDENTE'
+
+
+def test_omie_no_quadro_errado_e_reconhecido_como_notas():
+    pytest.importorskip('fastapi')
+    from hub_imports import identify_document
+    r = identify_document(_omie(LINHAS, 2901.00), 'pivot.xlsx')
+    assert r['kind'] == 'notas' and r['omie_titulos'] is True
