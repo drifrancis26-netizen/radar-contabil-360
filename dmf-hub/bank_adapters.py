@@ -10,7 +10,8 @@ def digits(value):
 
 def account_key(value):
     text=str(value or '').strip()
-    if not digits(text) or not re.fullmatch(r'[\d.\s/-]+',text):raise ValueError('Conta deve conter somente número e separadores; informe o dígito verificador')
+    # v3.0.112: dígito verificador "X" do Banco do Brasil (conta 457-X) é dígito válido; o resto continua só número
+    if not digits(text) or not re.fullmatch(r'[\d.\s/-]+(?:[-\s]?[Xx])?',text):raise ValueError('Conta deve conter somente número e separadores; informe o dígito verificador')
     return digits(text).lstrip('0') or '0'
 
 def name_key(value):

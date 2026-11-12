@@ -30,3 +30,12 @@ def test_conta_sem_numero_vira_confirmacao_e_preenche_cadastro_depois_de_salvar(
     assert 'está cadastrada sem número e o relatório é da conta' in f
     assert f.index("UPDATE bank_accounts SET account_number=?") > f.index("outra=_TIT.outra_empresa(")
     assert "COALESCE(account_number,'')=''" in f       # nunca sobrescreve número já cadastrado
+
+
+def test_conta_com_digito_x_do_banco_do_brasil():
+    """v3.0.112: o extrato do BB da conta 457-X era recusado ("Conta deve conter somente número")."""
+    import bank_adapters as B
+    assert B.account_key('457-X') == B.account_key('457x') == '457' and B.account_key('12.345-6') == '123456'
+    for ruim in ('ABC', '45X7', 'X'):
+        with pytest.raises(ValueError):
+            B.account_key(ruim)
