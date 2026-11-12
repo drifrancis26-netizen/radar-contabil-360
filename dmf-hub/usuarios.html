@@ -123,6 +123,9 @@
 .us-emp-acoes.fim{justify-content:flex-end;margin-top:8px}
 .us-link{display:flex;gap:8px;margin-top:8px}.us-link input{flex:1;height:34px;border:1px solid var(--line-strong,#ccc);border-radius:8px;padding:0 8px;font-size:13px}
 .us-link[hidden]{display:none}
+.us-on{font:600 11px/1 var(--font);padding:3px 7px;border-radius:999px;color:var(--muted);background:var(--surface-3,#EFECE5);vertical-align:middle;margin-left:4px}.us-on:empty{display:none}
+.us-on.ok{color:var(--pos);background:var(--pos-soft)}.us-on.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pos);margin-right:5px;animation:usPulse 1.6s infinite}
+@keyframes usPulse{50%{opacity:.35}}.us-vero.on{background:#FDF3E1;border-color:#F2A541;color:var(--ink)}
 </style>
 <script>
 (function () {
@@ -238,16 +241,35 @@
     try { await api('/api/v21/backup/agora', { method: 'POST' }); carregarBackup(); }
     catch (e) { msg($('mBk'), e.message, false); }
   });
+  /* v3.0.108: quem está com o Saldovera aberto agora (a tela de cada pessoa avisa a cada 4 segundos) e o Vero voando (brincadeira) */
+  const PAG = { '/': 'Início', '/inicio': 'Início', '/conciliar': 'Conciliação', '/carteira': 'Carteira da equipe', '/controladoria': 'Controladoria', '/fiscal': 'Fiscal',
+    '/empresa': 'Painel da empresa', '/provisao': 'Provisões', '/radar': 'Radar 360', '/usuarios': 'Usuários', '/razao': 'Razão', '/apuracao': 'Apuração', '/empresas': 'Empresas' };
+  async function atualizaOnline() {
+    let d; try { d = await api('/api/v31/vero/online'); } catch (_) { return; }
+    document.querySelectorAll('[data-on]').forEach(el => {
+      const x = d.usuarios[el.dataset.on];
+      if (x && x.online) { el.className = 'us-on ok'; el.textContent = x.aba ? 'online agora' : 'online · outra aba'; el.title = 'Está em: ' + (PAG[x.pagina] || x.pagina || '—'); }
+      else if (x && x.ha != null) { const m = Math.round(x.ha / 60); el.className = 'us-on'; el.textContent = m < 60 ? `saiu há ${m || 1} min` : 'offline'; el.title = ''; }
+      else { el.className = 'us-on'; el.textContent = 'offline'; el.title = 'Não abriu o Saldovera desde a última atualização do servidor'; }
+    });
+    document.querySelectorAll('.us-vero').forEach(b => { const x = d.usuarios[b.dataset.u], on = !!(x && x.voando != null);
+      b.setAttribute('aria-pressed', on); b.classList.toggle('on', on);
+      b.textContent = on ? `🦉 Vero voando · desligar (${Math.max(1, Math.ceil(x.voando / 60))} min)` : '🦉 Vero voando · ligar';
+      b.title = on ? `O Vero está voando na tela dessa pessoa gritando “${x.frase || ''}”. Clique para ele ir embora.` : 'Brincadeira: o Vero voa pela tela dessa pessoa (para cima, para baixo e para os lados) com um balão, até você desligar. Desliga sozinho em 5 minutos.'; });
+  }
+  setInterval(() => { if (!document.hidden && document.querySelector('[data-on]')) atualizaOnline(); }, 5000);
   async function carregar() {
     let d;
     try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
     carregarAtualizacao(); carregarBackup(); carregarUso(); carregarEmail();
     S_email = d.email_configurado;
-    $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)}${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
+    $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)} <span class="us-on" data-on="${esc(u.id)}"></span>${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
       <td><div class="acoes">${u.papel === 'admin' ? '' : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="ferramentas">Ferramentas</button>`}${u.pendente ? `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="convite">Reenviar convite</button>` : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="link">Link para nova senha</button>`}${u.dois_fatores ? `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="zerar2fa" title="Celular perdido: a pessoa configura de novo no próximo acesso">Zerar 2 etapas</button>` : ''}
+      ${u.ativo && !u.pendente ? `<button type="button" class="btn ghost small us-vero" data-u="${esc(u.id)}" data-n="${esc(u.nome)}" data-a="vero" aria-pressed="false">🦉 Vero voando · ligar</button>` : ''}
       <button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button></div></td></tr>`).join('');
+    atualizaOnline();
     $('acessos').innerHTML = d.acessos.map(a => `<tr><td>${quando(a.em)}</td><td>${esc(a.email)}</td><td>${esc(EV[a.evento] || a.evento)}</td><td>${esc(a.ip)}</td></tr>`).join('');
   }
   $('lista').addEventListener('click', async e => {
@@ -255,6 +277,20 @@
     try {
       if (b.dataset.a === 'empresas') return abrirEmpresas(b.dataset.u);
       if (b.dataset.a === 'ferramentas') return abrirFerramentas(b.dataset.u);
+      if (b.dataset.a === 'vero') {          // v3.0.108: brincadeira — o mesmo botão liga e desliga
+        const ligar = b.getAttribute('aria-pressed') !== 'true';
+        let frase = '';
+        if (ligar) {
+          let ult = ''; try { ult = localStorage.getItem('sv.vero.frase') || ''; } catch (_) {}
+          const pn = (b.dataset.n.split(' ')[0] || '').toUpperCase();
+          frase = prompt(`O que o Vero grita no balão na tela de ${b.dataset.n}?`, ult || (pn === 'EMILY' ? 'EMILAY EMILAY' : `${pn}! ${pn}!`));
+          if (frase === null) return;
+          try { localStorage.setItem('sv.vero.frase', frase); } catch (_) {}
+        }
+        await api('/api/v31/vero/voar', { method: 'POST', json: { uid: b.dataset.u, ligar, frase } });
+        msg($('mLista'), ligar ? `Vero voando na tela de ${b.dataset.n}! Aparece em até 4 segundos se a pessoa estiver com o Saldovera aberto e fica até você desligar (ou 5 minutos).` : `Vero desligado: ele diz tchau e sai voando da tela de ${b.dataset.n}.`, true);
+        return atualizaOnline();
+      }
       if (b.dataset.a === 'convite' || b.dataset.a === 'link') {
         const r = await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u) + (b.dataset.a === 'convite' ? '/convite' : '/link-senha'), { method: 'POST' });
         mostraLink(r, $('mLista'), b.dataset.a === 'convite' ? 'Novo convite' : 'Link para nova senha (24 h)');

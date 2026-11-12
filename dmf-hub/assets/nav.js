@@ -1,3 +1,5 @@
+/* v3.0.108: o Vero pode voar na tela quando um administrador mandar (brincadeira) e a tela avisa que a pessoa está online (ver assets/vero_brincadeira.js) */
+(function () { try { if (window.__veroVoo || document.querySelector('script[src="/assets/vero_brincadeira.js"]')) return; const s = document.createElement('script'); s.src = '/assets/vero_brincadeira.js'; s.defer = true; (document.head || document.documentElement).appendChild(s); } catch (_) {} })();
 /* Saldovera — barra superior comum. Uso: <div id="appbar" data-active="radar"></div> antes dos scripts
    da página. A empresa vem de ?c= (ou da última escolhida); sem empresa, volta para a lista.
    Expõe window.DMF = { cid, csrf(), companyName }. */

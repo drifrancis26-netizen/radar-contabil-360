@@ -716,6 +716,8 @@ from contas_novas_v358 import router as _contas_novas_router   # v3.0.58: contas
 app.include_router(_contas_novas_router)
 from carteira_v3106 import router as _carteira_router   # v3.0.106: carteira da equipe (controle de carteira)
 app.include_router(_carteira_router)
+from vero_voo_v3108 import router as _vero_voo_router   # v3.0.108: administrador faz o Vero voar na tela de um usuário
+app.include_router(_vero_voo_router)
 from controladoria_dominio_v3105 import router as _ctdom_router   # v3.0.105: Controladoria só com Balancete + Razão
 app.include_router(_ctdom_router)
 from centro_custo_conc_v3104 import router as _ccc_router   # v3.0.104: centro de custo nos lançamentos da conciliação
