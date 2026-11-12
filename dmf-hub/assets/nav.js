@@ -8,7 +8,8 @@
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (_) { return ''; } };
   let cid = params.get('c') || params.get('empresa') || store('dmf_company_selected') || store('dmf.cid');
   // telas do escritório (sem empresa escolhida): lista de empresas e controle de documentos da carteira
-  const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle'], ['calendario', 'Calendário', '/calendario']];
+  const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle'], ['calendario', 'Calendário', '/calendario'], ['carteira', 'Carteira da equipe', '/carteira']];
+  const SO_LIBERADA = new Set(['carteira']);   // v3.0.106: só aparece depois que o servidor confirma que está liberada
   const home = el && (HOME.some(([k]) => k === el.dataset.active) || el.dataset.active === 'usuarios');
   if (!cid && !home) { location.replace('/'); return; }
   if (cid && !home) { store('dmf_company_selected', cid); store('dmf.cid', cid); store('dmf.conciliar.cid', cid); }
@@ -24,7 +25,7 @@
   const SECAO = { painel: 'Painel da empresa', conciliar: 'Operação contábil', provisao: 'Operação contábil', fiscal: 'Operação contábil',
                   razao: 'Fechamento', apuracao: 'Fechamento', ecd: 'Fechamento', radar: 'Análises', controladoria: 'Análises',
                   demonstrativos: 'Análises', agentes: 'Configurações', hospital: 'Análises',
-                  empresas: 'Carteira', controle: 'Documentos', calendario: 'Carteira', usuarios: 'Configurações' };
+                  empresas: 'Carteira', controle: 'Documentos', calendario: 'Carteira', carteira: 'Carteira', usuarios: 'Configurações' };
   // palavras do analista para a central de comandos ("importar extrato", "classificar XML", "abrir razão"…)
   const VOCAB = { conciliar: 'importar extrato financeiro ofx conciliar banco movimentos lancamentos aprovar arquivos do mes lote txt exportar dominio',
                   provisao: 'provisionar provisao notas xml sieg classificar ncm fornecedor imobilizado mv entradas',
@@ -87,7 +88,7 @@
   const back = ['/', 'Empresas', 'Voltar à lista de empresas'];
   if (!home) el.classList.add('ab-empresa');
   el.innerHTML = `<a class="ab-brand" href="/" aria-label="${APP}, lista de empresas"><svg class="ab-mark" viewBox="0 0 48 48" width="28" height="28" aria-hidden="true"><rect width="48" height="48" rx="13" fill="#0F4C5C"/><path d="M31.6 12H19.4a5.6 5.6 0 0 0 0 11.2h9.2a5.6 5.6 0 0 1 0 11.2H12.4" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M28.2 31.6l4 4 8-8.8" fill="none" stroke="#0F4C5C" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M28.2 31.6l4 4 8-8.8" fill="none" stroke="#F2A541" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ab-name">saldo<b>vera</b></span></a>` +
-    (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
+    (home ? `<nav class="ab-tabs">${HOME.map(([k, label, href]) => `<a href="${href}"${k === el.dataset.active ? ' aria-current="page"' : ''}${SO_LIBERADA.has(k) && k !== el.dataset.active ? ` data-pend="${k}" hidden` : ''}>${esc(label)}${k === el.dataset.active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` : `<a class="ab-back" href="${back[0]}" title="${back[2]}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>${back[1]}</span></a><span class="ab-co" id="abCo"></span>
       <nav class="ab-tabs" aria-label="Ferramentas da empresa">${TOOLS.map(([k, label, href], i) => (i && SECAO[k] !== SECAO[TOOLS[i - 1][0]] ? '<span class="ab-sep" aria-hidden="true"></span>' : '') + `<a href="${href.includes('#') ? href.replace('#', q(cid) + '#') : href + q(cid)}" title="${esc(SECAO[k] + ' › ' + label)}"${k === active ? ' aria-current="page"' : ''}>${esc(label)}${k === active ? '<span class="ab-ind" aria-hidden="true"></span>' : ''}</a>`).join('')}</nav>` + FIND_BTN) + THEME_BTN;
   /* v3.0.80: menu lateral. As ferramentas saem da barra de cima (onde faltava espaço e sobrava "Mais") e vão para um
      menu à esquerda, agrupadas pela rotina do escritório, com ícone e nome. Em tela larga fica aberto; em notebook vira
@@ -98,6 +99,7 @@
     const ICO = {
       empresas: I('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8.5 7.5h.01M12 7.5h.01M15.5 7.5h.01M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>'),
       controle: I('<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="m8.5 13 2.2 2.2L15.5 10"/>'),
+      carteira: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/><path d="m12.5 14.5 1.5 1.5 3-3"/>'),
       calendario: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>'),
       painel: I('<rect x="3.5" y="3.5" width="7" height="8" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.5"/>'),
       conciliar: I('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
@@ -126,7 +128,7 @@
     const mq = window.matchMedia('(min-width: 900px)');
     const R = document.documentElement;
     const lado = document.createElement('aside'); lado.className = 'sv-lado'; lado.id = 'svLado'; lado.setAttribute('aria-label', 'Menu do ' + APP);
-    const item = (k, label, href) => `<a class="sl-i" data-k="${k}" href="${href}" title="${esc(label)}"${k === active ? ' aria-current="page"' : ''}>${ICO[k] || ICO.painel}<span>${esc(label)}</span></a>`;
+    const item = (k, label, href) => `<a class="sl-i" data-k="${k}" href="${href}" title="${esc(label)}"${k === active ? ' aria-current="page"' : ''}${SO_LIBERADA.has(k) && k !== active && !(window.SV_FERRAMENTAS_OFF && !window.SV_FERRAMENTAS_OFF.has(k)) ? ` data-pend="${k}" hidden` : ''}>${ICO[k] || ICO.painel}<span>${esc(label)}</span></a>`;
     const grupos = () => {
       if (home) return `<div class="sl-g"><span class="sl-t">Escritório</span>${HOME.map(([k, l, h]) => item(k, l, h)).join('')}</div>`;
       let h = `<div class="sl-g"><a class="sl-i sl-volta" href="/" title="Todas as empresas">${ICO.voltar}<span>Todas as empresas</span></a></div>`, sec = null;
@@ -199,7 +201,10 @@
   }).catch(() => {});
   /* v3.0.1: ferramentas desligadas pelo administrador somem da barra e dos atalhos do Painel (o servidor também recusa) */
   fetch('/api/v21/minhas-ferramentas', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
-    const off = new Set((j && j.bloqueadas) || []); if (!off.size) return;
+    const off = new Set((j && j.bloqueadas) || []);
+    window.SV_FERRAMENTAS_OFF = off;
+    document.querySelectorAll('[data-pend]').forEach(a => { if (off.has(a.dataset.pend)) a.remove(); else a.hidden = false; });
+    if (!off.size) return;
     const PATH = Object.fromEntries([...TOOLS, ...HOME].map(([k, , h]) => [k, h]));
     window.SV_FERRAMENTAS_OFF = off;
     off.forEach(k => {
@@ -278,7 +283,8 @@
         { tipo: 'acao', t: 'Ajuda desta tela', a: () => { const b = document.getElementById('abAjuda'); if (b) b.click(); }, extra: 'ajuda duvida como usar', so: () => !!document.getElementById('abAjuda') },
         { tipo: 'acao', t: 'Atalhos do teclado', a: () => { if (window.SVUx && SVUx.atalhos) SVUx.atalhos(); }, extra: 'teclado atalhos teclas' },
         { tipo: 'ir', t: 'Calendário de obrigações', h: '/calendario', extra: 'prazos obrigacoes' },
-        { tipo: 'ir', t: 'Controle de documentos', h: '/controle', extra: 'documentos clientes cobrar', so: () => !off.has('controle') }
+        { tipo: 'ir', t: 'Controle de documentos', h: '/controle', extra: 'documentos clientes cobrar', so: () => !off.has('controle') },
+        { tipo: 'ir', t: 'Carteira da equipe', h: '/carteira', extra: 'carteira equipe fechamento rotinas emily controle', so: () => window.SV_FERRAMENTAS_OFF !== undefined && !off.has('carteira') }
       ]).filter(c => !c.so || c.so());
     };
     let cmds = [], modoEmp = false;

@@ -38,6 +38,7 @@ ITENS = [
     ('saldo_banco', 'Saldo do banco confere com o Balancete', 'auto'),
     ('razao', 'Razão de clientes e fornecedores revisado', 'auto'),
     ('txt', 'Arquivo importado na Domínio', 'manual'),
+    ('apuracao', 'Apuração dos impostos conferida', 'manual'),   # v3.0.106: entra no critério de fechado da Carteira da equipe
     ('entrega', 'Demonstrativos conferidos e enviados ao cliente', 'manual'),
 ]
 ROTULO = {k: r for k, r, _ in ITENS}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carteira da equipe · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/carteira.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="carteira"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline cw-top">
+    <h1 class="tl">Carteira da equipe</h1>
+    <div class="cw-ano" role="group" aria-label="Ano">
+      <button type="button" class="icon-btn" id="aPrev" aria-label="Ano anterior">‹</button><b id="aTxt" class="num">2026</b><button type="button" class="icon-btn" id="aNext" aria-label="Próximo ano">›</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Visão" id="vista">
+      <button type="button" role="radio" data-v="painel" aria-checked="true">Painel</button>
+      <button type="button" role="radio" data-v="rotinas" aria-checked="false">Rotinas</button>
+      <button type="button" role="radio" data-v="empresas" aria-checked="false">Empresas</button>
+      <button type="button" role="radio" data-v="ajustes" aria-checked="false">Ajustes</button>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="bNova">Nova empresa</button>
+      <label class="btn ghost cw-up">Importar planilha<input type="file" id="fPlan" accept=".xlsx" hidden></label>
+    </div>
+  </header>
+  <div class="cw-filtros" id="filtros">
+    <input type="search" id="fQ" placeholder="Empresa, CNPJ, código Domínio ou grupo" autocomplete="off" aria-label="Buscar">
+    <select id="fResp" aria-label="Responsável"><option value="">Toda a equipe</option></select>
+    <select id="fGrupo" aria-label="Grupo"><option value="">Todos os grupos</option></select>
+    <select id="fRegime" aria-label="Regime"><option value="">Todos os regimes</option></select>
+    <select id="fAtiva" aria-label="Situação na carteira"><option value="1">Só ativas</option><option value="">Ativas e fora da carteira</option><option value="0">Só fora da carteira</option></select>
+    <label class="ck small"><input type="checkbox" id="fPend"> Só com pendência</label>
+    <button type="button" class="btn link small" id="fLimpar" hidden>Limpar filtros</button>
+  </div>
+  <main class="cw-main" id="main" aria-live="polite"><p class="muted">Carregando a carteira…</p></main>
+</div>
+<div class="cw-pop" id="pop" hidden role="dialog" aria-label="Situação da rotina"></div>
+<aside class="cw-drawer" id="drawer" hidden aria-label="Empresa"><div id="dw"></div></aside>
+<div class="cw-bulk" id="bulk" hidden role="region" aria-label="Ações em lote"></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/carteira.js"></script>
+</body>
+</html>

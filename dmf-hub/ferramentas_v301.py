@@ -33,9 +33,10 @@ FERRAMENTAS = [
     ('vero', 'Pergunte ao Vero', (), (r'^/api/v19/company/[^/]+/agentes/perguntar',)),
     ('controle', 'Controle de documentos', ('/controle',), (r'^/api/v20/controle',)),
     ('calendario', 'Calendário', ('/calendario',), (r'^/api/v20/calendario',)),
+    ('carteira', 'Carteira da equipe', ('/carteira',), (r'^/api/v31/carteira',)),   # v3.0.106
 ]
 CHAVES = [f[0] for f in FERRAMENTAS]
-PADRAO_DESLIGADA = {'controle'}     # v3.0.20: só com liberação explícita do administrador
+PADRAO_DESLIGADA = {'controle', 'carteira'}   # v3.0.106: carteira da equipe só para quem o administrador liberar     # v3.0.20: só com liberação explícita do administrador
 _PAGINAS = {p: k for k, _, ps, _ in FERRAMENTAS for p in ps}
 _APIS = [(re.compile(rx), k) for k, _, _, rxs in FERRAMENTAS for rx in rxs]
 

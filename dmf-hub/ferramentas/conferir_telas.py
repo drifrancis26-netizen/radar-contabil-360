@@ -14,7 +14,7 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
-SEM_EMPRESA = ['', 'controle', 'calendario', 'usuarios', 'agentes']
+SEM_EMPRESA = ['', 'controle', 'calendario', 'carteira', 'usuarios', 'agentes']
 COM_EMPRESA = ['empresa', 'conciliar', 'provisao', 'fiscal', 'razao', 'apuracao', 'ecd', 'radar', 'controladoria',
                'demonstrativos', 'cadastros']
 TAMANHOS = ((1440, 900, 'light'), (1280, 720, 'dark'), (800, 900, 'light'))
