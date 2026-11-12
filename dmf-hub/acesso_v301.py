@@ -62,6 +62,10 @@ GLOBAIS_MEMBRO = [(m, re.compile(rx)) for m, rx in (
     (_GP, r'^/api/v20/controle/anexo/[^/]+(/item|/excluir)?$'),
     # Radar antigo (/workspace): relatórios em memória presos à sessão de quem enviou
     (_G, r'^/api/demo$'), (_P, r'^/api/(dominio/)?(inspect|reconcile)$'), (_G, r'^/api/export/[^/]+$'),
+    # v3.0.110: Carteira da equipe (a ferramenta vem desligada para membro; o administrador libera em Ferramentas)
+    (_GP, r'^/api/v31/carteira(/(status|empresa|responsavel|config|trilha|importar|rf|rf/exportar|rf/enviado|exportar))?$'),
+    # v3.0.110: a tela avisa que a pessoa está online e pergunta se o Vero deve voar (só o próprio usuário)
+    (_G, r'^/api/v31/vero/meu$'),
 )]
 
 
