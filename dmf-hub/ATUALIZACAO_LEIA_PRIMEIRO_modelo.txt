@@ -1,5 +1,5 @@
-SALDOVERA v3.0.111 — ATUALIZAÇÃO
-11/11/2026 · inclui tudo da v3.0.20 até a v3.0.111 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.112 — ATUALIZAÇÃO
+11/11/2026 · inclui tudo da v3.0.20 até a v3.0.112 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.112) Conciliação: extrato do Banco do Brasil de conta com dígito X (ex.: 457-X) passa a importar.
 0. (v3.0.111) Conciliação: relatório financeiro em conta cadastrada sem número pede confirmação em vez de recusar e grava o número da conta impresso no relatório.
 0. (v3.0.110) Usuários da equipe: aviso de online, Vero voando e Carteira da equipe funcionando para quem não é administrador.
 0. (v3.0.109) Conciliação: relatório financeiro do Gerente MAX com saldo final negativo e conta 'C.C. 457-X' passa a importar.
