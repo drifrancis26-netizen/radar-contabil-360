@@ -1,5 +1,5 @@
-SALDOVERA v3.0.107 — ATUALIZAÇÃO
-11/11/2026 · inclui tudo da v3.0.20 até a v3.0.107 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.108 — ATUALIZAÇÃO
+11/11/2026 · inclui tudo da v3.0.20 até a v3.0.108 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.108) Usuários: ver quem está online agora e ligar/desligar o Vero voando na tela de alguém (brincadeira).
 0. (v3.0.107) Carteira: Excel no padrão Saldovera com usuário e data; CNPJ da fonte pagadora na receita financeira. Conciliação: filtro Recebimentos / Pagamentos.
 0. (v3.0.106) Nova tela Carteira da equipe (só para quem o administrador liberar): controle de carteira por rotina e mês, bancos e fechamento marcados pelo Saldovera, ligação com as empresas, receita financeira para o fiscal em Excel/PDF
 0. (v3.0.105) Controladoria refeita só com Balancete e Razão da Domínio: Painel, Resultado (DRE pelo plano), Balancete, Lançamentos do Razão, Conferência (lado sem centro de custo, repetidos, Razão × balancete) e Fontes; meses só os que a base cobre
