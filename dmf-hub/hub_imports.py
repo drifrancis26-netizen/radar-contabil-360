@@ -439,6 +439,12 @@ def identify_document(raw,filename):
     if ext=='.xlsx' and _F.eh_movimentacoes(raw):
         return {'kind':'finance','name':'Movimentações (várias contas de pagamento)','confidence':'CABEÇALHO','multi_contas':True}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
+    try:                                              # v3.0.122: relação de Lançamentos da Domínio (período a refazer)
+        import lanc_anteriores_v3122 as _LA
+        from bancos_v3031 import texto_paginas as _tp
+        if _LA.eh_lancamentos('\n'.join(_tp(raw,1))):
+            return {'kind':'lanc_anteriores','name':'Lançamentos da Domínio (período anterior)','confidence':'CABEÇALHO'}
+    except Exception:pass
     import bancos_coop_v3119 as _COOP                 # v3.0.119: SICOOB e SICREDI
     try:_id=_COOP.identificar(raw)
     except Exception:_id=None

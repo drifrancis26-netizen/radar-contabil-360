@@ -744,3 +744,5 @@ import auditor_v376 as _AUD                                  # v3.0.76: Saldover
 app.include_router(_AUD.router)
 from uso_v387 import router as _uso_router              # v3.0.87: uso das telas e erros de JS (sem dado de empresa)
 app.include_router(_uso_router)
+from lanc_anteriores_v3122 import router as _lanc_ant_router   # v3.0.122: lançamentos anteriores da Domínio como fonte de natureza
+app.include_router(_lanc_ant_router)

@@ -736,11 +736,12 @@ ${DARF_ATIVO ? `
           }
         } catch (_) { /* sem identificação: segue a leitura normal do quadro */ }
       }
-      if (kind !== 'fiscal' && /\.pdf$/i.test(f.name)) {
+      if (/\.pdf$/i.test(f.name)) {
         try {
           const fd = new FormData(); fd.append('file', f);
           const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: fd });
-          if (r.kind === 'diario_titulos') return salvarDiario(f);
+          if (r.kind === 'diario_titulos' && kind !== 'fiscal') return salvarDiario(f);
+          if (r.kind === 'lanc_anteriores') return previewAnteriores(f);   // v3.0.122
         } catch (_) { /* sem identificação: segue a leitura normal do quadro */ }
       }
       return (kind === 'fiscal' ? (/\.zip$/i.test(f.name) ? previewFiscalLote : previewFiscal) : preview)(kind, f);
@@ -940,14 +941,54 @@ ${DARF_ATIVO ? `
     const ests = [...new Set(list.map(x => x.cnpj || ''))].filter(Boolean);
     if (ests.length > 1) {
       const est = c => { const d = String(c).replace(/\D/g, ''); return d.slice(8, 12) === '0001' ? 'Matriz' : 'Filial ' + d.slice(8, 12); };
-      body.innerHTML = omieRows(list) + ests.sort().map(c => ['saidas', 'entradas'].map(t => { const x = list.find(y => y.cnpj === c && y.tipo === t && y.relatorio !== 'omie_titulos'); return x
+      body.innerHTML = anterioresRows() + omieRows(list) + ests.sort().map(c => ['saidas', 'entradas'].map(t => { const x = list.find(y => y.cnpj === c && y.tipo === t && y.relatorio !== 'omie_titulos'); return x
         ? `<div class="fiscal-row"><span class="tag ok">${est(c)} · ${t === 'saidas' ? 'Saídas' : 'Entradas'}</span><span>${esc(dateFull(x.start))} a ${esc(dateFull(x.end))} · ${esc(x.count)} notas · ${esc(x.parties)} ${t === 'saidas' ? 'clientes' : 'fornecedores'}</span></div>` : ''; }).join('')).join('');
-      return;
+      wireAnteriores(body); return;
     }
     body.innerHTML = (so('saidas') ? '' : row('saidas', 'Saídas', 'clientes')) + (so('entradas') ? '' : row('entradas', 'Entradas', 'fornecedores'))
       + (tem('servicos_prestados') ? row('saidas', 'Serviços prestados', 'clientes', 'servicos_prestados') : '')
       + (tem('servicos_tomados') ? row('entradas', 'Serviços tomados', 'fornecedores', 'servicos_tomados') : '')
-      + omieRows(list);
+      + omieRows(list) + anterioresRows();
+    wireAnteriores(body);
+  }
+  // v3.0.122: Lançamentos da Domínio de um período que será refeito — dão a natureza; o extrato manda no valor
+  function anterioresRows() {
+    const L = (S.cfg && S.cfg.anteriores) || [];
+    return L.map(x => `<div class="fiscal-row"><span class="tag ok">Lançamentos anteriores</span><span>${esc(dateFull(x.start))} a ${esc(dateFull(x.end))} · ${esc(x.count)} lançamentos da Domínio · dão a natureza (conta e histórico) a cada movimento do extrato com o mesmo valor e data <button type="button" class="btn ghost small" data-del-anterior="${esc(x.id)}">Excluir</button></span></div>`).join('');
+  }
+  function wireAnteriores(body) {
+    body.querySelectorAll('[data-del-anterior]').forEach(b => b.onclick = async () => {
+      if (!confirm('Excluir estes lançamentos anteriores? As sugestões deixam de usá-los (nada é apagado na Domínio).')) return;
+      try { await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores/' + enc(b.dataset.delAnterior), { method: 'DELETE' }); toast('Lançamentos anteriores excluídos.'); await reloadAll(); }
+      catch (e) { toast(e.message, true); }
+    });
+  }
+  async function previewAnteriores(file) {
+    if (ocupado('fiscal')) return; S.busy.fiscal = 'lendo';
+    S.setupOpen = true; renderSetup();
+    const alvo = slot('fiscal'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    busyBody('fiscal', `Lendo "${file.name}" (Lançamentos da Domínio) e conferindo os totais impressos…`);
+    try {
+      const f = new FormData(); f.append('file', file);
+      const r = await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores', { method: 'POST', body: f });
+      const m = r.metadata || {}, body = part('fiscal', 'body'); S.busy.fiscal = 'previa';
+      body.innerHTML = `<div class="preview"><h3>Lançamentos anteriores da Domínio: prévia (ainda não salva)</h3>
+        <dl class="facts"><div><dt>Período</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Lançamentos</dt><dd>${esc(m.count)}</dd></div><div><dt>Débitos = créditos</dt><dd class="num">${esc(money(m.total_debitos))}</dd></div></dl>
+        <p class="small muted">Conferido com os totais impressos. Para cada movimento do extrato, o lançamento antigo da mesma conta do banco, com o mesmo valor e data (até 3 dias), dá a conta e o histórico. O valor, a data e a quantidade vêm sempre do extrato; cada lançamento antigo serve a um só movimento (duplicados antigos não se repetem); transferência entre contas próprias vai pela conta transitória e zera. Nada é aprovado sozinho.</p>
+        ${(m.warnings || []).map(w => `<p class="small warn">${esc(w)}</p>`).join('')}
+        <label class="check"><input type="checkbox" data-role="ok"> <span>Conferi empresa, período e totais.</span></label>
+        <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>Usar como fonte</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
+      const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]');
+      ok.onchange = () => { save.disabled = !ok.checked; };
+      body.querySelector('[data-act=cancel]').onclick = () => { S.busy.fiscal = false; renderFiscal(); };
+      save.onclick = async () => {
+        if (save.disabled) return; save.disabled = true; S.busy.fiscal = 'salvando'; busyBody('fiscal', 'Salvando…');
+        try { const f2 = new FormData(); f2.append('file', file); f2.append('salvar', '1');
+              const s2 = await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores', { method: 'POST', body: f2 });
+              S.busy.fiscal = false; toast(s2.duplicate ? 'Estes lançamentos já estavam salvos.' : 'Lançamentos anteriores salvos: as sugestões passam a usar a natureza deles.'); await reloadAll(); }
+        catch (e) { failBody('fiscal', e, renderFiscal); toast(e.message, true); }
+      };
+    } catch (e) { failBody('fiscal', e, renderFiscal); }
   }
   // v3.0.119: títulos em aberto do Omie (Contas a Pagar/Receber) — identificam quem recebeu o boleto pelo valor e vencimento
   function omieRows(list) {
@@ -1268,7 +1309,7 @@ ${DARF_ATIVO ? `
       const appr = L.filter(x => x.decision.status === 'APROVADO').length;
       const pend = L.filter(x => x.status === 'PENDENTE' && x.decision.status !== 'APROVADO').length;
       seg = [['c-strong', 'Cliente / fornecedor', cnt('CLIENTE', 'FORNECEDOR')], ['c-review', 'Transferência entre contas', cnt('TRANSFERENCIA', 'GRUPO')],
-             ['c-group', 'Regra ou memória', cnt('REGRA', 'MEMORIA')], ['c-amb', 'Sócio, folha ou IA', cnt('SOCIO', 'FOLHA', 'IA')], ['c-appr', 'Escolhida por você', L.filter(x => x.status === 'PENDENTE' && x.decision.status === 'APROVADO').length], ['c-due', 'Sem contrapartida', pend]];
+             ['c-group', 'Regra, memória ou anterior', cnt('REGRA', 'MEMORIA', 'ANTERIOR')], ['c-amb', 'Sócio, folha ou IA', cnt('SOCIO', 'FOLHA', 'IA')], ['c-appr', 'Escolhida por você', L.filter(x => x.status === 'PENDENTE' && x.decision.status === 'APROVADO').length], ['c-due', 'Sem contrapartida', pend]];
       info = `${L.length - pend} de ${L.length} movimentos com contrapartida (${pct(L.length - pend, L.length)}) · ${appr} aprovados para exportar`;
     } else {
       const covered = total - d.onlyBank.length;
@@ -1300,7 +1341,7 @@ ${DARF_ATIVO ? `
   function renderPanel() { $('panel').innerHTML = S.tab === 'lanc' ? panelLanc() : panelPending(derived()); wirePanel(); }
 
   /* ---------- Lançamentos ---------- */
-  const LAYER = { DARF: ['DARF', 'ok'], SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], LOTE: ['Desmembrado pelo financeiro', 'ok'], PENDENTE: ['Sem contrapartida', 'due'] };
+  const LAYER = { DARF: ['DARF', 'ok'], SOCIO: ['Sócio', 'warn'], FOLHA: ['Folha', 'ok'], IA: ['Sugestão da IA', 'group'], CLIENTE: ['Cliente', 'ok'], FORNECEDOR: ['Fornecedor', 'ok'], TRANSFERENCIA: ['Transferência', 'info'], GRUPO: ['Grupo', 'info'], REGRA: ['Regra', 'group'], MEMORIA: ['Memória', 'group'], LOTE: ['Desmembrado pelo financeiro', 'ok'], ANTERIOR: ['Lançamento anterior', 'ok'], PENDENTE: ['Sem contrapartida', 'due'] };
   // v3.0.72.2: só é lote se as partes do financeiro somarem exatamente o valor do banco (centavos)
   const somaCent = ps => ps.reduce((t, p) => t + Math.round(Math.abs(toNum(p.valor) || 0) * 100), 0);
   const ehLote = x => !isDone(x) && (x.lote_fin || []).length > 1 && somaCent(x.lote_fin) === Math.round(Math.abs(toNum(x.amount) || 0) * 100);
@@ -2094,6 +2135,7 @@ ${DARF_ATIVO ? `
         if (r.multi_contas) return importarLote(files);   // v3.0.20: relatório com várias contas vai sempre pelo lote
       } catch (err) { avisos.push(`${file.name}: ${err.message}`); continue; }
       if (kind === 'diario_titulos') { salvarDiario(file); continue; }   // v3.0.39: só complementa os históricos
+      if (kind === 'lanc_anteriores') { previewAnteriores(file); continue; }   // v3.0.122: natureza do período anterior
       const dest = { bank: 'bank', finance: 'finance', notas: 'fiscal' }[kind];
       if (!dest && !kind && /\.(csv|xlsx)$/i.test(file.name)) { abrir.push([null, file]); continue; }
       if (!dest) {

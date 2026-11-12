@@ -150,6 +150,17 @@ def _load_config(db, cid):
 
 # ------------------------------------------------------------------ configuração
 
+def _anteriores_cfg(cid):
+    try:
+        import lanc_anteriores_v3122 as _LA
+        with _db() as db:
+            _LA._schema(db)
+            return [{'id': i, 'arquivo': f, **json.loads(m)} for i, f, m in db.execute(
+                'SELECT id,filename,metadata_json FROM lanc_anteriores_v3122 WHERE company_id=? ORDER BY imported_at DESC', (cid,))]
+    except Exception:
+        return []
+
+
 @router.get('/company/{company_id}/motor/config')
 def config(company_id: str, req: Request):
     _local(req, False); cid = only(company_id)
@@ -170,7 +181,7 @@ def config(company_id: str, req: Request):
     pnames = {k: names.get(v, '') for k, v in params.items() if k.endswith('_account')}
     return {'company': {'id': cid, 'cnpj': cnpj, 'name': name}, 'plan_count': len(plan), 'banks': banks,
             'export': export_cfg,
-            'params': params, 'params_names': pnames, 'parties': parties, 'rules': rules, 'fiscal': fiscal,
+            'params': params, 'params_names': pnames, 'parties': parties, 'rules': rules, 'fiscal': fiscal, 'anteriores': _anteriores_cfg(cid),
             'ready': bool(plan and banks and params.get('saved'))}
 
 
@@ -664,6 +675,14 @@ def _links(r, fraw=None, lotes=True):
     return links
 
 
+def _shift(iso, dias):
+    from datetime import date, timedelta
+    try:
+        return (date.fromisoformat(iso[:10]) + timedelta(days=dias)).isoformat()
+    except Exception:
+        return iso
+
+
 def _travar_lotes(sugs):
     # v3.0.72.2: trava do lote — partes do financeiro só aparecem no movimento se somarem exatamente o valor do banco e se
     #   nenhuma linha do financeiro estiver em mais de um movimento (APLIC AUT e ENVIO TEV não dividem o mesmo BIGRAF)
@@ -855,6 +874,18 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     except Exception:
         import logging; logging.getLogger('saldovera').exception('Desmembrar lotes do financeiro')
     _travar_lotes(sugs)
+    # v3.0.122: lançamentos anteriores da Domínio (período que vai ser refeito) dão a natureza; o extrato manda no valor
+    _anteriores = 0
+    try:
+        import lanc_anteriores_v3122 as _LA
+        _lt = _LA.lotes_da_empresa(db, cid)
+        if _lt:
+            _ini = str(bmeta.get('start') or '')[:10]; _fim = str(bmeta.get('end') or '')[:10]
+            _lt = [x for x in _lt if (not _ini or x['data'] >= _shift(_ini, -5)) and (not _fim or x['data'] <= _shift(_fim, 5))]
+            _bancos = [c for (c,) in db.execute('SELECT dominio_code FROM bank_accounts WHERE company_id=?', (cid,)) if c]
+            _anteriores = _LA.aplicar(sugs, bank[0], _lt, _bancos, params.get('transit_account') or '')
+    except Exception:
+        import logging; logging.getLogger('saldovera').exception('Lançamentos anteriores')
     # v3.0.72.1: trava final — nenhuma sugestão sai com lançamento que não some exatamente o valor do banco
     for s in sugs:
         ls = s.get('lines') or []
@@ -930,7 +961,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 'so_no_banco': ajinfo.get('so_banco', 0), 'fora_do_banco': len(ajinfo.get('fora', ()))}, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
-            'diario_titulos': _diario_n, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'das_provisoes': len(_pf), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
+            'diario_titulos': _diario_n, 'anteriores': _anteriores, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'das_provisoes': len(_pf), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
             'params_ok': bool(params.get('saved')), 'params': params}, plan
 
 
