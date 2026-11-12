@@ -20,3 +20,13 @@ def test_totais_impressos_negativos_sao_lidos():
         assert rx and rx.group(1) == '-?', rot
     m = re.search(r'Saldo Atual:\s*(-?[\d.]+,\d{2})', 'Saldo Anterior: -0,01 Total Créditos: 1.181.769,74 Total Débitos: 1.181.769,81 Saldo Atual: -0,08')
     assert G.money(m.group(1)) == G.money('-0,08')
+
+
+def test_conta_sem_numero_vira_confirmacao_e_preenche_cadastro_depois_de_salvar():
+    """v3.0.111: conta cadastrada sem número + relatório com conta completa → confirmação (não recusa); o número só é
+    gravado no cadastro depois de todas as conferências, junto com o relatório."""
+    from pathlib import Path
+    f = (Path(G.__file__).parent / 'hub_v08.py').read_text(encoding='utf-8')
+    assert 'está cadastrada sem número e o relatório é da conta' in f
+    assert f.index("UPDATE bank_accounts SET account_number=?") > f.index("outra=_TIT.outra_empresa(")
+    assert "COALESCE(account_number,'')=''" in f       # nunca sobrescreve número já cadastrado

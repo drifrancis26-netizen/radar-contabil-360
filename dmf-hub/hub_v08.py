@@ -251,6 +251,7 @@ async def sources_save(company_id:str,kind:str,req:Request):
         # Gerente MAX: vincule explicitamente o relatório à conta antes de salvar.
         # O cabeçalho do PDF pode trazer apenas o prefixo, nunca suponha o dígito.
         selected_bank_id=str(form.get('bank_id') or '')
+        preencher_conta=''
         if kind=='finance' and result.get('metadata',{}).get('source')=='GERENTE_MAX':
             if not selected_bank_id or str(form.get('confirm_bank_link') or '')!='true':
                 raise HTTPException(409,'Escolha uma conta bancária e confirme o vínculo do relatório Gerente MAX após revisar o cabeçalho')
@@ -259,7 +260,6 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 make_tables(db)
                 current_bank=db.execute('SELECT name,compe,branch,account_number FROM bank_accounts WHERE company_id=? AND id=?',(id,selected_bank_id)).fetchone()
             if not current_bank:raise HTTPException(404,'Conta bancária não cadastrada nesta empresa')
-            if not current_bank[3]:raise HTTPException(409,'Cadastre o número completo da conta bancária antes de vincular este relatório')
             from bank_adapters import name_key
             meta_g=result['metadata']
             # v3.0.100: conta/banco/agência que não conferem (ou capa sem conta) viram confirmação do operador, não recusa.
@@ -271,9 +271,18 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 divergencias.append(msg)
             # zeros à esquerda não contam (Itaú imprime 0099786-9 no extrato e 99786-9 no Gerente MAX)
             reported=digits(meta_g.get('account_printed')).lstrip('0')
-            saved=digits(current_bank[3]).lstrip('0')
             # v1.9.5: conta curta com dígito impresso (Bradesco "45-0") também é identificação completa
             completo=bool(re.search(r'-\s*[\dXx]\s*$',str(meta_g.get('account_printed') or ''))) and len(reported)>=2
+            if not current_bank[3]:
+                # v3.0.111: conta cadastrada SEM número (ex.: "Banco do Brasil · sem número" da Grãos da Terra Transportes) e
+                # relatório com a conta completa impressa ("C.C. 457-X"): o operador confirma e a conta passa a ter esse número.
+                rel=str(meta_g.get('account_printed') or '').strip()
+                if not completo or meta_g.get('conta_nao_identificada'):
+                    raise HTTPException(409,'Cadastre o número completo da conta bancária antes de vincular este relatório')
+                diverge(f'A conta "{current_bank[0]}" está cadastrada sem número e o relatório é da conta {rel}. '
+                        f'Ao confirmar, o relatório é importado e {rel} passa a ser o número desta conta no cadastro.')
+                preencher_conta=rel
+            saved=digits(current_bank[3] or preencher_conta).lstrip('0')
             if meta_g.get('conta_nao_identificada'):
                 diverge(f'A capa do relatório não traz a conta bancária de forma reconhecível ("{meta_g.get("linha_conta_capa") or "sem linha da conta"}").')
             elif (len(reported)<5 and not completo) or not saved.startswith(reported) or (completo and saved!=reported):
@@ -299,6 +308,8 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 except Exception:_u={}
                 result['metadata']['divergencias_confirmadas']=divergencias
                 result['metadata']['warnings'].append('Vínculo confirmado pelo operador ('+(_u.get('email') or _u.get('nome') or 'operador')+') apesar de: '+' '.join(divergencias))
+            if preencher_conta:     # gravado no cadastro só depois de todas as conferências (abaixo, junto com o relatório)
+                result['metadata']['warnings'].append(f'Número da conta {preencher_conta} gravado no cadastro de {current_bank[0]} a partir do relatório, com confirmação do operador.')
             result['metadata']['bank_account_confirmed']=saved
             result['metadata']['warnings'].append('Vínculo bancário confirmado pelo operador a partir do prefixo impresso; conferir dígito no documento bancário original.')
         elif kind=='finance' and selected_bank_id:
@@ -374,6 +385,8 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 km['bank_ids']=[x for x in km['bank_ids'] if x]
                 km['warnings']=[w for w in km.get('warnings') or [] if not w.startswith('Relatório usado em ')]+[w for w in result['metadata']['warnings'] if w.startswith('Relatório usado em ')]
                 db.execute('UPDATE v08_sources SET metadata_json=? WHERE id=?',(json.dumps(km,ensure_ascii=False),known[0]))
+            if preencher_conta:
+                db.execute("UPDATE bank_accounts SET account_number=? WHERE company_id=? AND id=? AND COALESCE(account_number,'')=''",(preencher_conta,id,selected_bank_id))
             if known:return {'saved':True,'duplicate':True,'source_id':known[0],'metadata':result['metadata']}
             from hub_api import STORE
             import os
