@@ -119,9 +119,18 @@ class Partes:
             nome = norm(n.get('parte_nome'))
             if not nome:
                 continue
-            x = self.nomes.setdefault(nome, {'numeros': set(), 'docs': set(), 'contas': {}})
+            x = self.nomes.setdefault(nome, {'numeros': set(), 'docs': set(), 'contas': {}, 'notas': []})
             x['numeros'].add(str(n.get('numero') or '').lstrip('0'))
-            doc = digits(n.get('parte_doc'))
+            # v3.0.118: valor e data de cada nota, para o lançamento citar a nota que o pagamento/recebimento quita
+            try:
+                vb = Decimal(str(n.get('valor') or '0'))
+                vl = Decimal(str(n.get('valor_liquido') or vb))
+            except Exception:
+                vb = vl = None
+            if vb:
+                x['notas'].append({'numero': str(n.get('numero') or '').lstrip('0'), 'data': str(n.get('data') or '')[:10],
+                                   'centavos': {int(vb * 100), int(vl * 100)}, 'origem': n.get('origem') or 'Domínio'})
+            doc = digits(n.get('parte_doc') or n.get('parte_documento'))
             if len(doc) in (11, 14):
                 x['docs'].add(doc)
                 self.por_doc.setdefault(doc, nome)
@@ -133,6 +142,19 @@ class Partes:
         for nome in self.nomes:
             for t in _tokens(nome)[:1] or [nome.split()[0]]:
                 self._por_token.setdefault(t, []).append(nome)
+
+    def nota_do_valor(self, nome, centavos, data):
+        """v3.0.118: a nota deste participante cujo valor (bruto ou líquido de retenções) é o do movimento.
+        Só devolve quando é UMA nota (mesmo nº vindo da Domínio e do SPED conta uma vez) emitida até a data do movimento;
+        sendo várias, a mais recente antes do movimento — e diz quantas havia. Ponto de conferência, não baixa."""
+        cands = {}
+        for nt in (self.nomes.get(nome) or {}).get('notas') or []:
+            if abs(centavos) in nt['centavos'] and (not data or not nt['data'] or nt['data'] <= data):
+                cands.setdefault(nt['numero'], nt)
+        if not cands:
+            return None, 0
+        melhor = max(cands.values(), key=lambda nt: nt['data'])
+        return melhor, len(cands)
 
     def conta(self, nome):
         """Conta do participante nas Provisões, se for uma só (crédito da regra do fornecedor)."""
@@ -299,10 +321,24 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                 exc = _conta_parte(partes_cadastradas, papel, nome_nota) or _conta_parte(partes_cadastradas, papel, nome_mov)
                 docs = {digits(f.get('documento')).lstrip('0') for f in fins if digits(f.get('documento'))}
                 bate_nota = bool(docs & idx.nomes[nome_nota]['numeros'])
-                conf = 'ALTA' if bate_nota else 'MEDIA'
                 origem = 'notas de saída' if papel == 'cliente' else 'notas de entrada'
                 motivo = (f'{nome_nota.title()} consta nas {origem} (Domínio ou Provisões)' + (' pelo CNPJ/CPF do extrato' if por_doc else '')
                           + (' e o nº da nota bate.' if bate_nota else '.'))
+                # v3.0.118: a nota que este movimento quita/recebe vai no lançamento (histórico) e no motivo
+                nf_num = sorted(docs & idx.nomes[nome_nota]['numeros'])[0] if bate_nota else ''
+                if not bate_nota:
+                    nt, qtd = idx.nota_do_valor(nome_nota, c, data)
+                    if nt:
+                        nf_num = nt['numero']
+                        dt = nt['data']
+                        motivo += (f' Valor igual ao da NF {nf_num}' + (f' de {dt[8:10]}/{dt[5:7]}/{dt[:4]}' if len(dt) == 10 else '')
+                                   + f' ({nt["origem"]})' + (f'; há {qtd} notas com esse valor, citada a mais recente — confira.' if qtd > 1 else '.'))
+                        bate_nota = qtd == 1
+                if nf_num:
+                    sug['nota_ref'] = nf_num
+                    if not re.search(rf'\bNF\.? ?(N[º°O]?\.? ?)?0*{re.escape(nf_num)}\b', sug['history']):
+                        sug['history'] = (sug['history'] + f' - NF {nf_num}')[:250]
+                conf = 'ALTA' if bate_nota else 'MEDIA'
                 conta_prov = idx.conta(nome_nota)
                 if exc:
                     conta = exc.get('account_in') if c > 0 else exc.get('account_out')

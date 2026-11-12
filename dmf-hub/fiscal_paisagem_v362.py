@@ -8,7 +8,7 @@ from decimal import Decimal
 
 D = Decimal
 DATA = re.compile(r'\d{2}/\d{2}/\d{4}$')
-DIN = re.compile(r'\d{1,3}(?:\.\d{3})*,\d{2}$')
+DIN = re.compile(r'\d{1,3}(?:[. ]\d{3})*,\d{2}$')   # v3.0.118: milhar com ponto ou espaço ('3 906,52')
 CFOP = re.compile(r'\d-\d{3}$')
 RETENCOES = {'IRRF', 'INSS', 'INSS-RET', 'PIS-RET', 'COFINS-RET', 'CSLL-RET', 'CSRF', 'ISS-RET', 'ISSRF'}
 
@@ -18,7 +18,7 @@ def _iso(d):
 
 
 def _dec(t):
-    return D(t.replace('.', '').replace(',', '.'))
+    return D(t.replace('.', '').replace(' ', '').replace(',', '.'))
 
 
 def _cab(blocos):
@@ -102,15 +102,15 @@ def parse(paginas, tipo, cnpj, per, nome):
                         aguardando = 'geral_impostos'
                 continue
             if len(datas) >= 1 and any(re.fullmatch(r'\d+', b['text']) and b['x1'] <= x('Data Emissão') + 1 for b in L):
-                cod = next(b['text'] for b in L if re.fullmatch(r'\d+', b['text']) and b['x1'] <= x('Data Emissão') + 1 and b['x0'] > 18)
+                cod = next(b['text'] for b in L if re.fullmatch(r'\d+', b['text']) and b['x1'] <= x('Data Emissão') + 1 and b['x1'] > 6)   # v3.0.118: código de 1 dígito; o '1' da margem fica em x≈0
                 pega = lambda a, z, pat=None: next((b['text'] for b in L if a <= b['x0'] < z and (not pat or re.fullmatch(pat, b['text']))), '')
                 emis = next((b['text'] for b in datas if b['x0'] < x('Data Entrada') - 2), '')
                 ent = next((b['text'] for b in datas if b['x0'] >= x('Data Entrada') - 2), '')
                 numero = pega(x('Data Entrada') + 30, x('Série'), r'\d+')
                 serie = pega(x('Série'), x('Espécie'))
-                esp = pega(x('Espécie'), col['Código']['x0'] if 'Código' in col else x('Espécie') + 25, r'\d+')
+                esp = pega(x('Espécie'), x('Espécie') + 25, r'\d+')
                 forn = [b for b in L if x('Espécie') + 20 <= b['x0'] < x('Fornecedor') and re.fullmatch(r'\d+', b['text'])]
-                nome_p = pega(x('Fornecedor'), x('CNPJ/CPF/CEI/CAEPF') - 2)
+                nome_p = pega(x('Fornecedor') - 6, x('CNPJ/CPF/CEI/CAEPF') - 2, r'.*[A-Za-zÀ-ú].*')   # v3.0.118: nome começa antes do título
                 doc = pega(x('CNPJ/CPF/CEI/CAEPF') - 2, x('Insc. Est.') if 'Insc. Est.' in col else x('CFOP'))
                 cfop = pega(x('CFOP') - 2, x('AC.'), CFOP.pattern[:-1])
                 ac = pega(x('AC.') - 3, x('UF'), r'\d{3,5}')

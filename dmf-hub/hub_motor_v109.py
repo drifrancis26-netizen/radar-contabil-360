@@ -143,7 +143,8 @@ def _load_config(db, cid):
         m = json.loads(r[3])
         fiscal.append({'id': r[0], 'tipo': r[1], 'filename': r[2], 'imported_at': r[4], 'start': m.get('start'),
                        'end': m.get('end'), 'count': m.get('count'), 'total_geral': m.get('total_geral'),
-                       'parties': m.get('parties'), 'relatorio': m.get('relatorio', 'mercadorias')})   # v3.0.1: serviços
+                       'parties': m.get('parties'), 'relatorio': m.get('relatorio', 'mercadorias'),   # v3.0.1: serviços
+                       'cnpj': m.get('cnpj', '')})   # v3.0.118: estabelecimento (matriz/filial) do relatório
     return params, parties, rules, fiscal
 
 
@@ -478,7 +479,7 @@ async def fiscal_save(company_id: str, req: Request):
         digest = hashlib.sha256(raw).hexdigest()
         if confirmed != digest:
             raise HTTPException(409, 'Leia e confira a prévia do relatório antes de salvar')
-        keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'valor', 'valor_liquido', 'cfop', 'zerada')
+        keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'parte_documento', 'valor', 'valor_liquido', 'cfop', 'zerada')
         notes = [{k: n.get(k) for k in keep} for n in parsed['notas']]
         with _db() as db:
             _schema(db)
@@ -492,6 +493,113 @@ async def fiscal_save(company_id: str, req: Request):
         return {'saved': True, 'duplicate': False, 'id': fid, 'tipo': parsed['tipo'], 'count': len(notes)}
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(_corpo)
+
+
+def _pdfs_do_lote(raw, filename):
+    """v3.0.118: um .zip com vários Acompanhamentos (matriz e filiais) ou um PDF só."""
+    import io, zipfile
+    if raw[:4] == b'PK\x03\x04':
+        out = []
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            for i in z.infolist():
+                nome = i.filename.replace('\\', '/')
+                if i.is_dir() or '__MACOSX' in nome or not nome.lower().endswith('.pdf'):
+                    continue
+                if i.file_size > FISCAL_MAX_BYTES:
+                    raise HTTPException(413, f'"{nome}" excede 150 MB')
+                legivel = re.sub(r'#U([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), nome.rsplit('/', 1)[-1])
+                out.append((legivel, z.read(i)))
+        if not out:
+            raise HTTPException(422, 'O .zip não tem nenhum PDF')
+        if len(out) > 40:
+            raise HTTPException(422, 'Mande no máximo 40 relatórios por vez')
+        return out
+    if raw[:5] == b'%PDF-':
+        return [(filename or 'relatorio.pdf', raw)]
+    raise HTTPException(422, 'Envie o .zip com os relatórios de Acompanhamento de Entradas/Saídas da Domínio (ou um PDF)')
+
+
+def _lote_ler(cid, raw, filename):
+    from fiscal_dominio import parse_fiscal_dominio
+    with _db() as db:
+        _schema(db)
+        cnpj, nome_emp = company_record(db, cid)
+        cadastradas = {re.sub(r'\D', '', c or ''): (o, n) for o, c, n in db.execute('SELECT company_id,cnpj,name FROM companies')}
+    itens = []
+    for nome, pdf in _pdfs_do_lote(raw, filename):
+        it = {'arquivo': nome, 'sha256': hashlib.sha256(pdf).hexdigest()}
+        try:
+            parsed = parse_fiscal_dominio(pdf)
+        except ValueError as e:
+            it.update(ok=False, erro=str(e)); itens.append(it); continue
+        except Exception as e:
+            it.update(ok=False, erro=f'Não consegui ler ({type(e).__name__})'); itens.append(it); continue
+        m = parsed['metadata']; doc = re.sub(r'\D', '', m.get('cnpj', ''))
+        if doc[:8] != cnpj[:8]:
+            it.update(ok=False, erro=f'O relatório é do CNPJ {m.get("cnpj")}, de outra empresa (raiz diferente)'); itens.append(it); continue
+        dest = cadastradas.get(doc)
+        destino, destino_nome = (dest if dest else (cid, nome_emp))
+        estab = 'Matriz' if doc[8:12] == '0001' else f'Filial {doc[8:12]}'
+        it.update(ok=True, tipo=parsed['tipo'], relatorio=m.get('relatorio') or 'mercadorias', cnpj=m.get('cnpj'), estabelecimento=estab,
+                  start=m.get('start'), end=m.get('end'), count=m.get('count'), total_geral=m.get('total_geral'),
+                  parties=len({n['parte_nome'] for n in parsed['notas']}), blocos=m.get('blocos_conferidos'),
+                  destino=destino, destino_nome=destino_nome,
+                  destino_obs=('' if dest else ('' if doc == cnpj else 'filial não cadastrada no Saldovera: as notas ficam nesta empresa, marcadas com o CNPJ da filial')))
+        it['_parsed'] = parsed
+        itens.append(it)
+    return itens
+
+
+async def _lote_form(req):
+    form = await req.form(max_files=1, max_fields=4)
+    try:
+        f = form.get('file')
+        if not f:
+            raise HTTPException(422, 'Selecione o .zip com os relatórios')
+        raw = await f.read(FISCAL_MAX_BYTES + 1)
+        if len(raw) > FISCAL_MAX_BYTES:
+            raise HTTPException(413, 'Arquivo excede 150 MB')
+        return raw, f.filename or '', str(form.get('confirmed_hash') or '')
+    finally:
+        await form.close()
+
+
+@router.post('/company/{company_id}/motor/fiscal/lote/inspect')
+async def fiscal_lote_inspect(company_id: str, req: Request):
+    """v3.0.118: prévia de um .zip de Acompanhamentos (matriz e filiais). Nada é gravado."""
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    raw, filename, _ = await _lote_form(req)
+    from starlette.concurrency import run_in_threadpool
+    itens = await run_in_threadpool(_lote_ler, cid, raw, filename)
+    return {'preview': True, 'sha256': hashlib.sha256(raw).hexdigest(),
+            'itens': [{k: v for k, v in i.items() if not k.startswith('_')} for i in itens]}
+
+
+@router.post('/company/{company_id}/motor/fiscal/lote/save')
+async def fiscal_lote_save(company_id: str, req: Request):
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    raw, filename, confirmed = await _lote_form(req)
+    if confirmed != hashlib.sha256(raw).hexdigest():
+        raise HTTPException(409, 'Leia e confira a prévia do .zip antes de salvar')
+    from starlette.concurrency import run_in_threadpool
+    itens = await run_in_threadpool(_lote_ler, cid, raw, filename)
+    keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'parte_documento', 'valor', 'valor_liquido', 'cfop', 'zerada')
+    out = []
+    with _db() as db:
+        _schema(db)
+        for it in itens:
+            if not it.get('ok'):
+                out.append({'arquivo': it['arquivo'], 'salvo': False, 'erro': it.get('erro')}); continue
+            parsed, dest = it['_parsed'], it['destino']
+            meta = dict(parsed['metadata'], parties=it['parties'], lote=filename[:120])
+            old = db.execute('SELECT id FROM motor_fiscal_v109 WHERE company_id=? AND tipo=? AND sha256=?', (dest, parsed['tipo'], it['sha256'])).fetchone()
+            if old:
+                out.append({'arquivo': it['arquivo'], 'salvo': True, 'duplicado': True, 'destino_nome': it['destino_nome']}); continue
+            db.execute('INSERT INTO motor_fiscal_v109 VALUES (?,?,?,?,?,?,?,?)',
+                       (secrets.token_urlsafe(12), dest, parsed['tipo'], it['sha256'], it['arquivo'][:170], json.dumps(meta, ensure_ascii=False),
+                        json.dumps([{k: n.get(k) for k in keep} for n in parsed['notas']], ensure_ascii=False, default=str), _now()))
+            out.append({'arquivo': it['arquivo'], 'salvo': True, 'duplicado': False, 'destino_nome': it['destino_nome'], 'count': it['count']})
+    return {'saved': True, 'itens': out}
 
 
 @router.delete('/company/{company_id}/motor/fiscal/{report_id}')
@@ -663,8 +771,18 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         braw, ajinfo = movimentos_do_virtual(db, cid, bmeta, braw, fraw)
     params, parties, rules, _ = _load_config(db, cid)
     clientes, fornecedores = [], []
-    for tipo, blob in db.execute('SELECT tipo,notes_json FROM motor_fiscal_v109 WHERE company_id=?', (cid,)):
-        (clientes if tipo == 'saidas' else fornecedores).extend(json.loads(blob))
+    # v3.0.118: notas da Domínio da própria empresa e dos outros estabelecimentos com a mesma raiz de CNPJ (a matriz paga
+    #   notas da filial e vice-versa); só identificam o participante e a nota — não lançam nada
+    _raiz = re.sub(r'\D', '', cnpj or '')[:8]
+    _ests = [cid] + ([o for (o, oc) in db.execute('SELECT company_id,cnpj FROM companies WHERE company_id<>?', (cid,))
+                      if re.sub(r'\D', '', oc or '')[:8] == _raiz] if len(_raiz) == 8 else [])
+    for _e in _ests:
+        for tipo, blob, fmeta in db.execute('SELECT tipo,notes_json,metadata_json FROM motor_fiscal_v109 WHERE company_id=?', (_e,)):
+            _est = (json.loads(fmeta or '{}').get('cnpj') or '')
+            _ns = json.loads(blob)
+            for _n in _ns:
+                _n.setdefault('origem', 'Domínio' + (f' {_est}' if _est and re.sub(r'\D', '', _est) != re.sub(r'\D', '', cnpj or '') else ''))
+            (clientes if tipo == 'saidas' else fornecedores).extend(_ns)
     # v3.0.36: SPED importado nas Provisões também identifica clientes e fornecedores (dispensa o relatório de notas)
     try:
         from sped_provisao_v327 import partes_do_sped

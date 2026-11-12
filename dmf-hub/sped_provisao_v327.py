@@ -856,6 +856,7 @@ def partes_do_sped(db, cid, inicio='', fim=''):
             if not nome or nome == 'CONSUMIDOR FINAL' or (proprio and re.sub(r'\D', '', n.get('cnpj') or '') == proprio):
                 continue
             nota = {'data': n.get('data'), 'numero': n.get('numero'), 'serie': n.get('serie'), 'parte_nome': nome,
+                    'parte_doc': re.sub(r'\D', '', n.get('cnpj') or ''),
                     'parte_codigo': n.get('cod_part'), 'valor': str(n.get('valor') or ''), 'valor_liquido': None,
                     'cfop': ','.join(str(c.get('cfop', '')) for c in (n.get('cfops') or []))[:40], 'zerada': False, 'origem': 'SPED'}
             (cli if n.get('op') == 'S' else forn).append(nota)

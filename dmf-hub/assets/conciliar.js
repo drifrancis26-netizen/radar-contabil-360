@@ -729,7 +729,7 @@ ${DARF_ATIVO ? `
           if (r.kind === 'diario_titulos') return salvarDiario(f);
         } catch (_) { /* sem identificação: segue a leitura normal do quadro */ }
       }
-      return (kind === 'fiscal' ? previewFiscal : preview)(kind, f);
+      return (kind === 'fiscal' ? (/\.zip$/i.test(f.name) ? previewFiscalLote : previewFiscal) : preview)(kind, f);
     };
     if (saved) saved.addEventListener('change', e => { S.sel[kind] = e.target.value; renderSummary(kind); if (kind === 'bank') pairFinance(); else pairBank(); autoRun(); });
     const del = part(kind, 'del'); if (del) del.addEventListener('click', () => excluirArquivo(kind));
@@ -922,9 +922,49 @@ ${DARF_ATIVO ? `
       : `<span class="muted">não importado: ${papel} não serão reconhecidos</span>`}</span></div>`; };
     const tem = rel => list.some(x => x.relatorio === rel);
     const so = t => tem(t === 'saidas' ? 'servicos_prestados' : 'servicos_tomados') && !ultimo(t, 'mercadorias');
+    // v3.0.118: relatórios de mais de um estabelecimento (zip da matriz e das filiais): uma linha por CNPJ e tipo
+    const ests = [...new Set(list.map(x => x.cnpj || ''))].filter(Boolean);
+    if (ests.length > 1) {
+      const est = c => { const d = String(c).replace(/\D/g, ''); return d.slice(8, 12) === '0001' ? 'Matriz' : 'Filial ' + d.slice(8, 12); };
+      body.innerHTML = ests.sort().map(c => ['saidas', 'entradas'].map(t => { const x = list.find(y => y.cnpj === c && y.tipo === t); return x
+        ? `<div class="fiscal-row"><span class="tag ok">${est(c)} · ${t === 'saidas' ? 'Saídas' : 'Entradas'}</span><span>${esc(dateFull(x.start))} a ${esc(dateFull(x.end))} · ${esc(x.count)} notas · ${esc(x.parties)} ${t === 'saidas' ? 'clientes' : 'fornecedores'}</span></div>` : ''; }).join('')).join('');
+      return;
+    }
     body.innerHTML = (so('saidas') ? '' : row('saidas', 'Saídas', 'clientes')) + (so('entradas') ? '' : row('entradas', 'Entradas', 'fornecedores'))
       + (tem('servicos_prestados') ? row('saidas', 'Serviços prestados', 'clientes', 'servicos_prestados') : '')
       + (tem('servicos_tomados') ? row('entradas', 'Serviços tomados', 'fornecedores', 'servicos_tomados') : '');
+  }
+  // v3.0.118: .zip com os Acompanhamentos da matriz e das filiais — prévia de cada relatório, depois salva tudo de uma vez
+  async function previewFiscalLote(kind, file) {
+    if (ocupado('fiscal')) return; S.busy.fiscal = 'lendo';
+    busyBody('fiscal', `Lendo os relatórios de "${file.name}" e conferindo cada um com os totais impressos… Relatórios grandes podem levar alguns minutos.`);
+    try {
+      const f = new FormData(); f.append('file', file);
+      const r = await api(M() + '/fiscal/lote/inspect', { method: 'POST', body: f });
+      const ok = r.itens.filter(i => i.ok), ruins = r.itens.filter(i => !i.ok);
+      const body = part('fiscal', 'body'); S.busy.fiscal = 'previa';
+      body.innerHTML = `<div class="preview"><h3>${esc(r.itens.length)} ${plw(r.itens.length, 'relatório', 'relatórios')} no .zip: prévia (ainda não salva)</h3>
+        <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Relatório</th><th>Estabelecimento</th><th>Tipo</th><th>Período</th><th class="num">Notas</th><th class="num">Total</th><th>Vai para</th></tr></thead><tbody>
+        ${r.itens.map(i => i.ok ? `<tr><td>${esc(i.arquivo)}</td><td>${esc(i.estabelecimento)}<br><span class="muted">${esc(i.cnpj)}</span></td><td>${i.tipo === 'saidas' ? 'Saídas' : 'Entradas'}</td>
+          <td>${esc(dateFull(i.start))} a ${esc(dateFull(i.end))}</td><td class="num">${esc(i.count)}</td><td class="num">${esc(money(i.total_geral))}</td>
+          <td>${esc(i.destino_nome)}${i.destino_obs ? `<br><span class="muted">${esc(i.destino_obs)}</span>` : ''}</td></tr>`
+          : `<tr><td>${esc(i.arquivo)}</td><td colspan="6" class="bad">Não importado: ${esc(i.erro)}</td></tr>`).join('')}
+        </tbody></table></div>
+        <p class="small muted">Cada relatório fecha com o Total Geral e os subtotais impressos. As notas identificam fornecedores e clientes na conciliação e o lançamento cita a nota (NF nº) quando o valor bate. Nada é lançado nem baixado.</p>
+        <label class="check"><input type="checkbox" data-role="ok"> <span>Conferi os estabelecimentos, períodos e totais.</span></label>
+        <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>Salvar ${esc(ok.length)} ${plw(ok.length, 'relatório', 'relatórios')}</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
+      const chk = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]');
+      chk.onchange = () => { save.disabled = !chk.checked || !ok.length; };
+      body.querySelector('[data-act=cancel]').onclick = () => { S.busy.fiscal = false; renderFiscal(); };
+      save.onclick = async () => {
+        if (save.disabled) return; save.disabled = true; S.busy.fiscal = 'salvando'; busyBody('fiscal', 'Salvando notas…');
+        try { const f2 = new FormData(); f2.append('file', file); f2.append('confirmed_hash', r.sha256);
+              const s = await api(M() + '/fiscal/lote/save', { method: 'POST', body: f2 });
+              const novos = s.itens.filter(i => i.salvo && !i.duplicado).length, dup = s.itens.filter(i => i.duplicado).length;
+              S.busy.fiscal = false; toast(`${novos} ${plw(novos, 'relatório salvo', 'relatórios salvos')}` + (dup ? `, ${dup} ${plw(dup, 'já estava salvo', 'já estavam salvos')}` : '') + (ruins.length ? `; ${ruins.length} ${plw(ruins.length, 'não lido', 'não lidos')}` : '') + '.'); await reloadAll(); }
+        catch (e) { failBody('fiscal', e, renderFiscal); toast(e.message, true); }
+      };
+    } catch (e) { failBody('fiscal', e, renderFiscal); }
   }
   async function previewFiscal(kind, file) {
     if (ocupado('fiscal')) return; S.busy.fiscal = 'lendo';
