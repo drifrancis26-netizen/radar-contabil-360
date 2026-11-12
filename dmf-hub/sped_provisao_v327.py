@@ -63,7 +63,15 @@ E110_CAMPOS = ('tot_debitos', 'aj_debitos', 'tot_aj_debitos', 'estornos_cred', '
                'estornos_deb', 'sld_credor_ant', 'sld_apurado', 'tot_ded', 'icms_recolher', 'sld_credor_transportar', 'deb_esp')
 
 
-def ler(raw: bytes) -> dict:
+class SpedDivergente(ValueError):
+    """v3.0.117: notas cujos CFOPs (C190) não somam o documento. Não trava: o usuário vê e decide se importa."""
+    def __init__(self, itens):
+        self.itens = itens
+        super().__init__('SPED com notas cujos CFOPs não somam o valor do documento: ' + ' | '.join(itens[:4])
+                         + (f' | e mais {len(itens) - 4}' if len(itens) > 4 else ''))
+
+
+def ler(raw: bytes, aceitar: bool = False) -> dict:
     try:
         texto = raw.decode('utf-8')
     except UnicodeDecodeError:
@@ -103,7 +111,7 @@ def ler(raw: bytes) -> dict:
     for _, r in regs:
         if r[0] == '0150':
             part[r[1]] = {'nome': r[2], 'cnpj': r[4] if len(r) > 4 else '', 'cpf': r[5] if len(r) > 5 else ''}
-    notas, fora, div = [], [], []
+    notas, fora, div, div_valor = [], [], [], []
     e110, e111, e116 = None, [], []
     atual = None
 
@@ -122,7 +130,14 @@ def ler(raw: bytes) -> dict:
                        f'e o documento {_br(atual["valor"])}; a diferença é exatamente o IPI ({_br(ipi_c)}), contado duas vezes no C190. '
                        'Usado o valor do documento.')
             soma = atual['valor']
-        if not atual['cfops'] or soma != atual['valor']:
+        if atual['cfops'] and soma != atual['valor']:
+            # v3.0.117: escrituração incompleta no próprio SPED — atenção, não bloqueio (o usuário aceita ou revisa)
+            dif = atual['valor'] - soma
+            atual['diverge'] = {'documento': _br(atual['valor']), 'cfops': _br(soma), 'diferenca': _br(dif)}
+            div_valor.append(f'{"Saída" if atual["op"] == "S" else "Entrada"} nº {atual["numero"]} '
+                             f'{(part.get(atual["cod_part"]) or {}).get("nome", "")[:40]} (linha {atual["linha"]}): '
+                             f'documento {_br(atual["valor"])}, CFOPs/itens escriturados {_br(soma)}, diferença {_br(dif)}')
+        elif not atual['cfops']:
             div.append(f'{atual["registro"]} nº {atual["numero"]} (linha {atual["linha"]}): CFOPs somam {_br(soma)}, '
                        f'documento {_br(atual["valor"])}')
         notas.append(atual)
@@ -168,6 +183,11 @@ def ler(raw: bytes) -> dict:
     fecha()
     if div:
         raise ValueError('SPED não conferiu; nada foi importado. ' + ' | '.join(div[:4]) + (f' | e mais {len(div) - 4}' if len(div) > 4 else ''))
+    if div_valor and not aceitar:
+        raise SpedDivergente(div_valor)
+    for x in div_valor:
+        avs.append('Atenção — nota escriturada incompleta no SPED: ' + x + '. Os lançamentos usam os valores dos CFOPs '
+                   '(C190); confira a nota e, se preciso, use "Ajustar" no documento.')
     lido = {'cnpj': r0[6], 'nome': r0[5], 'uf': r0[8], 'inicio': _iso(r0[3]), 'fim': _iso(r0[4]), 'notas': notas, 'fora': fora,
             'e110': e110, 'e111': e111, 'e116': e116, 'avisos': avs, 'linhas': len(regs), 'hash': hashlib.sha256(raw).hexdigest()}
     return lido
@@ -469,7 +489,7 @@ def documentos_do_cfop(lido, cfop, excecoes):
         ex = excecoes.get((nota_id(n), cfop))
         out.append({'id': nota_id(n), 'data': n['data'], 'emissao': n['emissao'], 'modelo': MODELO.get(n['modelo'], n['modelo']),
                     'numero': n['numero'], 'serie': n['serie'], 'participante': n['participante'], 'cnpj': n['cnpj'],
-                    'valor': _br(c['valor']), 'icms': _br(c['icms']), 'ipi': _br(c['ipi']), 'excecao': ex, 'linha': n['linha']})
+                    'valor': _br(c['valor']), 'icms': _br(c['icms']), 'ipi': _br(c['ipi']), 'excecao': ex, 'linha': n['linha'], 'diverge': n.get('diverge')})
     return out
 
 
@@ -569,7 +589,7 @@ def _carregar(cid, sha):
         raise HTTPException(404, 'SPED não encontrado nesta empresa')
     k = (cid, sha)
     if k not in _CACHE:
-        _CACHE[k] = ler(f.read_bytes())
+        _CACHE[k] = ler(f.read_bytes(), aceitar=True)   # só fica gravado o SPED que o usuário aceitou
         while len(_CACHE) > 3:
             _CACHE.popitem(last=False)
     return _CACHE[k]
@@ -587,14 +607,18 @@ def _conta(v):
 
 
 @router.post('/company/{company_id}/sped-provisao/ler')
-async def rota_ler(company_id: str, req: Request, file: UploadFile):
+async def rota_ler(company_id: str, req: Request, file: UploadFile, aceitar: str = ''):
     cid, _db, company_record = _contexto(req, company_id, True)
     raw = await file.read()
     if len(raw) > 80 * 1024 * 1024:
         raise HTTPException(413, 'SPED acima de 80 MB')
     from starlette.concurrency import run_in_threadpool
     try:
-        lido = await run_in_threadpool(ler, raw)
+        lido = await run_in_threadpool(ler, raw, aceitar in ('1', 'true', 'sim'))
+    except SpedDivergente as e:
+        raise HTTPException(409, {'confirmar': True, 'itens': e.itens,
+                                  'mensagem': f'{len(e.itens)} nota(s) do SPED têm CFOPs/itens que não somam o valor do documento '
+                                              '(escrituração incompleta no próprio arquivo).'})
     except ValueError as e:
         raise HTTPException(422, str(e))
     with _db() as db:

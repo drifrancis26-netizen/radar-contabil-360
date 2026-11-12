@@ -56,7 +56,7 @@ def test_le_entradas_saidas_e_apuracao():
     assert l['e110']['icms_recolher'] == S.Decimal('9.00') and len(l['e111']) == 2
 
 
-@pytest.mark.parametrize('kw,msg', [({'valor_nf': '310,00'}, 'CFOPs somam'), ({'estraga_9900': True}, '9900')])
+@pytest.mark.parametrize('kw,msg', [({'valor_nf': '310,00'}, 'CFOPs não somam'), ({'estraga_9900': True}, '9900')])
 def test_arquivo_que_nao_confere_bloqueia(kw, msg):
     with pytest.raises(ValueError, match=msg):
         S.ler(sped(**kw))
@@ -68,7 +68,7 @@ def test_ipi_contado_duas_vezes_no_c190_e_aceito_com_aviso():
     assert n['cfops'][0]['valor'] == S.Decimal('80.00') and 'IPI' in l['avisos'][0]
     p = S.provisoes(l, REGRAS, CFG, PLANO)
     assert p['totais']['saidas']['notas'] == S.Decimal('80.00') and any('IPI' in a for a in p['avisos'])
-    with pytest.raises(ValueError, match='CFOPs somam'):      # diferença que não é o IPI continua bloqueando
+    with pytest.raises(S.SpedDivergente, match='CFOPs não somam'):   # diferença que não é o IPI pede confirmação (v3.0.117)
         S.ler(sped(ipi_duplo=True, valor_nf='301,00'))
 
 

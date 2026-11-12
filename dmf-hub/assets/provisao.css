@@ -218,3 +218,6 @@ body.modo-mv #selArq,body.modo-mv .topline .top-actions,body.modo-mv #vazio,body
 .pv-res .bn-l2{grid-column:1/-1;font-size:12px;color:var(--muted)}
 .tbl tr.achado td{background:var(--accent-soft,#FDF3E1)!important;transition:background .4s}
 body.modo-mv .pv-busca{display:none!important}
+
+/* v3.0.117: nota escriturada incompleta no SPED */
+.tbl .s.dv{color:var(--warn,#b45309);font-weight:600}

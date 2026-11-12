@@ -24,8 +24,12 @@
       }
     }
     const b = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'A sessão expirou e não foi possível renová-la. Aperte F5 para recarregar a página (o que já foi salvo continua salvo).'
-                                : (typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir a operação'));
+    if (!r.ok) {
+      const e = new Error(r.status === 401 || r.status === 403 ? 'A sessão expirou e não foi possível renová-la. Aperte F5 para recarregar a página (o que já foi salvo continua salvo).'
+                                : (typeof b.detail === 'string' ? b.detail : (b.detail && b.detail.mensagem) || 'Não foi possível concluir a operação'));
+      if (b.detail && typeof b.detail === 'object') e.detalhe = b.detail;
+      throw e;
+    }
     return b;
   }
   const A = () => '/api/v22/company/' + enc(S.cid) + '/sped-provisao';
@@ -243,7 +247,7 @@
         const ex = x.excecao;
         const exTxt = ex ? (ex.acao === 'ignorar' ? 'Não lançar' : `D ${esc(ex.debito || 'regra')} · C ${esc(ex.credito || 'regra')}`) : '';
         const row = `<tr class="${ex ? 'exc' : ''}" data-linha="${x.linha}"><td>${brData(x.data)}</td><td>${esc(x.modelo)} ${esc(x.numero)}${x.serie && x.serie !== '0' ? '<span class="s">série ' + esc(x.serie) + '</span>' : ''}</td>
-          <td>${esc(x.participante)}<span class="s">${esc(cnpjFmt(x.cnpj))}</span></td><td class="n">${esc(x.valor)}</td><td class="n">${x.icms !== '0,00' ? esc(x.icms) : ''}</td>
+          <td>${esc(x.participante)}<span class="s">${esc(cnpjFmt(x.cnpj))}</span></td><td class="n">${esc(x.valor)}${x.diverge ? `<span class="s dv" title="O SPED traz documento de ${esc(x.diverge.documento)}, mas os CFOPs/itens somam ${esc(x.diverge.cfops)}">⚠ doc. ${esc(x.diverge.documento)}</span>` : ''}</td><td class="n">${x.icms !== '0,00' ? esc(x.icms) : ''}</td>
           <td>${exTxt ? `<span class="chip ex">${exTxt}</span> ` : ''}<button type="button" class="lnk" data-i="${i}">${ex ? 'Alterar' : 'Ajustar'}</button></td></tr>`;
         if (S.edit !== x.id) return row;
         return row + `<tr class="edit"><td colspan="6"><div class="form">
@@ -307,7 +311,16 @@
     const fd = new FormData(); fd.append('file', f);
     try {
       toast('Lendo e conferindo o SPED…');
-      const r = await api(A() + '/ler', { method: 'POST', body: fd });
+      let r;
+      try { r = await api(A() + '/ler', { method: 'POST', body: fd }); }
+      catch (e) {
+        // v3.0.117: notas escrituradas incompletas no SPED não travam: o usuário vê e decide
+        const d = e.detalhe;
+        if (!d || !d.confirmar) throw e;
+        const lista = d.itens.slice(0, 8).map(x => '• ' + x).join('\n') + (d.itens.length > 8 ? `\n… e mais ${d.itens.length - 8}` : '');
+        if (!confirm(`Atenção: ${d.mensagem}\n\n${lista}\n\nImportar assim mesmo? As notas ficam marcadas para revisão e os lançamentos usam os valores dos CFOPs.`)) { toast('Importação cancelada: nada foi gravado.'); return; }
+        r = await api(A() + '/ler?aceitar=1', { method: 'POST', body: fd });
+      }
       await carregarBase(); S.sel = ''; await abrir(r.hash); toast(`SPED conferido: ${r.entradas.docs} entradas e ${r.saidas.docs} saídas.`);
     } catch (e) { toast(e.message, true); }
   });
