@@ -28,7 +28,9 @@ def conta_da_capa(linha_conta:str, first:str)->dict:
     """Banco, agência, conta e UF da linha da conta na capa (separado em v3.0.91 para testar cada formato)."""
     branch_printed='';bank_printed=''
     pipe=re.search(r'([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\|\s*(\d{3,5})\s*\|\s*([\d.]+-?[\dXx]?)',linha_conta)
-    account_match=re.search(r'C\.C\s*([\d.-]+)',first,re.I)
+    account_match=re.search(r'C\.C\.?\s*(\d[\d.-]*)',first,re.I)
+    # v3.0.109: "BANCO DO BRASIL C.C. 457-X" (banco + "C.C." + conta-dígito, sem agência — GRÃOS DA TERRA TRANSPORTES)
+    cc_banco=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+C\.?\s?C\.?\s*([\d.]+-[\dXx])(?:\s+([A-Z]{2}))?\s*$',linha_conta.strip(),re.I)
     # v1.9.5: "BRADESCO 7914 38-8 GO", "ITAU 8885 99587-1 ES", "BANCO BTG 50/02094657-0" (banco agência conta [UF])
     solta=re.match(r'^([A-ZÀ-Ú][A-ZÀ-Ú .]*?)\s+(\d{2,5})\s*[\s/]\s*([\d.]+-[\dXx])(?:\s+([A-Z]{2}))?\s*$',linha_conta.strip())
     # v3.0.100: "ITAU 63231-8 SC TRANSPORTE" / "ITAU 99795-0 SC HOLDING" (banco conta-dígito + apelido da conta)
@@ -41,7 +43,11 @@ def conta_da_capa(linha_conta:str, first:str)->dict:
     if pipe:
         uf=re.search(r'\|\s*[\d.]+-?[\dXx]?\s+([A-Z]{2})\s*$',linha_conta.strip())
         uf_printed=uf.group(1) if uf else ''
-    if solta and not pipe:
+    if cc_banco and not pipe:
+        bank_printed,account_printed=cc_banco.group(1).strip(),cc_banco.group(2)
+        uf_printed=cc_banco.group(3) or ''
+        account_full=norm_account(account_printed)
+    elif solta and not pipe:
         bank_printed,branch_printed,account_printed=solta.group(1).strip(),solta.group(2),solta.group(3)
         uf_printed=solta.group(4) or ''
         account_full=norm_account(account_printed)
@@ -177,9 +183,9 @@ def parse_gerente_max(raw:bytes):
     # Read printed totals as independent sources. A running balance may contain 1-cent
     # differences originating in ERP rounding; keep those as review points.
     last_page=' '.join(' '.join(w['text'] for w in row) for row in pages[-1])
-    mcredit=re.search(r'Total Cr[eé]ditos:\s*([\d.]+,\d{2})',last_page,re.I)
-    mdebit=re.search(r'Total D[eé]bitos:\s*([\d.]+,\d{2})',last_page,re.I)
-    mbalance=re.search(r'Saldo Atual:\s*([\d.]+,\d{2})',last_page,re.I)
+    mcredit=re.search(r'Total Cr[eé]ditos:\s*(-?[\d.]+,\d{2})',last_page,re.I)
+    mdebit=re.search(r'Total D[eé]bitos:\s*(-?[\d.]+,\d{2})',last_page,re.I)
+    mbalance=re.search(r'Saldo Atual:\s*(-?[\d.]+,\d{2})',last_page,re.I)
     if not(mcredit and mdebit and mbalance):raise ValueError('Gerente MAX: totais impressos não encontrados; importação bloqueada')
     printed_c=money(mcredit.group(1));printed_d=money(mdebit.group(1));printed_b=money(mbalance.group(1))
     printed_difference=(printed_c-total_credit,printed_d-total_debit)
