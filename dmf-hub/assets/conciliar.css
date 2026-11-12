@@ -392,9 +392,9 @@ table.banks tr.editing td{background:var(--warn-soft)}
 .lotes-list div > :last-child{text-align:right}
 
 /* ---------------------------------------------------------------- v1.9.4 (protótipo) usabilidade */
-.view-seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-md);overflow:hidden;background:var(--surface)}
-.view-seg button{border:0;background:none;padding:6px 12px;font:500 var(--fs-sm) var(--font);color:var(--muted);cursor:pointer}
-.view-seg button[aria-checked="true"]{background:var(--brand-soft);color:var(--brand-ink)}
+.view-seg,.lado-seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-md);overflow:hidden;background:var(--surface)}
+.view-seg button,.lado-seg button{border:0;background:none;padding:6px 12px;font:500 var(--fs-sm) var(--font);color:var(--muted);cursor:pointer}
+.view-seg button[aria-checked="true"],.lado-seg button[aria-checked="true"]{background:var(--brand-soft);color:var(--brand-ink)}
 .batch{flex-wrap:wrap;gap:12px}
 .g-sum{margin:0 0 8px}
 table.lanc.grp .g-row td{background:var(--surface-2);border-bottom:1px solid var(--line);padding-top:12px;padding-bottom:12px;vertical-align:middle}
@@ -770,3 +770,8 @@ table.lanc td.desc{min-width:200px}
 .cc-t .v{text-align:right;white-space:nowrap}
 .cc-t small{color:var(--muted)}
 .cc-nome{display:block;font-size:11px;color:var(--muted);max-width:180px}
+
+/* v3.0.107 filtro recebimentos/pagamentos */
+.lado-seg button .num{opacity:.7;margin-left:2px}
+.lado-seg button[data-lado="ent"][aria-checked="true"]{background:var(--pos-soft);color:var(--pos)}
+.lado-seg button[data-lado="sai"][aria-checked="true"]{background:var(--neg-soft);color:var(--neg)}

@@ -12,7 +12,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const S = { csrf: '', companies: [], cid: '', detail: null, cfg: null, bankId: '', newCompany: false,
               sources: { bank: [], finance: [] }, sel: { bank: '', finance: '' }, review: null, motor: null, motorErr: '',
-              tab: 'lanc', lfilter: 'todos', view: (() => { try { return localStorage.getItem('dmf.conciliar.view') || 'grupos'; } catch (_) { return 'grupos'; } })(), gopen: new Set(), kf: '', undo: null, bankEdit: null, search: '', lpicked: new Set(), busy: {}, setupOpen: null, accNames: {}, editing: null, draft: {} };
+              tab: 'lanc', lfilter: 'todos', view: (() => { try { return localStorage.getItem('dmf.conciliar.view') || 'grupos'; } catch (_) { return 'grupos'; } })(), gopen: new Set(), kf: '', undo: null, bankEdit: null, search: '', lpicked: new Set(), lado: (() => { try { return localStorage.getItem('dmf.conciliar.lado') || ''; } catch (_) { return ''; } })(), busy: {}, setupOpen: null, accNames: {}, editing: null, draft: {} };
 
   /* ---------------- formatos ---------------- */
   const DARF_ATIVO = false;   // v3.0.1: importação de DARF guardada; liga junto com darf_v301.ATIVO
@@ -1307,7 +1307,9 @@ ${DARF_ATIVO ? `
     const doSped = sp.arquivos ? `Clientes e fornecedores também identificados pelo SPED das Provisões (${sp.arquivos} arquivo${sp.arquivos > 1 ? 's' : ''}: ${sp.clientes} nota${sp.clientes === 1 ? '' : 's'} de saída, ${sp.fornecedores} de entrada).` : '';
     const F = { todos: ['Todos', () => true], pend: ['Sem contrapartida', x => x.status === 'PENDENTE' && !isDone(x)], alta: ['Confiança alta', x => x.confidence === 'ALTA' && !isDone(x)],
                 sug: ['Sugeridos a aprovar', x => x.status === 'SUGERIDO' && !isDone(x)], apr: ['Aprovados', isDone] };
-    const vis = L.filter(F[S.lfilter][1]).filter(x => matches(x.description, x.natureza, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo, (x.lote_fin || []).map(p => p.pessoa).join(' ')));
+    // v3.0.107: só recebimentos (entradas no banco) ou só pagamentos (saídas)
+    const ladoOk = x => !S.lado || (S.lado === 'ent' ? (toNum(x.amount) || 0) > 0 : (toNum(x.amount) || 0) < 0);
+    const vis = L.filter(ladoOk).filter(F[S.lfilter][1]).filter(x => matches(x.description, x.natureza, x.party, x.history, x.amount, x.contra, x.client_note && x.client_note.descricao, x.client_note && x.client_note.tipo, (x.lote_fin || []).map(p => p.pessoa).join(' ')));
     const appr = L.filter(isDone).length;
     const selectable = S.lfilter === 'apr' ? vis.filter(isDone) : vis.filter(x => !isDone(x));
     const pickedOpen = [...S.lpicked].filter(r => { const x = L.find(i => i.bank_row === r); return x && !isDone(x); });
@@ -1316,9 +1318,10 @@ ${DARF_ATIVO ? `
     S._vis = vis;
     const semCodigo = !(S.cfg && S.cfg.export && S.cfg.export.dominio_company_code);
     const semContra = L.filter(x => !isDone(x) && !x.contra).length, respondidos = L.filter(x => x.client_note).length;
-    const groups = S.lfilter === 'pend' && S.view !== 'grupos' ? groupPending(L.filter(F.pend[1])) : [];
+    const groups = S.lfilter === 'pend' && S.view !== 'grupos' ? groupPending(L.filter(ladoOk).filter(F.pend[1])) : [];
     return `<section class="block">${provaArquivo()}<div class="batch">
-        <div class="chips">${Object.entries(F).map(([k, [lab, fn]]) => `<button type="button" class="chip${S.lfilter === k ? ' on' : ''}" data-lf="${k}">${esc(lab)} <span class="num">${L.filter(fn).length}</span></button>`).join('')}</div>
+        <div class="chips">${Object.entries(F).map(([k, [lab, fn]]) => `<button type="button" class="chip${S.lfilter === k ? ' on' : ''}" data-lf="${k}">${esc(lab)} <span class="num">${L.filter(ladoOk).filter(fn).length}</span></button>`).join('')}</div>
+        <div class="seg lado-seg" role="radiogroup" aria-label="Lado no banco">${[['', 'Entradas e saídas', L.length], ['ent', 'Recebimentos', L.filter(x => (toNum(x.amount) || 0) > 0).length], ['sai', 'Pagamentos', L.filter(x => (toNum(x.amount) || 0) < 0).length]].map(([k, t, n]) => `<button type="button" role="radio" data-lado="${k}" aria-checked="${(S.lado || '') === k}" title="${k === 'ent' ? 'Só os créditos no banco (dinheiro que entrou)' : k === 'sai' ? 'Só os débitos no banco (dinheiro que saiu)' : 'Todos os movimentos'}">${t} <span class="num">${n}</span></button>`).join('')}</div>
         <div class="seg view-seg" role="radiogroup" aria-label="Visão"><button type="button" role="radio" data-view="grupos" aria-checked="${S.view === 'grupos'}">Agrupado</button><button type="button" role="radio" data-view="linhas" aria-checked="${S.view === 'linhas'}">Linha a linha</button></div>
         <div class="row-actions">
           <button type="button" class="btn primary" id="approveReady" ${prontos.length ? '' : 'disabled'} title="Aprova de uma vez todos os lançamentos deste filtro que já têm conta (sugerida ou preenchida)">Aprovar todos com conta (${prontos.length})</button>
@@ -1623,6 +1626,7 @@ ${DARF_ATIVO ? `
     const p = $('panel');
     wireBarra(p);
     p.querySelectorAll('[data-lf]').forEach(b => b.onclick = () => { S.lfilter = b.dataset.lf; S.lpicked.clear(); S.editing = null; renderPanel(); });
+    p.querySelectorAll('[data-lado]').forEach(b => b.onclick = () => { S.lado = b.dataset.lado; S.lpicked.clear(); try { localStorage.setItem('dmf.conciliar.lado', S.lado); } catch (_) {} renderPanel(); });
     p.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { S.view = b.dataset.view; S.kf = ''; try { localStorage.setItem('dmf.conciliar.view', S.view); } catch (_) {} renderPanel(); });
     p.querySelectorAll('[data-gtog]').forEach(b => b.onclick = () => { const g = S._vg[+b.dataset.gtog]; if (!g) return; S.gopen.has(g.key) ? S.gopen.delete(g.key) : S.gopen.add(g.key); S.kf = 'g:' + b.dataset.gtog; renderPanel(); });
     p.querySelectorAll('[data-gpick]').forEach(cb => cb.onchange = () => { const g = S._vg[+cb.dataset.gpick]; if (!g) return; for (const x of g.abertos) cb.checked ? S.lpicked.add(x.bank_row) : S.lpicked.delete(x.bank_row); renderPanel(); });

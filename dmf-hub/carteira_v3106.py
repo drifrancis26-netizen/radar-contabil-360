@@ -598,7 +598,10 @@ async def rota_rf_salvar(req: Request):
             raise HTTPException(422, 'Rendimento e IRRF não podem ser negativos')
         if irrf > rend and rend:
             raise HTTPException(422, f'IRRF maior que o rendimento em "{apl or banco}"')
-        linhas.append({'banco': banco, 'aplicacao': apl, 'rendimento': str(rend), 'irrf': str(irrf), 'obs': str(l.get('obs') or '').strip()[:200]})
+        cnpj = re.sub(r'\D', '', str(l.get('cnpj') or ''))     # v3.0.107: CNPJ da fonte pagadora (opcional, mas se vier tem de ser válido)
+        if cnpj and not cnpj_valido(cnpj):
+            raise HTTPException(422, f'CNPJ da fonte pagadora inválido em "{apl or banco}"')
+        linhas.append({'banco': banco, 'cnpj': cnpj, 'aplicacao': apl, 'rendimento': str(rend), 'irrf': str(irrf), 'obs': str(l.get('obs') or '').strip()[:200]})
     agora = _agora()
     with _db() as db:
         _schema(db)
@@ -613,13 +616,25 @@ async def rota_rf_salvar(req: Request):
     return {'ok': True, 'linhas': linhas}
 
 
+def cnpj_valido(d: str) -> bool:
+    d = re.sub(r'\D', '', d or '')
+    if len(d) != 14 or d == d[0] * 14:
+        return False
+    for n in (12, 13):
+        pesos = list(range(n - 7, 1, -1)) + list(range(9, 1, -1))
+        r = sum(int(a) * b for a, b in zip(d[:n], pesos)) % 11
+        if int(d[n]) != (0 if r < 2 else 11 - r):
+            return False
+    return True
+
+
 def _rf_tabela(db, emp, meses):
     dados = _linhas_rf(db, emp, meses)
     out = []
     for m in meses:
         for l in (dados.get(m) or {}).get('linhas') or []:
             r, i = _dec(l['rendimento']), _dec(l['irrf'])
-            out.append([m, l['banco'], l['aplicacao'], r, i, r - i, l.get('obs', '')])
+            out.append([m, l['banco'], l['aplicacao'], r, i, r - i, l.get('obs', ''), l.get('cnpj', '')])
     return out
 
 
@@ -627,7 +642,8 @@ def _rf_tabela(db, emp, meses):
 def rota_rf_exportar(req: Request, emp: str, obrig: str, comp: str, formato: str = 'xlsx'):
     """Excel (para o fiscal) ou página para imprimir/salvar em PDF, com todas as aplicações do período."""
     from fastapi.responses import Response, HTMLResponse
-    _ctx(req)
+    quem = _ctx(req)
+    quando = _agora_local()
     if not COMP.match(comp):
         raise HTTPException(422, 'Competência inválida')
     with _db() as db:
@@ -647,41 +663,66 @@ def rota_rf_exportar(req: Request, emp: str, obrig: str, comp: str, formato: str
     base = re.sub(r'[^A-Za-z0-9]+', '_', e['nome'])[:40] + '_receita_financeira_' + meses[0]
     if formato == 'xlsx':
         import openpyxl
-        from openpyxl.styles import Font, PatternFill, Alignment
-        wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Receita financeira'
-        ws.append([f'Receita financeira de aplicações — {e["nome"]}']); ws['A1'].font = Font(bold=True, size=13)
-        ws.append([f'CNPJ/CPF {docf} · código Domínio {e["cod"]} · {e["regime"].title()} · período {per}'])
-        ws.append([])
-        ws.append(['Mês', 'Banco', 'Aplicação', 'Rendimento bruto', 'IRRF retido', 'Rendimento líquido', 'Observação'])
-        for c in ws[4]:
-            c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='0F4C5C'); c.alignment = Alignment(horizontal='center')
-        for r in tab:
-            ws.append([nm(r[0]), r[1], r[2], float(r[3]), float(r[4]), float(r[5]), r[6]])
-        ws.append(['Total', '', '', float(tr), float(ti), float(tr - ti), ''])
-        for c in ws[ws.max_row]:
-            c.font = Font(bold=True)
-        for row in ws.iter_rows(min_row=5, min_col=4, max_col=6):
-            for c in row:
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+        Fx = lambda **k: Font(name=FONTE_XL, size=k.pop('size', 10), color=k.pop('color', COR['ink']), **k)
+        fina = Side(style='thin', color=COR['line']); bd = Border(left=fina, right=fina, top=fina, bottom=fina)
+        wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'Receita financeira'; ws.sheet_view.showGridLines = False
+        for rr in (1, 2, 3):
+            for cc in range(1, 9):
+                ws.cell(rr, cc).fill = PatternFill('solid', fgColor=COR['brand'])
+            ws.merge_cells(start_row=rr, start_column=1, end_row=rr, end_column=8)
+        ws['A1'] = 'SALDOVERA'; ws['A1'].font = Fx(size=9, bold=True, color=COR['accent'])
+        ws['A2'] = 'Receita financeira de aplicações'; ws['A2'].font = Font(name='Georgia', size=16, bold=True, color='FFFFFF'); ws.row_dimensions[2].height = 26
+        ws['A3'] = f'{e["nome"]} · para o setor fiscal (apuração)'; ws['A3'].font = Fx(color='DCEBEE')
+        info = [('Empresa', f'{e["nome"]} · CNPJ/CPF {docf} · código Domínio {e["cod"]} · {e["regime"].title()}'), ('Período', per),
+                ('Exportado por', quem), ('Exportado em', quando.strftime('%d/%m/%Y às %H:%M'))]
+        for i, (k, v) in enumerate(info):
+            ws.cell(5 + i, 1, k).font = Fx(size=9, bold=True, color=COR['muted']); ws.cell(5 + i, 2, v).font = Fx(bold=i in (1, 2))
+            ws.merge_cells(start_row=5 + i, start_column=2, end_row=5 + i, end_column=8)
+        H = 10
+        for j, n in enumerate(['Mês', 'Banco', 'CNPJ fonte pagadora', 'Aplicação', 'Rendimento bruto', 'IRRF retido', 'Rendimento líquido', 'Observação'], 1):
+            c = ws.cell(H, j, n); c.font = Fx(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor=COR['brand']); c.border = bd
+            c.alignment = Alignment(horizontal='center', vertical='center')
+        ws.row_dimensions[H].height = 24
+        rr = H + 1
+        for i, r in enumerate(tab):
+            for j, v in enumerate([nm(r[0]), r[1], _fmt_doc(r[7]), r[2], float(r[3]), float(r[4]), float(r[5]), r[6]], 1):
+                c = ws.cell(rr, j, v); c.font = Fx(); c.border = bd
+                if i % 2:
+                    c.fill = PatternFill('solid', fgColor=COR['bg'])
+                if 5 <= j <= 7:
+                    c.number_format = '#,##0.00'
+                if j == 3:
+                    c.alignment = Alignment(horizontal='center')
+            rr += 1
+        if not tab:
+            ws.cell(rr, 1, 'Nenhuma aplicação informada no período.').font = Fx(color=COR['muted']); rr += 1
+        for j, v in enumerate(['Total', '', '', '', float(tr), float(ti), float(tr - ti), ''], 1):
+            c = ws.cell(rr, j, v); c.font = Fx(bold=True, color=COR['brand']); c.fill = PatternFill('solid', fgColor=COR['brand_soft']); c.border = bd
+            if 5 <= j <= 7:
                 c.number_format = '#,##0.00'
-        for col, w in zip('ABCDEFG', (10, 22, 36, 18, 16, 18, 30)):
+        ws.freeze_panes = f'A{H + 1}'
+        for col, w in zip('ABCDEFGH', (12, 22, 21, 34, 17, 15, 18, 28)):
             ws.column_dimensions[col].width = w
+        ws.oddFooter.left.text = f'Saldovera · exportado por {quem} em {quando.strftime("%d/%m/%Y %H:%M")}'
+        ws.page_setup.orientation = 'landscape'; ws.sheet_properties.pageSetUpPr.fitToPage = True; ws.page_setup.fitToHeight = 0
         bio = io.BytesIO(); wb.save(bio)
         return Response(bio.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         headers={'Content-Disposition': f'attachment; filename="{base}.xlsx"'})
     br = lambda v: f'{v:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
     from html import escape as h
-    linhas = ''.join(f'<tr><td>{nm(r[0])}</td><td>{h(r[1])}</td><td>{h(r[2])}</td><td class=v>{br(r[3])}</td><td class=v>{br(r[4])}</td><td class=v>{br(r[5])}</td><td>{h(r[6])}</td></tr>' for r in tab)
+    linhas = ''.join(f'<tr><td>{nm(r[0])}</td><td>{h(r[1])}</td><td class=c>{_fmt_doc(r[7]) or '—'}</td><td>{h(r[2])}</td><td class=v>{br(r[3])}</td><td class=v>{br(r[4])}</td><td class=v>{br(r[5])}</td><td>{h(r[6])}</td></tr>' for r in tab)
     html = f"""<!doctype html><html lang=pt-BR><head><meta charset=utf-8><title>{h(base)}</title><style>
       body{{font:13px/1.45 system-ui,-apple-system,'Segoe UI',sans-serif;color:#12242B;margin:32px}} h1{{font-size:18px;margin:0 0 4px}} p{{margin:0 0 16px;color:#4a5b61}}
       table{{width:100%;border-collapse:collapse}} th,td{{padding:7px 9px;border-bottom:1px solid #dcd6ca;text-align:left}} th{{background:#0F4C5C;color:#fff;font-weight:600}}
-      .v{{text-align:right;font-variant-numeric:tabular-nums}} tfoot td{{font-weight:700;border-top:2px solid #0F4C5C}} footer{{margin-top:20px;font-size:11px;color:#6b7b80}}
+      .v{{text-align:right;font-variant-numeric:tabular-nums}} .c{{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}} tfoot td{{font-weight:700;border-top:2px solid #0F4C5C}} footer{{margin-top:20px;font-size:11px;color:#6b7b80}}
       @media print{{body{{margin:12mm}} button{{display:none}}}}</style></head><body>
       <button onclick="print()" style="float:right">Imprimir / salvar em PDF</button>
-      <h1>Receita financeira de aplicações</h1><p><b>{h(e['nome'])}</b> · CNPJ/CPF {docf} · código Domínio {h(e['cod'])} · {h(e['regime'].title())} · período {per}</p>
-      <table><thead><tr><th>Mês</th><th>Banco</th><th>Aplicação</th><th class=v>Rendimento bruto</th><th class=v>IRRF retido</th><th class=v>Rendimento líquido</th><th>Observação</th></tr></thead>
-      <tbody>{linhas or '<tr><td colspan=7>Nenhuma aplicação informada no período.</td></tr>'}</tbody>
-      <tfoot><tr><td colspan=3>Total</td><td class=v>{br(tr)}</td><td class=v>{br(ti)}</td><td class=v>{br(tr - ti)}</td><td></td></tr></tfoot></table>
-      <footer>Gerado no Saldovera em {datetime.now().strftime('%d/%m/%Y %H:%M')} para o setor fiscal (apuração).</footer>
+      <h1>Receita financeira de aplicações</h1><p class=quem>Exportado por <b>{h(quem)}</b> em {quando.strftime('%d/%m/%Y às %H:%M')}</p><p><b>{h(e['nome'])}</b> · CNPJ/CPF {docf} · código Domínio {h(e['cod'])} · {h(e['regime'].title())} · período {per}</p>
+      <table><thead><tr><th>Mês</th><th>Banco</th><th class=c>CNPJ fonte pagadora</th><th>Aplicação</th><th class=v>Rendimento bruto</th><th class=v>IRRF retido</th><th class=v>Rendimento líquido</th><th>Observação</th></tr></thead>
+      <tbody>{linhas or '<tr><td colspan=8>Nenhuma aplicação informada no período.</td></tr>'}</tbody>
+      <tfoot><tr><td colspan=4>Total</td><td class=v>{br(tr)}</td><td class=v>{br(ti)}</td><td class=v>{br(tr - ti)}</td><td></td></tr></tfoot></table>
+      <footer>Exportado por <b>{h(quem)}</b> no Saldovera em {quando.strftime('%d/%m/%Y às %H:%M')} para o setor fiscal (apuração).</footer>
       <script>setTimeout(()=>print(),400)</script></body></html>"""
     return HTMLResponse(html)
 
@@ -710,3 +751,291 @@ async def rota_rf_enviado(req: Request):
         db.execute('INSERT OR REPLACE INTO cart_st_v3106 VALUES (?,?,?,?,?,?,?)', (emp, obrig, comp, v, 'enviada ao fiscal', quem, agora))
         db.execute('INSERT INTO cart_trilha_v3106 VALUES (?,?,?,?,?,?,?,?)', (agora, quem, emp, obrig, comp, ant[0] if ant else '', v, 'receita financeira enviada ao fiscal'))
     return {'ok': True, 'status': v}
+
+
+# ---------------------------------------------------------------- v3.0.107: exportar a carteira em Excel
+COR = {'brand': '0F4C5C', 'brand_soft': 'E4EFF1', 'ink': '12242B', 'muted': '5D6C72', 'line': 'E5E1D8', 'bg': 'F7F5F0', 'accent': 'F2A541'}
+TOM_XL = {'ok': ('E5F4EC', '1C7B51', 'Concluído'), 'and': ('E9F1FA', '2F6FB0', 'Em andamento'), 'pend': ('FDF3E1', '9A6211', 'Pendente'),
+          'cli': ('F0EDFA', '5D4BB8', 'Aguardando cliente'), 'erro': ('FBEAE6', 'B03A26', 'Erro / problema'), 'na': ('EFECE5', '5D6C72', 'Não se aplica')}
+FONTE_XL = 'Segoe UI'
+MES_TXT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+
+
+def _agora_local():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo('America/Sao_Paulo'))
+    except Exception:
+        return datetime.now()
+
+
+def _fmt_doc(d):
+    d = d or ''
+    if len(d) == 14:
+        return f'{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}'
+    if len(d) == 11:
+        return f'{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}'
+    return d
+
+
+def _cap(s):
+    return ' '.join(w[:1].upper() + w[1:].lower() if w not in ('LTDA', 'ME', 'EPP', 'S/A', 'SA', 'EIRELI') else w for w in str(s or '').split(' '))
+
+
+def _situacoes(cfg, emps, st, auto, ano, inicio):
+    """{(emp, obrig, comp): (valor, tom, automatico, atrasada, obs, por)} — a mesma regra da tela (manual vence o automático)."""
+    hoje = date.today()
+    hm = hoje.strftime('%Y-%m')
+    out = {}
+    for e in emps:
+        for ob in cfg['obrigacoes']:
+            if not aplica(ob, e):
+                continue
+            toms = {s['v']: s['t'] for s in ob['status']}
+            for m in ob['meses']:
+                c = f'{ano}-{m:02d}'
+                x = ((st.get(e['id']) or {}).get(ob['k']) or {}).get(c)
+                au = ((auto.get(e['id']) or {}).get(ob['k']) or {}).get(c)
+                usa = not x and au and au.get('modo') == 'automatico'
+                v = x[0] if x else (au['v'] if usa else '')
+                t = ('na' if v == 'NÃO SE APLICA' else toms.get(v, 'pend')) if v else ''
+                if ob.get('prazo'):
+                    y2, m2 = (ano + 1, 1) if m == 12 else (ano, m + 1)
+                    import calendar
+                    pz = date(y2, m2, min(int(ob['prazo']), calendar.monthrange(y2, m2)[1]))
+                    vencida = pz < hoje
+                else:
+                    vencida = c < hm
+                atr = c >= inicio and t not in ('ok', 'na') and vencida and c <= hm
+                out[(e['id'], ob['k'], c)] = (v, t, bool(usa), atr, (x[1] if x else ''), (x[2] if x else ('Saldovera' if usa else '')))
+    return out
+
+
+def planilha_carteira(cfg, emps, sits, vin, ano, quem, quando, filtros):
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+    from openpyxl.comments import Comment
+    F = lambda **k: Font(name=FONTE_XL, size=k.pop('size', 10), color=k.pop('color', COR['ink']), **k)
+    fill = lambda c: PatternFill('solid', fgColor=c)
+    fina = Side(style='thin', color=COR['line'])
+    borda = Border(left=fina, right=fina, top=fina, bottom=fina)
+    hm = date.today().strftime('%Y-%m')
+    wb = openpyxl.Workbook()
+
+    def cabecalho(ws, titulo, ncols):
+        ncols = max(ncols, 6)
+        ult = get_column_letter(ncols)
+        ws.sheet_view.showGridLines = False
+        for r in (1, 2, 3):
+            for col in range(1, ncols + 1):
+                ws.cell(r, col).fill = fill(COR['brand'])
+        ws.merge_cells(f'A1:{ult}1'); ws.merge_cells(f'A2:{ult}2'); ws.merge_cells(f'A3:{ult}3')
+        ws['A1'] = 'SALDOVERA'; ws['A1'].font = F(size=9, bold=True, color=COR['accent'])
+        ws['A2'] = titulo; ws['A2'].font = Font(name='Georgia', size=16, bold=True, color='FFFFFF')
+        ws['A3'] = f'Carteira da equipe · ano {ano}'; ws['A3'].font = F(size=10, color='DCEBEE')
+        ws.row_dimensions[2].height = 26
+        info = [('Exportado por', quem), ('Exportado em', quando.strftime('%d/%m/%Y às %H:%M')), ('Filtros', filtros or 'nenhum (carteira completa)')]
+        for i, (k, v) in enumerate(info):
+            r = 5 + i
+            ws.cell(r, 1, k).font = F(size=9, bold=True, color=COR['muted'])
+            ws.cell(r, 2, v).font = F(size=10, bold=(i < 2))
+            ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=ncols)
+        return 9                                              # primeira linha livre
+
+    def titulos(ws, r, nomes, larg=None):
+        for i, n in enumerate(nomes, 1):
+            c = ws.cell(r, i, n)
+            c.font = F(bold=True, color='FFFFFF'); c.fill = fill(COR['brand']); c.border = borda
+            c.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+        ws.row_dimensions[r].height = 30
+        for i, w in enumerate(larg or [], 1):
+            ws.column_dimensions[get_column_letter(i)].width = w
+
+    def corpo(c, zebra=False, num=None, centro=False):
+        c.font = F(); c.border = borda
+        if zebra:
+            c.fill = fill(COR['bg'])
+        if num:
+            c.number_format = num
+        c.alignment = Alignment(horizontal='center' if centro else None, vertical='center')
+
+    feito = lambda t: t in ('ok', 'na')
+    obs = cfg['obrigacoes']
+    por_cel = {}
+    for k, v in sits.items():
+        por_cel.setdefault((k[1], k[2]), []).append(v)
+    emp_id = {e['id']: e for e in emps if e['ativa']}
+    # ---------------- Resumo
+    ws = wb.active; ws.title = 'Resumo'
+    r = cabecalho(ws, 'Resumo da carteira', 14)
+    ativas = [e for e in emps if e['ativa']]
+    ws.cell(r, 1, 'Empresas no arquivo').font = F(size=9, bold=True, color=COR['muted']); ws.cell(r, 2, len(emps)).font = F(bold=True)
+    ws.cell(r + 1, 1, 'Ativas na carteira').font = F(size=9, bold=True, color=COR['muted']); ws.cell(r + 1, 2, len(ativas)).font = F(bold=True)
+    ws.cell(r + 2, 1, 'Ligadas ao Saldovera').font = F(size=9, bold=True, color=COR['muted']); ws.cell(r + 2, 2, sum(1 for e in emps if e['id'] in vin)).font = F(bold=True)
+    r += 4
+    ws.cell(r, 1, '% concluído por rotina e mês').font = F(size=12, bold=True, color=COR['brand']); r += 1
+    titulos(ws, r, ['Rotina', *MES_TXT, 'Atrasadas'], [30] + [11] * 12 + [12]); r += 1
+    for i, ob in enumerate(obs):
+        ws.cell(r, 1, ob['nome']); corpo(ws.cell(r, 1), i % 2)
+        atr = 0
+        for m in range(1, 13):
+            c = ws.cell(r, m + 1)
+            comp = f'{ano}-{m:02d}'
+            vals = por_cel.get((ob['k'], comp), [])
+            atr += sum(1 for v in vals if v[3])
+            if m not in ob['meses'] or not vals:
+                c.value = '—' if m in ob['meses'] else ''
+                corpo(c, i % 2, centro=True); c.font = F(color=COR['muted'])
+                continue
+            p = sum(1 for v in vals if feito(v[1])) / len(vals)
+            c.value = p; corpo(c, False, '0%', True)
+            if (cfg.get('inicio') or '0000-00') <= comp <= hm:
+                c.fill = fill(TOM_XL['ok'][0] if p >= .9 else TOM_XL['pend'][0] if p >= .5 else TOM_XL['erro'][0])
+                c.font = F(bold=True, color=TOM_XL['ok'][1] if p >= .9 else TOM_XL['pend'][1] if p >= .5 else TOM_XL['erro'][1])
+        c = ws.cell(r, 14, atr); corpo(c, i % 2, '#,##0', True)
+        if atr:
+            c.font = F(bold=True, color=TOM_XL['erro'][1])
+        r += 1
+    r += 1
+    ini = cfg.get('inicio') or ''
+    ws.cell(r, 1, 'Por responsável' + (f' (desde {MES_TXT[int(ini[5:]) - 1]}/{ini[:4]}, início do controle)' if COMP.match(ini) else '')).font = F(size=12, bold=True, color=COR['brand']); r += 1
+    titulos(ws, r, ['Responsável', 'Empresas', 'Rotinas', 'Concluídas', '% feito', 'Atrasadas', 'Com erro']); r += 1
+    pessoas = {}
+    for e in ativas:
+        p = pessoas.setdefault(e['responsavel'] or '(sem responsável)', [set(), 0, 0, 0, 0])
+        p[0].add(e['id'])
+    for (eid, k, c), v in sits.items():
+        e = emp_id.get(eid)
+        if not e or c > hm or c < (cfg.get('inicio') or '0000-00'):
+            continue
+        p = pessoas.setdefault(e['responsavel'] or '(sem responsável)', [set(), 0, 0, 0, 0])
+        p[1] += 1; p[2] += feito(v[1]); p[3] += v[3]; p[4] += v[1] == 'erro'
+    for i, (n, p) in enumerate(sorted(pessoas.items())):
+        vals = [_cap(n), len(p[0]), p[1], p[2], (p[2] / p[1]) if p[1] else 0, p[3], p[4]]
+        for j, v in enumerate(vals, 1):
+            c = ws.cell(r, j, v); corpo(c, i % 2, '0%' if j == 5 else ('#,##0' if j > 1 else None), j > 1)
+        if p[3]:
+            ws.cell(r, 6).font = F(bold=True, color=TOM_XL['erro'][1])
+        r += 1
+    r += 1
+    ws.cell(r, 1, 'Legenda das cores').font = F(size=12, bold=True, color=COR['brand']); r += 1
+    for t, (bg, fg, nome) in TOM_XL.items():
+        c = ws.cell(r, 1, nome); c.fill = fill(bg); c.font = F(bold=True, color=fg); c.border = borda; r += 1
+    ws.cell(r, 1, 'Texto em vermelho e negrito = passou do prazo sem concluir · itálico = marcado automaticamente pelo Saldovera · célula com comentário = tem observação.').font = F(size=9, color=COR['muted'])
+    ws.freeze_panes = 'A10'
+
+    # ---------------- Empresas
+    ws = wb.create_sheet('Empresas')
+    cols = ['Grupo', 'Empresa', 'CNPJ / CPF', 'Cód. Domínio', 'Matriz / Filial', 'Responsável', 'Regime', 'Movimento', 'Na carteira', 'Saldovera', 'Observação']
+    r = cabecalho(ws, 'Empresas da carteira', len(cols))
+    titulos(ws, r, cols, [22, 42, 20, 12, 13, 16, 18, 16, 12, 16, 36]); h = r; r += 1
+    for i, e in enumerate(emps):
+        v = vin.get(e['id'])
+        vals = [_cap(e['grupo']), e['nome'], _fmt_doc(e['doc']), e['cod'], _cap(e['mf']), _cap(e['responsavel']), _cap(e['regime']), _cap(e['situacao']),
+                'Sim' if e['ativa'] else 'Não', ('Ligada pela matriz' if v.get('pela_matriz') else 'Ligada') if v else ('Falta cadastrar' if len(e['doc']) == 14 else '—'), e['obs'] or '']
+        for j, x in enumerate(vals, 1):
+            c = ws.cell(r, j, x); corpo(c, i % 2, centro=j in (3, 4, 5, 9))
+        if not e['ativa']:
+            ws.cell(r, 9).font = F(color=COR['muted'])
+        if v:
+            ws.cell(r, 10).font = F(color=TOM_XL['ok'][1], bold=True)
+        elif len(e['doc']) == 14:
+            ws.cell(r, 10).font = F(color=TOM_XL['pend'][1])
+        r += 1
+    ws.freeze_panes = ws.cell(h + 1, 3)
+    ws.auto_filter.ref = f'A{h}:{get_column_letter(len(cols))}{max(r - 1, h)}'
+
+    # ---------------- uma aba por rotina
+    for ob in obs:
+        es = [e for e in emps if aplica(ob, e)]
+        meses = ob['meses']
+        cols = ['Grupo', 'Empresa', 'Cód.', 'Responsável', *[MES_TXT[m - 1] for m in meses], '% concluído', 'Atrasadas']
+        nome = re.sub(r'[\[\]\*\?/\\:]', '', ob['nome'])[:31]
+        ws = wb.create_sheet(nome)
+        r = cabecalho(ws, ob['nome'], len(cols))
+        info = f"{ob['per'].capitalize()}" + (f" · prazo dia {ob['prazo']} do mês seguinte" if ob.get('prazo') else '') + \
+               (f" · só {', '.join(_cap(x) for x in ob['regimes'])}" if ob.get('regimes') else '') + (' · só matriz' if ob.get('mf') == 'matriz' else '') + \
+               f" · {len(es)} empresas"
+        ws.cell(8, 1, 'Rotina').font = F(size=9, bold=True, color=COR['muted']); ws.cell(8, 2, info).font = F(size=10)
+        ws.merge_cells(start_row=8, start_column=2, end_row=8, end_column=len(cols))
+        titulos(ws, r + 1, cols, [22, 42, 9, 15, *[12] * len(meses), 12, 11]); h = r + 1; r += 2
+        for i, e in enumerate(es):
+            base = [_cap(e['grupo']), e['nome'], e['cod'], _cap(e['responsavel'])]
+            for j, x in enumerate(base, 1):
+                c = ws.cell(r, j, x); corpo(c, i % 2, centro=j == 3)
+            tt = ff = aa = 0
+            for j, m in enumerate(meses, 5):
+                comp = f'{ano}-{m:02d}'
+                v, t, au, atr, ob_txt, por = sits.get((e['id'], ob['k'], comp), ('', '', False, False, '', ''))
+                c = ws.cell(r, j, v or '')
+                c.border = borda; c.alignment = Alignment(horizontal='center', vertical='center')
+                if t:
+                    bg, fg, _ = TOM_XL[t]; c.fill = fill(bg); c.font = F(size=9, bold=True, color=fg, italic=au)
+                else:
+                    c.font = F(size=9, color=COR['muted'])
+                    if i % 2:
+                        c.fill = fill(COR['bg'])
+                if atr:
+                    c.font = F(size=9, bold=True, color=TOM_XL['erro'][1], italic=au)
+                    if not v:
+                        c.value = 'ATRASADA'
+                nota = ' · '.join(x for x in (ob_txt, f'por {por}' if por else '') if x)
+                if ob_txt:
+                    c.comment = Comment(nota, 'Saldovera')
+                if comp <= hm:
+                    tt += 1; ff += feito(t)
+                aa += atr
+            c = ws.cell(r, 5 + len(meses), (ff / tt) if tt else None); corpo(c, i % 2, '0%', True)
+            c = ws.cell(r, 6 + len(meses), aa or None); corpo(c, i % 2, '#,##0', True)
+            if aa:
+                c.font = F(bold=True, color=TOM_XL['erro'][1])
+            r += 1
+        if not es:
+            ws.cell(r, 1, 'Nenhuma empresa desta rotina no filtro.').font = F(color=COR['muted'])
+        ws.freeze_panes = ws.cell(h + 1, 3)
+        ws.auto_filter.ref = f'A{h}:{get_column_letter(len(cols))}{max(r - 1, h)}'
+    for w in wb.worksheets:
+        w.page_setup.orientation = 'landscape'; w.page_setup.fitToWidth = 1; w.page_setup.fitToHeight = 0
+        w.sheet_properties.pageSetUpPr.fitToPage = True
+        w.print_title_rows = '1:3'
+        w.oddFooter.left.text = f'Saldovera · exportado por {quem} em {quando.strftime("%d/%m/%Y %H:%M")}'
+        w.oddFooter.right.text = 'Página &P de &N'
+    wb.properties.creator = quem
+    wb.properties.title = f'Carteira da equipe {ano}'
+    bio = io.BytesIO(); wb.save(bio)
+    return bio.getvalue()
+
+
+@router.post('/exportar')
+async def rota_exportar(req: Request):
+    """{ano, ids?: [empresas visíveis no filtro], filtros?: texto} → Excel da carteira no padrão Saldovera,
+    com quem exportou e quando no cabeçalho. Só leitura."""
+    from fastapi.responses import Response
+    quem = _ctx(req)
+    o = await req.json()
+    try:
+        ano = int(o.get('ano') or ANO)
+    except (TypeError, ValueError):
+        raise HTTPException(422, 'Ano inválido')
+    if not 2020 <= ano <= 2100:
+        raise HTTPException(422, 'Ano inválido')
+    ids = o.get('ids')
+    filtros = re.sub(r'\s+', ' ', str(o.get('filtros') or '')).strip()[:300]
+    with _db() as db:
+        cfg = config(db)
+        emps = _emps(db)
+        if isinstance(ids, list):
+            q = {str(x) for x in ids}
+            emps = [e for e in emps if e['id'] in q]
+        st = {}
+        for emp, ob, comp, status, obs, por, em in db.execute('SELECT emp,obrig,comp,status,obs,por,em FROM cart_st_v3106 WHERE comp LIKE ?', (f'{ano}-%',)):
+            st.setdefault(emp, {}).setdefault(ob, {})[comp] = [status, obs or '', por or '', em]
+        auto = automaticos(db, cfg, emps, ano)
+        vin = vinculos(db, emps)
+    sits = _situacoes(cfg, emps, st, auto, ano, cfg.get('inicio') or '0000-00')
+    quando = _agora_local()
+    dados = planilha_carteira(cfg, emps, sits, vin, ano, quem, quando, filtros)
+    nome = f'Carteira_da_equipe_{ano}_{quando.strftime("%Y%m%d_%H%M")}.xlsx'
+    return Response(dados, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="{nome}"'})

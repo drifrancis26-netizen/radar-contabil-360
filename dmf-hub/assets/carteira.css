@@ -168,3 +168,7 @@ button.cw-elo-t.falta{cursor:pointer;border-style:dashed;border-color:var(--warn
 .cw-rft tfoot td{font-weight:700;background:var(--surface-2)}
 .cw-rftot{display:flex;flex-wrap:wrap;gap:18px;align-items:baseline;padding:10px 12px;border-radius:var(--r-md);background:var(--brand-soft);color:var(--brand-ink)}
 .cw-rftot:empty{display:none}
+
+/* v3.0.107 CNPJ da fonte pagadora */
+.cw-rft input.doc{min-width:150px;font-variant-numeric:tabular-nums}
+.cw-rft input.erro{border-color:var(--neg);background:var(--neg-soft)}

@@ -236,15 +236,18 @@
     const per = nm(r.meses[0]) + (r.meses.length > 1 ? ` a ${nm(r.meses[r.meses.length - 1])}` : '');
     const linhasDe = m => ((r.dados[m] || {}).linhas || []);
     const bancos = [...new Set(Object.values(r.dados).flatMap(d => d.linhas.map(l => l.banco)).concat(r.modelo.map(l => l.banco)).filter(Boolean))];
+    const cnpjDe = {}; Object.values(r.dados).flatMap(d => d.linhas).concat(r.modelo).forEach(l => { if (l.banco && l.cnpj) cnpjDe[up(l.banco)] = l.cnpj; });   // banco → CNPJ já usado
+    const cnpjOk = d => { d = d.replace(/\D/g, ''); if (d.length !== 14 || /^(\d)\1+$/.test(d)) return false;
+      for (const n of [12, 13]) { let s = 0, p = n - 7; for (let i = 0; i < n; i++) { s += +d[i] * p; p = p === 2 ? 9 : p - 1; } const r = s % 11; if (+d[n] !== (r < 2 ? 0 : 11 - r)) return false; } return true; };
     const aplics = [...new Set(Object.values(r.dados).flatMap(d => d.linhas.map(l => l.aplicacao)).concat(r.modelo.map(l => l.aplicacao)).filter(Boolean))];
-    const lin = l => `<tr><td><input data-f="banco" list="rfB" value="${esc(l.banco || '')}" placeholder="Banco" aria-label="Banco"></td><td><input data-f="aplicacao" list="rfA" value="${esc(l.aplicacao || '')}" placeholder="ex.: CDB DI, LCA, fundo" aria-label="Aplicação"></td>
+    const lin = l => `<tr><td><input data-f="banco" list="rfB" value="${esc(l.banco || '')}" placeholder="Banco" aria-label="Banco"></td><td><input data-f="cnpj" class="doc" inputmode="numeric" value="${esc(l.cnpj ? fmtDoc(l.cnpj) : '')}" placeholder="00.000.000/0000-00" aria-label="CNPJ da fonte pagadora" maxlength="18"></td><td><input data-f="aplicacao" list="rfA" value="${esc(l.aplicacao || '')}" placeholder="ex.: CDB DI, LCA, fundo" aria-label="Aplicação"></td>
       <td><input data-f="rendimento" class="v" inputmode="decimal" value="${l.rendimento ? brl(l.rendimento) : ''}" placeholder="0,00" aria-label="Rendimento bruto"></td><td><input data-f="irrf" class="v" inputmode="decimal" value="${l.irrf ? brl(l.irrf) : ''}" placeholder="0,00" aria-label="IRRF"></td>
       <td class="v num liq"></td><td><input data-f="obs" value="${esc(l.obs || '')}" aria-label="Observação"></td><td><button type="button" class="icon-btn" data-rm aria-label="Remover linha">×</button></td></tr>`;
     const bloco = m => { const ls = linhasDe(m), d = r.dados[m] || {};
       return `<section class="cw-rfm" data-m="${m}"><header><h3>${nm(m)}</h3><small class="muted">${d.em ? `salvo por ${esc(d.por)} em ${dataBr(d.em)}` : 'ainda não preenchido'}${d.enviado_em ? ` · enviado ao fiscal em ${dataBr(d.enviado_em)}` : ''}</small>
         ${!ls.length && r.modelo.length ? `<button type="button" class="btn link small" data-copia="${m}">Trazer as aplicações do mês anterior (${r.modelo.length})</button>` : ''}</header>
-        <table class="cw-t cw-rft"><thead><tr><th>Banco</th><th>Aplicação</th><th class="v">Rendimento bruto</th><th class="v">IRRF retido</th><th class="v">Líquido</th><th>Observação</th><th></th></tr></thead>
-        <tbody>${(ls.length ? ls : [{}]).map(lin).join('')}</tbody><tfoot><tr><td colspan="2"><button type="button" class="btn link small" data-add>+ aplicação</button></td><td class="v num t-r"></td><td class="v num t-i"></td><td class="v num t-l"></td><td colspan="2"></td></tr></tfoot></table></section>`; };
+        <table class="cw-t cw-rft"><thead><tr><th>Banco</th><th title="CNPJ de quem pagou o rendimento e reteve o IRRF (banco, corretora ou administradora do fundo)">CNPJ fonte pagadora</th><th>Aplicação</th><th class="v">Rendimento bruto</th><th class="v">IRRF retido</th><th class="v">Líquido</th><th>Observação</th><th></th></tr></thead>
+        <tbody>${(ls.length ? ls : [{}]).map(lin).join('')}</tbody><tfoot><tr><td colspan="3"><button type="button" class="btn link small" data-add>+ aplicação</button></td><td class="v num t-r"></td><td class="v num t-i"></td><td class="v num t-l"></td><td colspan="2"></td></tr></tfoot></table></section>`; };
     $('dw').innerHTML = `<form id="fRf" class="cw-rf"><header><h2>Receita financeira · ${esc(e.nome)}</h2><button type="button" class="icon-btn" data-fecha aria-label="Fechar">×</button></header>
       <div class="cw-rfin"><p class="muted small">${esc(ob.nome)} · ${per}. Cadastre cada aplicação de cada banco com o rendimento e o IRRF do mês (como no informe ou no extrato da aplicação). No fim, exporte em Excel ou PDF e envie ao fiscal para a apuração.</p>
         ${r.meses.map(bloco).join('')}
@@ -261,11 +264,14 @@
       f.querySelectorAll('[data-add]').forEach(b => b.onclick = () => { b.closest('table').querySelector('tbody').insertAdjacentHTML('beforeend', lin({})); liga2(); });
       f.querySelectorAll('[data-copia]').forEach(b => b.onclick = () => { const tb = f.querySelector(`[data-m="${b.dataset.copia}"] tbody`); tb.innerHTML = r.modelo.map(lin).join(''); b.remove(); liga2(); conta(); });
       f.querySelectorAll('input').forEach(i => i.oninput = conta);
+      f.querySelectorAll('[data-f=banco]').forEach(i => i.onchange = () => { const c2 = i.closest('tr').querySelector('[data-f=cnpj]'); if (!c2.value.trim() && cnpjDe[up(i.value)]) { c2.value = fmtDoc(cnpjDe[up(i.value)]); c2.classList.remove('erro'); } });
+      f.querySelectorAll('[data-f=cnpj]').forEach(i => i.onblur = () => { const d = i.value.replace(/\D/g, ''); if (d.length === 14) i.value = fmtDoc(d); const bad = !!d && !cnpjOk(d); i.classList.toggle('erro', bad); i.title = bad ? 'CNPJ inválido (confira os dígitos)' : '';
+        if (!bad && d) { const b = i.closest('tr').querySelector('[data-f=banco]').value; if (b) cnpjDe[up(b)] = d; } });
       f.querySelectorAll('input.v').forEach(i => i.onblur = () => { if (i.value.trim()) i.value = brl(num(i.value)); conta(); }); };
     liga2(); conta();
     const salvar = async () => { for (const sec of f.querySelectorAll('.cw-rfm')) {
         const linhas = [...sec.querySelectorAll('tbody tr')].map(tr => ({ banco: tr.querySelector('[data-f=banco]').value, aplicacao: tr.querySelector('[data-f=aplicacao]').value,
-          rendimento: num(tr.querySelector('[data-f=rendimento]').value).toFixed(2), irrf: num(tr.querySelector('[data-f=irrf]').value).toFixed(2), obs: tr.querySelector('[data-f=obs]').value }));
+          cnpj: tr.querySelector('[data-f=cnpj]').value.replace(/\D/g, ''), rendimento: num(tr.querySelector('[data-f=rendimento]').value).toFixed(2), irrf: num(tr.querySelector('[data-f=irrf]').value).toFixed(2), obs: tr.querySelector('[data-f=obs]').value }));
         await api(API + '/rf', { method: 'POST', json: { emp: e.id, comp: sec.dataset.m, linhas } }); } };
     const url = fmt => `${API}/rf/exportar?emp=${enc(e.id)}&obrig=${enc(ob.k)}&comp=${c}&formato=${fmt}`;
     $('rfX').onclick = async ev => { ev.preventDefault(); try { await salvar(); location.href = url('xlsx'); } catch (x) { toast(x.message, true); } };
@@ -436,6 +442,21 @@
   $('fLimpar').onclick = () => { $('fQ').value = ''; $('fResp').value = ''; $('fGrupo').value = ''; $('fRegime').value = ''; $('fAtiva').value = '1'; $('fPend').checked = false; redesenha(); };
   $('aPrev').onclick = () => { S.ano--; carregar(); }; $('aNext').onclick = () => { S.ano++; carregar(); };
   $('bNova').onclick = () => gaveta('');
+  $('bXls').onclick = async () => {        // v3.0.107: Excel no padrão Saldovera, com quem exportou e quando
+    if (!S.d) return;
+    const b = $('bXls'), es = filtradas(), sel = id => { const o = $(id).selectedOptions[0]; return o && o.value !== '' ? o.textContent : ''; };
+    const f = [$('fQ').value.trim() && `busca "${$('fQ').value.trim()}"`, sel('fResp') && `responsável ${sel('fResp')}`, sel('fGrupo') && `grupo ${sel('fGrupo')}`,
+      sel('fRegime') && `regime ${sel('fRegime')}`, $('fAtiva').value !== '' && $('fAtiva').selectedOptions[0].textContent.toLowerCase(), $('fPend').checked && 'só com pendência'].filter(Boolean).join(' · ');
+    b.disabled = true; b.textContent = 'Gerando…';
+    try {
+      const r = await fetch(API + '/exportar', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-dmf-csrf': S.csrf },
+        body: JSON.stringify({ ano: S.ano, ids: es.map(e => e.id), filtros: f }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'Não foi possível gerar o Excel');
+      const nome = ((r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/) || [])[1] || `Carteira_${S.ano}.xlsx`;
+      const u = URL.createObjectURL(await r.blob()), a = document.createElement('a'); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+      toast(`Excel gerado com ${plur(es.length, 'empresa', 'empresas')}.`);
+    } catch (x) { toast(x.message, true); } finally { b.disabled = false; b.textContent = 'Exportar Excel'; }
+  };
   $('fPlan').onchange = e => { importar(e.target.files[0]); e.target.value = ''; };
   document.addEventListener('click', e => { const p = $('pop'); if (!p.hidden && !p.contains(e.target) && !e.target.closest('td[data-cel]')) p.hidden = true; });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('pop').hidden = true; if (!$('drawer').hidden) $('drawer').hidden = true; } });
