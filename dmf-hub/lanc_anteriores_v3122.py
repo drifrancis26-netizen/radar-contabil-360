@@ -311,6 +311,16 @@ def _herdar_varios(s, lts, conta_banco):
              reason=(f'O banco juntou {len(lts)} lançamentos anteriores da Domínio ({", ".join(d[8:10] + "/" + d[5:7] for d in datas)}) que somam '
                      'exatamente este valor — é a única combinação possível. Desmembrado como estava, cada parte com o seu histórico. '
                      'Valor total e data são os do extrato.'))
+    _partes(s, linhas, entrada)
+
+
+def _partes(s, linhas, entrada):
+    """v3.0.123: sugestão com várias linhas vai como desmembramento (a aprovação lê 'partes'; sem isso aprovaria uma
+    linha só, com a 1ª conta e o valor inteiro)."""
+    if len(linhas) > 1:
+        s['partes'] = [{'conta': l['credit'] if entrada else l['debit'], 'valor': l['value'], 'historico': l['history']} for l in linhas]
+    else:
+        s.pop('partes', None)
 
 
 def _herdar(s, lt, conta_banco, outros_bancos, transitoria, n_cands):
@@ -346,3 +356,4 @@ def _herdar(s, lt, conta_banco, outros_bancos, transitoria, n_cands):
               + (f' Antes: {antes.lower()}.' if antes else ''))
     s.update(contra=contras[0][0], layer='ANTERIOR', confidence=conf, reason=motivo,
              status='SUGERIDO', history=hist, lines=linhas)
+    _partes(s, linhas, entrada)

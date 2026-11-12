@@ -70,7 +70,8 @@ def test_sicoob_herda_natureza_duplicado_nao_repete_e_lote_desmembra(lido):
     assert n == 3
     a, b, t = sugs
     assert a['layer'] == 'ANTERIOR' and [(x['debit'], x['credit'], x['value']) for x in a['lines']] == [('953', '890', '683.65'), ('372', '890', '55.04')]
-    assert b['layer'] == 'ANTERIOR' and b['confidence'] == 'MEDIA' and 'Havia 2 lançamentos antigos iguais' in b['reason']
+    assert a['partes'] == [{'conta': '953', 'valor': '683.65', 'historico': 'MERCADO ALFA'}, {'conta': '372', 'valor': '55.04', 'historico': 'MERCADO ALFA'}]
+    assert b['layer'] == 'ANTERIOR' and b['confidence'] == 'MEDIA' and 'partes' not in b and 'Havia 2 lançamentos antigos iguais' in b['reason']
     assert t['layer'] == 'TRANSFERENCIA' and t['lines'] == [{'debit': '999', 'credit': '890', 'value': '10000.00', 'history': 'TRANSF SICOOB P SANTANDER'}]
     # só um movimento de 1.500 no extrato: o lançamento antigo duplicado sobra (não vira lançamento)
     assert sum(1 for s in sugs if s['amount'] == '-1500.00') == 1
@@ -81,6 +82,7 @@ def test_santander_soma_de_varios_e_transferencia_do_outro_lado(lido):
     L.aplicar(sugs, '9', lido['lotes'], ['890', '9'], '999')
     soma, tr, regra = sugs
     assert soma['layer'] == 'ANTERIOR' and len(soma['lines']) == 2 and sum(Decimal(x['value']) for x in soma['lines']) == Decimal('12432.00')
+    assert [p['conta'] for p in soma['partes']] == ['504', '504']
     assert all(x['debit'] == '9' and x['credit'] == '504' for x in soma['lines']) and 'única combinação' in soma['reason']
     assert tr['layer'] == 'TRANSFERENCIA' and tr['lines'][0] == {'debit': '9', 'credit': '999', 'value': '10000.00', 'history': 'TRANSF SICOOB P SANTANDER'}
     assert regra['layer'] == 'REGRA'                          # regra do usuário prevalece
