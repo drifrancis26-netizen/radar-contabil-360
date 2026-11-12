@@ -20,6 +20,10 @@
     <div class="seg pv-modo" id="pvModo" role="group" aria-label="Origem das notas"><button type="button" data-v="sped" aria-pressed="true">SPED Fiscal</button><button type="button" data-v="mv" aria-pressed="false">Relatório do MV</button><button type="button" data-v="xml" aria-pressed="false">XML (serviços e mercadorias)</button></div>
     <button type="button" class="btn ghost" id="btnContasNovas" onclick="SVContasNovas.abrir()" title="Contas que ainda não existem na Domínio e o TXT para criá-las lá">Contas novas</button>
     <select id="selArq" aria-label="SPED importado" hidden></select>
+    <div class="pv-busca" role="search">
+      <input type="search" id="buscaNota" autocomplete="off" placeholder="Buscar nota em todos os meses: valor, número ou fornecedor" aria-label="Buscar nota em todos os SPEDs importados" aria-controls="buscaRes">
+      <div class="pv-res" id="buscaRes" hidden role="listbox" aria-label="Notas encontradas"></div>
+    </div>
     <div class="top-actions">
       <label class="btn ghost">Importar SPED (.txt)<input type="file" id="fSped" accept=".txt" hidden></label>
       <a class="btn ghost" id="btnXlsx" href="#" hidden>Excel de conferência</a>

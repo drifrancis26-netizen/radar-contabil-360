@@ -57,6 +57,36 @@
     $('selArq').hidden = !S.base.arquivos.length;
   }
 
+  // v3.0.116: busca de notas em todos os SPEDs importados (valor, número, participante, CNPJ ou chave)
+  let tBusca = 0, ultimaBusca = '';
+  async function buscar() {
+    const q = $('buscaNota').value.trim(), box = $('buscaRes');
+    if (q.length < 2) { box.hidden = true; return; }
+    if (q === ultimaBusca && !box.hidden) return;
+    ultimaBusca = q; box.hidden = false; box.innerHTML = '<p class="sub">Procurando em todos os meses…</p>';
+    let r; try { r = await api('/api/v22/company/' + enc(S.cid) + '/sped-provisao-busca?q=' + enc(q)); } catch (e) { box.innerHTML = `<p class="sub">${esc(e.message)}</p>`; return; }
+    if (q !== $('buscaNota').value.trim()) return;
+    if (!r.resultados.length) { box.innerHTML = `<p class="sub">Nenhuma nota com "${esc(q)}" nos ${plur(r.arquivos || 0, 'SPED importado', 'SPEDs importados')}.</p>`; return; }
+    const mes = p => p ? brData(p + '-01').slice(3) : '';
+    box.innerHTML = `<p class="sub">${plur(r.total, 'nota encontrada', 'notas encontradas')}${r.total > r.resultados.length ? ` (mostrando ${r.resultados.length})` : ''} em ${plur(r.arquivos, 'SPED', 'SPEDs')}</p>
+      <ul>${r.resultados.map((x, i) => `<li><button type="button" role="option" data-i="${i}">
+        <span class="bn-l1"><b>${esc(x.modelo)} ${esc(x.numero)}</b> · ${esc(x.participante || '—')}</span><span class="bn-v">${esc(x.valor)}</span>
+        <span class="bn-l2">${x.op === 'S' ? 'Saída' : 'Entrada'} ${brData(x.data)} · CFOP ${esc(x.cfop)} · SPED ${esc(mes(x.periodo))} · achou por ${esc(x.motivo)}</span></button></li>`).join('')}</ul>`;
+    box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => irPara(r.resultados[+b.dataset.i]));
+  }
+  async function irPara(x) {
+    $('buscaRes').hidden = true;
+    if (S.sha !== x.sha) { S.sel = x.cfop; await abrir(x.sha); }
+    S.sel = x.cfop; S.aba = 'docs'; S.edit = ''; lista(); await detalhe();
+    const tr = document.querySelector(`#abaCorpo tr[data-linha="${x.linha}"]`);
+    if (tr) { tr.classList.add('achado'); tr.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => tr.classList.remove('achado'), 4000); }
+    else toast(`Nota ${x.numero} está no CFOP ${x.cfop} de ${brData(x.data)}.`);
+  }
+  $('buscaNota').addEventListener('input', () => { clearTimeout(tBusca); tBusca = setTimeout(buscar, 350); });
+  $('buscaNota').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tBusca); ultimaBusca = ''; buscar(); } if (e.key === 'Escape') $('buscaRes').hidden = true; });
+  $('buscaNota').addEventListener('focus', () => { if ($('buscaRes').innerHTML && $('buscaNota').value.trim().length >= 2) $('buscaRes').hidden = false; });
+  document.addEventListener('click', e => { if (!e.target.closest('.pv-busca')) $('buscaRes').hidden = true; });
+
   async function abrir(sha) {
     S.sha = sha; $('selArq').value = sha;
     S.res = await api(A() + '/' + sha);
@@ -212,7 +242,7 @@
       ${S.det.documentos.map((x, i) => {
         const ex = x.excecao;
         const exTxt = ex ? (ex.acao === 'ignorar' ? 'Não lançar' : `D ${esc(ex.debito || 'regra')} · C ${esc(ex.credito || 'regra')}`) : '';
-        const row = `<tr class="${ex ? 'exc' : ''}"><td>${brData(x.data)}</td><td>${esc(x.modelo)} ${esc(x.numero)}${x.serie && x.serie !== '0' ? '<span class="s">série ' + esc(x.serie) + '</span>' : ''}</td>
+        const row = `<tr class="${ex ? 'exc' : ''}" data-linha="${x.linha}"><td>${brData(x.data)}</td><td>${esc(x.modelo)} ${esc(x.numero)}${x.serie && x.serie !== '0' ? '<span class="s">série ' + esc(x.serie) + '</span>' : ''}</td>
           <td>${esc(x.participante)}<span class="s">${esc(cnpjFmt(x.cnpj))}</span></td><td class="n">${esc(x.valor)}</td><td class="n">${x.icms !== '0,00' ? esc(x.icms) : ''}</td>
           <td>${exTxt ? `<span class="chip ex">${exTxt}</span> ` : ''}<button type="button" class="lnk" data-i="${i}">${ex ? 'Alterar' : 'Ajustar'}</button></td></tr>`;
         if (S.edit !== x.id) return row;

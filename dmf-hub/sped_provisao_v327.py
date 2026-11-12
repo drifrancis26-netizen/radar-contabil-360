@@ -836,3 +836,87 @@ def partes_do_sped(db, cid, inicio='', fim=''):
                     'cfop': ','.join(str(c.get('cfop', '')) for c in (n.get('cfops') or []))[:40], 'zerada': False, 'origem': 'SPED'}
             (cli if n.get('op') == 'S' else forn).append(nota)
     return cli, forn, usados
+
+
+# ====================================================================== v3.0.116: busca em todos os SPEDs importados
+_IDX: dict = {}       # (cid, sha) -> notas resumidas (montado uma vez por processo)
+
+
+def _sem_acento(s):
+    import unicodedata
+    return unicodedata.normalize('NFKD', str(s or '')).encode('ascii', 'ignore').decode().upper()
+
+
+def _indice(cid, sha):
+    k = (cid, sha)
+    if k not in _IDX:
+        lido = _carregar(cid, sha)
+        _IDX[k] = [{'data': n['data'], 'emissao': n['emissao'], 'numero': n['numero'], 'serie': n['serie'], 'modelo': n['modelo'],
+                    'participante': n['participante'], 'cnpj': n['cnpj'], 'op': n['op'], 'valor': n['valor'], 'chave': n.get('chave') or '',
+                    'linha': n['linha'], 'cfops': [(c['cfop'], c['valor']) for c in n['cfops']], 'busca': _sem_acento(n['participante'])}
+                   for n in lido['notas']]
+    return _IDX[k]
+
+
+def _valor_busca(q):
+    """'1.882,70', '1882,70', 'R$ 1882.70' → Decimal; '1882' → (Decimal, inteiro=True)."""
+    t = re.sub(r'(?i)r\$|\s', '', q)
+    if not re.fullmatch(r'\d{1,3}(\.\d{3})*(,\d{1,2})?|\d+([.,]\d{1,2})?', t):
+        return None, False
+    inteiro = not re.search(r'[.,]\d{1,2}$', t)
+    if re.fullmatch(r'\d{1,3}(\.\d{3})+', t):           # 1.882 = mil oitocentos e oitenta e dois
+        t = t.replace('.', '')
+    t = t.replace('.', '').replace(',', '.') if ',' in t else t
+    try:
+        return Decimal(t), inteiro
+    except Exception:
+        return None, False
+
+
+@router.get('/company/{company_id}/sped-provisao-busca')
+def rota_busca(company_id: str, req: Request, q: str = ''):
+    """Procura notas em TODOS os SPEDs importados da empresa, por valor (total da nota ou de um CFOP), número, participante,
+    CNPJ ou chave. Só leitura."""
+    cid, _db, _ = _contexto(req, company_id)
+    q = (q or '').strip()[:80]
+    if len(q) < 2:
+        return {'q': q, 'resultados': [], 'total': 0}
+    v, inteiro = _valor_busca(q)
+    texto = _sem_acento(q)
+    dig = re.sub(r'\D', '', q)
+    with _db() as db:
+        _tabelas(db)
+        arqs = db.execute('SELECT sha,nome,inicio,fim FROM sped_prov_arquivos_v327 WHERE company_id=? ORDER BY inicio DESC, em DESC', (cid,)).fetchall()
+    out, vistos = [], set()
+    for sha, nome, ini, fim in arqs:
+        if (ini, fim) in vistos:          # mesmo período importado de novo: vale o mais recente
+            continue
+        vistos.add((ini, fim))
+        try:
+            notas = _indice(cid, sha)
+        except HTTPException:
+            continue
+        for n in notas:
+            motivo = ''
+            if v is not None:
+                iguais = (lambda x: int(x) == int(v)) if inteiro else (lambda x: x == v)
+                if iguais(n['valor']):
+                    motivo = 'valor da nota'
+                else:
+                    cf = next((c for c, x in n['cfops'] if iguais(x)), None)
+                    if cf:
+                        motivo = f'valor do CFOP {cf}'
+            if not motivo and dig and (n['numero'].lstrip('0') == dig.lstrip('0') and dig.lstrip('0')):
+                motivo = 'número'
+            if not motivo and not v and len(texto) >= 3 and texto in n['busca']:
+                motivo = 'participante'
+            if not motivo and len(dig) >= 6 and (dig in re.sub(r'\D', '', n['cnpj']) or dig in n['chave']):
+                motivo = 'CNPJ' if dig in re.sub(r'\D', '', n['cnpj']) else 'chave'
+            if motivo:
+                cf_val = [c for c, x in n['cfops'] if (v is not None and ((int(x) == int(v)) if inteiro else x == v))]
+                out.append({'sha': sha, 'arquivo': nome, 'periodo': (ini or '')[:7], 'data': n['data'], 'emissao': n['emissao'],
+                            'numero': n['numero'], 'serie': n['serie'], 'modelo': MODELO.get(n['modelo'], n['modelo']), 'op': n['op'],
+                            'participante': n['participante'], 'cnpj': n['cnpj'], 'valor': _br(n['valor']), 'motivo': motivo,
+                            'cfop': (cf_val or [c for c, _ in n['cfops']] or [''])[0], 'cfops': [c for c, _ in n['cfops']], 'linha': n['linha']})
+    out.sort(key=lambda r: r['data'] or '', reverse=True)
+    return {'q': q, 'resultados': out[:300], 'total': len(out), 'arquivos': len(vistos)}
