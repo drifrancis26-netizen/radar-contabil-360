@@ -852,7 +852,8 @@ ${DARF_ATIVO ? `
     const go = kind === 'finance' ? meta.cnpj_outro : null;
     // v3.0.95: extrato cujo titular (CNPJ/nome) não confere: aviso claro + confirmação; conta e agência já conferiram
     const tit = kind === 'bank' ? meta.titular_aviso : '';
-    const titHtml = !tit ? '' : `<p class="link-note warn"><b>Titular não conferido automaticamente.</b> ${esc(tit)}. Banco, agência e conta conferem com o cadastro.</p>
+    // v3.0.113: conta/agência/banco que não conferem também viram atenção + confirmação (o extrato já fechou pelos saldos)
+    const titHtml = !tit ? '' : `<p class="link-note warn"><b>${meta.conta_aviso ? 'Atenção: a identificação da conta não confere.' : 'Titular não conferido automaticamente.'}</b> ${esc(tit)}. ${meta.conta_aviso ? 'O extrato foi lido e fecha pelos saldos impressos pelo banco; confira se é desta conta.' : 'Banco, agência e conta conferem com o cadastro.'}</p>
          <label class="check"><input type="checkbox" data-role="titular"> <span>Conferi o extrato original: ele é desta empresa e desta conta. Importar mesmo assim (fica registrado quem confirmou).</span></label>`;
     const grupoHtml = !go ? '' : go.outra_empresa
       ? `<p class="link-note warn">Este relatório foi emitido com o CNPJ de <b>${esc(go.outra_empresa)}</b> (${esc(go.cnpj)}), outra empresa cadastrada no Saldovera. Confira se é mesmo desta conta: o sistema financeiro costuma imprimir o CNPJ do grupo.</p>
@@ -2238,7 +2239,7 @@ ${DARF_ATIVO ? `
             const pv = await api(C() + '/upload', { method: 'POST', body: f });
             // v3.0.95: titular não conferido → pergunta (conta e agência já conferiram)
             const tav = pv.metadata && pv.metadata.titular_aviso;
-            if (tav && !confirm(`"${x.file.name}": titular não conferido automaticamente.\n${tav}.\nBanco, agência e conta conferem com o cadastro.\n\nConferiu o extrato original e ele é desta empresa? Importar mesmo assim (fica registrado quem confirmou).`)) throw new Error('Titular não confirmado: nada foi gravado.');
+            if (tav && !confirm(`"${x.file.name}": ${pv.metadata.conta_aviso ? 'ATENÇÃO — a identificação da conta não confere' : 'titular não conferido automaticamente'}.\n${tav}.\n${pv.metadata.conta_aviso ? 'O extrato fecha pelos saldos impressos pelo banco.' : 'Banco, agência e conta conferem com o cadastro.'}\n\nConferiu o extrato original e ele é desta empresa? Importar mesmo assim (fica registrado quem confirmou).`)) throw new Error('Titular não confirmado: nada foi gravado.');
             if (pv.requires_bank_link) { const lf = new FormData(); lf.append('file', x.file); lf.append('confirmed_link', 'true'); lf.append('confirmed_hash', pv.sha256); if (tav) lf.append('confirmar_titular', 'true'); await api(C() + '/banks/' + enc(x.bank) + '/link-statement', { method: 'POST', body: lf }); }
             const sf = new FormData(); sf.append('file', x.file); sf.append('kind', 'bank'); sf.append('bank_id', x.bank); sf.append('confirmed_hash', pv.sha256); if (tav) sf.append('confirmar_titular', 'true');
             const r = await api(C() + '/upload', { method: 'POST', body: sf });

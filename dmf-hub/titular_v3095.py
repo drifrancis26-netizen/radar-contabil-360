@@ -69,6 +69,9 @@ def conferir_extrato(db, req, cid: str, cnpj: str, name: str, meta: dict, banco,
         # v3.0.101: CNPJ de outra empresa cadastrada não bloqueia mais: vira o aviso de titular, e o operador confirma
         aviso = (f'O extrato traz o CNPJ de {outra} ({meta.get("cnpj")}), outra empresa cadastrada no Saldovera' if outra
                  else (_texto(meta, cnpj, name) or str(ex.detail)))
+    # v3.0.113: conta, agência, banco ou cadastro sem número que não conferem também viram ATENÇÃO + confirmação do
+    # operador (não travam): o arquivo já foi lido e os saldos já fecharam no leitor — isso é o que continua bloqueando.
+    conta_aviso = None
     try:
         v = validate_identity(meta, banco, cnpj, name, allow_unlinked=allow_unlinked, titular_confirmado=bool(aviso))
     except TitularNaoConfere as ex:
@@ -76,12 +79,21 @@ def conferir_extrato(db, req, cid: str, cnpj: str, name: str, meta: dict, banco,
         try:
             v = validate_identity(meta, banco, cnpj, name, allow_unlinked=allow_unlinked, titular_confirmado=True)
         except ValueError as ex2:
-            raise HTTPException(409, str(ex2))
+            conta_aviso, v = str(ex2), 'CONFIRMAR_CONTA'
     except ValueError as ex:
-        raise HTTPException(409, str(ex))
+        conta_aviso, v = str(ex), 'CONFIRMAR_CONTA'
+    if conta_aviso:
+        conta_aviso = conta_aviso.rstrip('. ')
+        meta['conta_aviso'] = conta_aviso
+        aviso = conta_aviso + (f'. Além disso: {aviso}' if aviso else '')
     if aviso and confirmado:
         em = datetime.now(timezone.utc).isoformat(timespec='seconds')
-        meta.setdefault('warnings', []).append(f'Titular não conferido automaticamente ({aviso}). Importado com a confirmação de '
-                                               f'{quem(req)} em {em[:10]}: conta, agência e banco conferem com o cadastro.')
+        meta.setdefault('warnings', []).append(
+            (f'Identificação não conferida automaticamente ({aviso}). Importado com a confirmação de {quem(req)} em {em[:10]}: '
+             'o extrato fecha pelos saldos impressos.') if conta_aviso else
+            (f'Titular não conferido automaticamente ({aviso}). Importado com a confirmação de '
+             f'{quem(req)} em {em[:10]}: conta, agência e banco conferem com o cadastro.'))
         meta['titular_confirmado'] = {'por': quem(req), 'em': em, 'motivo': aviso}
+        if conta_aviso:
+            v = 'CONFIRMADO_PELO_OPERADOR'
     return v, aviso

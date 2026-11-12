@@ -39,3 +39,16 @@ def test_conta_com_digito_x_do_banco_do_brasil():
     for ruim in ('ABC', '45X7', 'X'):
         with pytest.raises(ValueError):
             B.account_key(ruim)
+
+
+def test_identificacao_da_conta_vira_atencao_e_nao_trava():
+    """v3.0.113: com o arquivo lido e os saldos fechando, conta/agência/banco/cadastro sem número viram aviso de atenção
+    com confirmação do operador (nunca recusa); o número só vai para o cadastro se estiver vazio."""
+    from pathlib import Path
+    raiz = Path(G.__file__).parent
+    t = (raiz / 'titular_v3095.py').read_text(encoding='utf-8')
+    assert "conta_aviso, v = str(ex), 'CONFIRMAR_CONTA'" in t and "raise HTTPException(409, str(ex))" not in t
+    h = (raiz / 'hub_setup.py').read_text(encoding='utf-8')
+    assert "'Número do extrato inválido ou ausente'" not in h and "COALESCE(account_number,'')=''" in h
+    v = (raiz / 'hub_v08.py').read_text(encoding='utf-8')
+    assert "'Cadastre o número completo da conta bancária antes de vincular este relatório'" not in v

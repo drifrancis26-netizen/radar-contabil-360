@@ -278,14 +278,17 @@ async def sources_save(company_id:str,kind:str,req:Request):
                 # relatório com a conta completa impressa ("C.C. 457-X"): o operador confirma e a conta passa a ter esse número.
                 rel=str(meta_g.get('account_printed') or '').strip()
                 if not completo or meta_g.get('conta_nao_identificada'):
-                    raise HTTPException(409,'Cadastre o número completo da conta bancária antes de vincular este relatório')
-                diverge(f'A conta "{current_bank[0]}" está cadastrada sem número e o relatório é da conta {rel}. '
-                        f'Ao confirmar, o relatório é importado e {rel} passa a ser o número desta conta no cadastro.')
+                    # v3.0.113: sem conta completa no relatório também não trava: o operador confirma (o cadastro fica sem número)
+                    diverge(f'A conta "{current_bank[0]}" está cadastrada sem número e o relatório não traz a conta completa ({rel or "sem conta"}).')
+                    rel=''
+                else:
+                  diverge(f'A conta "{current_bank[0]}" está cadastrada sem número e o relatório é da conta {rel}. '
+                          f'Ao confirmar, o relatório é importado e {rel} passa a ser o número desta conta no cadastro.')
                 preencher_conta=rel
             saved=digits(current_bank[3] or preencher_conta).lstrip('0')
             if meta_g.get('conta_nao_identificada'):
                 diverge(f'A capa do relatório não traz a conta bancária de forma reconhecível ("{meta_g.get("linha_conta_capa") or "sem linha da conta"}").')
-            elif (len(reported)<5 and not completo) or not saved.startswith(reported) or (completo and saved!=reported):
+            elif saved and ((len(reported)<5 and not completo) or not saved.startswith(reported) or (completo and saved!=reported)):
                 diverge(f'A conta impressa no relatório ({meta_g.get("account_printed")}) não corresponde à conta selecionada ({current_bank[3]}).')
             candidate=str(meta_g.get('account_candidate_from_movements') or '')
             if candidate and saved!=digits(candidate).lstrip('0'):

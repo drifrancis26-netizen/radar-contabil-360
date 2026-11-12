@@ -265,8 +265,8 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
             if _op and m.get('compe') and m.get('branch') and _dg(m['branch']).startswith(_dg(current[1])) and len(_dg(current[1]))==3 \
                     and _dg(current[1])!=_dg(m['compe']):
                 compe=str(m['compe'])          # v3.0.38: CAIXA — agência digitada no campo COMPE (3462 → "346") vira 104
-            if not account or not re.fullmatch(r'[\d.\s/-]+',account):
-                raise HTTPException(422,'Número do extrato inválido ou ausente')
+            if not account or not _dg(account):   # v3.0.113: qualquer formato com número (ex.: 457-X do BB) — o vínculo já é confirmado
+                raise HTTPException(422,'O extrato não traz o número da conta: cadastre o número em Configuração › Contas bancárias')
             try:
                 db.execute('UPDATE bank_accounts SET account_number=?,branch=?,compe=? WHERE id=? AND company_id=? AND account_number=?',
                            (account,branch,compe,bank_id,cid,str(current[3] or '') if _so_op else ''))
@@ -398,6 +398,13 @@ async def scoped_upload(company_id:str,req:Request):
                 os.replace(temp,path)
             db.execute('INSERT INTO uploads VALUES (?,?,?,?,?,?,?,?)',(uid,id,kind,digest,Path(up.filename).name[:180],len(data),DATE(),json.dumps(meta,ensure_ascii=False)))
             db.execute('INSERT INTO extractions VALUES (?,?,?)',(uid,id,json.dumps(parsed['rows'],ensure_ascii=False)))
+            if kind=='bank' and pending_link and str(form.get('confirmar_titular') or '')=='true':
+                # v3.0.113: conta cadastrada sem número, importada com confirmação: o número (e a agência) do extrato ficam no cadastro
+                from bank_adapters import digits as _dg2
+                acc=str(meta.get('account') or '').strip()
+                if acc and _dg2(acc):
+                    db.execute("UPDATE bank_accounts SET account_number=?,branch=CASE WHEN COALESCE(branch,'')='' THEN ? ELSE branch END WHERE id=? AND company_id=? AND COALESCE(account_number,'')=''",
+                               (acc,str(meta.get('branch') or ''),bank_id,id))
         return {'saved':True,'duplicate':False,'upload_id':uid,'metadata':meta,'rows':parsed['rows']}
     except ValueError as e:raise HTTPException(422,str(e)) from e
     finally:
