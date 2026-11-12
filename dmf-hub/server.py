@@ -598,6 +598,8 @@ app.include_router(empresas_v1_router)
 # v1.3 — Conciliador de Razão: débitos × créditos de uma conta a partir do Razão da Domínio.
 from razao_v14 import router as razao_v14_router
 app.include_router(razao_v14_router)
+from dre_cc_v3114 import router as _dre_cc_router   # v3.0.114: DRE por centro de custo (lançamentos com CC)
+app.include_router(_dre_cc_router)
 
 # v1.4 — perfil público da empresa (CNAE/atividade) para o painel.
 from perfil_v15 import router as perfil_v15_router

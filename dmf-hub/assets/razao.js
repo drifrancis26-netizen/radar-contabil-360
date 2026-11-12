@@ -374,6 +374,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (primeira) {
       toast(erros ? 'Parte dos arquivos importada; veja os avisos.' : (files.length > 1 ? 'Razões importados e conferidos com os saldos dos relatórios.' : 'Razão importado e conferido com os saldos do relatório.'));
       if (!erros) setTimeout(() => $('dlgImport').close(), 900);
+      listaArquivos();
       await loadList(primeira);
     }
   }
@@ -540,7 +541,24 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     try { const r = await api(C() + '/sugestoes', { method: 'POST', json: { pares } }); $('dlgSug').close(); toast(`${plur(r.conciliados, 'par conciliado', 'pares conciliados')}.`); await loadConta(false); }
     catch (e) { toast(e.message, true); }
   });
-  const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); };
+  // v3.0.114: arquivos de Razão já importados, com exclusão por arquivo ou de todo o Razão (para trocar por outro)
+  const RZA = () => A().replace(/\/razao$/, '/razao-arquivos');
+  async function listaArquivos() {
+    const box = $('impArqs');
+    let r; try { r = await api(RZA()); } catch (_) { box.hidden = true; return; }
+    const as = r.arquivos || []; box.hidden = !as.length; if (!as.length) { box.innerHTML = ''; return; }
+    const dt = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+    box.innerHTML = `<header><h3>Razões já importados</h3><button type="button" class="btn ghost small danger" id="rzTudo">Excluir todo o Razão</button></header>
+      <ul>${as.map(a => `<li><span><b>${esc(a.nome)}</b><small>${dt(a.inicio)} a ${dt(a.fim)} · ${plur(a.contas, 'conta', 'contas')}</small></span><button type="button" class="btn link small danger" data-rz="${esc(a.sha)}" data-nome="${esc(a.nome)}">Excluir</button></li>`).join('')}</ul>
+      <p class="small muted">Para trocar o Razão de um período, exclua o antigo e importe o novo: reimportar por cima substitui só as contas que vierem no arquivo novo. As conciliações ficam guardadas.</p>`;
+    box.querySelectorAll('[data-rz]').forEach(b => b.onclick = async () => {
+      if (!confirm(`Excluir o Razão "${b.dataset.nome}"? Saem todas as contas que vieram deste arquivo.`)) return;
+      try { const x = await api(RZA() + '/' + b.dataset.rz, { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } });
+    $('rzTudo').onclick = async () => {
+      if (!confirm('Excluir TODO o Razão importado desta empresa para importar outro do zero? As conciliações ficam guardadas e voltam se você reimportar.')) return;
+      try { const x = await api(RZA(), { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } };
+  }
+  const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); listaArquivos(); };
   $('btnImport').addEventListener('click', openImport); $('btnImport2').addEventListener('click', openImport);
   $('file').addEventListener('change', e => upload(e.target.files));
   $('btnCruz').addEventListener('click', openCruz);

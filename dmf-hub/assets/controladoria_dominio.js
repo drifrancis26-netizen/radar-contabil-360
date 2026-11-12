@@ -5,7 +5,7 @@
   'use strict';
   window.CTDom = function (x) {
     const { api, A, esc, money, curto, nomeMes, dataBr, baixar, toast, $ } = x;
-    const D = { base: null, de: '', ate: '', nivel: 3, busca: '', lq: { busca: '', grupo: '', lado: '', por: 'conta' }, fechados: new Set() };
+    const D = { base: null, cc: '', de: '', ate: '', nivel: 3, busca: '', lq: { busca: '', grupo: '', lado: '', por: 'conta' }, fechados: new Set() };
     const pct = (v, t) => t ? (v / t * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '';
     const plur = (n, s, p) => `${Number(n).toLocaleString('pt-BR')} ${n === 1 ? s : p}`;
     const quando = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
@@ -29,9 +29,19 @@
         else for (const l of b.razao.lanc) if (l[0].slice(0, 7) === m) { const a = o[l[1]] = o[l[1]] || [null, 0, 0, null]; a[1 + l[2]] += l[3]; }
       }
       D.classeDe = {}; for (const [k, v] of Object.entries(b.contas)) if (!v.a && v.c) D.classeDe[v.c] = k;
+      // v3.0.114: com um centro de custo escolhido, as contas de resultado vêm só dos lançamentos daquele CC
+      D.ccLanc = null;
+      if (D.cc && b.cc) {
+        const res = c => /^[34]/.test(C(c).c || '');
+        D.ccLanc = b.cc.lanc.filter(l => l[5] === D.cc).map(l => [l[0], l[1], l[2], l[3], l[4], 'CC ' + (l[5] === 'sem' ? 'sem' : l[5])]);
+        for (const m of b.meses) { const o = D.mov[m]; for (const c of Object.keys(o)) if (res(c)) delete o[c]; }
+        for (const l of D.ccLanc) { const m = l[0].slice(0, 7); const o = D.mov[m]; if (!o) continue; const a = o[l[1]] = o[l[1]] || [null, 0, 0, null]; a[1 + l[2]] += l[3]; }
+      }
     }
+    function setCC(v) { D.cc = v || ''; prepara(); }
     const meses = () => D.base.meses.filter(m => m >= D.de && m <= D.ate);
-    const lancs = () => D.base.razao.lanc.filter(l => l[0].slice(0, 7) >= D.de && l[0].slice(0, 7) <= D.ate);
+    const lancs = () => (D.ccLanc ? D.base.razao.lanc.filter(l => !/^[34]/.test(C(l[1]).c || '')).concat(D.ccLanc) : D.base.razao.lanc)
+      .filter(l => l[0].slice(0, 7) >= D.de && l[0].slice(0, 7) <= D.ate);
     const dc = (c, m) => { const a = (D.mov[m] || {})[c]; return a ? a[1] - a[2] : 0; };
     const resultadoDe = (c, m) => tipo(c) === '3' ? -dc(c, m) : dc(c, m);      // receita: crédito − débito; despesa: débito − crédito
     const contasTipo = t => Object.keys(D.base.contas).filter(c => C(c).a && tipo(c) === t);
@@ -190,7 +200,7 @@
           <div class="bd-seg" role="group" aria-label="Nível de detalhe">${[[2, 'Grupos'], [3, 'Subgrupos'], [4, 'Detalhe'], [9, 'Contas']].map(([v, t]) => `<button type="button" data-nivel="${v}" aria-pressed="${D.nivel === v}">${t}</button>`).join('')}</div>
           <span class="esp"></span><button type="button" class="btn ghost small" id="cdCsv">Baixar CSV</button></div>
         <div class="bd-kpis"><div><small>Receitas</small><b class="num">${money(tr)}</b></div><div><small>Custos e despesas</small><b class="num">${money(tdp)}</b></div><div><small>Resultado</small><b class="num${tr - tdp < 0 ? ' neg' : ''}">${money(tr - tdp)}</b></div>
-          <div><small>Base</small><b class="cd-base">Balancete${ms.some(m => !b.balancetes[m]) ? ' / Razão' : ''}</b><span class="muted small">${ms.map(nomeMes).join(' · ')}</span></div></div>
+          <div><small>Base</small><b class="cd-base">${D.cc ? `Centro de custo ${D.cc === 'sem' ? '(sem CC)' : esc(D.cc)}` : `Balancete${ms.some(m => !b.balancetes[m]) ? ' / Razão' : ''}`}</b><span class="muted small">${ms.map(nomeMes).join(' · ')}</span></div></div>
         <div class="ct-scroll cd-dre"><table class="ct-t"><thead><tr><th>Conta</th>${ms.map(m => `<th class="v">${nomeMes(m)}</th>`).join('')}<th class="v">Período</th><th class="v" title="Participação no total de receitas ou de custos e despesas">%</th></tr></thead>
         <tbody>${corpo || `<tr><td colspan="${ms.length + 3}" class="muted">Nenhuma conta de resultado com movimento${q ? ' para esta busca' : ''}.</td></tr>`}</tbody>
         <tfoot><tr><th>Resultado do período</th>${ms.map(m => { const v = totalTipo('3', [m]) - totalTipo('4', [m]); return `<td class="v num${v < 0 ? ' neg' : ''}">${money(v)}</td>`; }).join('')}<td class="v num${tr - tdp < 0 ? ' neg' : ''}">${money(tr - tdp)}</td><td></td></tr></tfoot></table></div>
@@ -259,8 +269,9 @@
       const b = D.base;
       return `<div class="ct-grid"><section class="ct-card wide"><header><div><h3>Balancetes da Domínio</h3><small>fonte dos saldos e do movimento por conta · um por mês (vale o importado por último)</small></div><a class="btn ghost small" href="/radar?c=${encodeURIComponent(x.cid())}">Importar no Radar 360</a></header>
           ${b.balancetes_lista.length ? `<table class="ct-t"><thead><tr><th>Mês</th><th>Arquivo</th><th>Período</th><th class="v">Contas</th><th>Importado em</th><th>Situação</th></tr></thead><tbody>${b.balancetes_lista.map(l => `<tr><th>${nomeMes(l.mes)}</th><td>${esc(l.nome)}</td><td>${dataBr(l.inicio)} a ${dataBr(l.fim)}</td><td class="v num">${l.contas}</td><td>${esc(quando(l.em))}</td><td>${l.usado ? '<span class="cd-pill ok">em uso</span>' : l.um_mes ? '<span class="muted">substituído por um mais recente</span>' : '<span class="muted">cobre mais de um mês (não usado)</span>'}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nenhum balancete importado.</p>'}</section>
-        <section class="ct-card wide"><header><div><h3>Razão da Domínio</h3><small>fonte dos lançamentos: composição de cada conta, fornecedores, conferência</small></div><a class="btn ghost small" href="/razao?c=${encodeURIComponent(x.cid())}">Importar o Razão</a></header>
-          ${b.razao.arquivos.length ? `<table class="ct-t"><thead><tr><th>Arquivo</th><th>Período</th><th class="v">Contas</th><th class="v">Lançamentos</th><th>Importado em</th></tr></thead><tbody>${b.razao.arquivos.map(a => `<tr><th>${esc(a.nome)}</th><td>${dataBr(a.inicio)} a ${dataBr(a.fim)}</td><td class="v num">${a.contas}</td><td class="v num">${a.lancamentos.toLocaleString('pt-BR')}</td><td>${esc(quando(a.em))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nenhum Razão importado.</p>'}</section>
+        <section class="ct-card wide"><header><div><h3>Razão da Domínio</h3><small>fonte dos lançamentos: composição de cada conta, fornecedores, conferência</small></div><span class="cd-acoes">${b.razao.arquivos.length ? '<button type="button" class="btn ghost small danger" id="cdRzTudo" title="Apaga todo o Razão importado desta empresa para importar outro do zero">Excluir todo o Razão</button>' : ''}<a class="btn ghost small" href="/razao?c=${encodeURIComponent(x.cid())}">Importar o Razão</a></span></header>
+          ${b.razao.arquivos.length ? `<table class="ct-t"><thead><tr><th>Arquivo</th><th>Período</th><th class="v">Contas</th><th class="v">Lançamentos</th><th>Importado em</th><th></th></tr></thead><tbody>${b.razao.arquivos.map(a => `<tr><th>${esc(a.nome)}</th><td>${dataBr(a.inicio)} a ${dataBr(a.fim)}</td><td class="v num">${a.contas}</td><td class="v num">${a.lancamentos.toLocaleString('pt-BR')}</td><td>${esc(quando(a.em))}</td><td>${a.sha ? `<button type="button" class="btn link small danger" data-rzdel="${esc(a.sha)}" data-rznome="${esc(a.nome)}">Excluir</button>` : ''}</td></tr>`).join('')}</tbody></table>
+          <p class="small muted">Para trocar o Razão de um período: exclua o arquivo antigo e importe o novo. Reimportar por cima substitui só as contas que vierem no arquivo novo; as que não vierem continuam com os lançamentos antigos. As conciliações ficam guardadas.</p>` : '<p class="muted">Nenhum Razão importado.</p>'}</section>
         <section class="ct-card wide"><header><div><h3>O que entra na Controladoria</h3><small>hoje: só Balancete e Razão da Domínio, nos meses que eles cobrem (${b.meses.map(nomeMes).join(', ') || 'nenhum'})</small></div></header>
           <p class="small">Relatórios do MV, XML, extratos, financeiro e folha <b>não entram</b> nesta visão. Para emitir os relatórios sem perder lançamentos, tire o filtro de centros de custo (ou confira na aba Conferência o que ficou de fora).</p>
           <label class="ck small"><input type="checkbox" id="cdSaldovera"> Voltar para a visão antiga, que soma o que o Saldovera classificou (provisões do MV/XML, conciliação, folha)</label></section></div>`;
@@ -291,10 +302,19 @@
       }
       if (tab === 'conferencia') root.querySelectorAll('[data-csvsem]').forEach(b => b.onclick = () => { const m = b.dataset.csvsem, r = D.base.conferencia.meses[m].sem_outro_lado;
         baixar(`sem_centro_de_custo_${m}.csv`, [['Data', 'Histórico', 'Contas que aparecem', 'Lado que falta', 'Contrapartida impressa', 'Valor que falta'], ...r.itens.map(i => [dataBr(i.data), i.historico, i.contas.join(', '), i.falta_lado === 'D' ? 'débito' : 'crédito', i.contrapartidas.join(', '), (i.valor / 100).toFixed(2).replace('.', ',')])]); });
+      if (tab === 'fontes') {        // v3.0.114: excluir o Razão por arquivo ou inteiro
+        const RZ = '/api/v14/company/' + encodeURIComponent(x.cid()) + '/razao-arquivos';
+        root.querySelectorAll('[data-rzdel]').forEach(b => b.onclick = async () => {
+          if (!confirm(`Excluir o Razão "${b.dataset.rznome}"? Saem todas as contas que vieram deste arquivo. As conciliações ficam guardadas.`)) return;
+          try { const r = await api(RZ + '/' + b.dataset.rzdel, { method: 'DELETE' }); toast(`Razão excluído (${plur(r.contas, 'conta', 'contas')}).`); setTimeout(() => location.reload(), 700); } catch (e) { toast(e.message, true); } });
+        if ($('cdRzTudo')) $('cdRzTudo').onclick = async () => {
+          if (!confirm('Excluir TODO o Razão importado desta empresa? Use para importar outro do zero. As conciliações ficam guardadas e voltam se você reimportar.')) return;
+          try { const r = await api(RZ, { method: 'DELETE' }); toast(`Razão excluído (${plur(r.contas, 'conta', 'contas')}).`); setTimeout(() => location.reload(), 700); } catch (e) { toast(e.message, true); } };
+      }
       if (tab === 'fontes' && $('cdSaldovera')) $('cdSaldovera').onchange = async e => { if (!confirm('Voltar para a visão antiga da Controladoria, com provisões do MV/XML, conciliação e folha?')) { e.target.checked = false; return; }
         try { await api(A() + '/natureza', { method: 'POST', json: { saldovera: true } }); location.reload(); } catch (err) { toast(err.message, true); } };
     }
-    return { carregar, D, meses, render: tab => tab === 'resultado' ? resultado() : tab === 'lancamentos' ? lancamentos() : tab === 'conferencia' ? conferencia() : tab === 'fontes' ? fontes() : painel(), liga, alertas,
+    return { carregar, D, setCC, meses, render: tab => tab === 'resultado' ? resultado() : tab === 'lancamentos' ? lancamentos() : tab === 'conferencia' ? conferencia() : tab === 'fontes' ? fontes() : painel(), liga, alertas,
              TABS: [['painel', 'Painel'], ['resultado', 'Resultado'], ['balancete', 'Balancete'], ['lancamentos', 'Lançamentos'], ['conferencia', 'Conferência'], ['fontes', 'Fontes']] };
   };
 })();

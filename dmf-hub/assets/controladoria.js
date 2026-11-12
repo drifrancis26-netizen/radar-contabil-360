@@ -788,6 +788,15 @@
     document.querySelectorAll('#tabs button').forEach(bt => bt.onclick = () => ir(bt.dataset.tab));
     const opts = b.meses.map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
     $('pDe').innerHTML = opts; $('pAte').innerHTML = opts; $('pDe').value = dom.D.de; $('pAte').value = dom.D.ate; $('periodo').hidden = !b.meses.length;
+    // v3.0.114: filtro por centro de custo (lançamentos com CC importados em Demonstrativos)
+    const ccs = (b.cc && b.cc.centros) || [];
+    $('pCCw').hidden = !ccs.length;
+    if (ccs.length) {
+      const atual = S.cc && ccs.some(c => c.cc === S.cc) ? S.cc : '';
+      $('pCC').innerHTML = '<option value="">Todos</option>' + ccs.map(c => `<option value="${esc(c.cc)}">${esc(c.cc === 'sem' ? 'Sem centro de custo' : c.cc + (c.nome ? ' · ' + c.nome : ''))}</option>`).join('');
+      $('pCC').value = atual; S.cc = atual; dom.setCC(atual);
+      $('pCC').onchange = () => { S.cc = $('pCC').value; S.dom.setCC(S.cc); desenhar(); };
+    }
     balDoPeriodo();
     if (!dom.TABS.some(t => t[0] === S.tab)) S.tab = 'painel';
     return true;

@@ -97,11 +97,12 @@ def base(db, cid) -> dict:
     # razão
     lanc, arqs = [], {}
     if tem_rz:
-        for conta, cls, nome, ini, fim, arq, em, lj in db.execute(
-                'SELECT conta,classificacao,nome,inicio,fim,filename,imported_at,lancamentos_json FROM razao_v14_contas WHERE company_id=?', (cid,)):
+        for conta, cls, nome, ini, fim, arq, em, lj, sha in db.execute(
+                'SELECT conta,classificacao,nome,inicio,fim,filename,imported_at,lancamentos_json,sha256 FROM razao_v14_contas WHERE company_id=?', (cid,)):
             conta = str(conta)
             contas.setdefault(conta, {'c': cls or '', 'n': nome or '', 'a': 1})
-            a = arqs.setdefault(arq or '', {'nome': arq or '', 'inicio': _iso(ini), 'fim': _iso(fim), 'em': em or '', 'contas': 0, 'lancamentos': 0})
+            a = arqs.setdefault(sha or arq or '', {'nome': arq or '', 'sha': sha or '', 'inicio': _iso(ini), 'fim': _iso(fim), 'em': em or '', 'contas': 0, 'lancamentos': 0})
+            a['em'] = max(a['em'], em or '')
             a['contas'] += 1
             a['inicio'], a['fim'] = min(a['inicio'], _iso(ini)), max(a['fim'], _iso(fim))
             try:
@@ -135,7 +136,23 @@ def base(db, cid) -> dict:
     usadas = {x[1] for x in lanc} | {l[0] for b in bal_out.values() for l in b['linhas']}
     soltas = sorted((k for k in soltas if k in usadas), key=lambda k: contas[k]['c'])
 
-    return {'ativo': ativo, 'tem_base': True, 'usa_saldovera': not ativo, 'fonte_auto': ncfg.get('saldovera') is None,
+    # v3.0.114: lançamentos com centro de custo (arquivo de lote 11758 importado em Demonstrativos) — só contas de resultado,
+    # para filtrar Painel, Resultado e Lançamentos por centro de custo. O saldo das contas patrimoniais segue o Balancete.
+    cc_out = None
+    try:
+        import dre_cc_v3114 as DCC
+        cl = DCC._linhas_periodo(db, cid, '0000-00-00', '9999-12-31')
+        if cl:
+            nomes = DCC.centros_nomes(db, cid)
+            cc_lanc = [[d, conta, 0 if lado == 'D' else 1, _c(v), h, cc or DCC.SEM] for d, conta, lado, v, cc, h in cl
+                       if (contas.get(conta, {}).get('c') or '')[:1] in ('3', '4')]
+            usados = sorted({l[5] for l in cc_lanc}, key=lambda k: (k == DCC.SEM, int(k) if k.isdigit() else 0))
+            cc_out = {'centros': [{'cc': k, 'nome': 'Sem centro de custo' if k == DCC.SEM else nomes.get(k, '')} for k in usados],
+                      'lanc': cc_lanc, 'meses': sorted({l[0][:7] for l in cc_lanc})}
+    except Exception:
+        cc_out = None
+
+    return {'ativo': ativo, 'tem_base': True, 'usa_saldovera': not ativo, 'fonte_auto': ncfg.get('saldovera') is None, 'cc': cc_out,
             'meses': meses, 'contas': contas, 'balancetes': bal_out, 'balancetes_lista': lista_b,
             'razao': {'arquivos': sorted(arqs.values(), key=lambda a: a['em'], reverse=True), 'lanc': lanc},
             'natureza': {k: ncfg.get(k) for k in ('naturezas', 'padrao', 'escopo', 'regras', 'sugerido')},

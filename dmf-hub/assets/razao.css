@@ -309,3 +309,13 @@ table.sug.cruz tr.fraca td{background:color-mix(in srgb,var(--surface-2) 60%,tra
 @media (max-width:1100px){.lh-nums{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:760px){.lh-nums{grid-template-columns:1fr 1fr}.rz-prox{flex-direction:column;align-items:stretch}.rz-prox .px-ir{justify-content:center}.topline h1.tl{white-space:normal}}
 @media (max-width:900px){.topline{flex-wrap:wrap}.topline .top-actions{flex-wrap:wrap;margin-left:0;width:100%}}
+
+/* v3.0.114: Razões já importados (excluir por arquivo ou todo) */
+.imp-arqs{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.imp-arqs header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.imp-arqs h3{font-size:14px;margin:0}
+.imp-arqs ul{list-style:none;margin:0;padding:0;max-height:220px;overflow:auto}
+.imp-arqs li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.imp-arqs li span{display:flex;flex-direction:column;min-width:0}
+.imp-arqs li b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.imp-arqs li small{color:var(--muted)}
