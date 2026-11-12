@@ -1,5 +1,5 @@
-SALDOVERA v3.0.121 — ATUALIZAÇÃO
-12/11/2026 · inclui tudo da v3.0.20 até a v3.0.121 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.122 — ATUALIZAÇÃO
+12/11/2026 · inclui tudo da v3.0.20 até a v3.0.122 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.122) Conciliação: os Lançamentos da Domínio de um período a refazer dão conta e histórico a cada movimento do extrato (mesmo valor e data); duplicados antigos não se repetem; transferências zeram pela transitória
 0. (v3.0.121) Conciliação: o Contas a Pagar/Receber do Omie pode ser enviado no quadro do financeiro; ele é reconhecido e vai para Notas como títulos em aberto
 0. (v3.0.120) Conciliação: CNPJ do extrato cruza com notas e provisões também pela raiz (filial do fornecedor) e pelo histórico; boleto sem nome sugerido pela nota de mesmo valor
 0. (v3.0.119) Extratos PDF do Sicoob e do Sicredi passam a ler (conferidos pelo saldo); Contas a Pagar/Receber do Omie identifica o fornecedor do boleto pelo valor e vencimento
