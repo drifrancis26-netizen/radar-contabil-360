@@ -68,6 +68,7 @@ def _copia_diaria():
     # v3.0.1: Comparativos enviados antes desta versão são lidos uma vez, em segundo plano, para o Radar abrir rápido
     import threading as _th, radar_v2 as _RV
     _th.Thread(target=_RV.aquecer, daemon=True).start()
+    _SESS.iniciar_atualizacao(_SESSIONS,_LOCK)   # v3.0.126: última atividade das sessões no banco a cada 30 s
     if _SV.servidor():
         # v2.1.0: no servidor o Saldovera fica aberto dias seguidos: confere a cópia do dia a cada hora
         async def _todo_dia():
@@ -90,7 +91,8 @@ MAX_REPORT_BYTES=70*1024*1024
 # v1.9.4: relatório de notas da Domínio do ano inteiro chega a 55 MB (SC AGRO); cada rota mantém o seu limite
 MAX_MULTIPART_BYTES=max(2*MAX_UPLOAD_BYTES+2*1024*1024, 160*1024*1024)
 _LOCK=RLock()
-_SESSIONS: dict[str, dict]= {}
+import sessoes_v3126 as _SESS
+_SESSIONS: dict[str, dict]= _SESS.Sessoes()   # v3.0.126: gravadas no SQLite (só o hash do cookie): sobrevivem à atualização
 _REPORTS: OrderedDict[str, dict] = OrderedDict()
 
 
