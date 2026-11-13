@@ -748,3 +748,5 @@ from uso_v387 import router as _uso_router              # v3.0.87: uso das telas
 app.include_router(_uso_router)
 from lanc_anteriores_v3122 import router as _lanc_ant_router   # v3.0.122: lançamentos anteriores da Domínio como fonte de natureza
 app.include_router(_lanc_ant_router)
+from previa_balancete_v3127 import router as _previa_router   # v3.0.127: prévia do balancete antes de gerar o arquivo
+app.include_router(_previa_router)

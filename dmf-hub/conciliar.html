@@ -144,7 +144,20 @@
     <p id="usrErr" class="err small" hidden></p>
     <div class="dialog-actions">
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
+      <button type="button" class="btn ghost" id="usrPrevia" title="Como ficam as contas no balancete se este arquivo for importado">Ver prévia do balancete</button>
       <button value="ok" class="btn primary" id="usrOk">Gerar arquivo</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="previaDialog" class="dialog wide previa" aria-labelledby="previaTitle">
+  <form method="dialog">
+    <h2 id="previaTitle">Prévia do balancete</h2>
+    <p id="previaBase" class="small muted"></p>
+    <div id="previaCorpo" role="region" aria-live="polite"><p class="muted">Calculando…</p></div>
+    <div class="dialog-actions">
+      <label class="check small previa-filtro"><input type="checkbox" id="previaSoAlerta" checked> <span>Só contas com ponto de revisão</span></label>
+      <button value="cancel" class="btn primary">Voltar</button>
     </div>
   </form>
 </dialog>

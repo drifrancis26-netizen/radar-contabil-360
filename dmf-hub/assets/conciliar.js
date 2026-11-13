@@ -1998,6 +1998,10 @@ ${DARF_ATIVO ? `
     dlg.querySelectorAll('[name=usrModo]').forEach(r => r.onchange = () => { sync(); if (r.checked && r.value === 'meu') $('usrMeu').focus(); });
     $('usrMeu').oninput = () => { $('usrMeu').value = $('usrMeu').value.toUpperCase(); sync(); };
     sync();
+    $('usrPrevia').onclick = () => {
+      if (!$('expIni').value || !$('expFim').value || $('expFim').value < $('expIni').value) { $('usrErr').textContent = 'Informe o período para ver a prévia.'; $('usrErr').hidden = false; return; }
+      abrirPrevia($('expIni').value, $('expFim').value);
+    };
     return new Promise(resolve => {
       $('usrForm').onsubmit = async ev => {
         if (ev.submitter && ev.submitter.value === 'cancel') { resolve(null); return; }
@@ -2013,6 +2017,40 @@ ${DARF_ATIVO ? `
       dlg.onclose = () => resolve(null);
       dlg.showModal(); (dlg.querySelector('[name=usrModo]:checked').value === 'meu' ? $('usrMeu') : $('usrOk')).focus();
     });
+  }
+  // v3.0.127: prévia do balancete — como ficam as contas se este arquivo for importado (só leitura)
+  const SIT = { banco: 'Banco × extrato', deveria_zerar: 'Deveria zerar', invertida_nova: 'Fica contra a natureza',
+    participante_invertido: 'Fornecedor/cliente invertido', invertida_ja: 'Já estava invertida' };
+  const dc = v => { const n = toNum(v); if (n === null) return '—'; const t = BRL.format(Math.abs(n)).replace('R$', '').trim(); return n > 0 ? t + ' D' : n < 0 ? t + ' C' : '0,00'; };
+  async function abrirPrevia(ini, fim) {
+    const dlg = $('previaDialog'), corpo = $('previaCorpo');
+    corpo.innerHTML = '<p class="muted">Calculando…</p>'; $('previaBase').textContent = '';
+    if (!dlg.open) dlg.showModal();
+    let r;
+    try { r = await api(M() + '/previa-balancete?' + S.q + `&inicio=${ini}&fim=${fim}`); }
+    catch (e) { corpo.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    const d = s => String(s || '').slice(0, 10).split('-').reverse().join('/');
+    $('previaBase').textContent = r.base
+      ? `Base: Balancete da Domínio até ${d(r.base.fim)} (${r.base.arquivo}) + ${plur(r.lancamentos_deste_arquivo, 'lançamento aprovado deste arquivo', 'lançamentos aprovados deste arquivo')}` +
+        (r.lancamentos_outras_contas ? ` + ${plur(r.lancamentos_outras_contas, 'aprovado', 'aprovados')} das outras contas desde o balancete` : '') + ` · período ${d(r.periodo.inicio)} a ${d(r.periodo.fim)}.`
+      : `Período ${d(r.periodo.inicio)} a ${d(r.periodo.fim)} · ${plur(r.lancamentos_deste_arquivo, 'lançamento aprovado', 'lançamentos aprovados')}.`;
+    const render = () => {
+      const so = $('previaSoAlerta').checked, rs = r.resumo || {};
+      const contas = (r.contas || []).filter(x => !so || x.situacao);
+      const chips = Object.entries({ deveria_zerar: rs.deveria_zerar, invertida_nova: rs.invertidas_novas, participante_invertido: rs.participantes_invertidos, invertida_ja: rs.invertidas_ja })
+        .filter(([, n]) => n).map(([k, n]) => `<span class="previa-chip ${k}">${SIT[k]}: ${n}</span>`).join('');
+      const banco = r.banco && r.banco.valido ? `<p class="previa-banco ${Math.abs(toNum(r.banco.diferenca)) >= 0.01 ? 'diverge' : 'ok'}">Conta ${esc(r.banco.conta)} do banco: projetado ${dc(r.banco.projetado)} · extrato ${dc(r.banco.extrato)}${Math.abs(toNum(r.banco.diferenca)) >= 0.01 ? ' · diferença ' + money(r.banco.diferenca) : ' · confere'}</p>` : '';
+      const alertas = (r.alertas || []).slice(0, 8).map(a => `<li class="${a.tipo}">${esc(a.texto)}</li>`).join('');
+      corpo.innerHTML = (r.aviso ? `<p class="previa-aviso">${esc(r.aviso)}</p>` : '') + banco +
+        (chips ? `<div class="previa-chips">${chips}</div>` : (r.base ? '<p class="previa-banco ok">Nenhuma conta movimentada fica fora do esperado.</p>' : '')) +
+        (alertas ? `<ul class="previa-alertas">${alertas}${(r.alertas || []).length > 8 ? `<li class="mais">e mais ${(r.alertas.length - 8)} na tabela abaixo</li>` : ''}</ul>` : '') +
+        `<div class="previa-tab"><table><thead><tr><th>Conta</th><th>Nome</th>${r.base ? '<th class="n">Antes</th>' : ''}<th class="n">Débitos</th><th class="n">Créditos</th>${r.base ? '<th class="n">Depois</th>' : ''}<th>Ponto de revisão</th></tr></thead><tbody>` +
+        (contas.length ? contas.slice(0, 400).map(x => `<tr class="${x.situacao}"><td>${esc(x.conta)}</td><td>${esc(x.nome)}</td>${r.base ? `<td class="n">${dc(x.saldo_antes)}</td>` : ''}<td class="n">${money(x.debitos)}</td><td class="n">${money(x.creditos)}</td>${r.base ? `<td class="n"><b>${dc(x.saldo_depois)}</b></td>` : ''}<td>${SIT[x.situacao] || ''}</td></tr>`).join('')
+          : `<tr><td colspan="7" class="muted">${so ? 'Nenhuma conta com ponto de revisão.' : 'Nenhum lançamento aprovado no período.'}</td></tr>`) +
+        '</tbody></table></div><p class="small muted">Pontos de revisão, não prova de erro. Nada foi gravado.</p>';
+    };
+    $('previaSoAlerta').onchange = render;
+    render();
   }
   async function download(fmt, btn) {
     let usuario = '';

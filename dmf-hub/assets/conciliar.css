@@ -775,3 +775,25 @@ table.lanc td.desc{min-width:200px}
 .lado-seg button .num{opacity:.7;margin-left:2px}
 .lado-seg button[data-lado="ent"][aria-checked="true"]{background:var(--pos-soft);color:var(--pos)}
 .lado-seg button[data-lado="sai"][aria-checked="true"]{background:var(--neg-soft);color:var(--neg)}
+
+/* v3.0.127: prévia do balancete */
+.dialog.wide.previa{max-width:1000px;width:calc(100% - 32px)}
+.previa .previa-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.previa-chip{font-size:var(--fs-xs);padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2)}
+.previa-chip.deveria_zerar,.previa-chip.invertida_nova{border-color:var(--warn-line);background:var(--warn-soft);color:var(--ink)}
+.previa-banco{margin:8px 0;padding:8px 12px;border-radius:var(--r-md);font-size:var(--fs-sm);border:1px solid var(--line)}
+.previa-banco.ok{border-color:var(--pos);color:var(--ink)}
+.previa-banco.diverge{border-color:var(--neg);color:var(--neg)}
+.previa-aviso{margin:8px 0;padding:8px 12px;border-radius:var(--r-md);background:var(--warn-soft);border:1px solid var(--warn-line);font-size:var(--fs-sm)}
+.previa-alertas{margin:6px 0 10px;padding-left:18px;font-size:var(--fs-sm);color:var(--ink-2)}
+.previa-alertas li{margin:3px 0}
+.previa-alertas li.banco,.previa-alertas li.deveria_zerar{color:var(--ink);font-weight:600}
+.previa-alertas li.mais{list-style:none;color:var(--muted)}
+.previa-tab{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:var(--r-md)}
+.previa-tab table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.previa-tab th{position:sticky;top:0;background:var(--surface-2);text-align:left;font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+.previa-tab td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.previa-tab .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.previa-tab tr.deveria_zerar td,.previa-tab tr.invertida_nova td{background:var(--warn-soft)}
+.previa-filtro{margin-right:auto}
+@media (max-width:640px){.previa-tab td:nth-child(2){min-width:140px}}
