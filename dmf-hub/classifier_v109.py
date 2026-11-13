@@ -88,6 +88,17 @@ def chave_memoria(desc, positivo):
     return (('+' if positivo else '-') + k) if len(k) >= 4 else ''
 
 
+def chave_pessoa(mov, positivo):
+    """v3.0.129: chave da memória pela PESSOA do movimento (CPF/CNPJ do extrato; sem ele, o favorecido): o mesmo
+    histórico genérico ('TRANSF.RECEBIDA - PIX SICOOB') serve a várias pessoas; a pessoa decide a conta."""
+    doc = digits(mov.get('cnpj_cpf')) or doc_do_historico(mov.get('descricao', ''))
+    sinal = '+' if positivo else '-'
+    if len(doc) in (11, 14):
+        return 'P' + sinal + doc
+    fav = norm(mov.get('favorecido'))
+    return ('N' + sinal + fav[:60]) if len(fav) >= 4 else ''
+
+
 def _tokens(n):
     return [t for t in n.split() if t not in GENERICAS and len(t) > 1]
 
@@ -503,6 +514,12 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                         vezes = m.get('vezes', 1)
                         decide(m['conta'], 'MEMORIA', 'MEDIA' if vezes >= 2 else 'BAIXA',
                                f'Memória: histórico igual aprovado com esta conta {plur(vezes, "vez", "vezes")}, a última em {m.get("ultima") or "outro extrato"}.')
+                    elif memoria.get(chave_pessoa(mov, c > 0)):
+                        m = memoria[chave_pessoa(mov, c > 0)]
+                        vezes = m.get('vezes', 1)
+                        decide(m['conta'], 'MEMORIA', 'MEDIA' if vezes >= 2 else 'BAIXA',
+                               f'Memória pela pessoa ({"CPF/CNPJ" if chave_pessoa(mov, c > 0)[0] == "P" else "nome"} do extrato): '
+                               f'aprovada com esta conta {plur(vezes, "vez", "vezes")}, a última em {m.get("ultima") or "outro extrato"}.')
                     else:
                         pessoa = next((f.get('pessoa') for f in fins if f.get('pessoa')), '')
                         outro_idx = fornecedores if c > 0 else clientes

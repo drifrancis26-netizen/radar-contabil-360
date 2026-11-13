@@ -726,7 +726,7 @@ def memoria(db, cid, excluir=''):
     """v1.9 — aprendizado com o que o operador já aprovou em OUTROS extratos da empresa.
     Só entra a chave (sentido + histórico sem números) que sempre recebeu a MESMA conta; se a
     mesma chave foi aprovada com contas diferentes, a memória fica calada (ambíguo = humano decide)."""
-    from classifier_v109 import chave_memoria, cents
+    from classifier_v109 import chave_memoria, chave_pessoa, cents
     contas = defaultdict(lambda: defaultdict(int)); ultima = {}
     linhas = {}
     for bid, row, lines_json, quando in db.execute(
@@ -735,6 +735,12 @@ def memoria(db, cid, excluir=''):
         if bid not in linhas:
             r = db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()
             linhas[bid] = json.loads(r[0]) if r else []
+            try:      # v3.0.129: a pessoa do OFX sem nome vem do PDF gêmeo também no aprendizado
+                from extrato_gemeo_v3128 import completar as _gm
+                _um = db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, bid)).fetchone()
+                _gm(db, cid, bid, json.loads(_um[0]) if _um else {}, linhas[bid])
+            except Exception:
+                pass
         mov = linhas[bid][row] if 0 <= row < len(linhas[bid]) else None
         lines = json.loads(lines_json or '[]')
         if not mov or len(lines) != 1:
@@ -743,14 +749,14 @@ def memoria(db, cid, excluir=''):
             positivo = cents(mov['valor']) > 0
         except Exception:
             continue
-        k = chave_memoria(mov.get('descricao', ''), positivo)
         conta = str(lines[0].get('credit') if positivo else lines[0].get('debit') or '')
-        if not k or not conta:
+        if not conta:
             continue
-        contas[k][conta] += 1
         d = str(mov.get('data', ''))[:10]
-        if d > ultima.get(k, ''):
-            ultima[k] = d
+        for k in {chave_memoria(mov.get('descricao', ''), positivo), chave_pessoa(mov, positivo)} - {''}:
+            contas[k][conta] += 1
+            if d > ultima.get(k, ''):
+                ultima[k] = d
     out = {}
     for k, por_conta in contas.items():
         if len(por_conta) == 1:
