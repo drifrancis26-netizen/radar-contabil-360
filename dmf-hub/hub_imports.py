@@ -189,8 +189,15 @@ def parse_bank_pdf(raw):
     if not sant and not bb:
         # v2.0.1: layout desconhecido → leitor universal (colunas pela posição, conferência por saldo e totais);
         # se nem ele reconhecer, vai para revisão/mapeamento em vez de erro genérico
-        from importador_universal import ler_pdf_bytes
-        return ler_pdf_bytes(raw,'bank')
+        from importador_universal import ler_pdf_bytes, RevisaoNecessaria, Bloqueado
+        try:
+            return ler_pdf_bytes(raw,'bank')
+        except (RevisaoNecessaria,Bloqueado):
+            # v3.0.134: última tentativa — leitor genérico que só aceita quando TODOS os saldos impressos conferem
+            import extrato_generico_v371 as _GEN
+            _g=_GEN.ler(pages)
+            if _g is not None:return _g
+            raise
     if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ, Santander Empresas, Itaú Empresas (Lançamentos do período), Bradesco Net Empresa e Banco do Brasil conta corrente. Para outros bancos, use o OFX.')
     if sant:
         from bank_adapters import santander_ibpj
@@ -515,6 +522,12 @@ def identify_document(raw,filename):
         return {'kind':'support','name':'Extrato mensal Itaú (resumo do mês, mistura conta e aplicação automática): use o PDF "Lançamentos do período" ou o OFX dessa conta','confidence':'INDEFINIDO'}
     if 'CONTA CORRENTE - PJ' in text and 'SALDO DE ABERTURA' in text and '208' in text:
         return {'kind':'support','name':'Extrato BTG Pactual PDF em layout diferente do conhecido: use o OFX ou ensine o layout (Agentes)','confidence':'INDEFINIDO'}
+    try:                                              # v3.0.134: extrato sem leitor próprio, provado pelos saldos impressos
+        import extrato_generico_v371 as _GEN
+        if _GEN.ler(_pdf_text(raw)) is not None:
+            return {'kind':'bank','name':'Extrato bancário PDF (leitor genérico, conferido pelos saldos impressos)','confidence':'SALDO CONFERIDO'}
+    except Exception:
+        pass
     return {'kind':'support','name':'PDF não reconhecido. Se for extrato ou financeiro, o agente Leitor pode aprender este layout (com IA ligada)','confidence':'INDEFINIDO','pode_ensinar':True}
 
 
