@@ -428,6 +428,8 @@ def identify_document(raw,filename):
         if _F.zip_e_contas_pagar(raw):
             return {'kind':'finance','name':'Contas a pagar (zip com vários meses)','confidence':'CABEÇALHO','multi_contas':True}
         return {'kind':'bank','name':'Extrato em partes (zip da mesma conta)','confidence':'CABEÇALHO'}   # v3.0.69
+    if raw.lstrip(b'\xef\xbb\xbf \r\n').startswith(b'|0000|'):     # v3.0.132: SPED EFD ICMS/IPI (vai para Provisões)
+        return {'kind':'sped','name':'SPED EFD ICMS/IPI','confidence':'CABEÇALHO'}
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'

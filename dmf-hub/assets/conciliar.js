@@ -120,7 +120,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       // v3.0.23: com uma conta só não há "Contas do mês", mas importar vários arquivos de uma vez (ex.: relatório do
       // financeiro com várias contas, extratos de vários meses) continua precisando do botão: fica sempre à vista
       if (!banks.length || !(S.detail && S.detail.plan)) { box.hidden = true; return; }
-      box.innerHTML = `<header class="ct-head"><div><h2>Importar vários arquivos</h2><p class="small muted">Extratos e relatórios financeiros de várias contas ou meses de uma vez, inclusive relatório do financeiro com várias contas. Também dá para arrastar os arquivos para qualquer ponto da tela.</p></div>
+      box.innerHTML = `<header class="ct-head"><div><h2>Importar arquivos</h2><p class="small muted">Extratos e financeiros de várias contas ou meses, relatórios de notas, lançamentos anteriores e zip, de uma vez. Cada arquivo diz o que é e para onde vai. Também dá para arrastar os arquivos para qualquer ponto da tela.</p></div>
         <div class="ct-tools"><label class="btn primary small">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label></div></header>`;
       box.hidden = false;
       $('ctFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); };
@@ -2200,7 +2200,43 @@ ${DARF_ATIVO ? `
   });
   const OUTRA_TELA = { razao: ['Razão da Domínio', 'Razão', '/razao'], balancete: ['Balancete', 'Demonstrativos (botão Relatórios)', '/demonstrativos'],
     movement: ['Comparativo de Movimento', 'Radar 360 (botão Relatórios)', '/radar'], fiscal: ['Resumo por Acumulador', 'Fiscal × Contábil', '/fiscal'],
-    plan: ['Plano de contas', 'Configuração da empresa, passo 2', ''], payroll: ['Relação de líquidos da folha', 'Configuração da empresa, passo 6 (Documentos adicionais)', ''] };
+    plan: ['Plano de contas', 'Configuração da empresa, passo 2', ''], payroll: ['Relação de líquidos da folha', 'Configuração da empresa, passo 6 (Documentos adicionais)', ''],
+    sped: ['SPED EFD ICMS/IPI', 'Provisões', '/provisao'], folha_cc: ['Folha por centro de custo', 'Controladoria › Fontes', '/controladoria'] };
+  // v3.0.132: .zip sem compressão (método "store") montado no navegador — junta vários relatórios de notas num lote
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  async function zipStore(files) {
+    const enc8 = new TextEncoder(), partes = [], central = []; let pos = 0;
+    for (const f of files) {
+      const dados = new Uint8Array(await f.arrayBuffer()), nome = enc8.encode(f.name.replace(/[\\/]/g, '_')), crc = crc32(dados);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+      h.setUint32(14, crc, true); h.setUint32(18, dados.length, true); h.setUint32(22, dados.length, true); h.setUint16(26, nome.length, true);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+      c.setUint32(16, crc, true); c.setUint32(20, dados.length, true); c.setUint32(24, dados.length, true); c.setUint16(28, nome.length, true); c.setUint32(42, pos, true);
+      partes.push(new Uint8Array(h.buffer), nome, dados); central.push(new Uint8Array(c.buffer), nome);
+      pos += 30 + nome.length + dados.length;
+    }
+    const tam = central.reduce((a, b) => a + b.length, 0), fim = new DataView(new ArrayBuffer(22));
+    fim.setUint32(0, 0x06054b50, true); fim.setUint16(8, files.length, true); fim.setUint16(10, files.length, true); fim.setUint32(12, tam, true); fim.setUint32(16, pos, true);
+    return new Blob([...partes, ...central, new Uint8Array(fim.buffer)], { type: 'application/zip' });
+  }
+  // v3.0.132: o que não é extrato nem financeiro, mas o Saldovera também lê, vai para o quadro certo depois do lote
+  async function encaminhar(itens) {
+    const notas = itens.filter(x => x.encaminhar === 'notas').map(x => x.file), ant = itens.filter(x => x.encaminhar === 'lanc_anteriores').map(x => x.file);
+    if (!notas.length && !ant.length) return;
+    S.setupOpen = true; renderSetup();
+    const pdfs = notas.filter(f => /\.pdf$/i.test(f.name)), resto = notas.filter(f => !/\.pdf$/i.test(f.name)), avisos = [];
+    let sobra = [];
+    if (pdfs.length > 1) { await previewFiscalLote('fiscal', new File([await zipStore(pdfs)], 'relatorios_de_notas.zip', { type: 'application/zip' })); sobra = resto; }
+    else if (pdfs.length) { await previewFiscal('fiscal', pdfs[0]); sobra = resto; }
+    else if (resto.length) { await previewFiscal('fiscal', resto[0]); sobra = resto.slice(1); }
+    if (sobra.length) avisos.push(`${plur(sobra.length, 'relatório', 'relatórios')} de notas para soltar depois de salvar a prévia aberta: ${sobra.map(f => f.name).join(', ')}.`);
+    if (ant.length) { await previewAnteriores(ant[0]); if (ant.length > 1) avisos.push(`Lançamentos anteriores: um arquivo por vez (${ant.slice(1).map(f => f.name).join(', ')} fica para depois).`); }
+    if (notas.length) slot('fiscal').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (avisos.length) toast(avisos.join(' '));
+  }
   async function importarVarios(files) {
     if (!S.cid || !S.detail || !S.detail.plan || !(S.detail.banks || []).length) { toast('Configure a empresa (plano e conta bancária) antes de importar arquivos do mês.', true); return; }
     // v1.9.5: vários arquivos de uma vez (empresa com muitas contas): cada um vai para a conta impressa nele
@@ -2328,12 +2364,13 @@ ${DARF_ATIVO ? `
     const L = files.map(f => ({ file: f, st: 'lendo' }));
     S.lote = L; $('loteErr').hidden = true; $('loteOk').disabled = true; $('loteOk').textContent = 'Importar';
     const optBanks = sel => `<option value="">— escolha a conta —</option>` + banks.map(b => `<option value="${esc(b.id)}" ${b.id === sel ? 'selected' : ''}>${esc(b.name)} · ${esc(b.account_number || 'sem número')}</option>`).join('');
-    const TIPO = { finance: 'Financeiro', bank: 'Extrato' };
+    const TIPO = { finance: 'Financeiro', bank: 'Extrato', notas: 'Notas', lanc_anteriores: 'Lançamentos anteriores', diario_titulos: 'Diário de títulos',
+      ...Object.fromEntries(Object.entries(OUTRA_TELA).map(([k, v]) => [k, v[0]])) };
     const desenhar = () => {
       const lidos = L.filter(x => x.st !== 'lendo').length;
       const usar = L.filter(x => x.usar);
       $('loteStatus').textContent = (S.loteAvisosZip && S.loteAvisosZip.length ? S.loteAvisosZip.join(' ') + ' ' : '') + (lidos < L.length ? `Lendo ${lidos + 1} de ${L.length}… (cada arquivo é conferido antes de ir para a lista; PDFs grandes podem levar até 1 ou 2 minutos — não feche esta janela)`
-        : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados. Confira a conta de cada um.`);
+        : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados${L.some(x => x.encaminhar) ? ` e ${plur(L.filter(x => x.encaminhar).length, 'vai', 'vão')} para o quadro certo (notas ou lançamentos anteriores) com prévia` : ''}. Confira a conta de cada um.`);
       const temFin = usar.some(x => x.r.tipo === 'finance');
       $('loteModo').innerHTML = temFin ? `<fieldset class="seg-radio"><legend class="small">Como trabalhar estas contas</legend>
         <label><input type="radio" name="loteModo" value="sofin" ${S.loteModo !== 'ambos' ? 'checked' : ''}> <b>Só o financeiro</b><small>Os lançamentos vêm do financeiro; o extrato, quando vier junto, serve para conferir o saldo e acertar o arquivo da Domínio.</small></label>
@@ -2344,18 +2381,24 @@ ${DARF_ATIVO ? `
         const r = x.r || {};
         const conta = x.st === 'lendo' ? '' : (r.tipo === 'finance' || r.tipo === 'bank') && !r.erro ? `<select data-lb="${i}">${optBanks(x.bank)}${r.tipo === 'finance' && banks.length > 1 ? `<option value="*" ${x.bank === '*' ? 'selected' : ''}>Todas as contas (relatório sem banco)</option>` : ''}</select>` : '';
         const sit = x.st === 'lendo' ? '<span class="spinner" aria-hidden="true"></span>' : x.st === 'feito' ? `<span class="tag ok">${esc(x.msg || 'Importado')}</span>` : x.st === 'falhou' ? `<span class="tag bad">Erro</span><small>${esc(x.msg)}</small>`
-          : x.usar ? `<span class="tag ok">Pronto</span><small>${esc(r.motivo || '')}</small>` : `<span class="tag">Fica de fora</span><small>${esc(x.motivo || r.erro || r.nome_tipo || '')}</small>`;
+          : x.usar ? `<span class="tag ok">Pronto</span><small>${esc(r.motivo || '')}</small>` : x.encaminhar ? `<span class="tag ok">Encaminhado</span><small>${esc(x.motivo)}</small>`
+          : `<span class="tag">Fica de fora</span><small>${esc(x.motivo || r.erro || r.nome_tipo || '')}</small>`;
         return `<tr class="${x.usar ? '' : 'off'}"><td title="${esc(x.file.name)}">${esc(x.file.name)}${x.secao ? `<small>${esc(x.secao)}</small>` : ''}</td><td>${esc(TIPO[r.tipo] || '—')}</td><td>${conta}</td><td class="num">${r.inicio ? esc(dateFull(r.inicio)) + ' a ' + esc(dateFull(r.fim)) : ''}${r.linhas ? `<small>${r.linhas} mov.</small>` : ''}</td><td class="sit">${sit}</td></tr>`; }).join('')}</tbody></table>`;
       $('loteTab').querySelectorAll('[data-lb]').forEach(el => el.onchange = () => { L[+el.dataset.lb].bank = el.value; decidir(); desenhar(); });
-      if (!S.loteFeito) { $('loteOk').disabled = lidos < L.length || !usar.length || S.loteRodando; $('loteOk').textContent = `Importar ${plur(usar.length, 'arquivo', 'arquivos')}`; }
+      const enc2 = L.filter(x => x.encaminhar).length;
+      if (!S.loteFeito) { $('loteOk').disabled = lidos < L.length || !(usar.length || enc2) || S.loteRodando; $('loteOk').textContent = `Importar ${plur(usar.length + enc2, 'arquivo', 'arquivos')}`; }
     };
     // quem entra: um financeiro e um extrato por conta e período; PDF do banco tem preferência sobre OFX (traz o saldo para conferir)
     const decidir = () => {
       const visto = {};
       for (const x of L) {
-        const r = x.r; x.usar = false; x.motivo = '';
+        const r = x.r; x.usar = false; x.motivo = ''; x.encaminhar = '';
         if (!r || x.st !== 'pronto') continue;
-        if (!(r.tipo === 'finance' || r.tipo === 'bank') || r.erro) { x.motivo = r.erro || r.nome_tipo || 'não é extrato nem financeiro'; continue; }
+        if (!r.erro && (r.tipo === 'notas' || r.tipo === 'lanc_anteriores')) {    // v3.0.132: entrada única
+          x.encaminhar = r.tipo; x.motivo = r.tipo === 'notas' ? 'vai para Notas: a prévia abre ao importar' : 'vai para Lançamentos anteriores: a prévia abre ao importar'; continue; }
+        if (!r.erro && OUTRA_TELA[r.tipo]) { const o = OUTRA_TELA[r.tipo]; x.motivo = `${o[0]}: importe em ${o[1]}`; continue; }
+        if (!(r.tipo === 'finance' || r.tipo === 'bank') || r.erro) { x.motivo = r.erro || (/^CSV\/XLSX/.test(r.nome_tipo || '') ? (/\.(csv|xlsx?)$/i.test(x.file.name) ? 'planilha sem cabeçalho conhecido: solte-a sozinha para dizer se é extrato ou financeiro' : 'não reconheci este arquivo')
+          : r.nome_tipo ? 'não reconheci: ' + r.nome_tipo : 'não reconheci este arquivo'); continue; }
         if (!x.bank) { x.motivo = r.fora || r.motivo || 'escolha a conta'; continue; }
         const k = x.bank + '|' + r.tipo + '|' + (r.fim || r.inicio || '').slice(0, 7);   // OFX do Itaú começa no último dia do mês anterior
         const ofx = /\.ofx$/i.test(x.file.name);
@@ -2447,6 +2490,8 @@ ${DARF_ATIVO ? `
       $('loteStatus').textContent = `${plur(ok, 'arquivo importado', 'arquivos importados')}` + (sofin ? ` · ${plur(sofin, 'conta', 'contas')} em modo só financeiro` : '') + (erro ? ` · ${erro} com erro (veja a lista)` : '') + '. Feche para ver as contas.';
       S.loteFeito = true; $('loteOk').disabled = false; $('loteOk').textContent = 'Ver as contas'; $('loteCancel').textContent = 'Fechar';
       S.detail = await api(C()); renderBankSelect(); await refreshSources(); loadContas(); autoRun();
+      const outros = L.filter(y => y.encaminhar);
+      if (outros.length) { dlg.close(); await encaminhar(outros); }
     };
   }
   function escolherDestino(file) {
