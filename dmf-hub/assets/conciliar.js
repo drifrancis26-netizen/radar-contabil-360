@@ -1991,7 +1991,7 @@ ${DARF_ATIVO ? `
       if (ds.length) { const cont = {}; ds.forEach(d => { cont[d.slice(0, 7)] = (cont[d.slice(0, 7)] || 0) + 1; });
         const m = Object.keys(cont).sort((a, b) => cont[b] - cont[a] || (a < b ? -1 : 1))[0], fimM = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
         $('expIni').value = m + '-01'; $('expFim').value = fimM; }
-      $('expRepetir').checked = false; }
+      $('expRepetir').checked = false; $('expTodas').checked = false; }
     dlg.querySelectorAll('[name=usrModo]').forEach(r => { r.checked = r.value === modo; });
     const sync = () => { const m = dlg.querySelector('[name=usrModo]:checked').value === 'meu', v = $('usrMeu').value.trim();
       $('usrMeu').disabled = !m; $('usrGuardar').disabled = !m; $('usrAviso').hidden = !(m && v.length > 7); };
@@ -2011,7 +2011,7 @@ ${DARF_ATIVO ? `
         try { localStorage.setItem('sv.dominio.usuario.modo', m); } catch (_) {}
         if (m === 'meu' && $('usrGuardar').checked && v !== meu) { try { await api('/api/v11/meu-usuario-dominio', { method: 'POST', json: { usuario: v } }); } catch (_) {} }
         if (!$('expIni').value || !$('expFim').value || $('expFim').value < $('expIni').value) { $('usrErr').textContent = 'Informe o período: a data final não pode ser antes da inicial.'; $('usrErr').hidden = false; $('expIni').focus(); return; }
-        S.expPer = { inicio: $('expIni').value, fim: $('expFim').value, repetir: $('expRepetir').checked ? 1 : 0 };
+        S.expPer = { inicio: $('expIni').value, fim: $('expFim').value, repetir: $('expRepetir').checked ? 1 : 0, todas: $('expTodas').checked };
         dlg.close(); resolve(m === 'meu' ? v : padrao);
       };
       dlg.onclose = () => resolve(null);
@@ -2057,7 +2057,10 @@ ${DARF_ATIVO ? `
     if (fmt === 'dominio') { usuario = await escolherUsuario(); if (!usuario) return; }
     btn.disabled = true;
     try {
-      const url = fmt === 'pendencias' ? M() + '/pendencias.xlsx?' + S.q : M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : '&usuario=' + enc(usuario) + (S.expPer ? `&inicio=${S.expPer.inicio}&fim=${S.expPer.fim}&repetir=${S.expPer.repetir}` : ''));
+      const todas = fmt === 'dominio' && S.expPer && S.expPer.todas;     // v3.0.130: todas as contas, um arquivo só
+      const url = fmt === 'pendencias' ? M() + '/pendencias.xlsx?' + S.q
+        : todas ? M() + `/export-consolidado?usuario=${enc(usuario)}&inicio=${S.expPer.inicio}&fim=${S.expPer.fim}&repetir=${S.expPer.repetir}`
+        : M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : '&usuario=' + enc(usuario) + (S.expPer ? `&inicio=${S.expPer.inicio}&fim=${S.expPer.fim}&repetir=${S.expPer.repetir}` : ''));
       const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) {
         const b = await r.json().catch(() => ({})); const msg = typeof b.detail === 'string' ? b.detail : 'Não foi possível gerar o arquivo';
@@ -2068,7 +2071,7 @@ ${DARF_ATIVO ? `
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : r.headers.get('x-dmf-leiaute') === 'lote_cc' ? `Arquivo da Domínio gerado no leiaute de lote com centro de custo (o mesmo das provisões e da folha): ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}.` : `Arquivo da Domínio gerado: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para a Domínio ficou fora', 'lançamentos que já tinham ido para a Domínio ficaram fora') + ' (sem duplicar).' : ''}`);
+      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : r.headers.get('x-dmf-leiaute') === 'lote_cc' ? `Arquivo da Domínio gerado no leiaute de lote com centro de custo (o mesmo das provisões e da folha): ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}.` : `Arquivo da Domínio gerado${todas ? ` com ${plur(r.headers.get('x-dmf-contas') || '', 'conta bancária', 'contas bancárias')}${+r.headers.get('x-dmf-fora') ? ` (${plur(r.headers.get('x-dmf-fora'), 'conta/mês sem extrato ou financeiro ficou', 'contas/meses sem extrato ou financeiro ficaram')} de fora)` : ''}` : ''}: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para a Domínio ficou fora', 'lançamentos que já tinham ido para a Domínio ficaram fora') + ' (sem duplicar).' : ''}`);
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {

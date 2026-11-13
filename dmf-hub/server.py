@@ -750,3 +750,5 @@ from lanc_anteriores_v3122 import router as _lanc_ant_router   # v3.0.122: lanç
 app.include_router(_lanc_ant_router)
 from previa_balancete_v3127 import router as _previa_router   # v3.0.127: prévia do balancete antes de gerar o arquivo
 app.include_router(_previa_router)
+from export_consolidado_v3130 import router as _consol_router   # v3.0.130: um arquivo com todas as contas do período
+app.include_router(_consol_router)
