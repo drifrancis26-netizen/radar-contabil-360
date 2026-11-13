@@ -68,6 +68,7 @@ def _copia_diaria():
     # v3.0.1: Comparativos enviados antes desta versão são lidos uma vez, em segundo plano, para o Radar abrir rápido
     import threading as _th, radar_v2 as _RV
     _th.Thread(target=_RV.aquecer, daemon=True).start()
+    _SESS.iniciar_atualizacao(_SESSIONS,_LOCK)   # v3.0.126: última atividade das sessões no banco a cada 30 s
     if _SV.servidor():
         # v2.1.0: no servidor o Saldovera fica aberto dias seguidos: confere a cópia do dia a cada hora
         async def _todo_dia():
@@ -76,6 +77,12 @@ def _copia_diaria():
                 try: await asyncio.to_thread(copia_diaria)
                 except Exception: pass
         asyncio.get_event_loop().create_task(_todo_dia())
+        # v3.0.87: backup completo diário (banco + originais) em C:\\SALDOVERA\\backups, à noite com o sistema parado
+        try:
+            import backup_completo as _BC
+            _BC.agendar(ROOT, lambda: time.monotonic()-_ULTIMO_PEDIDO[0])
+        except Exception as _e:
+            print('[AVISO] backup diário não foi ligado:', _e, flush=True)
 import usuarios_v210 as _SV
 SESSION_TTL=60*60*(10 if _SV.servidor() else 3)   # servidor: um expediente sem cair; local: como antes
 REPORT_TTL=60*30
@@ -84,7 +91,8 @@ MAX_REPORT_BYTES=70*1024*1024
 # v1.9.4: relatório de notas da Domínio do ano inteiro chega a 55 MB (SC AGRO); cada rota mantém o seu limite
 MAX_MULTIPART_BYTES=max(2*MAX_UPLOAD_BYTES+2*1024*1024, 160*1024*1024)
 _LOCK=RLock()
-_SESSIONS: dict[str, dict]= {}
+import sessoes_v3126 as _SESS
+_SESSIONS: dict[str, dict]= _SESS.Sessoes()   # v3.0.126: gravadas no SQLite (só o hash do cookie): sobrevivem à atualização
 _REPORTS: OrderedDict[str, dict] = OrderedDict()
 
 
@@ -592,6 +600,8 @@ app.include_router(empresas_v1_router)
 # v1.3 — Conciliador de Razão: débitos × créditos de uma conta a partir do Razão da Domínio.
 from razao_v14 import router as razao_v14_router
 app.include_router(razao_v14_router)
+from dre_cc_v3114 import router as _dre_cc_router   # v3.0.114: DRE por centro de custo (lançamentos com CC)
+app.include_router(_dre_cc_router)
 
 # v1.4 — perfil público da empresa (CNAE/atividade) para o painel.
 from perfil_v15 import router as perfil_v15_router
@@ -688,6 +698,11 @@ async def controle_page():
     return FileResponse(ROOT/"controle.html",media_type="text/html")
 
 
+@app.get("/carteira")
+async def carteira_page():
+    return FileResponse(ROOT/"carteira.html",media_type="text/html")
+
+
 @app.get("/ecd")
 async def ecd_page():
     return FileResponse(ROOT/"ecd.html",media_type="text/html")
@@ -703,6 +718,18 @@ from provisao_xml_v356 import router as _prov_xml_router   # v3.0.56: provisão 
 app.include_router(_prov_xml_router)
 from contas_novas_v358 import router as _contas_novas_router   # v3.0.58: contas novas → TXT do plano na Domínio
 app.include_router(_contas_novas_router)
+from carteira_v3106 import router as _carteira_router   # v3.0.106: carteira da equipe (controle de carteira)
+app.include_router(_carteira_router)
+from vero_voo_v3108 import router as _vero_voo_router   # v3.0.108: administrador faz o Vero voar na tela de um usuário
+app.include_router(_vero_voo_router)
+from controladoria_dominio_v3105 import router as _ctdom_router   # v3.0.105: Controladoria só com Balancete + Razão
+app.include_router(_ctdom_router)
+from centro_custo_conc_v3104 import router as _ccc_router   # v3.0.104: centro de custo nos lançamentos da conciliação
+app.include_router(_ccc_router)
+from realinhar_contas_v3098 import router as _realinhar_router   # v3.0.98: contas novas × plano reimportado da Domínio
+app.include_router(_realinhar_router)
+from controladoria_natureza_v3099 import router as _natureza_router   # v3.0.99: CAPEX × OPEX e composição pelo Razão
+app.include_router(_natureza_router)
 from fornecedores_pagos_v364 import router as _forn_pagos_router   # v3.0.64: pago × em aberto em Fornecedores
 app.include_router(_forn_pagos_router)
 from financeiro_compartilhado_v368 import router as _fin_comp_router   # v3.0.68: um financeiro para várias contas
@@ -717,3 +744,13 @@ from layouts_fila_v374 import router as _layouts_router   # v3.0.74: fila de lay
 app.include_router(_layouts_router)
 import auditor_v376 as _AUD                                  # v3.0.76: Saldovera Auditor (/auditor)
 app.include_router(_AUD.router)
+from uso_v387 import router as _uso_router              # v3.0.87: uso das telas e erros de JS (sem dado de empresa)
+app.include_router(_uso_router)
+from lanc_anteriores_v3122 import router as _lanc_ant_router   # v3.0.122: lançamentos anteriores da Domínio como fonte de natureza
+app.include_router(_lanc_ant_router)
+from previa_balancete_v3127 import router as _previa_router   # v3.0.127: prévia do balancete antes de gerar o arquivo
+app.include_router(_previa_router)
+from export_consolidado_v3130 import router as _consol_router   # v3.0.130: um arquivo com todas as contas do período
+app.include_router(_consol_router)
+from partes_relacionadas_v3131 import router as _pr_router   # v3.0.131: empresas do grupo / partes relacionadas
+app.include_router(_pr_router)

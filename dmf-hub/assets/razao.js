@@ -99,6 +99,20 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       (Number(r.entre_contas) ? ` · com outras contas ${sld(r.entre_contas)} (reclassificar na Domínio)` : '');
     $('sugN').textContent = S.d.sugestoes.length; $('btnSug').disabled = !S.d.sugestoes.length;
     $('btnSug').classList.toggle('tem', S.d.sugestoes.length > 0);   // v3.0.1: com sugestões, é a próxima ação da tela
+    // v3.0.83: próximo passo da conta, no mesmo desenho do Painel (a ação principal da tela em uma linha)
+    (function proximo() {
+      const p = $('rzProx'); if (!p) return;
+      const ab = r.itens_abertos, ns = S.d.sugestoes.length, rev = S.d.revisao;
+      const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+      let txt, sub, bot;
+      if (ns) { txt = `${plur(ns, 'sugestão de par pronta', 'sugestões de pares prontas')} para revisar`; sub = `${plur(ab, 'lançamento ainda em aberto', 'lançamentos ainda em aberto')}`; bot = `<button type="button" class="px-ir" data-rzp="sug">Revisar sugestões${seta}</button>`; }
+      else if (ab) { txt = `${plur(ab, 'lançamento em aberto', 'lançamentos em aberto')} · saldo ${esc(sld(r.diferenca_aberta))}`; sub = 'Nenhum par automático sobrou: concilie à mão, anote o que falta ou envie a composição ao cliente.'; bot = `<a class="px-ir" href="${esc($('btnXlsx').href)}">Excel em aberto${seta}</a>`; }
+      else if (!rev) { txt = 'Todos os lançamentos conciliados'; sub = 'Falta só registrar a revisão desta conta.'; bot = `<button type="button" class="px-ir" data-rzp="rev">Marcar como revisada${seta}</button>`; }
+      else { p.hidden = true; return; }
+      p.innerHTML = `<div class="px-txt"><span>Próximo passo</span><b>${esc(txt)}</b><small>${esc(sub)}</small></div>${bot}`;
+      p.hidden = false;
+      p.querySelectorAll('[data-rzp]').forEach(b => { b.onclick = () => (b.dataset.rzp === 'sug' ? $('btnSug') : $('mReview')).click(); });
+    })();
     const o = S.d.orfas || [];
     $('orfas').hidden = !o.length;
     $('orfas').textContent = o.length ? `${plur(o.length, 'conciliação feita antes refere', 'conciliações feitas antes referem')}-se a lançamentos que não estão neste Razão (período menor ou lançamento alterado na Domínio). Elas ficam guardadas e voltam se o lançamento reaparecer.` : '';
@@ -216,6 +230,27 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     });
   }
 
+  /* v3.0.87: clicar numa linha só muda seleção, destaque de valor igual no outro lado e foco. Em vez de redesenhar
+     milhares de linhas (3 s por clique num PC comum com 5 mil lançamentos), ajusta só os atributos nas linhas que já
+     estão na tela. O resultado é o mesmo do render(): o teste visual compara os dois. */
+  function marcar() {
+    const h = hintSet();
+    ['D', 'C'].forEach(l => {
+      const set = S.sel[l], comHint = h.side === l;
+      for (const li of $('list' + l).children) {
+        const k = li.dataset.k; if (!k) continue;
+        const x = S.byK[k]; if (!x) continue;
+        const sel = String(set.has(k));
+        if (li.getAttribute('aria-selected') !== sel) li.setAttribute('aria-selected', sel);
+        const m = x.conciliacao && S.matches[x.conciliacao];
+        const hint = !m && comHint && h.vals.has(cents(x.valor));
+        if (li.classList.contains('hint') !== hint) li.classList.toggle('hint', hint);
+        const foco = !!(S.focus && m && S.focus === m.id);
+        if (li.classList.contains('focus') !== foco) li.classList.toggle('focus', foco);
+      }
+    });
+  }
+
   function tray() {
     const d = [...S.sel.D].reduce((s, k) => s + cents(val(S.byK[k])), 0), c = [...S.sel.C].reduce((s, k) => s + cents(val(S.byK[k])), 0);
     const any = S.sel.D.size + S.sel.C.size > 0, both = S.sel.D.size && S.sel.C.size, ant = antSel();
@@ -244,7 +279,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (a >= 0 && b >= 0) keys.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(k => set.add(k));
     } else if (set.has(x.k)) set.delete(x.k); else set.add(x.k);
     S.last[x.lado] = x.k;
-    render(); tray();
+    marcar(); tray();
   }
 
   function showMatch(id) {
@@ -339,6 +374,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (primeira) {
       toast(erros ? 'Parte dos arquivos importada; veja os avisos.' : (files.length > 1 ? 'Razões importados e conferidos com os saldos dos relatórios.' : 'Razão importado e conferido com os saldos do relatório.'));
       if (!erros) setTimeout(() => $('dlgImport').close(), 900);
+      listaArquivos();
       await loadList(primeira);
     }
   }
@@ -440,7 +476,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (ev.key === '/' && !typing) { ev.preventDefault(); $('q').focus(); return; }
     if (typing) return;
     if (ev.key === 'Enter' && !$('tray').hidden && !$('btnMatch').disabled) { ev.preventDefault(); $('btnMatch').click(); }
-    else if (ev.key === 'Escape' && (S.sel.D.size || S.sel.C.size)) { ev.preventDefault(); clearSel(); render(); tray(); }
+    else if (ev.key === 'Escape' && (S.sel.D.size || S.sel.C.size)) { ev.preventDefault(); clearSel(); marcar(); tray(); }
   });
   $('selConta').addEventListener('change', e => { S.conta = e.target.value; loadConta(true); });
   $('accQ').addEventListener('input', () => opcoesConta());
@@ -476,9 +512,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   try { const o = JSON.parse(pref('sort') || 'null'); if (o && o.D && o.C) S.sort = { D: { col: o.D.col || '', dir: o.D.dir === -1 ? -1 : 1 }, C: { col: o.C.col || '', dir: o.C.dir === -1 ? -1 : 1 } }; } catch (_) {}
   document.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
     const l = b.dataset.all; S.origem = 'manual'; S.focus = null;
-    $('list' + l).querySelectorAll('.row:not(.done)').forEach(e => S.sel[l].add(e.dataset.k)); render(); tray();
+    $('list' + l).querySelectorAll('.row:not(.done)').forEach(e => S.sel[l].add(e.dataset.k)); marcar(); tray();
   }));
-  $('btnClear').addEventListener('click', () => { clearSel(); render(); tray(); });
+  $('btnClear').addEventListener('click', () => { clearSel(); marcar(); tray(); });
   $('btnMatch').addEventListener('click', match);
   $('btnComb').addEventListener('click', combine);
   $('btnInfoClose').addEventListener('click', () => { S.focus = null; $('trayInfo').hidden = true; render(); });
@@ -505,7 +541,24 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     try { const r = await api(C() + '/sugestoes', { method: 'POST', json: { pares } }); $('dlgSug').close(); toast(`${plur(r.conciliados, 'par conciliado', 'pares conciliados')}.`); await loadConta(false); }
     catch (e) { toast(e.message, true); }
   });
-  const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); };
+  // v3.0.114: arquivos de Razão já importados, com exclusão por arquivo ou de todo o Razão (para trocar por outro)
+  const RZA = () => A().replace(/\/razao$/, '/razao-arquivos');
+  async function listaArquivos() {
+    const box = $('impArqs');
+    let r; try { r = await api(RZA()); } catch (_) { box.hidden = true; return; }
+    const as = r.arquivos || []; box.hidden = !as.length; if (!as.length) { box.innerHTML = ''; return; }
+    const dt = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+    box.innerHTML = `<header><h3>Razões já importados</h3><button type="button" class="btn ghost small danger" id="rzTudo">Excluir todo o Razão</button></header>
+      <ul>${as.map(a => `<li><span><b>${esc(a.nome)}</b><small>${dt(a.inicio)} a ${dt(a.fim)} · ${plur(a.contas, 'conta', 'contas')}</small></span><button type="button" class="btn link small danger" data-rz="${esc(a.sha)}" data-nome="${esc(a.nome)}">Excluir</button></li>`).join('')}</ul>
+      <p class="small muted">Para trocar o Razão de um período, exclua o antigo e importe o novo: reimportar por cima substitui só as contas que vierem no arquivo novo. As conciliações ficam guardadas.</p>`;
+    box.querySelectorAll('[data-rz]').forEach(b => b.onclick = async () => {
+      if (!confirm(`Excluir o Razão "${b.dataset.nome}"? Saem todas as contas que vieram deste arquivo.`)) return;
+      try { const x = await api(RZA() + '/' + b.dataset.rz, { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } });
+    $('rzTudo').onclick = async () => {
+      if (!confirm('Excluir TODO o Razão importado desta empresa para importar outro do zero? As conciliações ficam guardadas e voltam se você reimportar.')) return;
+      try { const x = await api(RZA(), { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } };
+  }
+  const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); listaArquivos(); };
   $('btnImport').addEventListener('click', openImport); $('btnImport2').addEventListener('click', openImport);
   $('file').addEventListener('change', e => upload(e.target.files));
   $('btnCruz').addEventListener('click', openCruz);

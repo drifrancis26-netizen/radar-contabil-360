@@ -311,7 +311,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       else { const nv = run + x.s * x.v; geo.push({ a: run, b: nv, x }); run = nv; }
       lo = Math.min(lo, geo[geo.length - 1].a, geo[geo.length - 1].b); hi = Math.max(hi, geo[geo.length - 1].a, geo[geo.length - 1].b);
     }
-    const y = v => T + (hi - v) / ((hi - lo) || 1) * (h - T - Bt);
+    const PADB = lo < 0 ? 24 : 0;   // v3.0.100: espaço para o valor que fica embaixo da barra mais baixa, sem encostar no nome do passo
+    const y = v => T + (hi - v) / ((hi - lo) || 1) * (h - T - Bt - PADB);
     let s = `<g class="ax"><line class="base" x1="${L}" x2="${w - R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/></g>`;
     geo.forEach((g, i) => {
       const cx = L + slot * i + slot / 2, top = y(Math.max(g.a, g.b)), hgt = Math.max(1.5, Math.abs(y(g.a) - y(g.b)));

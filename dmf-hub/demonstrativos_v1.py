@@ -362,7 +362,7 @@ def _escolher_comparacao(base, bals, compare, so_fim=False):
 
 
 @router.get('/company/{company_id}/dre')
-def dre(company_id: str, req: Request, balancete: str = '', compare: str = '', modelo: str = 'classico', perfil: str = 'geral'):
+def dre(company_id: str, req: Request, balancete: str = '', compare: str = '', modelo: str = 'classico', perfil: str = 'geral', cc: str = ''):
     _local(req, False); cid = only(company_id); version = _plan_active_or_empty(cid)
     if modelo not in ('classico', 'cpc51') or perfil not in ('geral', 'item73'):
         raise HTTPException(422, 'Modelo ou perfil da DRE inválido')
@@ -371,6 +371,16 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = '', m
         cnpj, nome = company_record(db, cid)
         base, comp, mapa, bals = _ctx(db, cid, version, balancete, '')
         st = db.execute('SELECT settings_json FROM dre_settings_v1 WHERE company_id=?', (cid,)).fetchone()
+        # v3.0.114: DRE de um centro de custo — o "balancete" vem dos lançamentos com CC do período (dre_cc_v3114)
+        cc = str(cc or '').strip()[:20]
+        cc_info = None
+        if cc and base:
+            import dre_cc_v3114 as DCC
+            nome_cc = 'Sem centro de custo' if cc == DCC.SEM else DCC.centros_nomes(db, cid).get(cc, '')
+            base = {**base, '_data': DCC.registro(db, cid, version, base, cc),
+                    'label': f"{base['label']} · Centro de custo {'' if cc == DCC.SEM else cc + ' '}{nome_cc}".strip()}
+            cc_info = {'code': cc, 'nome': nome_cc}
+            compare = 'nenhum'
     lista = [{k: v for k, v in b.items() if k != '_data'} for b in bals]
     if not base:
         return {'company': {'name': nome, 'cnpj': cnpj}, 'balancetes': lista, 'statement': None, 'settings': json.loads(st[0]) if st else {}}
@@ -380,6 +390,9 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = '', m
         raise HTTPException(422, 'Comparativo não pertence à mesma empresa, origem e plano do período atual')
     mb = montar(base['_data'], mapa)
     mc = montar(comp['_data'], mapa) if comp else None
+    if cc_info:
+        # um centro de custo pode não ter receita (ex.: Manutenção): a DRE dele vale mesmo sem as duas pontas
+        mb['complete'] = bool(mb['accounts'])
     if modelo == 'cpc51':
         with _db() as db:
             mapping = dict(db.execute('SELECT code,line FROM dre_map_cpc51_v319 WHERE company_id=? AND source_key=?',
@@ -401,6 +414,7 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = '', m
             'lines': [{'key': k, 'label': r, 'effect': e, 'category': CPC51.CATEGORIAS[cat]} for k, r, e, cat in CPC51.LINHAS],
             'complete': complete and not pendentes, 'data_complete': complete, 'coverage': mb['coverage'],
             'mapping_pending_count': pendentes, 'modelo': modelo, 'perfil': perfil, 'model_note': CPC51.AVISO,
+            'cc': cc_info,
             'check': {'ok': mb['check']['ok'] and mb['complete'], 'by_groups': _s(mb['check']['by_groups']),
                       'by_accounts': _s(mb['check']['by_accounts']), 'groups': mb['groups']},
             'warnings': warnings, 'source_system': (base['_data'].get('metadata') or {}).get('source_system', 'DOMINIO'),
@@ -422,6 +436,7 @@ def dre(company_id: str, req: Request, balancete: str = '', compare: str = '', m
         'complete': mb['complete'] and mb['check']['ok'] and (mc['complete'] and mc['check']['ok'] if mc else True), 'coverage': mb['coverage'],
         'check': {'ok': mb['check']['ok'] and mb['complete'], 'by_groups': _s(mb['check']['by_groups']), 'by_accounts': _s(mb['check']['by_accounts']), 'groups': mb['groups']},
         'warnings': mb['warnings'] + (base['_data'].get('metadata') or {}).get('warnings',[]) + ([f'Período comparado: {w}' for w in mc['warnings']] if mc else []),
+        'cc': cc_info,
         'source_system': (base['_data'].get('metadata') or {}).get('source_system','DOMINIO'),
         'preliminary': (base['_data'].get('metadata') or {}).get('source_system')=='SOULMV',
         'settings': json.loads(st[0]) if st else {},
@@ -663,8 +678,8 @@ async def dre_settings(company_id: str, req: Request):
 
 
 @router.get('/company/{company_id}/dre.xlsx')
-def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = '', modelo: str = 'classico', perfil: str = 'geral'):
-    d = dre(company_id, req, balancete, compare, modelo, perfil)
+def dre_xlsx(company_id: str, req: Request, balancete: str = '', compare: str = '', modelo: str = 'classico', perfil: str = 'geral', cc: str = ''):
+    d = dre(company_id, req, balancete, compare, modelo, perfil, cc)
     if not d.get('statement'):
         raise HTTPException(409, 'Importe um Balancete para montar a DRE')
     if not d.get('complete'):

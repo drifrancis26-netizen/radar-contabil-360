@@ -86,3 +86,24 @@ main.start{max-width:1080px}
 .cal-prox i b{font:600 13px/1.2 var(--font);color:var(--ink)}
 @media (max-width:760px){.cal-prox{display:none}}
 
+
+/* v3.0.79 — carteira: recortes, última aberta, realce da busca, esqueleto */
+.co-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.co-chips[hidden]{display:none}
+.co-chip{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 12px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--surface);color:var(--ink-2);font:500 var(--fs-sm)/1 var(--font);cursor:pointer;transition:background-color .12s,border-color .12s,color .12s}
+.co-chip b{min-width:20px;padding:3px 6px;border-radius:99px;background:var(--surface-3);color:var(--ink-2);font:600 11px/1 var(--font);font-variant-numeric:tabular-nums;text-align:center}
+.co-chip:hover{border-color:var(--brand-line);background:var(--brand-soft)}
+.co-chip.on{background:var(--solid);border-color:var(--solid);color:var(--on-solid)}
+.co-chip.on b{background:color-mix(in srgb,var(--on-solid) 18%,transparent);color:var(--on-solid)}
+.co-chip.dif:not(.on) b{background:var(--neg-soft);color:var(--neg)}
+.co-row{border-radius:var(--r-md);padding-left:12px;padding-right:12px}
+.co-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;background:var(--surface)}
+.co-row .btn{transition:background-color .12s,color .12s,border-color .12s}
+.co-ultima{background:linear-gradient(90deg,color-mix(in srgb,var(--mark-soft) 70%,transparent),transparent 55%)}
+.co-tag{margin-left:8px;padding:2px 7px;border-radius:99px;background:var(--mark-soft);color:var(--accent-ink);font:600 10.5px/1 var(--font);font-style:normal;letter-spacing:.02em;white-space:nowrap}
+.co-hit{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
+.co-esq{cursor:default;pointer-events:none}
+.co-esq .co-ini{box-shadow:none}
+.empty-start .btn{display:inline-flex}
+.s-head h1{font-size:clamp(30px,3.2vw,var(--fs-3xl))}
+@media (max-width:760px){.co-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.co-chip{flex:none}}

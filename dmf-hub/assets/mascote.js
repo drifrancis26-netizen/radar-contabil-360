@@ -97,5 +97,5 @@
       .sv-res-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px}`;
     document.head.appendChild(st);
   }
-  window.SVMascote = { svg, el, fala, selo, cabeca, ativo, ativar, nome: 'Vero' };
+  window.SVMascote = { svg, el, fala, selo, cabeca, ativo, ativar, nome: 'Vero', desenho: (estado = 'pronto', tam = 96) => desenho(estado, tam, 'Vero') };
 })();

@@ -25,13 +25,15 @@ from hub_imports import parse_bank_pdf  # noqa: E402
 def sanear(msg: str) -> str:
     """Remove trechos de histórico (entre aspas) e sequências longas de dígitos da mensagem de erro."""
     msg = re.sub(r'"[^"]*"', '"…"', msg)
+    msg = re.sub(r'-?\d{1,3}(?:\.\d{3})*,\d{2}', 'R$ #', msg)     # valores (saldos do extrato) não saem no relatório
     msg = re.sub(r'\d{6,}', '#', msg)
     return msg.strip()
 
 
 def testar_arquivo(caminho: Path) -> dict:
     raw = caminho.read_bytes()
-    base = {'id': hashlib.sha256(raw).hexdigest()[:10], 'bytes': len(raw)}
+    # identificador só com letras: um código com dígitos podia coincidir com números do extrato
+    base = {'id': hashlib.sha256(raw).hexdigest()[:10].translate(str.maketrans('0123456789', 'ghijklmnop')), 'bytes': len(raw)}
     try:
         import pdfplumber, io
         with pdfplumber.open(io.BytesIO(raw)) as pdf:

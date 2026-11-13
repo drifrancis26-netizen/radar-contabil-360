@@ -1,8 +1,10 @@
 /* Saldovera Auditor — mesma identidade (petróleo + âmbar), ambiente próprio */
 .aud{background:var(--bg)}
 .aud-bar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:20px;height:56px;padding:0 24px;background:#0B3440;color:#E7F0F2}
-.aud-brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font:600 17px/1 var(--display)}
-.aud-brand b{font-weight:700}.aud-brand em{font-style:normal;font-weight:600;color:#F2A541;margin-left:2px}
+.aud-brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font:600 17px/1 var(--font);letter-spacing:-.02em}
+.aud-brand b{color:#F2A541}
+.aud-selo{font:600 10.5px/1 var(--font);letter-spacing:.14em;text-transform:uppercase;color:#F2A541;border:1.5px solid #F2A541;border-radius:999px;padding:4px 9px 4px 10px;margin-left:2px}
+.aud-brand b{font-weight:700}
 .aud-nav{display:flex;gap:2px;margin-left:12px;overflow-x:auto;scrollbar-width:none}
 .aud-nav a{display:flex;align-items:center;height:56px;padding:0 12px;color:#CFE0E4;text-decoration:none;font-size:var(--fs-sm);font-weight:500;white-space:nowrap;border-bottom:3px solid transparent}
 .aud-nav a[aria-current]{color:#fff;border-bottom-color:#F2A541}
@@ -46,3 +48,6 @@ a.aud-card:hover,a.aud-card:focus-visible{border-color:var(--brand,#0F4C5C)}
 @media (max-width:800px){.aud-bar{padding:0 12px;gap:10px}.aud-main{padding:16px}.aud-row textarea{min-width:0;width:100%}.aud-tab{display:block;overflow-x:auto}}
 .aud-st.al-pm{background:#FDE7E7;color:#8A1F1F}.aud-st.al-ct{background:#FFF1D6;color:#7A4B00}
 .aud-main a:not(.btn):not(.aud-card){color:var(--brand,#0F4C5C);text-underline-offset:2px}
+/* v3.0.78 — assinatura do Auditor: filete âmbar sob a barra e símbolo com contorno sobre o fundo noturno */
+.aud-bar{box-shadow:inset 0 -2px 0 #F2A541}
+.aud-brand svg{border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.2)}

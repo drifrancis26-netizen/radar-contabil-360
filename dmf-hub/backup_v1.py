@@ -14,7 +14,7 @@ def create_backup():
             # v3.0.1: fora do backup: cópias diárias, backups de exclusões anteriores (um dentro do outro) e a pasta
             # do acesso online (programa do túnel e a CREDENCIAL do túnel — não pode sair deste computador num backup)
             fora=('copias_diarias','exclusoes','online')
-            for p in [path]+[x for x in hub_api.STORE.rglob('*') if x.is_file() and x.name not in ('arquivos.db','arquivos.db-wal','arquivos.db-shm') and not set(fora)&set(x.relative_to(hub_api.STORE).parts[:1])]:
+            for p in [path]+[x for x in hub_api.STORE.rglob('*') if x.is_file() and x.name not in ('arquivos.db','arquivos.db-wal','arquivos.db-shm') and not set(fora)&set(x.relative_to(hub_api.STORE).parts[:1]) and x.relative_to(hub_api.STORE).as_posix()!='ia/chave']:
                 name='arquivos.db' if p==path else p.relative_to(hub_api.STORE).as_posix()
                 raw=p.read_bytes();manifest[name]=hashlib.sha256(raw).hexdigest();z.writestr(name,raw)
             z.writestr('manifest.json',json.dumps(manifest))

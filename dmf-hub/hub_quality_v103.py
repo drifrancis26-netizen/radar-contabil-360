@@ -77,6 +77,13 @@ async def inspect_finance(company_id: str, req: Request):
             return {'valid':False,'reason':info['mensagem'],'codigo':info['codigo'],'detectado':info.get('detectado',''),'pode_ensinar':info['pode_ensinar'],'titulo':info['titulo'],'sample':[[str(v)[:90] for v in row[:12]] if isinstance(row,list) else row for row in extra],
               'instructions':'Confira data de pagamento/baixa, identificador do título, valor e escopo. Se a leitura não for homologada, nenhum registro será salvo.'}
         r=result.get('rows') or []
+        # v3.0.90: CNPJ de outra empresa (raiz diferente) — a prévia pergunta se é do mesmo grupo
+        try:
+            import grupo_cnpj_v3090 as _GC
+            with _db() as db:
+                outro=_GC.situacao(db,cid,company_record(db,cid)[0],result.get('metadata') or {})
+            if outro:(result.setdefault('metadata',{}))['cnpj_outro']=outro
+        except Exception:pass
         return {'valid':True,'metadata':result.get('metadata') or {},'sample':r[:15],
            'rows_count':len(r),'warnings':result.get('metadata',{}).get('warnings',[]),
            'instructions':'Prévia não salva. Revise valores, datas, referência e empresa; só então confirme a importação.'}

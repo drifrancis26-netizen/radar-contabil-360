@@ -63,7 +63,15 @@ E110_CAMPOS = ('tot_debitos', 'aj_debitos', 'tot_aj_debitos', 'estornos_cred', '
                'estornos_deb', 'sld_credor_ant', 'sld_apurado', 'tot_ded', 'icms_recolher', 'sld_credor_transportar', 'deb_esp')
 
 
-def ler(raw: bytes) -> dict:
+class SpedDivergente(ValueError):
+    """v3.0.117: notas cujos CFOPs (C190) não somam o documento. Não trava: o usuário vê e decide se importa."""
+    def __init__(self, itens):
+        self.itens = itens
+        super().__init__('SPED com notas cujos CFOPs não somam o valor do documento: ' + ' | '.join(itens[:4])
+                         + (f' | e mais {len(itens) - 4}' if len(itens) > 4 else ''))
+
+
+def ler(raw: bytes, aceitar: bool = False) -> dict:
     try:
         texto = raw.decode('utf-8')
     except UnicodeDecodeError:
@@ -103,7 +111,7 @@ def ler(raw: bytes) -> dict:
     for _, r in regs:
         if r[0] == '0150':
             part[r[1]] = {'nome': r[2], 'cnpj': r[4] if len(r) > 4 else '', 'cpf': r[5] if len(r) > 5 else ''}
-    notas, fora, div = [], [], []
+    notas, fora, div, div_valor = [], [], [], []
     e110, e111, e116 = None, [], []
     atual = None
 
@@ -122,7 +130,14 @@ def ler(raw: bytes) -> dict:
                        f'e o documento {_br(atual["valor"])}; a diferença é exatamente o IPI ({_br(ipi_c)}), contado duas vezes no C190. '
                        'Usado o valor do documento.')
             soma = atual['valor']
-        if not atual['cfops'] or soma != atual['valor']:
+        if atual['cfops'] and soma != atual['valor']:
+            # v3.0.117: escrituração incompleta no próprio SPED — atenção, não bloqueio (o usuário aceita ou revisa)
+            dif = atual['valor'] - soma
+            atual['diverge'] = {'documento': _br(atual['valor']), 'cfops': _br(soma), 'diferenca': _br(dif)}
+            div_valor.append(f'{"Saída" if atual["op"] == "S" else "Entrada"} nº {atual["numero"]} '
+                             f'{(part.get(atual["cod_part"]) or {}).get("nome", "")[:40]} (linha {atual["linha"]}): '
+                             f'documento {_br(atual["valor"])}, CFOPs/itens escriturados {_br(soma)}, diferença {_br(dif)}')
+        elif not atual['cfops']:
             div.append(f'{atual["registro"]} nº {atual["numero"]} (linha {atual["linha"]}): CFOPs somam {_br(soma)}, '
                        f'documento {_br(atual["valor"])}')
         notas.append(atual)
@@ -168,6 +183,11 @@ def ler(raw: bytes) -> dict:
     fecha()
     if div:
         raise ValueError('SPED não conferiu; nada foi importado. ' + ' | '.join(div[:4]) + (f' | e mais {len(div) - 4}' if len(div) > 4 else ''))
+    if div_valor and not aceitar:
+        raise SpedDivergente(div_valor)
+    for x in div_valor:
+        avs.append('Atenção — nota escriturada incompleta no SPED: ' + x + '. Os lançamentos usam os valores dos CFOPs '
+                   '(C190); confira a nota e, se preciso, use "Ajustar" no documento.')
     lido = {'cnpj': r0[6], 'nome': r0[5], 'uf': r0[8], 'inicio': _iso(r0[3]), 'fim': _iso(r0[4]), 'notas': notas, 'fora': fora,
             'e110': e110, 'e111': e111, 'e116': e116, 'avisos': avs, 'linhas': len(regs), 'hash': hashlib.sha256(raw).hexdigest()}
     return lido
@@ -469,7 +489,7 @@ def documentos_do_cfop(lido, cfop, excecoes):
         ex = excecoes.get((nota_id(n), cfop))
         out.append({'id': nota_id(n), 'data': n['data'], 'emissao': n['emissao'], 'modelo': MODELO.get(n['modelo'], n['modelo']),
                     'numero': n['numero'], 'serie': n['serie'], 'participante': n['participante'], 'cnpj': n['cnpj'],
-                    'valor': _br(c['valor']), 'icms': _br(c['icms']), 'ipi': _br(c['ipi']), 'excecao': ex, 'linha': n['linha']})
+                    'valor': _br(c['valor']), 'icms': _br(c['icms']), 'ipi': _br(c['ipi']), 'excecao': ex, 'linha': n['linha'], 'diverge': n.get('diverge')})
     return out
 
 
@@ -569,7 +589,7 @@ def _carregar(cid, sha):
         raise HTTPException(404, 'SPED não encontrado nesta empresa')
     k = (cid, sha)
     if k not in _CACHE:
-        _CACHE[k] = ler(f.read_bytes())
+        _CACHE[k] = ler(f.read_bytes(), aceitar=True)   # só fica gravado o SPED que o usuário aceitou
         while len(_CACHE) > 3:
             _CACHE.popitem(last=False)
     return _CACHE[k]
@@ -587,14 +607,18 @@ def _conta(v):
 
 
 @router.post('/company/{company_id}/sped-provisao/ler')
-async def rota_ler(company_id: str, req: Request, file: UploadFile):
+async def rota_ler(company_id: str, req: Request, file: UploadFile, aceitar: str = ''):
     cid, _db, company_record = _contexto(req, company_id, True)
     raw = await file.read()
     if len(raw) > 80 * 1024 * 1024:
         raise HTTPException(413, 'SPED acima de 80 MB')
     from starlette.concurrency import run_in_threadpool
     try:
-        lido = await run_in_threadpool(ler, raw)
+        lido = await run_in_threadpool(ler, raw, aceitar in ('1', 'true', 'sim'))
+    except SpedDivergente as e:
+        raise HTTPException(409, {'confirmar': True, 'itens': e.itens,
+                                  'mensagem': f'{len(e.itens)} nota(s) do SPED têm CFOPs/itens que não somam o valor do documento '
+                                              '(escrituração incompleta no próprio arquivo).'})
     except ValueError as e:
         raise HTTPException(422, str(e))
     with _db() as db:
@@ -832,7 +856,92 @@ def partes_do_sped(db, cid, inicio='', fim=''):
             if not nome or nome == 'CONSUMIDOR FINAL' or (proprio and re.sub(r'\D', '', n.get('cnpj') or '') == proprio):
                 continue
             nota = {'data': n.get('data'), 'numero': n.get('numero'), 'serie': n.get('serie'), 'parte_nome': nome,
+                    'parte_doc': re.sub(r'\D', '', n.get('cnpj') or ''),
                     'parte_codigo': n.get('cod_part'), 'valor': str(n.get('valor') or ''), 'valor_liquido': None,
                     'cfop': ','.join(str(c.get('cfop', '')) for c in (n.get('cfops') or []))[:40], 'zerada': False, 'origem': 'SPED'}
             (cli if n.get('op') == 'S' else forn).append(nota)
     return cli, forn, usados
+
+
+# ====================================================================== v3.0.116: busca em todos os SPEDs importados
+_IDX: dict = {}       # (cid, sha) -> notas resumidas (montado uma vez por processo)
+
+
+def _sem_acento(s):
+    import unicodedata
+    return unicodedata.normalize('NFKD', str(s or '')).encode('ascii', 'ignore').decode().upper()
+
+
+def _indice(cid, sha):
+    k = (cid, sha)
+    if k not in _IDX:
+        lido = _carregar(cid, sha)
+        _IDX[k] = [{'data': n['data'], 'emissao': n['emissao'], 'numero': n['numero'], 'serie': n['serie'], 'modelo': n['modelo'],
+                    'participante': n['participante'], 'cnpj': n['cnpj'], 'op': n['op'], 'valor': n['valor'], 'chave': n.get('chave') or '',
+                    'linha': n['linha'], 'cfops': [(c['cfop'], c['valor']) for c in n['cfops']], 'busca': _sem_acento(n['participante'])}
+                   for n in lido['notas']]
+    return _IDX[k]
+
+
+def _valor_busca(q):
+    """'1.882,70', '1882,70', 'R$ 1882.70' → Decimal; '1882' → (Decimal, inteiro=True)."""
+    t = re.sub(r'(?i)r\$|\s', '', q)
+    if not re.fullmatch(r'\d{1,3}(\.\d{3})*(,\d{1,2})?|\d+([.,]\d{1,2})?', t):
+        return None, False
+    inteiro = not re.search(r'[.,]\d{1,2}$', t)
+    if re.fullmatch(r'\d{1,3}(\.\d{3})+', t):           # 1.882 = mil oitocentos e oitenta e dois
+        t = t.replace('.', '')
+    t = t.replace('.', '').replace(',', '.') if ',' in t else t
+    try:
+        return Decimal(t), inteiro
+    except Exception:
+        return None, False
+
+
+@router.get('/company/{company_id}/sped-provisao-busca')
+def rota_busca(company_id: str, req: Request, q: str = ''):
+    """Procura notas em TODOS os SPEDs importados da empresa, por valor (total da nota ou de um CFOP), número, participante,
+    CNPJ ou chave. Só leitura."""
+    cid, _db, _ = _contexto(req, company_id)
+    q = (q or '').strip()[:80]
+    if len(q) < 2:
+        return {'q': q, 'resultados': [], 'total': 0}
+    v, inteiro = _valor_busca(q)
+    texto = _sem_acento(q)
+    dig = re.sub(r'\D', '', q)
+    with _db() as db:
+        _tabelas(db)
+        arqs = db.execute('SELECT sha,nome,inicio,fim FROM sped_prov_arquivos_v327 WHERE company_id=? ORDER BY inicio DESC, em DESC', (cid,)).fetchall()
+    out, vistos = [], set()
+    for sha, nome, ini, fim in arqs:
+        if (ini, fim) in vistos:          # mesmo período importado de novo: vale o mais recente
+            continue
+        vistos.add((ini, fim))
+        try:
+            notas = _indice(cid, sha)
+        except HTTPException:
+            continue
+        for n in notas:
+            motivo = ''
+            if v is not None:
+                iguais = (lambda x: int(x) == int(v)) if inteiro else (lambda x: x == v)
+                if iguais(n['valor']):
+                    motivo = 'valor da nota'
+                else:
+                    cf = next((c for c, x in n['cfops'] if iguais(x)), None)
+                    if cf:
+                        motivo = f'valor do CFOP {cf}'
+            if not motivo and dig and (n['numero'].lstrip('0') == dig.lstrip('0') and dig.lstrip('0')):
+                motivo = 'número'
+            if not motivo and not v and len(texto) >= 3 and texto in n['busca']:
+                motivo = 'participante'
+            if not motivo and len(dig) >= 6 and (dig in re.sub(r'\D', '', n['cnpj']) or dig in n['chave']):
+                motivo = 'CNPJ' if dig in re.sub(r'\D', '', n['cnpj']) else 'chave'
+            if motivo:
+                cf_val = [c for c, x in n['cfops'] if (v is not None and ((int(x) == int(v)) if inteiro else x == v))]
+                out.append({'sha': sha, 'arquivo': nome, 'periodo': (ini or '')[:7], 'data': n['data'], 'emissao': n['emissao'],
+                            'numero': n['numero'], 'serie': n['serie'], 'modelo': MODELO.get(n['modelo'], n['modelo']), 'op': n['op'],
+                            'participante': n['participante'], 'cnpj': n['cnpj'], 'valor': _br(n['valor']), 'motivo': motivo,
+                            'cfop': (cf_val or [c for c, _ in n['cfops']] or [''])[0], 'cfops': [c for c, _ in n['cfops']], 'linha': n['linha']})
+    out.sort(key=lambda r: r['data'] or '', reverse=True)
+    return {'q': q, 'resultados': out[:300], 'total': len(out), 'arquivos': len(vistos)}

@@ -245,7 +245,6 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
         parsed=await _rtp(process,raw,up.filename,'bank');m=parsed['metadata']
         with _db() as db:
             make_tables(db);cnpj,name=company_record(db,cid)
-            _meta_agrees(m,cnpj,name,'bank')
             current=db.execute('SELECT name,compe,branch,account_number FROM bank_accounts WHERE id=? AND company_id=?',(bank_id,cid)).fetchone()
             if not current:raise HTTPException(404,'Conta bancária não encontrada nesta empresa')
             from bank_adapters import digits as _dg
@@ -253,10 +252,11 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
             _so_op=bool(_op and _dg(current[3]).lstrip('0')==_op.lstrip('0'))   # v3.0.38: CAIXA com só a operação (1292) no número
             if str(current[3] or '').strip() and not _so_op:
                 raise HTTPException(409,'Esta conta já tem número. Não é permitido sobrescrevê-la pelo extrato')
-            from bank_adapters import validate_identity
-            try:
-                validate_identity(m,current,cnpj,name,allow_unlinked=True)
-            except ValueError as ex:raise HTTPException(409,str(ex)) from ex
+            import titular_v3095 as _TIT          # v3.0.95: titular que não confere exige a confirmação feita na prévia
+            _v,aviso=_TIT.conferir_extrato(db,req,cid,cnpj,name,m,current,allow_unlinked=True,
+                                           confirmado=str(form.get('confirmar_titular') or '')=='true')
+            if aviso and str(form.get('confirmar_titular') or '')!='true':
+                raise HTTPException(409,f'{aviso}. Confira o extrato e confirme na prévia que ele é desta empresa.')
             account=str(m.get('account') or '').strip()
             branch=str(current[2] or m.get('branch') or '').strip()
             if _op and m.get('branch') and (not str(current[2] or '').strip() or _dg(current[2]).lstrip('0')==_op.lstrip('0')):
@@ -265,8 +265,8 @@ async def link_bank_account_from_statement(company_id:str, bank_id:str, req:Requ
             if _op and m.get('compe') and m.get('branch') and _dg(m['branch']).startswith(_dg(current[1])) and len(_dg(current[1]))==3 \
                     and _dg(current[1])!=_dg(m['compe']):
                 compe=str(m['compe'])          # v3.0.38: CAIXA — agência digitada no campo COMPE (3462 → "346") vira 104
-            if not account or not re.fullmatch(r'[\d.\s/-]+',account):
-                raise HTTPException(422,'Número do extrato inválido ou ausente')
+            if not account or not _dg(account):   # v3.0.113: qualquer formato com número (ex.: 457-X do BB) — o vínculo já é confirmado
+                raise HTTPException(422,'O extrato não traz o número da conta: cadastre o número em Configuração › Contas bancárias')
             try:
                 db.execute('UPDATE bank_accounts SET account_number=?,branch=?,compe=? WHERE id=? AND company_id=? AND account_number=?',
                            (account,branch,compe,bank_id,cid,str(current[3] or '') if _so_op else ''))
@@ -328,7 +328,13 @@ async def plan_search(company_id:str,req:Request,q:str=''):
         if not last:return {'accounts':[],'count':0}
         rows=db.execute('SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=? AND (code LIKE ? OR description LIKE ? OR class_code LIKE ?) ORDER BY CAST(code AS INTEGER) LIMIT 80',
                         (id,last[0],*(('%'+str(q)[:80]+'%',)*3))).fetchall()
-    return {'accounts':[dict(zip(('code','class_code','description','analytical'),r)) for r in rows],'count':len(rows)}
+        contas=[dict(zip(('code','class_code','description','analytical'),r)) for r in rows]
+        try:
+            import uso_contas_v3103 as _UC          # v3.0.103: qual conta já tem lançamento + contas de mesma descrição
+            contas=_UC.anotar(db,id,last[0],contas)
+        except Exception:
+            pass
+    return {'accounts':contas,'count':len(rows)}
 
 @router.post('/company/{company_id}/upload')
 async def scoped_upload(company_id:str,req:Request):
@@ -348,21 +354,26 @@ async def scoped_upload(company_id:str,req:Request):
         bank_id=str(form.get('bank_id') or '')
         with _db() as db:
             make_tables(db);cnpj,name=company_record(db,id)
-            _meta_agrees(meta,cnpj,name,kind)
+            if kind!='bank':_meta_agrees(meta,cnpj,name,kind)
             if kind=='bank':
                 b=db.execute('SELECT name,compe,branch,account_number FROM bank_accounts WHERE id=? AND company_id=?',(bank_id,id)).fetchone()
                 if not b:raise HTTPException(409,'Selecione uma conta cadastrada na empresa ativa')
-                from bank_adapters import validate_identity
                 pending_link = not bool(str(b[3] or '').strip())
                 if not pending_link and meta.get('bank')=='CAIXA' and meta.get('operacao'):
                     from bank_adapters import digits as _dg   # v3.0.38: só a operação (1292) no número = conta ainda não vinculada
                     pending_link = _dg(b[3]).lstrip('0')==_dg(meta['operacao']).lstrip('0')
-                try:
-                    meta['identity_validation']=validate_identity(meta,b,cnpj,name,allow_unlinked=(pending_link and str(form.get('action'))=='preview'))
-                except ValueError as ex:raise HTTPException(409,str(ex))
+                # v3.0.95: titular que não confere vira aviso + confirmação; conta/agência/banco diferentes e CNPJ de outra
+                # empresa cadastrada continuam bloqueando
+                import titular_v3095 as _TIT
+                previa=str(form.get('action'))=='preview'
+                confirmou=str(form.get('confirmar_titular') or '')=='true'
+                meta['identity_validation'],aviso=_TIT.conferir_extrato(db,req,id,cnpj,name,meta,b,allow_unlinked=(pending_link and previa),confirmado=confirmou)
                 digest=hashlib.sha256(data).hexdigest()
-                if str(form.get('action'))=='preview':
+                if previa:
+                    if aviso:meta['titular_aviso']=aviso
                     return {'preview':True,'sha256':digest,'requires_bank_link':pending_link,'metadata':meta,'rows':parsed['rows']}
+                if aviso and not confirmou:
+                    raise HTTPException(409,f'{aviso}. Confira o extrato e confirme na prévia que ele é desta empresa.')
                 if str(form.get('confirmed_hash') or '')!=digest:
                     raise HTTPException(409,'Leia e aprove a prévia do extrato antes de importar')
             policy=accounting_policy(db,id)
@@ -387,6 +398,13 @@ async def scoped_upload(company_id:str,req:Request):
                 os.replace(temp,path)
             db.execute('INSERT INTO uploads VALUES (?,?,?,?,?,?,?,?)',(uid,id,kind,digest,Path(up.filename).name[:180],len(data),DATE(),json.dumps(meta,ensure_ascii=False)))
             db.execute('INSERT INTO extractions VALUES (?,?,?)',(uid,id,json.dumps(parsed['rows'],ensure_ascii=False)))
+            if kind=='bank' and pending_link and str(form.get('confirmar_titular') or '')=='true':
+                # v3.0.113: conta cadastrada sem número, importada com confirmação: o número (e a agência) do extrato ficam no cadastro
+                from bank_adapters import digits as _dg2
+                acc=str(meta.get('account') or '').strip()
+                if acc and _dg2(acc):
+                    db.execute("UPDATE bank_accounts SET account_number=?,branch=CASE WHEN COALESCE(branch,'')='' THEN ? ELSE branch END WHERE id=? AND company_id=? AND COALESCE(account_number,'')=''",
+                               (acc,str(meta.get('branch') or ''),bank_id,id))
         return {'saved':True,'duplicate':False,'upload_id':uid,'metadata':meta,'rows':parsed['rows']}
     except ValueError as e:raise HTTPException(422,str(e)) from e
     finally:

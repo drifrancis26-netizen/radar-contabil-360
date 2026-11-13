@@ -395,3 +395,112 @@ def _cli(argv=None):
 
 if __name__ == '__main__':
     _cli()
+
+
+# ------------------------------------------------------------------ v3.0.87: cópias de segurança (só administrador)
+
+@router.get('/api/v21/backup')
+def backup_situacao(req: Request):
+    """Último backup completo, cópias guardadas e segunda cópia (DESTINOS.txt). Só leitura."""
+    exige(req, admin=True)
+    import json as _json
+    import server
+    import backup_completo as B
+    dados, destino = B.pasta_dados(), B.pasta_backups(server.ROOT)
+    try:
+        ult = _json.loads((dados / 'diagnostico' / 'backup.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        ult = None
+    zips = sorted(destino.glob('saldovera_*.zip'), key=lambda p: p.stat().st_mtime, reverse=True) if destino.exists() else []
+    extras = []
+    try:
+        extras = [str(p) for p in B.destinos_extras(destino)]
+    except Exception:
+        pass
+    pedido = (server.ROOT / 'atualizacao' / 'backup_agora.txt').exists()
+    return {'ligado': servidor(), 'pasta': str(destino), 'ultimo': ult, 'pedido_pendente': pedido, 'segunda_copia': extras,
+            'copias': [{'nome': p.name, 'mb': round(p.stat().st_size / 1048576, 1),
+                        'em': time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(p.stat().st_mtime))} for p in zips[:30]]}
+
+
+@router.post('/api/v21/backup/agora')
+def backup_agora(req: Request):
+    """Pede um backup completo agora. A linha de backup do servidor o faz em até 10 minutos (não interrompe ninguém)."""
+    exige(req, admin=True)
+    import server
+    p = server.ROOT / 'atualizacao' / 'backup_agora.txt'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(time.strftime('%Y-%m-%d %H:%M:%S'), encoding='utf-8')
+    return {'ok': True}
+
+
+# ------------------------------------------------------------------ v3.0.88: conta de e-mail para convites (só administrador)
+
+@router.get('/api/v21/email')
+def email_ver(req: Request):
+    exige(req, admin=True)
+    import conta_v320
+    return conta_v320.email_situacao()
+
+
+@router.post('/api/v21/email')
+async def email_gravar(req: Request):
+    exige(req, admin=True)
+    import conta_v320
+    try:
+        return conta_v320.email_salvar(await req.json())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post('/api/v21/email/teste')
+def email_teste(req: Request):
+    """Manda um e-mail de teste para o próprio administrador (não aceita outro destino)."""
+    u = exige(req, admin=True)
+    import conta_v320
+    para = (u or {}).get('email') or ''
+    if not para:
+        raise HTTPException(400, 'Entre com seu usuário para testar.')
+    ok, erro = conta_v320.enviar(para, 'Saldovera: teste de e-mail',
+                                 'Este é um teste do e-mail de convites do Saldovera. Se chegou, os convites e links de senha '
+                                 'passam a ir direto para a caixa de cada pessoa.\n')
+    if not ok:
+        raise HTTPException(502, erro)
+    return {'ok': True, 'para': para}
+
+
+# ------------------------------------------------------------------ v3.0.96: atualizações do Saldovera (só administrador)
+
+def _pasta_atualizacao():
+    import server
+    return server.ROOT / 'atualizacao'
+
+
+@router.get('/api/v21/atualizacao')
+def atualizacao_situacao(req: Request):
+    """Versão no ar e atualização esperando o vigia (status.json do vigia + pacotes na pasta atualizacao)."""
+    exige(req, admin=True)
+    import json as _json
+    import server
+    pasta = _pasta_atualizacao()
+    try:
+        st = _json.loads((pasta / 'status.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        st = {}
+    fila = sorted(p.name for p in pasta.glob('*.zip')) if pasta.exists() else []
+    esperando = st.get('situacao') == 'aguardando_sem_uso' and bool(fila)
+    return {'ligado': servidor(), 'versao': getattr(server, '_VERSAO', ''), 'esperando': esperando,
+            'para': st.get('para') if esperando else '', 'desde': st.get('aguardando_desde') if esperando else '',
+            'pacotes_na_fila': len(fila), 'pedido_pendente': (pasta / 'atualizar_agora.txt').exists(),
+            'ultima_atualizacao': st.get('ultima_atualizacao') or ''}
+
+
+@router.post('/api/v21/atualizacao/agora')
+def atualizacao_agora(req: Request):
+    """Pede ao vigia que instale já a atualização que está esperando o sistema ficar sem uso (a página cai ~30 s)."""
+    u = exige(req, admin=True)
+    pasta = _pasta_atualizacao()
+    if not any(pasta.glob('*.zip')):
+        raise HTTPException(409, 'Não há atualização esperando para instalar.')
+    (pasta / 'atualizar_agora.txt').write_text(f'{(u or {}).get("email") or "administrador"} {time.strftime("%H:%M")}', encoding='utf-8')
+    return {'ok': True}

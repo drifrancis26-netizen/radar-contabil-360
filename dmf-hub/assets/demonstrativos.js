@@ -6,7 +6,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const enc = encodeURIComponent;
-  const S = { csrf: '', cid: '', d: null, base: '', comp: '', compBP: '', open: new Set(), accounts: false, av: true, doc: 'dre', nivel: 3, bp: null, modelo: 'classico', perfil: 'geral' };
+  const S = { csrf: '', cid: '', d: null, base: '', comp: '', compBP: '', open: new Set(), accounts: false, av: true, doc: 'dre', nivel: 3, bp: null, modelo: 'classico', perfil: 'geral', cc: '', ccd: null };
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // convenção dos demonstrativos: negativo entre parênteses, zero como traço
   const acc = v => { if (v === null || v === undefined) return ''; const n = Number(v); if (!n) return '–'; return n < 0 ? `(${BRL.format(-n)})` : BRL.format(n); };
@@ -40,6 +40,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
   async function load() {
     const q = new URLSearchParams({modelo:S.modelo, perfil:S.perfil}); if (S.base) q.set('balancete', S.base); if (S.comp) q.set('compare', S.comp);
+    if (S.cc) q.set('cc', S.cc);
     try { S.d = await api(A() + '/dre?' + q); }
     catch (e) { showEmpty('Não foi possível montar a DRE', esc(e.message)); return; }
     if (!S.d.statement) {
@@ -50,6 +51,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('empty').hidden = true; $('grid').hidden = false;
     renderSelects(); renderSign();
     await showDoc();
+    carregaCC();
   }
   function showEmpty(t, p) {
     $('grid').hidden = true; $('empty').hidden = false;
@@ -63,6 +65,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('cpcOptions').hidden = bp || S.modelo !== 'cpc51';
     document.querySelectorAll('#segDoc [data-doc]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.doc === S.doc)));
     document.querySelectorAll('.dre-only').forEach(e => { e.hidden = bp; });
+    $('ccBox').hidden = bp || !(S.ccd && S.ccd.usa_cc);
     document.querySelectorAll('.bp-only').forEach(e => { e.hidden = !bp; });
     $('avLbl').textContent = bp ? 'Análise vertical (% do ativo total)' : 'Análise vertical (% da receita líquida)';
     $('basis').textContent = bp ? 'Estrutura conforme a Lei 6.404/76, art. 178, e o CPC 26 (R1): ativo e passivo separados em circulante e não circulante.' : S.modelo === 'cpc51' ? 'Apresentação baseada no CPC 51, itens 47 e 69 a 75. Não substitui a avaliação de conformidade e das divulgações aplicáveis à entidade.' : 'Estrutura conforme a Lei 6.404/76, art. 187, e o CPC 26 (R1), item 82, com despesas classificadas por função.';
@@ -76,7 +79,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       $('btnPrint').disabled = false;
     } else {
       renderComp(); renderSheet(); renderCheck();
-      const x = new URLSearchParams({ balancete: S.base, modelo:S.modelo, perfil:S.perfil }); x.set('compare', S.d.compare ? S.d.compare.id : 'nenhum');
+      const x = new URLSearchParams({ balancete: S.base, modelo:S.modelo, perfil:S.perfil }); x.set('compare', S.d.compare ? S.d.compare.id : 'nenhum'); if (S.cc) x.set('cc', S.cc);
       if (S.d.complete) { $('btnXlsx').href = A() + '/dre.xlsx?' + x; $('btnXlsx').classList.remove('off'); }
       else { $('btnXlsx').removeAttribute('href'); $('btnXlsx').classList.add('off'); }
       $('btnPrint').disabled = !S.d.complete;
@@ -205,6 +208,38 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       tr.onclick = alternar;
       tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } };   // v3.0.1: abre pelo teclado também
     });
+  }
+
+  /* ---------- v3.0.114: DRE por centro de custo ---------- */
+  async function carregaCC() {
+    const box = $('ccBox');
+    try { S.ccd = await api(A() + '/dre-cc?' + new URLSearchParams({ balancete: S.base })); } catch (_) { box.hidden = true; return; }
+    const d = S.ccd; box.hidden = !d.usa_cc || S.doc === 'bp';
+    $('selComp').disabled = !!S.cc;
+    if (!d.usa_cc) return;
+    const r = d.resumo, cs = (r && r.centros) || [];
+    const nomeCC = c => c.cc === 'sem' ? 'Sem centro de custo' : `${c.cc}${c.nome ? ' · ' + c.nome : ''}`;
+    const dt = s => s ? s.split('-').reverse().join('/') : '';
+    const conf = r && r.conferencia;
+    box.innerHTML = `<h2>Centro de custo</h2>
+      ${cs.length ? `<label class="fld">Ver a DRE de<select id="selCC"><option value="">Todos · empresa inteira (Balancete)</option>${cs.map(c => `<option value="${esc(c.cc)}"${S.cc === c.cc ? ' selected' : ''}>${esc(nomeCC(c))}</option>`).join('')}</select></label>
+      <table class="cc-t"><thead><tr><th>Centro de custo</th><th>Resultado</th></tr></thead><tbody>${cs.map(c => `<tr data-cc="${esc(c.cc)}" class="${S.cc === c.cc ? 'on' : ''}" tabindex="0" title="Receitas ${acc(c.receitas)} · custos e despesas ${acc(c.custos_despesas)}"><td>${esc(nomeCC(c))}</td><td>${acc(c.resultado)}</td></tr>`).join('')}</tbody></table>
+      ${conf ? (conf.ok ? `<div class="ck"><i>✓</i><span><b>Confere com o Balancete.</b> A soma dos centros de custo é igual ao movimento de cada conta de resultado.</span></div>`
+        : `<div class="ck warn"><i>!</i><span><b>${plur(conf.contas_com_diferenca, 'conta não confere', 'contas não conferem')} com o Balancete.</b> Centros ${acc(conf.resultado_centros)} × Balancete ${acc(conf.resultado_balancete)}. Importe os lançamentos de todo o período (ou o Balancete do mesmo período).${conf.itens.length ? `<details><summary>Ver as contas</summary><ul class="cc-dif">${conf.itens.slice(0, 15).map(i => `<li>${esc(i.conta)} ${esc(i.desc)}: diferença ${acc(i.diferenca)}</li>`).join('')}</ul></details>` : ''}</span></div>`) : ''}`
+      : `<p class="muted small">Nenhum lançamento com centro de custo no período ${esc(d.periodo ? `${d.periodo.inicio} a ${d.periodo.fim}` : '')}.</p>`}
+      <p class="muted small">Fonte: o arquivo de lançamentos com centro de custo (leiaute de lote 11758, o mesmo importado na Domínio). O saldo continua vindo do Balancete.</p>
+      <label class="btn ghost small cc-up">Importar lançamentos com CC (.txt)<input type="file" id="ccFile" accept=".txt,.csv" hidden></label>
+      ${d.arquivos.length ? `<ul class="cc-arqs">${d.arquivos.map(a => `<li><span>${esc(a.nome)}<small>${dt(a.inicio)} a ${dt(a.fim)} · ${a.linhas.toLocaleString('pt-BR')} linhas</small></span><button type="button" class="btn link small" data-ccdel="${esc(a.sha)}" data-nome="${esc(a.nome)}">Excluir</button></li>`).join('')}</ul>` : ''}`;
+    const escolhe = v => { S.cc = v; S.open.clear(); load(); };
+    if ($('selCC')) $('selCC').onchange = e => escolhe(e.target.value);
+    box.querySelectorAll('tr[data-cc]').forEach(tr => { tr.onclick = () => escolhe(S.cc === tr.dataset.cc ? '' : tr.dataset.cc); tr.onkeydown = e => { if (e.key === 'Enter') tr.onclick(); }; });
+    $('ccFile').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return; const fd = new FormData(); fd.append('file', f);
+      try { const x = await api(A() + '/dre-cc/importar', { method: 'POST', body: fd }); toast(`Lançamentos importados: ${x.linhas.toLocaleString('pt-BR')} linhas de ${dt(x.inicio)} a ${dt(x.fim)}${x.resultado_sem_cc ? ` · ${x.resultado_sem_cc} linhas de resultado sem centro de custo` : ''}.`); carregaCC(); }
+      catch (err) { toast(err.message, true); } e.target.value = ''; };
+    box.querySelectorAll('[data-ccdel]').forEach(b => b.onclick = async () => {
+      if (!confirm(`Excluir o arquivo "${b.dataset.nome}" dos lançamentos com centro de custo?`)) return;
+      try { await api(A() + '/dre-cc/arquivos/' + b.dataset.ccdel, { method: 'DELETE' }); toast('Arquivo excluído.'); if (S.cc) escolhe(''); else carregaCC(); } catch (err) { toast(err.message, true); } });
   }
 
   /* ---------- conferência e avisos ---------- */

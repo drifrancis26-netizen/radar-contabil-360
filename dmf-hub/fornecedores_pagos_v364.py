@@ -57,8 +57,14 @@ def _menos_meses(iso, n):
 # ------------------------------------------------------------------ provisões guardadas
 
 def provisoes(db, cid):
-    """Notas provisionadas da empresa: [{origem, chave, fornecedor, numero, emissao, valor, parcelas}]."""
+    """Notas provisionadas da empresa: [{origem, chave, fornecedor, numero, emissao, valor, parcelas, cnpj, conta}].
+    v3.0.102: cnpj (dos XML) e conta = conta de crédito do fornecedor na regra das Provisões, para a conciliação
+    reconhecer o fornecedor pelo CNPJ do extrato e já sugerir a conta dele."""
     out, vistas = [], set()
+    try:
+        cred = {f: c for f, c in db.execute('SELECT fornecedor_cod,credito FROM notas_mv_regras_v353 WHERE company_id=?', (cid,)) if c}
+    except Exception:
+        cred = {}
     try:
         import provisao_xml_v356 as X
         for n in X._notas(db, cid):
@@ -67,6 +73,7 @@ def provisoes(db, cid):
             k = n['chave']
             vistas.add(k)
             out.append({'origem': 'XML', 'chave': k, 'fornecedor': n['fornecedor'], 'numero': str(n.get('numero') or ''),
+                        'cnpj': re.sub(r'\D', '', str(n.get('fornecedor_cod') or '')), 'conta': cred.get(str(n.get('fornecedor_cod') or ''), ''),
                         'emissao': str(n.get('emissao') or '')[:10], 'valor': Decimal(n['liquido']),
                         'parcelas': [{'valor': Decimal(p['valor']), 'vencimento': p.get('vencimento', '')} for p in n.get('parcelas') or []]})
     except Exception:
@@ -81,6 +88,7 @@ def provisoes(db, cid):
                     continue
                 vistas.add(n['chave'])
                 out.append({'origem': 'MV', 'chave': n['chave'], 'fornecedor': n['fornecedor'], 'numero': str(n.get('numero') or ''),
+                            'cnpj': '', 'conta': cred.get(str(n.get('fornecedor_cod') or ''), ''),
                             'emissao': str(n.get('emissao') or '')[:10], 'valor': n['liquido'],
                             'parcelas': [{'valor': p['valor'], 'vencimento': p.get('vencimento', '')} for p in n.get('parcelas') or []]})
     except Exception:
@@ -102,7 +110,8 @@ def partes_motor(provs, inicio='', fim=''):
     lim = _menos_meses(ini, JANELA_MESES) if len(ini) == 10 else ''
     fim = str(fim or '')[:10]
     return [{'data': n['emissao'], 'numero': n['numero'], 'parte_nome': n['fornecedor'], 'valor': str(n['valor']),
-             'valor_liquido': str(n['valor']), 'origem': 'PROVISAO_' + n['origem']}
+             'valor_liquido': str(n['valor']), 'origem': 'PROVISAO_' + n['origem'],
+             'parte_doc': n.get('cnpj') or '', 'parte_conta': n.get('conta') or ''}
             for n in provs if (not lim or n['emissao'] >= lim) and (not fim or n['emissao'] <= fim)]
 
 

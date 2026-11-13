@@ -305,3 +305,49 @@ html{scroll-padding-top:100px}      /* foco e âncoras não ficam escondidos atr
 main:focus{outline:none}
 .ab-aud{display:inline-flex;align-items:center;height:30px;padding:0 12px;margin-right:6px;border:1px solid #F2A541;border-radius:999px;color:#F2A541;font-size:var(--fs-sm);font-weight:600;text-decoration:none;white-space:nowrap}
 .ab-aud:hover,.ab-aud:focus-visible{background:#F2A541;color:#0B3440}
+
+/* ============ v3.0.80 — menu lateral (telas ≥ 900 px) ============ */
+.sv-lado{display:none}
+@media (min-width:900px){
+  :root{--lado:248px}
+  :root.sv-trilho{--lado:68px}
+  .sv-lateral body{padding-left:var(--lado)}
+  .sv-lateral .sv-lado{position:fixed;left:0;top:0;bottom:0;z-index:45;width:var(--lado);display:flex;flex-direction:column;background:var(--night);color:var(--night-ink);
+    transition:width .18s var(--ease);view-transition-name:sv-lado}
+  .sv-lateral body{transition:padding-left .18s var(--ease)}
+  .sl-marca{flex:none;display:flex;align-items:center;gap:10px;height:56px;padding:0 20px;color:#fff;text-decoration:none;white-space:nowrap;overflow:hidden}
+  .sl-simb{display:block;width:28px;height:28px;flex:none;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+  .sl-nav{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px 12px 12px;scrollbar-width:thin;scrollbar-color:var(--night-3) transparent}
+  .sl-g{display:flex;flex-direction:column;gap:2px;padding:8px 0}
+  .sl-g+.sl-g{border-top:1px solid color-mix(in srgb,var(--night-3) 60%,transparent)}
+  .sl-t{padding:6px 10px 6px;font:600 10.5px/1 var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--night-muted);white-space:nowrap}
+  .sl-i{position:relative;display:flex;align-items:center;gap:12px;height:38px;padding:0 10px;border-radius:9px;color:var(--night-ink);text-decoration:none;font:500 13.5px/1 var(--font);white-space:nowrap;
+    transition:background-color .12s ease,color .12s ease}
+  .sl-i svg{flex:none;opacity:.86}
+  .sl-i span{overflow:hidden;text-overflow:ellipsis}
+  .sl-i:hover{background:color-mix(in srgb,#fff 8%,transparent);color:#fff}
+  .sl-i[aria-current="page"]{background:color-mix(in srgb,#fff 12%,transparent);color:#fff;font-weight:600}
+  .sl-i[aria-current="page"]::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3.5px;border-radius:0 4px 4px 0;background:var(--accent,#F2A541)}
+  .sl-i[aria-current="page"] svg{opacity:1;color:var(--accent,#F2A541)}
+  .sl-i:focus-visible,.sl-rec:focus-visible,.sl-marca:focus-visible{outline:2px solid var(--accent,#F2A541);outline-offset:-2px;box-shadow:none}
+  .sl-volta{color:var(--night-muted)}
+  .sl-rec{flex:none;display:flex;align-items:center;gap:12px;height:44px;margin:0 12px 12px;padding:0 10px;border:0;border-radius:9px;background:none;color:var(--night-muted);font:500 13px/1 var(--font);cursor:pointer;white-space:nowrap;overflow:hidden}
+  .sl-rec:hover{background:color-mix(in srgb,#fff 8%,transparent);color:#fff}
+  /* trilho: só ícones */
+  .sv-trilho .sl-marca{padding:0 20px}.sv-trilho .sl-marca .ab-name,.sv-trilho .sl-i span,.sv-trilho .sl-rec span{display:none}
+  .sv-trilho .sl-t{height:1px;padding:0;margin:0;overflow:hidden;color:transparent}
+  .sv-trilho .sl-i,.sv-trilho .sl-rec{justify-content:center;padding:0;width:44px}
+  .sv-trilho .sl-rec{margin:0 12px 12px}
+  /* a barra de cima fica só com a empresa, a busca e os botões */
+  .sv-lateral .appbar>.ab-brand,.sv-lateral .appbar>.ab-back,.sv-lateral .appbar .ab-tabs,.sv-lateral .appbar .ab-more{display:none!important}
+  .sv-lateral .appbar{padding-left:24px;gap:10px}
+  .sv-lateral .appbar .ab-co{margin-right:auto;padding-left:0;border-left:0;font-size:17px;max-width:min(46vw,640px)!important;min-width:0;flex:0 1 auto!important;display:block!important}
+  .sv-lateral .appbar{justify-content:flex-end}
+  .sv-lateral .appbar>*:not(.ab-co){margin-left:0!important}
+  .sv-lateral .sv-ajuda-convite{left:calc(var(--lado) + 16px)}
+  /* a folha de trabalho encosta no menu com o canto arredondado */
+  .sv-lateral .appbar::after{content:"";position:absolute;left:0;top:100%;width:16px;height:16px;pointer-events:none;
+    background:radial-gradient(circle at 100% 100%,transparent 15.500px,var(--night) 16px)}
+  .sv-lateral .toast{left:auto}
+}
+@media print{.sv-lado{display:none!important}.sv-lateral body{padding-left:0!important}}

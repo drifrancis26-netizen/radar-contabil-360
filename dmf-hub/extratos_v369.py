@@ -71,21 +71,27 @@ def _linha(data, desc, valor, banco, conta, pagina, doc='', extra=None):
 # ====================================================================== Banco do Brasil
 
 def is_bb_consulta(t: str) -> bool:
-    return 'Extrato de conta corrente' in t and 'Dt. balancete' in t and 'Período do extrato' in t
+    # v3.0.94: há versão da tela que quebra "Dt. balancete" e "Período do extrato" em duas linhas
+    return 'Extrato de conta corrente' in t and bool(re.search(r'Dt\.\s*balancete', t)) and bool(re.search(r'Período do\s*extrato', t))
 
 
-_BB = re.compile(rf'^({DT})(?: ({DT}))? (\d{{4}}) (\d{{5}})(\d{{3}}) (.+?)(?: ([\d.]+))? ({VAL}) ([DC])(?: ({VAL}) ([DC]))?$')
+_BB = re.compile(rf'^({DT})(?: ({DT}))? (\d{{4}}) (\d{{5}}) ?(\d{{3}}) (.+?)(?: ([\d.]+))? ({VAL}) ([DC])(?: ({VAL}) ([DC]))?$')   # v3.0.94: lote e histórico podem vir separados
 
 
 def bb_consulta(pages: list[str]) -> dict:
     txt = '\n'.join(pages)
     ag = re.search(r'Agência\s+([\d-]+)', txt)
     ct = re.search(r'Conta corrente\s+(\d+-[\dXx])\s*(.*)', txt)
-    per = re.search(r'Período do extrato\s+(\d{2})\s*/\s*(\d{4})', txt)
-    if not (ag and ct and per):
+    per = re.search(r'Período do\s*extrato\s+(\d{2})\s*/\s*(\d{4})', txt)
+    # v3.0.94: "Período do extrato de 01 / 10 / 2026 até 31 / 10 / 2026" (datas completas)
+    per2 = re.search(r'Período do\s*extrato\s*de\s*(\d{2})\s*/\s*(\d{2})\s*/\s*(\d{4})\s*até\s*(\d{2})\s*/\s*(\d{2})\s*/\s*(\d{4})', txt)
+    if not (ag and ct and (per or per2)):
         raise LeituraBloqueada('Banco do Brasil: cabeçalho sem agência, conta ou período; leitura bloqueada')
-    mes, ano = int(per.group(1)), int(per.group(2))
-    ini, fim = f'{ano:04d}-{mes:02d}-01', _ultimo(ano, mes)
+    if per2:
+        ini, fim = f'{per2.group(3)}-{per2.group(2)}-{per2.group(1)}', f'{per2.group(6)}-{per2.group(5)}-{per2.group(4)}'
+    else:
+        mes, ano = int(per.group(1)), int(per.group(2))
+        ini, fim = f'{ano:04d}-{mes:02d}-01', _ultimo(ano, mes)
     conta = ct.group(1)
     rows, recusadas, falhas, diarios = [], [], [], []
     saldo_ini = saldo = None
@@ -96,7 +102,7 @@ def bb_consulta(pages: list[str]) -> dict:
             if fim_lido or not ln:
                 continue
             if not re.match(rf'^{DT} ', ln):
-                if atual is not None and not re.match(r'^(Lançamentos|Dt\. balancete|\d{2}/\d{2}/\d{4} \d{2}:\d{2})', ln):
+                if atual is not None and not re.match(r'^(Lançamentos|Dt\.|balancete$|movimento Ag|extrato$|\d{2}/\d{2}/\d{4},? \d{2}:\d{2}|https?://|Visualizar Pix|Consultas - |Cliente - |Agência |Conta corrente |Período do|G\d{10,}|-{10,}|Transação efetuada)', ln):
                     atual['complemento'] = (atual.get('complemento', '') + ' ' + ln).strip()
                 continue
             m = _BB.match(ln)
@@ -334,6 +340,10 @@ def ler(raw: bytes, pages=None, permitir_incompleto: bool = False):
     t = '\n'.join(pages[:2])
     if alvo == 'bb' and is_bb_consulta(t):
         return bb_consulta(pages)
+    if alvo == 'bb':
+        # v3.0.94: nesta versão da tela o pdfplumber embaralha o cabeçalho ("Período do / de ... até ... / extrato");
+        # o texto do pypdfium (o mesmo que reconheceu o layout) mantém a ordem
+        return bb_consulta(texto_paginas(raw))
     if alvo == 'bnb' and is_bnb(t):
         return bnb(pages)
     if alvo == 'san' and is_santander_doc(t):

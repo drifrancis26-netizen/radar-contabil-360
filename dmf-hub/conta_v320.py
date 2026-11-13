@@ -72,12 +72,76 @@ def schema(db):
 
 # ------------------------------------------------------------------ e-mail e endereço
 
+def _arq_email():
+    """v3.0.88: conta de e-mail informada pelo administrador na tela Usuários. Fica em <dados>/online/, a pasta das
+    credenciais deste computador, que nenhum backup copia. A senha nunca volta para o navegador."""
+    from pathlib import Path
+    from hub_api import STORE
+    return Path(STORE) / 'online' / 'email.json'
+
+
 def smtp() -> dict | None:
     host = os.environ.get('SMTP_HOST', '').strip()
-    if not host:
+    if host:                                   # variáveis de ambiente continuam valendo e têm prioridade
+        return {'host': host, 'porta': int(os.environ.get('SMTP_PORTA') or 587), 'usuario': os.environ.get('SMTP_USUARIO', ''),
+                'senha': os.environ.get('SMTP_SENHA', ''), 'remetente': os.environ.get('SMTP_REMETENTE') or os.environ.get('SMTP_USUARIO', ''),
+                'origem': 'ambiente'}
+    try:
+        c = json.loads(_arq_email().read_text(encoding='utf-8'))
+    except (OSError, ValueError):
         return None
-    return {'host': host, 'porta': int(os.environ.get('SMTP_PORTA') or 587), 'usuario': os.environ.get('SMTP_USUARIO', ''),
-            'senha': os.environ.get('SMTP_SENHA', ''), 'remetente': os.environ.get('SMTP_REMETENTE') or os.environ.get('SMTP_USUARIO', '')}
+    if not c.get('host'):
+        return None
+    return {'host': c['host'], 'porta': int(c.get('porta') or 587), 'usuario': c.get('usuario', ''), 'senha': c.get('senha', ''),
+            'remetente': c.get('remetente') or c.get('usuario', ''), 'origem': 'tela'}
+
+
+def email_situacao() -> dict:
+    c = smtp()
+    if not c:
+        return {'configurado': False}
+    return {'configurado': True, 'origem': c['origem'], 'host': c['host'], 'porta': c['porta'], 'usuario': c['usuario'],
+            'remetente': c['remetente'], 'tem_senha': bool(c['senha'])}
+
+
+def email_salvar(obj: dict) -> dict:
+    """Grava a conta de envio. Senha em branco mantém a atual; {'apagar': true} remove a configuração."""
+    import re
+    arq = _arq_email()
+    if obj.get('apagar'):
+        arq.unlink(missing_ok=True)
+        return email_situacao()
+    if os.environ.get('SMTP_HOST', '').strip():
+        raise ValueError('O e-mail deste Saldovera é definido pelas variáveis SMTP_ do servidor; mude por lá.')
+    host = str(obj.get('host') or '').strip().lower()
+    if not re.fullmatch(r'[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+', host):
+        raise ValueError('Servidor de e-mail inválido (ex.: smtp.gmail.com).')
+    try:
+        porta = int(obj.get('porta') or 587)
+    except (TypeError, ValueError):
+        raise ValueError('Porta inválida.')
+    if porta not in (25, 465, 587, 2525):
+        raise ValueError('Porta inválida: use 587 (mais comum), 465 ou 2525.')
+    usuario = str(obj.get('usuario') or '').strip()
+    remetente = str(obj.get('remetente') or usuario).strip()
+    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', remetente):
+        raise ValueError('Informe o e-mail que aparece como remetente.')
+    senha = str(obj.get('senha') or '')
+    if not senha:
+        atual = smtp()
+        senha = atual['senha'] if atual and atual.get('origem') == 'tela' and atual['host'] == host and atual['usuario'] == usuario else ''
+    if usuario and not senha:
+        raise ValueError('Informe a senha (no Gmail, a senha de app de 16 letras).')
+    arq.parent.mkdir(parents=True, exist_ok=True)
+    tmp = arq.with_suffix('.tmp')
+    tmp.write_text(json.dumps({'host': host, 'porta': porta, 'usuario': usuario, 'senha': senha.replace(' ', '') if 'gmail' in host else senha,
+                               'remetente': remetente}), encoding='utf-8')
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    tmp.replace(arq)
+    return email_situacao()
 
 
 _transporte = None          # testes trocam o envio por uma função
@@ -106,6 +170,8 @@ def enviar(destino: str, assunto: str, texto: str) -> tuple[bool, str]:
                     s.login(cfg['usuario'], cfg['senha'])
                 s.send_message(msg)
         return True, ''
+    except smtplib.SMTPAuthenticationError:
+        return False, 'O servidor de e-mail recusou usuário ou senha. No Gmail, use uma senha de app (não a senha normal).'
     except (OSError, smtplib.SMTPException) as e:
         return False, f'Falha no envio do e-mail ({e.__class__.__name__}).'
 
@@ -114,11 +180,27 @@ def base_url(req: Request) -> str:
     fixa = os.environ.get('SALDOVERA_URL', '').strip().rstrip('/')
     if fixa:
         return fixa
+    # v3.0.99: o link vai para outra pessoa, em outro computador: nunca "localhost" nem IP (o convite aberto pelo
+    # administrador no próprio servidor saía como https://localhost/ativar e não abria para quem recebia)
+    publicos = sorted(h for h in SV.hosts() if _publico(h))
     host = req.headers.get('host', '').split(':', 1)[0].lower()
-    if host in SV.hosts():
+    if host in publicos:
         return f'https://{host}'
-    h = sorted(SV.hosts())
-    return f'https://{h[0]}' if h else str(req.base_url).rstrip('/')
+    if publicos:
+        return f'https://{publicos[0]}'
+    return str(req.base_url).rstrip('/')
+
+
+def _publico(h: str) -> bool:
+    import ipaddress
+    h = (h or '').strip().lower()
+    if not h or h == 'localhost' or h.endswith('.localhost') or '.' not in h:
+        return False
+    try:
+        ipaddress.ip_address(h)
+        return False
+    except ValueError:
+        return True
 
 
 # ------------------------------------------------------------------ tokens

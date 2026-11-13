@@ -1,5 +1,5 @@
-SALDOVERA v3.0.77 — ATUALIZAÇÃO
-10/11/2026 · inclui tudo da v3.0.20 até a v3.0.77 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.134 — ATUALIZAÇÃO
+13/11/2026 · inclui tudo da v3.0.20 até a v3.0.134 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,68 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.134) Extrato PDF de banco sem leitor próprio lido pela prova de saldo
+0. (v3.0.134) Extrato em PDF de banco sem leitor próprio: lido quando todos os saldos impressos conferem (marcado para revisão)
+0. (v3.0.133) Empresas do grupo sugeridas; importar qualquer arquivo do mês; organização
+0. (v3.0.133) Organização interna do projeto (nada muda nas telas)
+0. (v3.0.132) "Importar arquivos": solte qualquer arquivo do mês; notas e lançamentos anteriores vão para o quadro certo
+0. (v3.0.131) Empresas do grupo: o Saldovera sugere (plano, extrato, sócio em comum) e você cadastra na Configuração
+0. (v3.0.130) Prévia do balancete, arquivo único de todas as contas, OFX+PDF e memória pela pessoa
+0. (v3.0.130) Arquivo da Domínio com TODAS as contas bancárias do período num arquivo só (um ou vários meses)
+0. (v3.0.129) Memória de aprovações também pela pessoa (CPF/CNPJ ou nome do extrato), não só pelo histórico
+0. (v3.0.128) OFX sem o nome de quem pagou/recebeu é completado pelo PDF do mesmo extrato (ex.: Sicoob)
+0. (v3.0.127) Prévia do balancete antes de gerar o arquivo: como ficam as contas, banco x extrato, contas invertidas
+0. (v3.0.126) Login continua após atualizar; conciliação ~45% mais rápida
+0. (v3.0.126) O login continua valendo depois de uma atualização: não precisa mais entrar de novo a cada versão
+0. (v3.0.125) Conciliação ~45% mais rápida para abrir, aprovar e ver as contas do mês (mesmo resultado)
+0. (v3.0.124) Relatório do testar_extratos não mostra mais valores de saldo; testes automáticos em dia
+0. (v3.0.123) Correção: lançamento anterior com várias contrapartidas é aprovado desmembrado, linha a linha
+0. (v3.0.122) Conciliação: os Lançamentos da Domínio de um período a refazer dão conta e histórico a cada movimento do extrato (mesmo valor e data); duplicados antigos não se repetem; transferências zeram pela transitória
+0. (v3.0.121) Conciliação: o Contas a Pagar/Receber do Omie pode ser enviado no quadro do financeiro; ele é reconhecido e vai para Notas como títulos em aberto
+0. (v3.0.120) Conciliação: CNPJ do extrato cruza com notas e provisões também pela raiz (filial do fornecedor) e pelo histórico; boleto sem nome sugerido pela nota de mesmo valor
+0. (v3.0.119) Extratos PDF do Sicoob e do Sicredi passam a ler (conferidos pelo saldo); Contas a Pagar/Receber do Omie identifica o fornecedor do boleto pelo valor e vencimento
+0. (v3.0.118) Conciliação: importar .zip com os Acompanhamentos de Entradas/Saídas da matriz e filiais; o lançamento cita a NF quando o valor bate com a nota
+0. (v3.0.117) Provisões: SPED com nota cujos CFOPs não somam o documento não trava mais — aviso de atenção e o usuário decide se importa
+0. (v3.0.116) Provisões: campo de busca de notas em todos os meses (valor, número, fornecedor, CNPJ ou chave)
+0. (v3.0.115) Controladoria: balancete do período substitui os mensais antigos, conferência sem falso 'lado faltando' e importação dos lançamentos com centro de custo direto no topo.
+0. (v3.0.114) Razão: excluir por arquivo ou inteiro. Demonstrativos e Controladoria: filtro por centro de custo a partir do arquivo de lançamentos com CC.
+0. (v3.0.113) Conciliação: número de conta, agência, banco ou cadastro sem número não travam mais a importação: aparece um aviso de atenção e o usuário confirma ou não (o arquivo continua tendo de fechar pelos saldos).
+0. (v3.0.112) Conciliação: extrato do Banco do Brasil de conta com dígito X (ex.: 457-X) passa a importar.
+0. (v3.0.111) Conciliação: relatório financeiro em conta cadastrada sem número pede confirmação em vez de recusar e grava o número da conta impresso no relatório.
+0. (v3.0.110) Usuários da equipe: aviso de online, Vero voando e Carteira da equipe funcionando para quem não é administrador.
+0. (v3.0.109) Conciliação: relatório financeiro do Gerente MAX com saldo final negativo e conta 'C.C. 457-X' passa a importar.
+0. (v3.0.108) Usuários: ver quem está online agora e ligar/desligar o Vero voando na tela de alguém (brincadeira).
+0. (v3.0.107) Carteira: Excel no padrão Saldovera com usuário e data; CNPJ da fonte pagadora na receita financeira. Conciliação: filtro Recebimentos / Pagamentos.
+0. (v3.0.106) Nova tela Carteira da equipe (só para quem o administrador liberar): controle de carteira por rotina e mês, bancos e fechamento marcados pelo Saldovera, ligação com as empresas, receita financeira para o fiscal em Excel/PDF
+0. (v3.0.105) Controladoria refeita só com Balancete e Razão da Domínio: Painel, Resultado (DRE pelo plano), Balancete, Lançamentos do Razão, Conferência (lado sem centro de custo, repetidos, Razão × balancete) e Fontes; meses só os que a base cobre
+0. (v3.0.104) Conciliação: empresa com centro de custo nas contas de resultado (como a Rede Longevus) — aprovar em conta de resultado pede o centro de custo; botão para completar nos já aprovados; arquivo da Domínio no mesmo leiaute das provisões e da folha
+0. (v3.0.103) Na busca de conta: mostra se a conta já tem lançamento (saldo no balancete, Razão, aprovações, Provisões) e avisa quando há outra conta com a mesma descrição, indicando qual usar
+0. (v3.0.102) Conciliação: extrato com CNPJ/CPF reconhece o fornecedor das Provisões e já sugere a conta dele; nome parecido com documento diferente não casa mais
+0. (v3.0.101) Relatório financeiro ou extrato com CNPJ de outra empresa do Saldovera não bloqueia mais: aparece o aviso e, se o usuário marcar que conferiu, importa (fica registrado quem confirmou)
+0. (v3.0.100) Controladoria lê o balancete do Radar 360 e usa só Balancete + Razão; aba Imobilizado com os produtos da nota; aviso de lançamento repetido no Razão; gráfico Da receita ao resultado sem rótulos sobrepostos; ativo não circulante 1.3 no patrimônio; relatório financeiro com conta/CNPJ diferente pede confirmação em vez de recusar
+0. (v3.0.99) Controladoria: CAPEX × OPEX por regras e composição pelo Razão; Balancete PDF da Domínio; link de convite com o endereço público
+0. (v3.0.98) Contas novas conferidas com o plano reimportado da Domínio (corrige códigos tomados por outras contas); plano PDF lê nomes longos
+0. (v3.0.97) Provisões: lista de contas sem centro de custo na Domínio (só elas vão sem o setor no TXT).
+0. (v3.0.96) Botão 'Atualizar agora' na tela Usuários (administrador): instala na hora a atualização que está esperando.
+0. (v3.0.95) Extrato com titular (nome/CNPJ) que não confere: em vez de travar, a prévia avisa e você confirma; conta diferente e CNPJ de outra empresa cadastrada continuam bloqueados.
+0. (v3.0.94) Extrato do Banco do Brasil (Consultas - Extrato de conta corrente) na versão nova da tela passa a ser lido, com conta e titular.
+0. (v3.0.93) Provisões: nota de serviço em que o prestador recolhe o ISS (não retido pelo tomador) vai com o valor cheio para o fornecedor; nova opção 'não há retenção pelo tomador'.
+0. (v3.0.92) Extrato PDF do Banco XP passa a ser lido (antes aparecia como arquivo corrompido); provisões: ajuste para caução / retenção contratual na nota de serviço.
+0. (v3.0.91) Relatório financeiro do Gerente MAX com a conta impressa sem agência (ex.: ITAU 99786-9 BA, SC AGRO) passa a ser lido.
+0. (v3.0.90) Relatório financeiro emitido por outra empresa do mesmo grupo (outro CNPJ, ex.: Grãos da Terra no financeiro da Feira Grãos): a prévia pede para confirmar uma vez e o Saldovera passa a aceitar esse CNPJ nesta empresa.
+0. (v3.0.89) E-mail para convites configurado na própria tela Usuários (Gmail com senha de app, Microsoft 365, Brevo ou outro), com botão de teste; a senha fica só neste computador.
+0. (v3.0.88) Tela Entrar: a logo do painel não é mais cortada em janelas largas e baixas.
+0. (v3.0.87) Backup completo automático toda noite (banco + originais, conferido, 7 diários/5 semanais/12 mensais, em C:\SALDOVERA\backups) com situação em Usuários; Razão e Conciliação muito mais rápidos com listas grandes; uso das telas e erros de tela para o administrador; pacote só sai se tudo compila e todas as telas abrem.
+0. (v3.0.86) Correção: a tela de Apuração IRPJ/CSLL voltou a aparecer (ficava em branco desde a 3.0.75). Aviso sem período no cartão de boas-vindas e menu lateral sem nomes cortados.
+0. (v3.0.85) Demonstrativos com as linhas da DRE legíveis em uma linha e a folha com a assinatura da marca; Fiscal × Contábil com as regras alinhadas.
+0. (v3.0.84) Provisões com o resumo em um cartão e a faixa Próximo passo (classificar ou gerar o arquivo); Radar 360 com indicadores e pontos de revisão redesenhados.
+0. (v3.0.83) Razão com o resumo da conta em cartões e a faixa Próximo passo; Controladoria com a leitura do mês em uma frase e indicadores redesenhados.
+0. (v3.0.82) Mesmo desenho em todas as ferramentas: ícone da ferramenta no título, cartão principal com a assinatura da marca, telas vazias com cartão de boas-vindas e indicadores em cartões. Fiscal × Contábil sem rolagem lateral e Conciliação cabendo com o menu aberto.
+0. (v3.0.82) Mesmo desenho em todas as ferramentas: ícone da ferramenta no título, cartão principal com a assinatura da marca, telas vazias com cartão de boas-vindas e indicadores em cartões. Fiscal × Contábil sem rolagem lateral e Conciliação cabendo com o menu aberto.
+0. (v3.0.81) Painel da empresa com a faixa Próximo passo (o que falta no fechamento e o botão para resolver) e Fechamento da Conciliação em cartões, com a diferença colorida pela situação.
+0. (v3.0.80) Novo menu lateral: as ferramentas ficam à esquerda, agrupadas pela rotina do escritório, com ícone e nome. Em notebook vira um trilho de ícones; o botão no rodapé do menu abre ou recolhe.
+0. (v3.0.79) Empresas com recortes por situação, busca com teclado e última empresa em destaque; Conciliação com cabeçalho fixo e colunas Débito/Crédito; OFX com duas tarifas iguais no mesmo dia não bloqueia mais.
+0. (v3.0.78) Renovação visual (1ª etapa): marca refinada, entrada com painel da marca, refino comum de tabelas/campos/botões, botão processando confirmado pelo servidor, Voltar devolve a posição, assinatura própria do Auditor.
 0. (v3.0.77) Auditor: papéis de trabalho em Excel no modelo do escritório e pasta do trabalho (.zip) na estrutura 01. Planejamento … 04. Encerramento.
 0. (v3.0.76) Saldovera Auditor em /auditor (só para quem tem a permissão auditor_acesso; inicialmente só o administrador).
 0. (v3.0.75) Abas por seção (Operação, Fechamento, Análises), trilha com competência e conta, Ctrl+K entende 'importar extrato', 'classificar xml'…

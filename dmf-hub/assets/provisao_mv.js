@@ -38,7 +38,9 @@
   let XML = false;   // v3.0.57: muda com o botão (relatório do MV ou XML)
   const A = () => '/api/v22/company/' + enc(S.cid) + '/notas-mv';
   const X = () => '/api/v22/company/' + enc(S.cid) + '/notas-xml';
-  const AJ = { CSRF: 'a diferença é CSRF retida', IRRF: 'a diferença é IRRF retido', ISS: 'a diferença é ISS retido', INSS: 'a diferença é INSS retido' };
+  const AJ = { CSRF: 'a diferença é CSRF retida', IRRF: 'a diferença é IRRF retido', ISS: 'a diferença é ISS retido', INSS: 'a diferença é INSS retido',
+    caucao: 'a diferença é retenção contratual / caução (fica no fornecedor)',   // v3.0.92
+    valor_cheio: 'não há retenção pelo tomador: fornecedor recebe o valor cheio' };   // v3.0.93
   const nomeConta = c => { if (!c) return ''; const x = S.contas.find(k => k.code === c); return x ? x.description : '⚠ conta não encontrada no plano'; };
   const campo = (id, rot, val, dica) => `<label class="fld">${rot}<input id="${id}" data-conta value="${esc(val || '')}" placeholder="Código ou nome" data-conta><span class="nm">${esc(nomeConta(val) || dica || '')}</span></label>`;
   const ligarNomes = root => root.querySelectorAll('input[data-conta]').forEach(i => i.addEventListener('change', () => { const n = i.parentElement.querySelector('.nm'); if (n) n.textContent = nomeConta(i.value.trim()); }));
@@ -76,7 +78,7 @@
     if (n.ignorada && !n.ajuste) return `<select class="naj" data-ch="${esc(n.chave)}" aria-label="Ajuste desta nota"><option value="">Fora da provisão</option><option value="incluir">incluir mesmo assim</option></select>`;
     const op = [['', n.ignorada ? 'Voltar para a provisão' : (n.ajuste ? 'Desfazer a escolha' : 'O que fazer com esta nota?')]];
     if (n.ajustavel === 'falta') Object.entries(AJ).forEach(([k, v]) => op.push([k, v]));
-    if (n.ajustavel === 'negativo') op.push(['manter_retencao', 'manter as retenções do XML (fornecedor recebe bruto − retenções)'], ['sem_retencao', 'sem retenção (fornecedor recebe o líquido do XML)']);
+    if (n.ajustavel === 'negativo') op.push(['manter_retencao', 'manter as retenções do XML (fornecedor recebe bruto − retenções)'], ['sem_retencao', 'sem retenção pelo tomador (fornecedor recebe o valor cheio do XML)']);
     if ((n.ajustavel === 'mista' || n.ajustavel === 'outras') && n.ajuste !== 'incluir') op.push(['incluir', 'provisionar a nota inteira (há cobrança)']);
     if (n.ajustavel === 'tomador' && n.ajuste !== 'incluir') op.push(['incluir', 'a nota é desta empresa (incluir)']);
     if (n.ajuste === 'incluir' && !op.some(o => o[0] === 'incluir')) op.push(['incluir', 'nota inteira na provisão']);
@@ -229,6 +231,18 @@
       <div class="kpi"><b>${r.notas}</b><span>${!XML && r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? `notas${r.filtro.so_nfe ? ' de mercadoria' : ''}${r.filtro.mes ? ' de ' + nomeMes(r.filtro.mes) : ''}${r.servico_ocultas ? ` · ${r.servico_ocultas} de serviço ocultas` : ''}` : ''}${XML ? (S.mes ? nomeMes(S.mes) + ': ' : '') + esc(Object.entries(r.modelos || {}).map(([m, q]) => q + ' ' + m).join(' · ') || 'notas') + (r.devolucoes ? ` · ${plur(r.devolucoes, 'devolução', 'devoluções')}` : '') + (r.canceladas ? ` · ${r.canceladas} canceladas` : '') + (r.ignoradas - (r.canceladas || 0) ? ` · ${r.ignoradas - (r.canceladas || 0)} fora` : '') : (r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? '' : 'notas')}</span></div><div class="kpi"><b>${r.prontas}</b><span>prontas para a Domínio</span></div>
       <div class="kpi"><b class="${r.revisar ? 'no' : 'ok'}">${r.revisar}</b><span>faltando conta ou a revisar</span></div>
       <div class="kpi"><b>${r.exportadas}</b><span>já foram para a Domínio</span></div><div class="kpi"><b>R$ ${esc(r.total)}</b><span>total das notas${XML && (S.mes || S.tipo) ? ' do filtro' : ''}${XML ? ' na provisão' : ''}</span></div>`;
+    // v3.0.84: próximo passo das provisões (o mesmo desenho do Painel e do Razão)
+    const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+    const f1 = (r.fornecedores || []).filter(f => f.revisar).sort((a, b) => b.revisar - a.revisar)[0];
+    let px = '';
+    if (r.revisar && f1) px = `<div class="px-txt"><span>Próximo passo</span><b>${plur(r.revisar, 'nota falta', 'notas faltam')} conta ou revisão</b><small>Comece por ${esc(f1.nome)} (${plur(f1.revisar, 'nota', 'notas')}): a conta escolhida vale para as próximas.</small></div><button type="button" class="px-ir" data-pxs="${esc(f1.cod)}">Classificar${seta}</button>`;
+    else if (r.prontas) px = `<div class="px-txt"><span>Próximo passo</span><b>${plur(r.prontas, 'nota pronta', 'notas prontas')} para a Domínio</b><small>Tudo classificado: gere o arquivo e importe na Domínio.</small></div><button type="button" class="px-ir" data-pxg="1">${esc($('mvGerar').textContent)}${seta}</button>`;
+    if (px) {
+      $('mvKpis').insertAdjacentHTML('beforeend', `<div class="pv-prox">${px}</div>`);
+      const b = $('mvKpis').querySelector('.pv-prox .px-ir');
+      b.onclick = () => { if (b.dataset.pxg) { $('mvGerar').click(); return; }
+        const it = document.querySelector(`#mvLista .item[data-s="${CSS.escape(b.dataset.pxs)}"]`); if (it) { it.click(); it.scrollIntoView({ block: 'nearest' }); } };
+    }
   }
 
   function lista() {
@@ -561,7 +575,15 @@
     const r = S.res, m = S.mes || r.meses[r.meses.length - 1] || r.fim.slice(0, 7);
     $('mvIni').value = m + '-01'; $('mvFim').value = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
     $('mvRep').checked = false; $('mvDlgE').hidden = true;
-    api(A()).then(l => { if (l.cc) $('mvCc').value = l.cc; }).catch(() => {});
+    api(A()).then(l => { if (l.cc) $('mvCc').value = l.cc; $('mvSemCc').value = l.sem_cc || ''; }).catch(() => {});
+    // v3.0.98: conta nova cujo código a Domínio deu a outra conta → o lançamento cairia na conta errada
+    $('mvConf').hidden = true;
+    if (window.SVContasNovas && SVContasNovas.conflitos) SVContasNovas.conflitos().then(n => {
+      if (!n) return;
+      $('mvConf').innerHTML = `${n} conta(s) nova(s) do Saldovera têm código ou classificação que a Domínio usa para outra conta: os lançamentos cairiam na conta errada. Corrija antes em <button type="button" class="lnk" id="mvConfAbre">Contas novas</button>.`;
+      $('mvConf').hidden = false;
+      $('mvConfAbre').onclick = () => { $('mvDlg').close(); SVContasNovas.abrir({}); };
+    });
     $('mvDlg').showModal();
   });
   $('mvDlgF').addEventListener('submit', async ev => {
@@ -570,7 +592,7 @@
     const ini = $('mvIni').value, fim = $('mvFim').value;
     if (!ini || !fim || fim < ini) { $('mvDlgE').textContent = 'Informe o período.'; $('mvDlgE').hidden = false; return; }
     try {
-      const r = await fetch((XML ? X() + '/dominio.txt?' + (S.tipo ? 'tipo=' + enc(S.tipo) + '&' : '') : A() + '/' + S.sha + '/dominio.csv?' + filtroQs().replace(/&mes=[^&]*/, '') + '&') + `inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}&cc=${$('mvCc').value}`, { credentials: 'same-origin', cache: 'no-store' });
+      const r = await fetch((XML ? X() + '/dominio.txt?' + (S.tipo ? 'tipo=' + enc(S.tipo) + '&' : '') : A() + '/' + S.sha + '/dominio.csv?' + filtroQs().replace(/&mes=[^&]*/, '') + '&') + `inicio=${ini}&fim=${fim}&repetir=${$('mvRep').checked ? 1 : 0}&cc=${$('mvCc').value}&sem_cc=${enc($('mvSemCc').value)}`, { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) { const b = await r.json().catch(() => ({})); $('mvDlgE').textContent = b.detail || 'Não foi possível gerar.'; $('mvDlgE').hidden = false; return; }
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'notas.csv';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);

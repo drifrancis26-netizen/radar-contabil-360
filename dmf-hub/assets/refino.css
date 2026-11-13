@@ -1,0 +1,127 @@
+/* Saldovera v3.0.78 — refino visual comum a todas as telas (carregado por último: nav.js, Entrar, Auditor e telas da plataforma).
+   Mantém as cores e as fontes da marca (tokens em dmf_ds.css). Seletores dentro de :where() têm peso zero:
+   só preenchem o que a tela não definiu; nunca mudam regras, cálculos ou dados. Movimento de 120–220 ms,
+   desligado com "reduzir movimento" do sistema. */
+
+/* ---------- tipografia: hierarquia estável e leitura confortável ---------- */
+:root{--t-rapido:120ms;--t-medio:180ms;--t-lento:220ms;--ease-saida:cubic-bezier(.2,.8,.2,1);--r-ctl:8px;
+  --sombra-foco:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
+html{-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility;font-kerning:normal}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+:where(h1,h2,h3,h4){text-wrap:balance}
+:where(p,li,dd,figcaption){text-wrap:pretty}
+:where(h1){letter-spacing:-.012em}
+:where(small,.muted,.sub,.hint){line-height:1.45}
+
+/* ---------- números: algarismos tabulares e alinhados à direita (formato brasileiro já vem do servidor/JS) ---------- */
+:where(table,.num,.valor,.money,.saldo,.total,[data-num],output,input[type=number],input[inputmode=decimal],kbd){font-variant-numeric:tabular-nums lining-nums}
+:where(td,th).num,:where(td,th).valor,:where(td,th).money,:where(td,th)[data-num],:where(td,th).r{text-align:right;white-space:nowrap}
+:where(input[inputmode=decimal],input.num,input.valor){text-align:right}
+
+/* ---------- tabelas: cabeçalho legível, linha em foco, linha em revisão ---------- */
+:where(table) :where(th){font-weight:600}
+:where(tbody tr){transition:background-color var(--t-rapido) ease}
+:where(tbody tr:hover)>:where(td){background-color:color-mix(in srgb,var(--brand-soft) 45%,transparent)}
+:where(tr[aria-selected="true"],tr.sel,tr.is-sel,tr.selecionada,tr.em-revisao,tr.foco)>:where(td:first-child){box-shadow:inset 3px 0 0 var(--accent)}
+:where(tr[aria-selected="true"],tr.sel,tr.is-sel,tr.selecionada,tr.em-revisao,tr.foco)>:where(td){background-color:color-mix(in srgb,var(--mark-soft) 70%,transparent)}
+:where(tfoot) :where(td,th){font-weight:700;border-top:1.5px solid var(--line-strong)}
+:where(td,th) :where(input[type=checkbox]){accent-color:var(--brand);width:16px;height:16px;cursor:pointer}
+:where(td).quebra,:where(td) .quebra{white-space:normal;overflow-wrap:anywhere}
+
+/* ---------- campos ---------- */
+:where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea){transition:border-color var(--t-rapido) ease,box-shadow var(--t-rapido) ease,background-color var(--t-rapido) ease}
+:where(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea):hover:not(:disabled):not(:focus){border-color:var(--line-strong)}
+:where(input,select,textarea):focus{border-color:var(--brand)}
+:where(input,select,textarea):focus-visible{outline:none;box-shadow:var(--sombra-foco)}
+:where(input,select,textarea):user-invalid,:where(input,select,textarea)[aria-invalid="true"]{border-color:var(--neg);box-shadow:0 0 0 3px color-mix(in srgb,var(--neg) 16%,transparent)}
+:where(input,select,textarea,button):disabled{cursor:not-allowed}
+:where(input[type=checkbox],input[type=radio]){accent-color:var(--brand)}
+:where(label) :where(.req,.obrig)::after{content:" *";color:var(--neg)}
+.sv-campo-erro{display:block;margin-top:4px;font-size:12px;color:var(--neg)}
+
+/* ---------- botões: retorno imediato e "processando" confirmado pelo servidor ---------- */
+:where(button,.btn,[role=button]){-webkit-tap-highlight-color:transparent}
+:where(button,.btn):disabled,:where(.btn)[aria-disabled="true"]{opacity:.55;cursor:not-allowed;box-shadow:none;transform:none}
+.sv-ocupado{position:relative;cursor:progress!important;pointer-events:none}
+.sv-ocupado::after{content:"";display:inline-block;width:.85em;height:.85em;margin-left:.5em;vertical-align:-.1em;border-radius:50%;
+  border:2px solid currentColor;border-right-color:transparent;animation:svGira .7s linear infinite;opacity:.8}
+.sv-feito{animation:svFeito .9s var(--ease-saida)}
+.sv-falhou{animation:svFalhou .36s ease}
+@keyframes svGira{to{transform:rotate(360deg)}}
+@keyframes svFeito{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--pos) 55%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+@keyframes svFalhou{20%{transform:translateX(-3px)}40%{transform:translateX(3px)}60%{transform:translateX(-2px)}80%{transform:translateX(2px)}}
+
+/* ---------- janelas, painéis e detalhes ---------- */
+dialog[open]{animation:svAbre var(--t-medio) var(--ease-saida)}
+dialog::backdrop{background:rgba(10,52,64,.32);backdrop-filter:blur(2px);animation:svEsmaece var(--t-medio) ease}
+:root[data-theme="dark"] dialog::backdrop{background:rgba(0,0,0,.55)}
+@keyframes svAbre{from{opacity:0;transform:translateY(6px) scale(.985)}}
+@keyframes svEsmaece{from{opacity:0}}
+:where(details)>:where(summary){cursor:pointer}
+:where(details[open])>:where(:not(summary)){animation:svDesce var(--t-medio) var(--ease-saida)}
+@keyframes svDesce{from{opacity:0;transform:translateY(-4px)}}
+.vera,.sv-ajuda,.sv-bell-pn:not([hidden]){animation:svPainel var(--t-lento) var(--ease-saida)}
+@keyframes svPainel{from{opacity:0;transform:translateX(12px)}}
+/* convite da ajuda no canto inferior esquerdo: não cobre os botões de ação do cabeçalho da tela */
+.sv-ajuda-convite{top:auto!important;bottom:20px;right:auto!important;left:16px}
+
+/* ---------- carregando e vazio ---------- */
+.sv-skel{position:relative;overflow:hidden;background:var(--surface-3);border-radius:6px;color:transparent!important;min-height:1em}
+.sv-skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--surface) 70%,transparent),transparent);animation:svBrilho 1.3s ease-in-out infinite}
+@keyframes svBrilho{to{transform:translateX(100%)}}
+.sv-vazio{display:grid;justify-items:center;gap:8px;padding:40px 20px;text-align:center;color:var(--muted)}
+.sv-vazio::before{content:"";width:44px;height:44px;border-radius:13px;opacity:.9;
+  background:url(/assets/brand/saldovera-simbolo.svg) center/contain no-repeat;filter:saturate(.6)}
+.sv-vazio b,.sv-vazio strong{color:var(--ink);font-weight:600}
+.sv-carregando{display:grid;place-items:center;gap:10px;padding:48px 20px;color:var(--muted);font-size:13px}
+.sv-carregando::before{content:"";width:40px;height:40px;background:url(/assets/brand/saldovera-simbolo.svg) center/contain no-repeat;animation:svPulsa 1.2s ease-in-out infinite}
+@keyframes svPulsa{50%{transform:scale(.92);opacity:.6}}
+/* contadores e valores que mudaram após a confirmação do servidor */
+.sv-mudou{animation:svMarca 1.2s ease}
+@keyframes svMarca{0%{background-color:var(--mark-soft)}100%{background-color:transparent}}
+
+/* ---------- superfícies ---------- */
+:where(.card,.box,.panel,.painel,.aud-card){transition:border-color var(--t-rapido) ease,box-shadow var(--t-medio) ease}
+:where(a.card,a.box,a.tile,a.aud-card):hover{box-shadow:var(--shadow-2)}
+html{scrollbar-color:var(--line-strong) transparent}
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:99px;border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background-color:var(--faint)}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- telas estreitas e zoom 200%: tabelas largas rolam dentro do bloco, ações continuam visíveis ---------- */
+@media (max-width:760px){
+  :where(.table-wrap,.tbl-wrap,.tabela,.scroll-x){overflow-x:auto;-webkit-overflow-scrolling:touch}
+  :where(main) :where(table){min-width:max-content}
+}
+
+/* ---------- acessibilidade ---------- */
+.sv-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (forced-colors:active){:where(a,button,input,select,textarea):focus-visible{outline:2px solid CanvasText}
+  .sv-ocupado::after{border-color:CanvasText;border-right-color:transparent}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  .sv-ocupado::after{animation:none;border-right-color:currentColor;opacity:.5}
+}
+
+/* ---------- impressão e PDF: identidade da marca no topo, cabeçalho de tabela repetido ---------- */
+@media print{
+  body::before{content:"";display:block;height:30px;margin:0 0 14px;background:url(/assets/brand/saldovera-logo-mono.svg) left center/auto 30px no-repeat}
+  .appbar,.sv-trilha,.sv-skip,.vera-btn,.vera,.sv-ajuda,.sv-ajuda-convite,#svProg,.toast,.sv-bell-pn,.vero,.sv-vero,.aud-bar{display:none!important}
+  thead{display:table-header-group}tfoot{display:table-footer-group}tr{break-inside:avoid}
+  :where(td,th){background:transparent!important}
+}
+
+/* ---------- Entrar: painel da marca à esquerda em telas largas (decorativo; o formulário continua igual) ---------- */
+@media (min-width:1024px){
+  body.sv-entrar{display:grid;grid-template-columns:minmax(420px,46%) 1fr;place-items:center;padding:0;margin:0}
+  /* v3.0.88: degradê cobre o painel; logo e frase entram inteiras ('contain'), em qualquer proporção de janela */
+  body.sv-entrar::before{content:"";align-self:stretch;justify-self:stretch;min-height:100vh;box-sizing:border-box;
+    padding:clamp(16px,4vh,48px) clamp(12px,2vw,32px);
+    background:url(/assets/brand/saldovera-painel.svg) left center/contain no-repeat,linear-gradient(135deg,#0F4C5C,#0A3440);
+    background-origin:content-box,border-box}
+  body.sv-entrar .ent-marca{display:none}
+  body.sv-entrar .ent-card{box-shadow:var(--shadow-2)}
+}
+body.sv-entrar .ent-card{animation:svAbre var(--t-lento) var(--ease-saida)}

@@ -43,3 +43,15 @@ def test_santander_dois_pagamentos_iguais_no_mesmo_dia_sao_lidos_com_aviso():
     assert len(r['rows']) == 4 and len({x['referencia'] for x in r['rows']}) == 4
     assert r['rows'][3].get('conferir') and not r['rows'][2].get('conferir')
     assert any('a outra do mesmo dia' in w for w in r['metadata']['warnings'])
+
+
+def test_v3079_tarifas_iguais_com_fitid_diferente_nao_bloqueiam():
+    """Banco com FITID único: duas tarifas idênticas no mesmo dia são duas transações, não arquivo duplicado."""
+    import hub_imports as H
+    t = ('<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260806120000<TRNAMT>-1.95<FITID>AUR202608060007<MEMO>TARIFA PIX ENVIADO</STMTTRN>'
+         '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260806120000<TRNAMT>-1.95<FITID>AUR202608060008<MEMO>TARIFA PIX ENVIADO</STMTTRN>')
+    ofx = ('OFXHEADER:100\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>BRL<BANKACCTFROM><BANKID>901<ACCTID>12345-6</BANKACCTFROM>'
+           f'<BANKTRANLIST>{t}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>')
+    r = H.parse_bank_ofx(ofx.encode('latin-1'))
+    rows = r if isinstance(r, list) else (r.get('rows') if isinstance(r, dict) else r[0])
+    assert len(rows) == 2

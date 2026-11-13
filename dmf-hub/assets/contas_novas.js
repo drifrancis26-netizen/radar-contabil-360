@@ -13,7 +13,9 @@
 #cnDlg .cn-l{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-md,8px);margin-top:8px}
 #cnDlg table{width:100%;border-collapse:collapse;font-size:var(--fs-sm,13px)}#cnDlg td,#cnDlg th{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
 #cnDlg .tag{white-space:nowrap;font-size:11px;padding:2px 8px;border-radius:99px;background:var(--brand-soft);color:var(--brand)}#cnDlg .tag.ok{background:var(--surface-2,#eee);color:var(--muted)}
-#cnDlg .cn-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}#cnDlg .err{color:var(--danger,#b42318)}`;
+#cnDlg .cn-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}#cnDlg .err{color:var(--danger,#b42318)}
+#cnConf{border:1px solid var(--warn,#b54708);background:var(--warn-soft,#fffaeb);border-radius:var(--r-md,8px);padding:10px 12px;margin:10px 0}
+#cnConf[hidden]{display:none!important}#cnConf .cn-l{max-height:260px;background:var(--surface)}#cnConf td.m{color:var(--muted);font-size:12px}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const d = document.createElement('dialog'); d.id = 'cnDlg'; d.className = 'dialog'; d.setAttribute('aria-labelledby', 'cnT');
   d.innerHTML = `<form method="dialog" id="cnF"><h2 id="cnT">Criar conta contábil nova</h2>
@@ -26,6 +28,7 @@
       <label>Classificação<input id="cnCls" autocomplete="off"></label>
       <label>Tipo<select id="cnTipo"><option value="A">Analítica (recebe lançamentos)</option><option value="S">Sintética (grupo)</option></select></label>
     </div>
+    <div id="cnConf" hidden></div>
     <p id="cnErr" class="err small" hidden></p>
     <div class="cn-bar"><button value="ok" class="btn primary" id="cnOk">Criar conta</button></div>
     <h3 style="margin-top:18px">Contas novas <span class="muted" id="cnQt"></span></h3>
@@ -66,7 +69,30 @@
       try { await api(A() + '/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' }); await carregar(); } catch (e) { erro(e.message); }
     });
   }
-  async function carregar() { const r = await api(A()); S.sint = r.sinteticas; grupos(); lista(r.contas); }
+  // v3.0.98: contas novas que não batem com o plano reimportado da Domínio (código ou classificação usados lá por outra conta)
+  const ACAO = { criar: 'criar com novo código', usar: 'usar a conta da Domínio', reclassificar: 'nova classificação', confirmada: 'já está na Domínio', manual: 'corrigir à mão' };
+  async function conferir() {
+    const box = $('cnConf'); let r;
+    try { r = await api(A() + '/conferir-dominio'); } catch (_) { box.hidden = true; return; }
+    const L = r.acoes || [];
+    if (!L.length) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = `<b>${r.conflitos ? `${r.conflitos} conta(s) nova(s) não batem com o plano importado da Domínio` : 'Contas novas já criadas na Domínio com outra classificação'}</b>
+      <p class="small">${r.conflitos ? 'A Domínio usou esses códigos (ou classificações) para outras contas, e os lançamentos que usaram estas contas caíram nas contas da Domínio. A correção troca o código em todas as regras do Saldovera; as que precisam ser criadas voltam para o TXT abaixo. Lançamentos já importados na Domínio: exclua lá e gere o TXT de novo.' : 'O Saldovera passa a usar a classificação da Domínio.'}</p>
+      <div class="cn-l"><table><thead><tr><th>Era</th><th>Fica</th><th>O que fazer</th><th>Conta</th></tr></thead><tbody>${L.map(a => `<tr>
+      <td>${esc(a.de)}<div class="small muted">${esc(a.classe_de)}</div></td><td><b>${esc(a.para || '—')}</b><div class="small muted">${esc(a.classe_para)}</div></td>
+      <td>${esc(ACAO[a.acao] || a.acao)}</td><td>${esc(a.descricao)}<div class="small muted">${esc(a.motivo)}</div></td></tr>`).join('')}</tbody></table></div>
+      <div class="cn-bar"><button type="button" class="btn primary" id="cnConfOk">Corrigir agora</button></div>`;
+    $('cnConfOk').onclick = async () => {
+      if (!confirm(`Aplicar as ${L.length} correção(ões)? As regras do Saldovera passam a usar os códigos da coluna "Fica".`)) return;
+      try {
+        const x = await api(A() + '/realinhar', { method: 'POST', json: { confirmar: true } });
+        erro(''); await carregar();
+        const t = document.getElementById('toast'); if (t) { t.textContent = `${x.aplicadas} conta(s) corrigida(s). ${x.a_enviar ? `Baixe o TXT e importe na Domínio as ${x.a_enviar} conta(s) a enviar antes de gerar os lançamentos de novo.` : ''}`; t.className = 'toast'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 8000); }
+      } catch (e) { erro(e.message); }
+    };
+  }
+  async function carregar() { const r = await api(A()); S.sint = r.sinteticas; grupos(); lista(r.contas); await conferir(); }
   async function sugerir() {
     const p = $('cnPai').value; if (!p) return;
     try { const r = await api(A() + '?pai=' + encodeURIComponent(p)); $('cnCode').value = r.sugestao.code; $('cnCls').value = r.sugestao.class_code; erro(''); }
@@ -107,5 +133,6 @@
       d.showModal(); setTimeout(() => $('cnBusca').focus(), 30);
     },
     async pendentes() { try { return (await api(A())).pendentes; } catch (_) { return 0; } },
+    async conflitos() { try { return (await api(A() + '/conferir-dominio')).conflitos; } catch (_) { return 0; } },
   };
 })();

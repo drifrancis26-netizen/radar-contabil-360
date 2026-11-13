@@ -187,7 +187,7 @@ ASSETS = (config.APP_DIR / 'assets').resolve()
 
 def _asset(path: str, site: bool) -> Response:
     rel = path[len('/assets/'):]
-    if site and not (rel.startswith(('fonts/', 'brand/')) or rel in ('dmf_ds.css', 'theme.js', 'mascote.js')):
+    if site and not (rel.startswith(('fonts/', 'brand/')) or rel in ('dmf_ds.css', 'refino.css', 'theme.js', 'mascote.js')):
         return _json({'detail': 'Não encontrado.'}, 404)
     f = (ASSETS / rel).resolve()
     if not str(f).startswith(str(ASSETS) + '/') or not f.is_file():

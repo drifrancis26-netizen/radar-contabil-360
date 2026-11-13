@@ -143,11 +143,23 @@ def _load_config(db, cid):
         m = json.loads(r[3])
         fiscal.append({'id': r[0], 'tipo': r[1], 'filename': r[2], 'imported_at': r[4], 'start': m.get('start'),
                        'end': m.get('end'), 'count': m.get('count'), 'total_geral': m.get('total_geral'),
-                       'parties': m.get('parties'), 'relatorio': m.get('relatorio', 'mercadorias')})   # v3.0.1: serviços
+                       'parties': m.get('parties'), 'relatorio': m.get('relatorio', 'mercadorias'),   # v3.0.1: serviços
+                       'cnpj': m.get('cnpj', '')})   # v3.0.118: estabelecimento (matriz/filial) do relatório
     return params, parties, rules, fiscal
 
 
 # ------------------------------------------------------------------ configuração
+
+def _anteriores_cfg(cid):
+    try:
+        import lanc_anteriores_v3122 as _LA
+        with _db() as db:
+            _LA._schema(db)
+            return [{'id': i, 'arquivo': f, **json.loads(m)} for i, f, m in db.execute(
+                'SELECT id,filename,metadata_json FROM lanc_anteriores_v3122 WHERE company_id=? ORDER BY imported_at DESC', (cid,))]
+    except Exception:
+        return []
+
 
 @router.get('/company/{company_id}/motor/config')
 def config(company_id: str, req: Request):
@@ -169,7 +181,7 @@ def config(company_id: str, req: Request):
     pnames = {k: names.get(v, '') for k, v in params.items() if k.endswith('_account')}
     return {'company': {'id': cid, 'cnpj': cnpj, 'name': name}, 'plan_count': len(plan), 'banks': banks,
             'export': export_cfg,
-            'params': params, 'params_names': pnames, 'parties': parties, 'rules': rules, 'fiscal': fiscal,
+            'params': params, 'params_names': pnames, 'parties': parties, 'rules': rules, 'fiscal': fiscal, 'anteriores': _anteriores_cfg(cid),
             'ready': bool(plan and banks and params.get('saved'))}
 
 
@@ -414,6 +426,24 @@ def delete_bank(company_id: str, bank_id: str, req: Request):
 # ------------------------------------------------------------------ notas Domínio
 
 _FISCAL_CACHE = {}
+_PARTES_CACHE = {}       # v3.0.125: índice de participantes (Partes) por assinatura das notas — montar era ~70% do cálculo
+
+
+def _indices_partes(sig_fiscal, clientes, fornecedores, n_cli, n_for):
+    """Partes(clientes), Partes(fornecedores) reaproveitados enquanto as notas não mudam.
+    A assinatura junta os relatórios da Domínio (id + data de importação, por estabelecimento) e o conteúdo das notas que
+    vêm do SPED/provisões (filtradas pelo período, por isso entram inteiras na assinatura). Partes é só leitura."""
+    from classifier_v109 import Partes
+    extra = json.dumps([clientes[n_cli:], fornecedores[n_for:]], sort_keys=True, default=str, ensure_ascii=False)
+    key = (sig_fiscal, n_cli, n_for, len(clientes), len(fornecedores), hashlib.sha256(extra.encode()).hexdigest())
+    hit = _PARTES_CACHE.get(key)
+    if hit is not None:
+        return hit
+    par = (Partes(clientes), Partes(fornecedores))
+    if len(_PARTES_CACHE) >= 6:
+        _PARTES_CACHE.pop(next(iter(_PARTES_CACHE)))
+    _PARTES_CACHE[key] = par
+    return par
 
 
 def _parse_fiscal_cache(raw):
@@ -424,7 +454,13 @@ def _parse_fiscal_cache(raw):
     hit = _FISCAL_CACHE.get(key)
     if hit and time.monotonic() - hit[0] < 1200:
         return copy.deepcopy(hit[1])
-    parsed = parse_fiscal_dominio(raw)
+    import omie_titulos_v3119 as _OMIE                    # v3.0.119: Contas a Pagar/Receber do Omie (Excel)
+    if raw.startswith(b'PK\x03\x04'):
+        if not _OMIE.eh_omie(raw):
+            raise ValueError('Planilha não reconhecida: aqui entram o PDF de Acompanhamento da Domínio ou o Contas a Pagar/Receber do Omie em Excel')
+        parsed = _OMIE.ler(raw)
+    else:
+        parsed = parse_fiscal_dominio(raw)
     if len(_FISCAL_CACHE) >= 4:
         _FISCAL_CACHE.pop(next(iter(_FISCAL_CACHE)))
     _FISCAL_CACHE[key] = (time.monotonic(), copy.deepcopy(parsed))
@@ -453,7 +489,9 @@ async def _read_fiscal(req, cid):
         with _db() as db:
             _schema(db); cnpj, _ = company_record(db, cid)
         found = re.sub(r'\D', '', parsed['metadata'].get('cnpj', ''))
-        if found != cnpj:
+        # v3.0.119: títulos do Omie da filial/matriz (mesma raiz) também identificam quem recebe o pagamento
+        omie_ok = parsed['metadata'].get('relatorio') == 'omie_titulos' and found[:8] == cnpj[:8]
+        if found != cnpj and not omie_ok:
             raise HTTPException(409, f'O relatório é do CNPJ {parsed["metadata"].get("cnpj")}, não da empresa selecionada')
         parsed['metadata']['parties'] = len({n['parte_nome'] for n in parsed['notas']})
         return parsed, raw, f.filename, str(form.get('confirmed_hash') or '')
@@ -478,8 +516,9 @@ async def fiscal_save(company_id: str, req: Request):
         digest = hashlib.sha256(raw).hexdigest()
         if confirmed != digest:
             raise HTTPException(409, 'Leia e confira a prévia do relatório antes de salvar')
-        keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'valor', 'valor_liquido', 'cfop', 'zerada')
-        notes = [{k: n.get(k) for k in keep} for n in parsed['notas']]
+        keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'parte_documento', 'valor', 'valor_liquido', 'cfop', 'zerada',
+                'vencimento', 'parcela', 'origem')   # v3.0.119: títulos do Omie
+        notes = [{k: n.get(k) for k in keep if n.get(k) is not None} for n in parsed['notas']]
         with _db() as db:
             _schema(db)
             old = db.execute('SELECT id FROM motor_fiscal_v109 WHERE company_id=? AND tipo=? AND sha256=?', (cid, parsed['tipo'], digest)).fetchone()
@@ -492,6 +531,113 @@ async def fiscal_save(company_id: str, req: Request):
         return {'saved': True, 'duplicate': False, 'id': fid, 'tipo': parsed['tipo'], 'count': len(notes)}
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(_corpo)
+
+
+def _pdfs_do_lote(raw, filename):
+    """v3.0.118: um .zip com vários Acompanhamentos (matriz e filiais) ou um PDF só."""
+    import io, zipfile
+    if raw[:4] == b'PK\x03\x04':
+        out = []
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            for i in z.infolist():
+                nome = i.filename.replace('\\', '/')
+                if i.is_dir() or '__MACOSX' in nome or not nome.lower().endswith('.pdf'):
+                    continue
+                if i.file_size > FISCAL_MAX_BYTES:
+                    raise HTTPException(413, f'"{nome}" excede 150 MB')
+                legivel = re.sub(r'#U([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), nome.rsplit('/', 1)[-1])
+                out.append((legivel, z.read(i)))
+        if not out:
+            raise HTTPException(422, 'O .zip não tem nenhum PDF')
+        if len(out) > 40:
+            raise HTTPException(422, 'Mande no máximo 40 relatórios por vez')
+        return out
+    if raw[:5] == b'%PDF-':
+        return [(filename or 'relatorio.pdf', raw)]
+    raise HTTPException(422, 'Envie o .zip com os relatórios de Acompanhamento de Entradas/Saídas da Domínio (ou um PDF)')
+
+
+def _lote_ler(cid, raw, filename):
+    from fiscal_dominio import parse_fiscal_dominio
+    with _db() as db:
+        _schema(db)
+        cnpj, nome_emp = company_record(db, cid)
+        cadastradas = {re.sub(r'\D', '', c or ''): (o, n) for o, c, n in db.execute('SELECT company_id,cnpj,name FROM companies')}
+    itens = []
+    for nome, pdf in _pdfs_do_lote(raw, filename):
+        it = {'arquivo': nome, 'sha256': hashlib.sha256(pdf).hexdigest()}
+        try:
+            parsed = parse_fiscal_dominio(pdf)
+        except ValueError as e:
+            it.update(ok=False, erro=str(e)); itens.append(it); continue
+        except Exception as e:
+            it.update(ok=False, erro=f'Não consegui ler ({type(e).__name__})'); itens.append(it); continue
+        m = parsed['metadata']; doc = re.sub(r'\D', '', m.get('cnpj', ''))
+        if doc[:8] != cnpj[:8]:
+            it.update(ok=False, erro=f'O relatório é do CNPJ {m.get("cnpj")}, de outra empresa (raiz diferente)'); itens.append(it); continue
+        dest = cadastradas.get(doc)
+        destino, destino_nome = (dest if dest else (cid, nome_emp))
+        estab = 'Matriz' if doc[8:12] == '0001' else f'Filial {doc[8:12]}'
+        it.update(ok=True, tipo=parsed['tipo'], relatorio=m.get('relatorio') or 'mercadorias', cnpj=m.get('cnpj'), estabelecimento=estab,
+                  start=m.get('start'), end=m.get('end'), count=m.get('count'), total_geral=m.get('total_geral'),
+                  parties=len({n['parte_nome'] for n in parsed['notas']}), blocos=m.get('blocos_conferidos'),
+                  destino=destino, destino_nome=destino_nome,
+                  destino_obs=('' if dest else ('' if doc == cnpj else 'filial não cadastrada no Saldovera: as notas ficam nesta empresa, marcadas com o CNPJ da filial')))
+        it['_parsed'] = parsed
+        itens.append(it)
+    return itens
+
+
+async def _lote_form(req):
+    form = await req.form(max_files=1, max_fields=4)
+    try:
+        f = form.get('file')
+        if not f:
+            raise HTTPException(422, 'Selecione o .zip com os relatórios')
+        raw = await f.read(FISCAL_MAX_BYTES + 1)
+        if len(raw) > FISCAL_MAX_BYTES:
+            raise HTTPException(413, 'Arquivo excede 150 MB')
+        return raw, f.filename or '', str(form.get('confirmed_hash') or '')
+    finally:
+        await form.close()
+
+
+@router.post('/company/{company_id}/motor/fiscal/lote/inspect')
+async def fiscal_lote_inspect(company_id: str, req: Request):
+    """v3.0.118: prévia de um .zip de Acompanhamentos (matriz e filiais). Nada é gravado."""
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    raw, filename, _ = await _lote_form(req)
+    from starlette.concurrency import run_in_threadpool
+    itens = await run_in_threadpool(_lote_ler, cid, raw, filename)
+    return {'preview': True, 'sha256': hashlib.sha256(raw).hexdigest(),
+            'itens': [{k: v for k, v in i.items() if not k.startswith('_')} for i in itens]}
+
+
+@router.post('/company/{company_id}/motor/fiscal/lote/save')
+async def fiscal_lote_save(company_id: str, req: Request):
+    _local(req); cid = only(company_id); ensure_plan(cid)
+    raw, filename, confirmed = await _lote_form(req)
+    if confirmed != hashlib.sha256(raw).hexdigest():
+        raise HTTPException(409, 'Leia e confira a prévia do .zip antes de salvar')
+    from starlette.concurrency import run_in_threadpool
+    itens = await run_in_threadpool(_lote_ler, cid, raw, filename)
+    keep = ('data', 'numero', 'serie', 'parte_nome', 'parte_codigo', 'parte_documento', 'valor', 'valor_liquido', 'cfop', 'zerada')
+    out = []
+    with _db() as db:
+        _schema(db)
+        for it in itens:
+            if not it.get('ok'):
+                out.append({'arquivo': it['arquivo'], 'salvo': False, 'erro': it.get('erro')}); continue
+            parsed, dest = it['_parsed'], it['destino']
+            meta = dict(parsed['metadata'], parties=it['parties'], lote=filename[:120])
+            old = db.execute('SELECT id FROM motor_fiscal_v109 WHERE company_id=? AND tipo=? AND sha256=?', (dest, parsed['tipo'], it['sha256'])).fetchone()
+            if old:
+                out.append({'arquivo': it['arquivo'], 'salvo': True, 'duplicado': True, 'destino_nome': it['destino_nome']}); continue
+            db.execute('INSERT INTO motor_fiscal_v109 VALUES (?,?,?,?,?,?,?,?)',
+                       (secrets.token_urlsafe(12), dest, parsed['tipo'], it['sha256'], it['arquivo'][:170], json.dumps(meta, ensure_ascii=False),
+                        json.dumps([{k: n.get(k) for k in keep} for n in parsed['notas']], ensure_ascii=False, default=str), _now()))
+            out.append({'arquivo': it['arquivo'], 'salvo': True, 'duplicado': False, 'destino_nome': it['destino_nome'], 'count': it['count']})
+    return {'saved': True, 'itens': out}
 
 
 @router.delete('/company/{company_id}/motor/fiscal/{report_id}')
@@ -547,6 +693,14 @@ def _links(r, fraw=None, lotes=True):
     return links
 
 
+def _shift(iso, dias):
+    from datetime import date, timedelta
+    try:
+        return (date.fromisoformat(iso[:10]) + timedelta(days=dias)).isoformat()
+    except Exception:
+        return iso
+
+
 def _travar_lotes(sugs):
     # v3.0.72.2: trava do lote — partes do financeiro só aparecem no movimento se somarem exatamente o valor do banco e se
     #   nenhuma linha do financeiro estiver em mais de um movimento (APLIC AUT e ENVIO TEV não dividem o mesmo BIGRAF)
@@ -572,7 +726,7 @@ def memoria(db, cid, excluir=''):
     """v1.9 — aprendizado com o que o operador já aprovou em OUTROS extratos da empresa.
     Só entra a chave (sentido + histórico sem números) que sempre recebeu a MESMA conta; se a
     mesma chave foi aprovada com contas diferentes, a memória fica calada (ambíguo = humano decide)."""
-    from classifier_v109 import chave_memoria, cents
+    from classifier_v109 import chave_memoria, chave_pessoa, cents
     contas = defaultdict(lambda: defaultdict(int)); ultima = {}
     linhas = {}
     for bid, row, lines_json, quando in db.execute(
@@ -581,6 +735,12 @@ def memoria(db, cid, excluir=''):
         if bid not in linhas:
             r = db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()
             linhas[bid] = json.loads(r[0]) if r else []
+            try:      # v3.0.129: a pessoa do OFX sem nome vem do PDF gêmeo também no aprendizado
+                from extrato_gemeo_v3128 import completar as _gm
+                _um = db.execute('SELECT metadata_json FROM uploads WHERE company_id=? AND id=?', (cid, bid)).fetchone()
+                _gm(db, cid, bid, json.loads(_um[0]) if _um else {}, linhas[bid])
+            except Exception:
+                pass
         mov = linhas[bid][row] if 0 <= row < len(linhas[bid]) else None
         lines = json.loads(lines_json or '[]')
         if not mov or len(lines) != 1:
@@ -589,14 +749,14 @@ def memoria(db, cid, excluir=''):
             positivo = cents(mov['valor']) > 0
         except Exception:
             continue
-        k = chave_memoria(mov.get('descricao', ''), positivo)
         conta = str(lines[0].get('credit') if positivo else lines[0].get('debit') or '')
-        if not k or not conta:
+        if not conta:
             continue
-        contas[k][conta] += 1
         d = str(mov.get('data', ''))[:10]
-        if d > ultima.get(k, ''):
-            ultima[k] = d
+        for k in {chave_memoria(mov.get('descricao', ''), positivo), chave_pessoa(mov, positivo)} - {''}:
+            contas[k][conta] += 1
+            if d > ultima.get(k, ''):
+                ultima[k] = d
     out = {}
     for k, por_conta in contas.items():
         if len(por_conta) == 1:
@@ -629,6 +789,12 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     if not bank or not bank[0]:
         raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
     braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
+    # v3.0.128: OFX sem o remetente + PDF do mesmo extrato: o nome/CNPJ vem do movimento gêmeo (só em memória)
+    try:
+        from extrato_gemeo_v3128 import completar as _gemeo
+        _n_gemeo = _gemeo(db, cid, bid, bmeta, braw)
+    except Exception:
+        _n_gemeo = 0
     _fr = db.execute('SELECT rows_json,metadata_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()
     fraw = json.loads(_fr[0])
     _fonte_fin = str((json.loads(_fr[1] or '{}') or {}).get('source') or '')
@@ -663,8 +829,22 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         braw, ajinfo = movimentos_do_virtual(db, cid, bmeta, braw, fraw)
     params, parties, rules, _ = _load_config(db, cid)
     clientes, fornecedores = [], []
-    for tipo, blob in db.execute('SELECT tipo,notes_json FROM motor_fiscal_v109 WHERE company_id=?', (cid,)):
-        (clientes if tipo == 'saidas' else fornecedores).extend(json.loads(blob))
+    # v3.0.118: notas da Domínio da própria empresa e dos outros estabelecimentos com a mesma raiz de CNPJ (a matriz paga
+    #   notas da filial e vice-versa); só identificam o participante e a nota — não lançam nada
+    _raiz = re.sub(r'\D', '', cnpj or '')[:8]
+    _ests = [cid] + ([o for (o, oc) in db.execute('SELECT company_id,cnpj FROM companies WHERE company_id<>?', (cid,))
+                      if re.sub(r'\D', '', oc or '')[:8] == _raiz] if len(_raiz) == 8 else [])
+    _sig_fiscal = []
+    for _e in _ests:
+        for _fid, _fimp, tipo, blob, fmeta in db.execute('SELECT id,imported_at,tipo,notes_json,metadata_json FROM motor_fiscal_v109 WHERE company_id=?', (_e,)):
+            _sig_fiscal.append((_e, _fid, _fimp))
+            _est = (json.loads(fmeta or '{}').get('cnpj') or '')
+            _ns = json.loads(blob)
+            _orig = 'Domínio' + (f' {_est}' if _est and re.sub(r'\D', '', _est) != re.sub(r'\D', '', cnpj or '') else '')
+            for _n in _ns:                          # v3.0.125: origem calculada uma vez por relatório, não por nota
+                _n.setdefault('origem', _orig)
+            (clientes if tipo == 'saidas' else fornecedores).extend(_ns)
+    _n_cli_dom, _n_for_dom = len(clientes), len(fornecedores)
     # v3.0.36: SPED importado nas Provisões também identifica clientes e fornecedores (dispensa o relatório de notas)
     try:
         from sped_provisao_v327 import partes_do_sped
@@ -707,7 +887,8 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                     except Exception:
                         continue
     vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r, fraw, _com_lote)
-    sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
+    _px_cli, _px_for = _indices_partes(tuple(_sig_fiscal), clientes, fornecedores, _n_cli_dom, _n_for_dom)
+    sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, _px_cli, _px_for,
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
     # v3.0.66: saída do banco que junta várias linhas do financeiro (SISPAG DIVERSOS): cada linha é classificada
     #   sozinha (fornecedor pelas notas/provisões, regra, memória) e o movimento vira um lançamento por linha
@@ -715,8 +896,8 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         _lotes = sorted({j for s in sugs if len(s.get('finance_rows') or []) > 1 for j in s['finance_rows'] if 0 <= j < len(fraw)})
         if _lotes and not virtual and _com_lote:
             _fl = [fraw[j] for j in _lotes]
-            _sub = classificar(_fl, bank[0], {k: [k] for k in range(len(_fl))}, _fl, params, parties, Partes(clientes),
-                               Partes(fornecedores), rules, [], {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=[])
+            _sub = classificar(_fl, bank[0], {k: [k] for k in range(len(_fl))}, _fl, params, parties, _px_cli,
+                               _px_for, rules, [], {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=[])
             import fornecedores_pagos_v364 as FP
             _cruz = None
             if _provs and any(f.get('operacao') for f in fraw):
@@ -728,6 +909,18 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     except Exception:
         import logging; logging.getLogger('saldovera').exception('Desmembrar lotes do financeiro')
     _travar_lotes(sugs)
+    # v3.0.122: lançamentos anteriores da Domínio (período que vai ser refeito) dão a natureza; o extrato manda no valor
+    _anteriores = 0
+    try:
+        import lanc_anteriores_v3122 as _LA
+        _lt = _LA.lotes_da_empresa(db, cid)
+        if _lt:
+            _ini = str(bmeta.get('start') or '')[:10]; _fim = str(bmeta.get('end') or '')[:10]
+            _lt = [x for x in _lt if (not _ini or x['data'] >= _shift(_ini, -5)) and (not _fim or x['data'] <= _shift(_fim, 5))]
+            _bancos = [c for (c,) in db.execute('SELECT dominio_code FROM bank_accounts WHERE company_id=?', (cid,)) if c]
+            _anteriores = _LA.aplicar(sugs, bank[0], _lt, _bancos, params.get('transit_account') or '')
+    except Exception:
+        import logging; logging.getLogger('saldovera').exception('Lançamentos anteriores')
     # v3.0.72.1: trava final — nenhuma sugestão sai com lançamento que não some exatamente o valor do banco
     for s in sugs:
         ls = s.get('lines') or []
@@ -803,7 +996,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 'so_no_banco': ajinfo.get('so_banco', 0), 'fora_do_banco': len(ajinfo.get('fora', ()))}, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
-            'diario_titulos': _diario_n, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'das_provisoes': len(_pf), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
+            'diario_titulos': _diario_n, 'anteriores': _anteriores, 'pessoa_pelo_outro_arquivo': _n_gemeo, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'das_provisoes': len(_pf), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
             'params_ok': bool(params.get('saved')), 'params': params}, plan
 
 
@@ -865,7 +1058,13 @@ def _fechamento_do_arquivo(db, cid, bmeta, fid, sugs, info, codigo):
 def lancamentos(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = ''):
     _local(req, False); cid = only(company_id); ensure_plan(cid)
     with _db() as db:
-        out, _ = _compute(db, cid, bank_upload_id, finance_source_id)
+        out, plan = _compute(db, cid, bank_upload_id, finance_source_id)
+        try:      # v3.0.104: centro de custo nas contas de resultado (empresas que usam)
+            import centro_custo_conc_v3104 as _CCC
+            if _CCC.modo(db, cid):
+                out['centro_custo'] = {'ativo': True, 'pendentes': len(_CCC.pendentes_de_cc(out['items'], plan))}
+        except Exception:
+            pass
     return out
 
 
@@ -890,6 +1089,11 @@ async def decision(company_id: str, req: Request):
             out, plan = _compute(db, cid, obj.get('bank_upload_id', ''), obj.get('finance_source_id', ''))
             by_row = {s['bank_row']: s for s in out['items']}
             bid = out['bank_upload_id']; now = _now(); n = 0
+            # v3.0.104: empresa com centro de custo nas contas de resultado: a aprovação pede o CC (nada é gravado sem ele)
+            import centro_custo_conc_v3104 as _CCC
+            _usa_cc = action == 'APROVAR' and _CCC.modo(db, cid)
+            _sug_cc = _CCC.ultimo_cc_por_conta(db, cid) if _usa_cc else {}
+            _faltam, _grava = [], []
             for it in items:
                 row = it.get('bank_row')
                 s = by_row.get(row)
@@ -911,9 +1115,25 @@ async def decision(company_id: str, req: Request):
                         contra = _check_account(plan, contra, f'Contrapartida do movimento de {s["date"]}')
                         deb, cred = (out['bank_code'], contra) if c > 0 else (contra, out['bank_code'])
                         lines = [{'debit': deb, 'credit': cred, 'value': str(abs(c)), 'history': hist}]
+                    if _usa_cc:
+                        if partes:
+                            for k, p in enumerate(partes):
+                                if isinstance(p, dict) and p.get('cc') and k < len(lines):
+                                    _CCC.aplicar([lines[k]], {'*': p['cc']}, plan)
+                        _CCC.aplicar(lines, it.get('ccs') or ({'*': it['cc']} if it.get('cc') else {}), plan)
+                        for k in _CCC.faltam(lines, plan):
+                            ct = _CCC.conta_resultado(lines[k], plan)
+                            _faltam.append({'bank_row': row, 'linha': k, 'conta': ct, 'nome': plan.get(str(ct), {}).get('description', ''),
+                                            'valor': lines[k]['value'], 'data': s['date'], 'historico': lines[k]['history'][:160],
+                                            'sugestao': _sug_cc.get(str(ct), '')})
                     status = 'APROVADO'
                 else:
                     lines = []; status = 'REJEITADO' if action == 'REJEITAR' else 'PENDENTE'
+                _grava.append((row, status, lines))
+            if _faltam:
+                raise HTTPException(409, {'codigo': 'CENTRO_CUSTO', 'faltam': _faltam[:500], 'centros': _CCC.centros(db, cid),
+                                          'mensagem': f'Informe o centro de custo: {plur(len(_faltam), "lançamento usa", "lançamentos usam")} conta de resultado.'})
+            for row, status, lines in _grava:
                 db.execute('''INSERT INTO motor_decisions_v109 VALUES (?,?,?,?,?,?,?) ON CONFLICT(company_id,bank_upload_id,bank_row)
                     DO UPDATE SET status=excluded.status,lines_json=excluded.lines_json,rationale=excluded.rationale,reviewed_at=excluded.reviewed_at''',
                            (cid, bid, row, status, json.dumps(lines), rationale, now))
@@ -1134,6 +1354,28 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
                             _fmt_valor(ln['value'], 'virgula'), seguro(ln['history']), s['layer'], s['confidence'], seguro(s['description'])])
         return Response('﻿' + buf.getvalue(), media_type='text/csv; charset=utf-8',
                         headers={'Content-Disposition': f'attachment; filename="{base}.csv"'})
+    # v3.0.104: empresa com centro de custo nas contas de resultado: mesmo leiaute das provisões e da folha (lote com CC)
+    import centro_custo_conc_v3104 as _CCC
+    with _db() as db:
+        _usa_cc = _CCC.modo(db, cid)
+    if formato == 'lote_cc' or (_usa_cc and formato == 'dominio'):
+        sem = _CCC.pendentes_de_cc(aprovados, plan)
+        if sem and _usa_cc:
+            raise HTTPException(409, f'{plur(len(sem), "lançamento aprovado está", "lançamentos aprovados estão")} em conta de resultado sem centro de custo '
+                                     f'(ex.: {_br(sem[0]["data"])} conta {sem[0]["conta"]} {sem[0]["nome"]}). Informe o centro de custo em "Centro de custo dos aprovados" e gere de novo.')
+        lancs = [{'date': s['date'], **ln} for s in aprovados for ln in s['lines']]
+        body = _CCC.arquivo_lote_cc(lancs)
+        with _db() as db:
+            _, quem = _chave_usuario(req)
+            agora = _now()
+            db.executemany('INSERT OR REPLACE INTO motor_exportados_v349 VALUES (?,?,?,?,?)',
+                           [(cid, _chave_exp(out, x), out['bank_upload_id'], str(x['date'])[:10], agora) for x in aprovados])
+            db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, out['bank_upload_id'], -1,
+                       'EXPORTADO_DOMINIO', json.dumps({'lancamentos': len(lancs), 'leiaute': '11758 lote com centro de custo', 'inicio': ini, 'fim': fim_}),
+                       'Arquivo da Domínio no leiaute de lote com centro de custo', agora, quem))
+        return Response(body, media_type='text/plain; charset=windows-1252',
+                        headers={'Content-Disposition': f'attachment; filename="{base}_LOTE_CC.txt"', 'X-DMF-Lancamentos': str(len(lancs)),
+                                 'X-DMF-Ja-Exportados': str(0 if repetir else len(ja)), 'X-DMF-Periodo': f'{ini}|{fim_}', 'X-DMF-Leiaute': 'lote_cc'})
     # Leiaute de largura fixa 01/02/03 (regras técnicas do escritório) — export_dominio_txt
     from export_dominio_txt import gerar
     with _db() as db:

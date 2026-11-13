@@ -152,14 +152,34 @@ def copiar(src: Path, dst: Path):
             shutil.copy2(p, alvo)
 
 
+AGORA = PASTA / 'atualizar_agora.txt'   # v3.0.96: o administrador pediu "Atualizar agora" na tela Usuários
+
+
+def _pedido_agora():
+    if not AGORA.exists():
+        return ''
+    try:
+        quem = AGORA.read_text(encoding='utf-8').strip()[:120]
+    except OSError:
+        quem = ''
+    AGORA.unlink(missing_ok=True)
+    return 'pedido do administrador' + (f' ({quem})' if quem else '')
+
+
 def esperar_sem_uso():
     inicio = time.time()
     while time.time() - inicio < ESPERA_MAX_S:
+        pedido = _pedido_agora()
+        if pedido:
+            return pedido
         h = saude()
         if h is None or int(h.get('ocioso_s') or 0) >= OCIOSO_S:
             return 'sem uso' if h else 'servidor parado'
         status(situacao='aguardando_sem_uso', ocioso_s=h.get('ocioso_s'))
-        time.sleep(15)
+        for _ in range(5):                 # confere o pedido do administrador a cada 3 s
+            if AGORA.exists():
+                break
+            time.sleep(3)
     return 'tempo máximo de espera'
 
 
@@ -175,6 +195,7 @@ def atualizar(z: Path, proc, urgente=False, pid=None):
             fila(pid, status='falhou', nota=f'Pacote recusado pelo vigia: {e}')
         return proc
     log(f'Atualização encontrada: versão {versao}.' + ('' if urgente else ' Esperando o sistema ficar sem uso...'))
+    status(situacao='aguardando_sem_uso', para=versao, aguardando_desde=datetime.now().isoformat(timespec='seconds'))
     motivo = 'aprovado' if urgente else esperar_sem_uso()
     log(f'Atualizando agora ({motivo}).')
     status(situacao='atualizando', para=versao)
@@ -292,6 +313,8 @@ def main():
                 proc = novo
                 continue
             zips = sorted(PASTA.glob('*.zip'), key=lambda p: p.stat().st_mtime)
+            if not zips and AGORA.exists():
+                AGORA.unlink(missing_ok=True)      # pedido de "atualizar agora" sem atualização na fila: não fica guardado
             if zips:
                 tam = zips[0].stat().st_size                 # espera a cópia do zip terminar
                 time.sleep(5)

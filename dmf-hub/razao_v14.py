@@ -713,3 +713,48 @@ def abertos_xlsx(company_id: str, conta: str, req: Request):
                                  por_pessoa(c, itens))
     nome = f"razao_{c['conta']}_em_aberto.xlsx"
     return Response(conteudo, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'Content-Disposition': f'attachment; filename="{nome}"'})
+
+
+# ------------------------------------------------------------------ v3.0.114: excluir o Razão importado por arquivo ou inteiro
+@router.get('/company/{company_id}/razao-arquivos')
+def arquivos(company_id: str, req: Request):
+    """Arquivos de Razão importados (cada conta guarda o arquivo de onde veio por último)."""
+    _local(req, False); cid = only(company_id)
+    with _db() as db:
+        _schema(db)
+        rows = db.execute('SELECT sha256,filename,MIN(inicio),MAX(fim),COUNT(*),MAX(imported_at) FROM razao_v14_contas '
+                          'WHERE company_id=? GROUP BY sha256,filename ORDER BY MAX(imported_at) DESC', (cid,)).fetchall()
+    return {'arquivos': [{'sha': s, 'nome': n, 'inicio': i, 'fim': f, 'contas': c, 'importado_em': em} for s, n, i, f, c, em in rows]}
+
+
+def _excluir_onde(db, cid, sha=None):
+    q, p = 'SELECT conta FROM razao_v14_contas WHERE company_id=?', [cid]
+    if sha:
+        q += ' AND sha256=?'; p.append(sha)
+    contas = [r[0] for r in db.execute(q, p).fetchall()]
+    db.execute(q.replace('SELECT conta', 'DELETE'), p)
+    for c in contas:
+        _trilha(db, cid, c, 'razao_excluido', {'arquivo': sha or 'todos'})
+    return len(contas)
+
+
+@router.delete('/company/{company_id}/razao-arquivos/{sha}')
+def excluir_arquivo(company_id: str, sha: str, req: Request):
+    """Exclui todas as contas que vieram deste arquivo. As conciliações ficam guardadas e voltam se o Razão for reimportado."""
+    _local(req); cid = only(company_id)
+    if not re.fullmatch(r'[0-9a-f]{64}', sha): raise HTTPException(422, 'Arquivo inválido')
+    with _db() as db:
+        _schema(db)
+        n = _excluir_onde(db, cid, sha)
+    if not n: raise HTTPException(404, 'Arquivo de Razão não encontrado')
+    return {'excluido': True, 'contas': n}
+
+
+@router.delete('/company/{company_id}/razao-arquivos')
+def excluir_tudo(company_id: str, req: Request):
+    """Exclui todo o Razão importado da empresa (para importar outro do zero). Conciliações ficam guardadas."""
+    _local(req); cid = only(company_id)
+    with _db() as db:
+        _schema(db)
+        n = _excluir_onde(db, cid)
+    return {'excluido': True, 'contas': n}

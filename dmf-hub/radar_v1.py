@@ -137,6 +137,11 @@ def dashboard(rows,complete=True):
       ('Passivo circulante','2.1','CIRCULANTE'),('Passivo não circulante','2.2','CIRCULANTE'),
       ('Patrimônio líquido','2.3','PATRIM'),('Disponibilidades','1.1.1','DISPON'),('Clientes','1.1.2','CLIENT'),
       ('Estoques','1.1.5','ESTO'),('Receitas líquidas','3','RECEIT'),('Custos e despesas','4','RESULTADO')]
+    # v3.0.100: plano com o não circulante em outro número (ex.: 1.3 ATIVO NÃO CIRCULANTE) — procura pelo nome no 2º nível
+    for i,(label,cls,keyword) in enumerate(definitions):
+        if cls in ('1.2','2.2') and not (by.get(cls) and 'NÃO CIRCULANTE' in by[cls]['descricao'].upper().replace('NAO','NÃO')):
+            alt=next((c for c,r in sorted(by.items()) if c.startswith(cls[0]+'.') and c.count('.')==1 and re.search(r'N[ÃA]O[\s-]+CIRCULANTE',r['descricao'],re.I)),None)
+            if alt: definitions[i]=(label,alt,'CIRCULANTE')
     out=[]
     for label,cls,keyword in definitions:
         r=by.get(cls);v=dec(r['saldo_atual']) if r and keyword in r['descricao'].upper() else None

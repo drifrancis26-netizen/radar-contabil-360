@@ -692,3 +692,7 @@ async def rota_orcamento_salvar(company_id: str, req: Request):
         db.execute('DELETE FROM ctrl_orc_v371 WHERE company_id=? AND mes=?', (cid, mes))
         db.executemany('INSERT OR REPLACE INTO ctrl_orc_v371 VALUES (?,?,?,?,?,?)', novas)
         return {**orcamento(db, cid, mes), 'salvo': True, 'gravadas': len(novas)}
+
+
+def _existe(db, t):
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone())

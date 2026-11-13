@@ -7,7 +7,11 @@ Uso:  python ferramentas/montar_pacote.py 3.0.75 "Leitor do relatório X (Gerent
 Nada de dados de empresas entra: só arquivos versionados no Git.
 """
 import datetime
+import py_compile
+import re
+import shutil
 import subprocess
+import tempfile
 import sys
 import zipfile
 from pathlib import Path
@@ -41,9 +45,53 @@ def arquivos():
             yield n
 
 
+def conferir(nomes: list[str]) -> list[str]:
+    """v3.0.87: confere o pacote antes de montar. Um arquivo quebrado aqui derrubaria a tela (ou o servidor) no escritório
+    depois que o vigia atualizar; é mais barato recusar aqui. Devolve a lista de problemas (vazia = pode montar)."""
+    erros = []
+    # 1. nada alterado fora do Git (o pacote leva o arquivo do disco, mas o PR/rollback seguem o Git)
+    sujo = subprocess.run(['git', 'status', '--porcelain', '--', *nomes], cwd=RAIZ, capture_output=True, text=True).stdout.strip()
+    if sujo:
+        erros.append('arquivos alterados e não gravados no Git:\n  ' + sujo.replace('\n', '\n  '))
+    # 2. todo Python compila
+    with tempfile.TemporaryDirectory() as d:
+        for n in nomes:
+            if n.endswith('.py'):
+                try:
+                    py_compile.compile(str(RAIZ / n), cfile=str(Path(d) / 'x.pyc'), doraise=True)
+                except py_compile.PyCompileError as e:
+                    erros.append(f'{n}: não compila: {e.msg.strip()[:300]}')
+    # 3. todo JavaScript é válido (precisa do Node; sem ele, avisa e segue)
+    node = shutil.which('node')
+    if node:
+        for n in nomes:
+            if n.endswith('.js'):
+                r = subprocess.run([node, '--check', str(RAIZ / n)], capture_output=True, text=True)
+                if r.returncode:
+                    erros.append(f'{n}: JavaScript inválido: {r.stderr.strip()[:300]}')
+    else:
+        print('[aviso] Node não encontrado: JavaScript não conferido', file=sys.stderr)
+    # 4. todo /assets/... citado nas telas existe no pacote
+    no_pacote = set(nomes)
+    # telas antigas fora de uso (index.html não é servido; /fiscal-antigo não tem link): React nunca veio no pacote
+    legado = {'index.html', 'index_fiscal_legacy.html'}
+    for n in nomes:
+        if n.endswith('.html') and n not in legado:
+            for ref in re.findall(r'(?:src|href)="/(assets/[^"?#]+)', (RAIZ / n).read_text(encoding='utf-8', errors='replace')):
+                if ref not in no_pacote:
+                    erros.append(f'{n}: cita /{ref}, que não vai no pacote')
+    return erros
+
+
 def main():
-    versao, nota = sys.argv[1], sys.argv[2]
-    saida = Path(sys.argv[3]) if len(sys.argv) > 3 else RAIZ.parent / 'Saldovera_ATUAL.zip'
+    args = [a for a in sys.argv[1:] if a != '--sem-conferir']
+    versao, nota = args[0], args[1]
+    if '--sem-conferir' not in sys.argv:
+        erros = conferir(list(arquivos()))
+        if erros:
+            print('PACOTE RECUSADO — corrija antes de enviar ao escritório:', *erros, sep='\n- ', file=sys.stderr)
+            sys.exit(1)
+    saida = Path(args[2]) if len(args) > 2 else RAIZ.parent / 'Saldovera_ATUAL.zip'
     modelo = (RAIZ / 'ATUALIZACAO_LEIA_PRIMEIRO_modelo.txt').read_text(encoding='utf-8')
     linhas = modelo.splitlines(keepends=True)
     linhas[0] = f'SALDOVERA v{versao} — ATUALIZAÇÃO\n'

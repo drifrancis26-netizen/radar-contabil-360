@@ -20,6 +20,8 @@
     <div class="ct-periodo" id="periodo" hidden>
       <label>De <select id="pDe" aria-label="Mês inicial"></select></label>
       <label>até <select id="pAte" aria-label="Mês final"></select></label>
+      <label id="pCCw" hidden>Centro de custo <select id="pCC" aria-label="Centro de custo"></select></label>
+      <label id="pCCimp" class="btn ghost small" hidden title="Importe o arquivo de lançamentos com centro de custo (o mesmo TXT de lote enviado à Domínio) para filtrar por centro de custo">Centro de custo: importar lançamentos<input type="file" id="pCCfile" accept=".txt,.csv" hidden></label>
     </div>
     <div class="top-actions">
       <button type="button" class="btn ghost" id="btnAtualizar">Atualizar</button>
@@ -46,6 +48,7 @@
 <div class="ct-tip" id="tip" role="tooltip" hidden></div>
 <p class="ct-hosp muted small" id="hospLink" hidden>Esta empresa também tem o <a href="/hospital">Painel do hospital</a> (fotografia do fechamento do SoulMV). A Controladoria mostra o que está importado agora.</p>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/controladoria_dominio.js"></script>
 <script src="/assets/controladoria.js"></script>
 </body>
 </html>

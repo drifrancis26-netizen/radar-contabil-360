@@ -135,8 +135,13 @@ def _pdf_text(raw,primeiras=None):
     if _TEXTO_PDF is None:_TEXTO_PDF=_OD()
     chave=_hl.sha256(raw).hexdigest()
     with _CACHE_LOCK:
-        if chave in _TEXTO_PDF:
-            _TEXTO_PDF.move_to_end(chave);return list(_TEXTO_PDF[chave])[:primeiras] if primeiras else list(_TEXTO_PDF[chave])
+        hit=list(_TEXTO_PDF[chave]) if chave in _TEXTO_PDF else None
+        if hit is not None:_TEXTO_PDF.move_to_end(chave)
+    if hit is not None:
+        if primeiras:return hit[:primeiras]
+        # v3.0.134: a checagem de PDF-imagem vale também quando o texto vem do cache (antes só na 1ª leitura)
+        if len('\n'.join(hit).strip())<70:raise RevisaoNecessaria('PDF sem texto (imagem digitalizada ou foto): o Saldovera não lê imagem. Baixe o extrato de novo pelo internet banking em PDF (não escaneado) ou use o OFX. Nada foi importado.','ocr')
+        return hit
     try:
         with pdfplumber.open(io.BytesIO(raw)) as pdf:
             pages=[p.extract_text(layout=False) or '' for p in (pdf.pages[:primeiras] if primeiras else pdf.pages)]
@@ -152,11 +157,17 @@ def _pdf_text(raw,primeiras=None):
 def parse_bank_pdf(raw):
     # v3.0.31 (outra conversa): CAIXA (Extrato por período) e SAFRA (Extrato de Movimentação) têm leitor próprio, com texto
     # pelo pypdfium2 (o Safra de 120 páginas levava ~15 s só no pdfplumber e caía no leitor universal).
+    import bancos_coop_v3119 as _COOP                # v3.0.119: SICOOB (SISBR) e SICREDI
+    _lido=_COOP.ler(raw)
+    if _lido is not None:return _lido
     import bancos_v3031 as _B31
     _lido=_B31.ler(raw)
     if _lido is not None:return _lido
     import extratos_v369 as _E369                     # v3.0.69: BB (Consultas), Banco do Nordeste, Santander IBPJ com Documento/Saldo
     _lido=_E369.ler(raw)
+    if _lido is not None:return _lido
+    import banco_xp_v3092 as _XP                      # v3.0.92: Conta Digital XP (nome longo em 2 linhas, sinal no R$)
+    _lido=_XP.ler(raw)
     if _lido is not None:return _lido
     from imports_correcao_v3016 import is_bradesco_unificado, bradesco_unificado
     pages=_pdf_text(raw);txt='\n'.join(pages)
@@ -183,8 +194,15 @@ def parse_bank_pdf(raw):
     if not sant and not bb:
         # v2.0.1: layout desconhecido → leitor universal (colunas pela posição, conferência por saldo e totais);
         # se nem ele reconhecer, vai para revisão/mapeamento em vez de erro genérico
-        from importador_universal import ler_pdf_bytes
-        return ler_pdf_bytes(raw,'bank')
+        from importador_universal import ler_pdf_bytes, RevisaoNecessaria, Bloqueado
+        try:
+            return ler_pdf_bytes(raw,'bank')
+        except (RevisaoNecessaria,Bloqueado):
+            # v3.0.134: última tentativa — leitor genérico que só aceita quando TODOS os saldos impressos conferem
+            import extrato_generico_v371 as _GEN
+            _g=_GEN.ler(pages)
+            if _g is not None:return _g
+            raise
     if not sant and not bb:raise ValueError('Extrato PDF não reconhecido. Atualmente: Santander IBPJ, Santander Empresas, Itaú Empresas (Lançamentos do período), Bradesco Net Empresa e Banco do Brasil conta corrente. Para outros bancos, use o OFX.')
     if sant:
         from bank_adapters import santander_ibpj
@@ -230,6 +248,8 @@ def parse_balancete_pdf(raw):
     from balancete_soulmv_v302 import eh_balancete_soulmv, parse_balancete_soulmv
     if eh_balancete_soulmv(pages):return parse_balancete_soulmv(raw)
     if 'BALANCETE' not in txt.upper():raise ValueError('PDF não contém cabeçalho de Balancete')
+    import balancete_dominio_pdf_v3099 as _BP       # v3.0.99: Balancete da Domínio em PDF, conferido linha a linha e por grupo
+    if _BP.eh_balancete_dominio(pages[0] if pages else ''):return _BP.parse(raw)
     # O layout do Balancete PDF pode variar muito; não inferir colunas pela ordem de texto.
     raise ValueError('Balancete PDF identificado, mas layout ainda não homologado: exporte este Balancete em Excel ou envie PDF para validação do leitor.')
 
@@ -420,13 +440,29 @@ def identify_document(raw,filename):
         if _F.zip_e_contas_pagar(raw):
             return {'kind':'finance','name':'Contas a pagar (zip com vários meses)','confidence':'CABEÇALHO','multi_contas':True}
         return {'kind':'bank','name':'Extrato em partes (zip da mesma conta)','confidence':'CABEÇALHO'}   # v3.0.69
+    if raw.lstrip(b'\xef\xbb\xbf \r\n').startswith(b'|0000|'):     # v3.0.132: SPED EFD ICMS/IPI (vai para Provisões)
+        return {'kind':'sped','name':'SPED EFD ICMS/IPI','confidence':'CABEÇALHO'}
     if raw.lstrip().startswith(b'%PDF-'):ext='.pdf'
     elif b'<OFX' in raw[:4096].upper():ext='.ofx'
     elif raw.startswith(b'PK\x03\x04'):ext='.xlsx'
     if ext in ('.ofx','.qfx'):return {'kind':'bank','name':'Extrato bancário OFX','confidence':'ESTRUTURADO'}
+    if ext=='.xlsx':                                   # v3.0.121: Contas a Pagar/Receber do Omie (títulos em aberto) vai para Notas
+        import omie_titulos_v3119 as _OMIE
+        if _OMIE.eh_omie(raw):
+            return {'kind':'notas','name':'Contas a Pagar/Receber do Omie (títulos em aberto)','confidence':'CABEÇALHO','omie_titulos':True}
     if ext=='.xlsx' and _F.eh_movimentacoes(raw):
         return {'kind':'finance','name':'Movimentações (várias contas de pagamento)','confidence':'CABEÇALHO','multi_contas':True}
     if ext!='.pdf':return {'kind':None,'name':'CSV/XLSX - escolha a fonte','confidence':'INDEFINIDO'}
+    try:                                              # v3.0.122: relação de Lançamentos da Domínio (período a refazer)
+        import lanc_anteriores_v3122 as _LA
+        from bancos_v3031 import texto_paginas as _tp
+        if _LA.eh_lancamentos('\n'.join(_tp(raw,1))):
+            return {'kind':'lanc_anteriores','name':'Lançamentos da Domínio (período anterior)','confidence':'CABEÇALHO'}
+    except Exception:pass
+    import bancos_coop_v3119 as _COOP                 # v3.0.119: SICOOB e SICREDI
+    try:_id=_COOP.identificar(raw)
+    except Exception:_id=None
+    if _id:return _id
     import bancos_v3031 as _B31                       # v3.0.31: CAIXA e SAFRA
     try:_id=_B31.identificar(raw)
     except Exception:_id=None
@@ -491,6 +527,12 @@ def identify_document(raw,filename):
         return {'kind':'support','name':'Extrato mensal Itaú (resumo do mês, mistura conta e aplicação automática): use o PDF "Lançamentos do período" ou o OFX dessa conta','confidence':'INDEFINIDO'}
     if 'CONTA CORRENTE - PJ' in text and 'SALDO DE ABERTURA' in text and '208' in text:
         return {'kind':'support','name':'Extrato BTG Pactual PDF em layout diferente do conhecido: use o OFX ou ensine o layout (Agentes)','confidence':'INDEFINIDO'}
+    try:                                              # v3.0.134: extrato sem leitor próprio, provado pelos saldos impressos
+        import extrato_generico_v371 as _GEN
+        if _GEN.ler(_pdf_text(raw)) is not None:
+            return {'kind':'bank','name':'Extrato bancário PDF (leitor genérico, conferido pelos saldos impressos)','confidence':'SALDO CONFERIDO'}
+    except Exception:
+        pass
     return {'kind':'support','name':'PDF não reconhecido. Se for extrato ou financeiro, o agente Leitor pode aprender este layout (com IA ligada)','confidence':'INDEFINIDO','pode_ensinar':True}
 
 
@@ -535,7 +577,9 @@ def parse_bank_ofx(raw:bytes):
         #   mês). Só bloqueia se a transação for IDÊNTICA (mesma data, valor, histórico e documento) — aí é arquivo
         #   duplicado de verdade. Transações diferentes com o mesmo FITID e o mesmo CHECKNUM recebem referência própria
         #   (FITID#2, #3…); FITID igual com CHECKNUM diferente continua bloqueado (identificação conflitante).
-        ident=(dt[:8],amount,tag(chunk,'MEMO') or tag(chunk,'NAME'),tag(chunk,'CHECKNUM'),tag(chunk,'TRNTYPE'))
+        # v3.0.79: o FITID entra na comparação — duas tarifas iguais no mesmo dia com FITIDs diferentes são transações
+        #   distintas (banco com identificador único), não arquivo duplicado.
+        ident=(dt[:8],amount,tag(chunk,'MEMO') or tag(chunk,'NAME'),tag(chunk,'CHECKNUM'),tag(chunk,'TRNTYPE'),fitid)
         repetida=ident in seen_ident
         if repetida:identicas.append((fitid,dt[:8],tag(chunk,'TRNAMT'),ident[2]))
         elif fitid in seen:fitid_dif=True        # o banco usa o FITID como código do tipo, não como identificador único

@@ -279,10 +279,18 @@ def balancete(registro, mapa=None):
                 return l['cls']
         return None
 
-    disp, est, rlp = filho('1.1', r'DISPON'), filho('1.1', r'ESTOQUE'), filho('1.2', r'REALIZ')
+    # v3.0.100: grupos de 2º nível pelo nome quando o plano não segue 1.1/1.2/2.1/2.2/2.3 (ex.: 1.3 ATIVO NÃO CIRCULANTE)
+    nc = r'N[ÃA]O[\s-]+CIRCULANTE'
+    cls_de = dict(ESTRUTURA)
+    cls_de['ac'] = filho('1', r'^(ATIVO\s+)?CIRCULANTE') or '1.1'
+    cls_de['anc'] = filho('1', nc) or '1.2'
+    cls_de['pc'] = filho('2', r'^(PASSIVO\s+)?CIRCULANTE') or '2.1'
+    cls_de['pnc'] = filho('2', nc) or '2.2'
+    cls_de['pl'] = filho('2', r'PATRIM[ÔO]NIO') or '2.3'
+    disp, est, rlp = filho(cls_de['ac'], r'DISPON'), filho(cls_de['ac'], r'ESTOQUE'), filho(cls_de['anc'], r'REALIZ')
     estrutura = {}
     for campo, rot in (('prev', 'saldo_anterior_relatorio'), ('curr', 'saldo_atual')):
-        e = {k: val(c, rot) for k, c in ESTRUTURA}
+        e = {k: val(cls_de[k], rot) for k, _ in ESTRUTURA}
         e['disponivel'] = val(disp, rot) if disp else None
         e['estoques'] = val(est, rot) if est else None
         e['rlp'] = val(rlp, rot) if rlp else None
