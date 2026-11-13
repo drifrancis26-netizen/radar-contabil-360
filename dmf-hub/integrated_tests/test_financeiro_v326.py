@@ -66,7 +66,7 @@ def test_contas_pagar_que_nao_fecha_bloqueia(kw):
 
 
 def test_contas_pagar_em_aberto_recusado():
-    with pytest.raises(ValueError, match='Situação: pago'):
+    with pytest.raises(ValueError, match='situação "pago"'):
         F.ler_contas_pagar(contas_pagar(situacao='Situação: em aberto.'))
 
 
