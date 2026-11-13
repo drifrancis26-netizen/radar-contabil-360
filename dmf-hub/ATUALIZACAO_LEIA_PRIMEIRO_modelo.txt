@@ -1,5 +1,5 @@
-SALDOVERA v3.0.126 — ATUALIZAÇÃO
-12/11/2026 · inclui tudo da v3.0.20 até a v3.0.126 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.130 — ATUALIZAÇÃO
+12/11/2026 · inclui tudo da v3.0.20 até a v3.0.130 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,11 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.130) Prévia do balancete, arquivo único de todas as contas, OFX+PDF e memória pela pessoa
+0. (v3.0.130) Arquivo da Domínio com TODAS as contas bancárias do período num arquivo só (um ou vários meses)
+0. (v3.0.129) Memória de aprovações também pela pessoa (CPF/CNPJ ou nome do extrato), não só pelo histórico
+0. (v3.0.128) OFX sem o nome de quem pagou/recebeu é completado pelo PDF do mesmo extrato (ex.: Sicoob)
+0. (v3.0.127) Prévia do balancete antes de gerar o arquivo: como ficam as contas, banco x extrato, contas invertidas
 0. (v3.0.126) Login continua após atualizar; conciliação ~45% mais rápida
 0. (v3.0.126) O login continua valendo depois de uma atualização: não precisa mais entrar de novo a cada versão
 0. (v3.0.125) Conciliação ~45% mais rápida para abrir, aprovar e ver as contas do mês (mesmo resultado)
