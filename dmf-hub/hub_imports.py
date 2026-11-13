@@ -135,8 +135,13 @@ def _pdf_text(raw,primeiras=None):
     if _TEXTO_PDF is None:_TEXTO_PDF=_OD()
     chave=_hl.sha256(raw).hexdigest()
     with _CACHE_LOCK:
-        if chave in _TEXTO_PDF:
-            _TEXTO_PDF.move_to_end(chave);return list(_TEXTO_PDF[chave])[:primeiras] if primeiras else list(_TEXTO_PDF[chave])
+        hit=list(_TEXTO_PDF[chave]) if chave in _TEXTO_PDF else None
+        if hit is not None:_TEXTO_PDF.move_to_end(chave)
+    if hit is not None:
+        if primeiras:return hit[:primeiras]
+        # v3.0.134: a checagem de PDF-imagem vale também quando o texto vem do cache (antes só na 1ª leitura)
+        if len('\n'.join(hit).strip())<70:raise RevisaoNecessaria('PDF sem texto (imagem digitalizada ou foto): o Saldovera não lê imagem. Baixe o extrato de novo pelo internet banking em PDF (não escaneado) ou use o OFX. Nada foi importado.','ocr')
+        return hit
     try:
         with pdfplumber.open(io.BytesIO(raw)) as pdf:
             pages=[p.extract_text(layout=False) or '' for p in (pdf.pages[:primeiras] if primeiras else pdf.pages)]
