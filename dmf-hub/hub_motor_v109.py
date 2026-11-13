@@ -783,6 +783,12 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     if not bank or not bank[0]:
         raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
     braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
+    # v3.0.128: OFX sem o remetente + PDF do mesmo extrato: o nome/CNPJ vem do movimento gêmeo (só em memória)
+    try:
+        from extrato_gemeo_v3128 import completar as _gemeo
+        _n_gemeo = _gemeo(db, cid, bid, bmeta, braw)
+    except Exception:
+        _n_gemeo = 0
     _fr = db.execute('SELECT rows_json,metadata_json FROM v08_sources WHERE company_id=? AND id=?', (cid, fid)).fetchone()
     fraw = json.loads(_fr[0])
     _fonte_fin = str((json.loads(_fr[1] or '{}') or {}).get('source') or '')
@@ -984,7 +990,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                 'so_no_banco': ajinfo.get('so_banco', 0), 'fora_do_banco': len(ajinfo.get('fora', ()))}, 'finance_source_id': fid, 'bank_code': bank[0], 'bank_name': f'{bank[1]} · {bank[2]}',
             'company': {'name': name, 'cnpj': cnpj}, 'items': sugs, 'summary': resumo(sugs),
             'approved': sum(1 for s in sugs if s['decision']['status'] == 'APROVADO'),
-            'diario_titulos': _diario_n, 'anteriores': _anteriores, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'das_provisoes': len(_pf), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
+            'diario_titulos': _diario_n, 'anteriores': _anteriores, 'pessoa_pelo_outro_arquivo': _n_gemeo, 'fiscal_notes': {'clientes': len(clientes), 'fornecedores': len(fornecedores), 'das_provisoes': len(_pf), 'do_sped': {'arquivos': _sped_arqs, 'clientes': len(_sc), 'fornecedores': len(_sf)}},
             'params_ok': bool(params.get('saved')), 'params': params}, plan
 
 
