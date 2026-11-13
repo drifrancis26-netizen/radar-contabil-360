@@ -752,3 +752,5 @@ from previa_balancete_v3127 import router as _previa_router   # v3.0.127: prévi
 app.include_router(_previa_router)
 from export_consolidado_v3130 import router as _consol_router   # v3.0.130: um arquivo com todas as contas do período
 app.include_router(_consol_router)
+from partes_relacionadas_v3131 import router as _pr_router   # v3.0.131: empresas do grupo / partes relacionadas
+app.include_router(_pr_router)

@@ -797,3 +797,13 @@ table.lanc td.desc{min-width:200px}
 .previa-tab tr.deveria_zerar td,.previa-tab tr.invertida_nova td{background:var(--warn-soft)}
 .previa-filtro{margin-right:auto}
 @media (max-width:640px){.previa-tab td:nth-child(2){min-width:140px}}
+
+/* v3.0.131: empresas do grupo / partes relacionadas */
+.grupo-sug-t{margin:14px 0 6px;font-size:var(--fs-sm);font-weight:600;color:var(--ink)}
+.grupo-sug{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+.grupo-card{border:1px solid var(--line);border-radius:var(--r-md);padding:10px 12px;background:var(--surface)}
+.grupo-card-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.grupo-card ul{margin:6px 0 8px;padding-left:16px}
+.grupo-card .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:640px){.grupo-card .grid2{grid-template-columns:1fr}}
+.grupo-card .row-actions{margin-top:8px}

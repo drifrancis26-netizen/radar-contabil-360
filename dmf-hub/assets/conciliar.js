@@ -389,12 +389,52 @@ ${DARF_ATIVO ? `
       step('socios', 7, 'Sócios (opcional)', false, `
         <p class="small muted">PIX ou TED entre a empresa e um sócio aparece como “Sócio” nos lançamentos, reconhecido pelo nome ou pelo documento no extrato. Pode ser aporte, empréstimo, retirada ou distribuição de lucros: defina a conta de cada sentido e confirme com o comprovante antes de aprovar. Nada é aprovado sozinho.</p>
         <div id="sociosHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
+      step('grupo', 8, 'Empresas do grupo e partes relacionadas (opcional)', false, `
+        <p class="small muted">Dinheiro que entra ou sai para outra empresa do grupo não é cliente nem fornecedor: costuma ser empréstimo (mútuo) entre as empresas. O Saldovera procura no plano de contas, nos extratos e nas outras empresas cadastradas e sugere; você confere as contas e cadastra. Nada é aprovado sozinho.</p>
+        <div id="grupoHost" class="folha-host"><p class="small muted">Carregando…</p></div>`, st.plano ? '' : 'Importe o plano de contas primeiro.'),
     ].join('');
     if (st.bancos) { loadFolha(); if (DARF_ATIVO) loadDarf(); loadSocios(); }
+    if (st.plano) loadGrupo();
     const host = document.querySelector('[data-fiscal-host]');
     if (host) { host.appendChild(fiscalEl); renderFiscal(); }
     syncAnalytic();
     wireSetup();
+  }
+  /* v3.0.131: empresas do grupo / partes relacionadas — sugestões com o porquê; o contador cadastra */
+  async function loadGrupo() {
+    const host = $('grupoHost'); if (!host || !S.cid) return;
+    let j; try { j = await api(M() + '/partes-relacionadas'); } catch (e) { host.innerHTML = `<p class="err small">${esc(e.message)}</p>`; return; }
+    const cad = j.cadastradas || [], sug = j.sugestoes || [];
+    for (const x of [...cad, ...sug]) { if (x.account_in) S.accNames[x.account_in] = x.account_in_name; if (x.account_out) S.accNames[x.account_out] = x.account_out_name; }
+    const cnpjF = d => d && d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (d || '—');
+    const contaTxt = (c, n) => c ? `${esc(c)}${n ? ' · ' + esc(n) : ''}` : '<span class="muted">—</span>';
+    host.innerHTML = `${cad.length ? `<table class="mini"><thead><tr><th>Empresa do grupo</th><th>CNPJ</th><th>Conta para o que entra</th><th>Conta para o que sai</th><th></th></tr></thead><tbody>${cad.map(x => `<tr>
+        <td><b>${esc(x.name)}</b></td><td class="num">${esc(cnpjF(x.cnpj))}</td><td>${contaTxt(x.account_in, x.account_in_name)}</td><td>${contaTxt(x.account_out, x.account_out_name)}</td>
+        <td class="act"><button type="button" class="btn link" data-grupo-del="${esc(x.id)}">Excluir</button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted">Nenhuma empresa do grupo cadastrada.</p>'}
+      ${sug.length ? `<h4 class="grupo-sug-t">Sugestões para conferir</h4><div class="grupo-sug">${sug.map((x, i) => `<form class="grupo-card" data-gs="${i}">
+          <div class="grupo-card-h"><b>${esc(x.nome)}</b>${x.cnpj ? `<span class="small muted">CNPJ ${esc(cnpjF(x.cnpj))}</span>` : ''}</div>
+          <ul class="small muted">${x.motivos.map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+          <div class="grid2">${acct('gsi_' + i, x.account_in || '', 'Conta quando entra no banco', { placeholder: 'Ex.: empréstimo a pagar' })}${acct('gso_' + i, x.account_out || '', 'Conta quando sai do banco', { placeholder: 'Ex.: empréstimo a receber' })}</div>
+          <label class="field"><span class="lbl">Nome como aparece no extrato</span><input id="gsn_${i}" value="${esc(x.nome)}" maxlength="120" autocomplete="off"></label>
+          <div class="row-actions"><button class="btn ghost small">Cadastrar como empresa do grupo</button></div></form>`).join('')}</div>`
+        : '<p class="small muted">Nenhuma sugestão nova: o plano de contas não tem conta de empréstimo com outra empresa e os extratos recentes não mostram empresa da mesma marca.</p>'}
+      <details class="folha-contas"><summary>Cadastrar empresa do grupo à mão</summary>
+        <form class="grupo-card" data-gs="novo"><div class="grid2"><label class="field"><span class="lbl">Nome como aparece no extrato</span><input id="gsn_novo" maxlength="120" autocomplete="off" required></label>
+          <label class="field"><span class="lbl">CNPJ <span class="opt">opcional</span></span><input id="gsc_novo" inputmode="numeric" maxlength="18" autocomplete="off"></label></div>
+          <div class="grid2">${acct('gsi_novo', '', 'Conta quando entra no banco', { placeholder: 'Ex.: empréstimo a pagar' })}${acct('gso_novo', '', 'Conta quando sai do banco', { placeholder: 'Ex.: empréstimo a receber' })}</div>
+          <div class="row-actions"><button class="btn ghost small">Cadastrar</button></div></form></details>`;
+    host.querySelectorAll('form[data-gs]').forEach(f => f.onsubmit = async ev => {
+      ev.preventDefault();
+      const i = f.dataset.gs, x = i === 'novo' ? {} : sug[+i];
+      const body = { role: 'grupo', name: ($('gsn_' + i).value || '').trim(), cnpj: i === 'novo' ? ($('gsc_novo').value || '') : (x.cnpj || ''),
+        account_in: ($('gsi_' + i).value || '').trim(), account_out: ($('gso_' + i).value || '').trim() };
+      try { await api(M() + '/parties', { method: 'POST', json: body }); toast(`${body.name} cadastrada como empresa do grupo.`); await reloadAll(); }
+      catch (e) { toast(e.message, true); }
+    });
+    host.querySelectorAll('[data-grupo-del]').forEach(b => b.onclick = async () => {
+      try { await api(M() + '/parties/' + enc(b.dataset.grupoDel), { method: 'DELETE' }); toast('Empresa do grupo excluída.'); await reloadAll(); }
+      catch (e) { toast(e.message, true); }
+    });
   }
   /* v1.9.9: relatório de líquidos da folha (opcional) */
   async function loadFolha() {
