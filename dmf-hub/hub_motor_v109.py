@@ -426,6 +426,24 @@ def delete_bank(company_id: str, bank_id: str, req: Request):
 # ------------------------------------------------------------------ notas Domínio
 
 _FISCAL_CACHE = {}
+_PARTES_CACHE = {}       # v3.0.125: índice de participantes (Partes) por assinatura das notas — montar era ~70% do cálculo
+
+
+def _indices_partes(sig_fiscal, clientes, fornecedores, n_cli, n_for):
+    """Partes(clientes), Partes(fornecedores) reaproveitados enquanto as notas não mudam.
+    A assinatura junta os relatórios da Domínio (id + data de importação, por estabelecimento) e o conteúdo das notas que
+    vêm do SPED/provisões (filtradas pelo período, por isso entram inteiras na assinatura). Partes é só leitura."""
+    from classifier_v109 import Partes
+    extra = json.dumps([clientes[n_cli:], fornecedores[n_for:]], sort_keys=True, default=str, ensure_ascii=False)
+    key = (sig_fiscal, n_cli, n_for, len(clientes), len(fornecedores), hashlib.sha256(extra.encode()).hexdigest())
+    hit = _PARTES_CACHE.get(key)
+    if hit is not None:
+        return hit
+    par = (Partes(clientes), Partes(fornecedores))
+    if len(_PARTES_CACHE) >= 6:
+        _PARTES_CACHE.pop(next(iter(_PARTES_CACHE)))
+    _PARTES_CACHE[key] = par
+    return par
 
 
 def _parse_fiscal_cache(raw):
@@ -804,13 +822,17 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     _raiz = re.sub(r'\D', '', cnpj or '')[:8]
     _ests = [cid] + ([o for (o, oc) in db.execute('SELECT company_id,cnpj FROM companies WHERE company_id<>?', (cid,))
                       if re.sub(r'\D', '', oc or '')[:8] == _raiz] if len(_raiz) == 8 else [])
+    _sig_fiscal = []
     for _e in _ests:
-        for tipo, blob, fmeta in db.execute('SELECT tipo,notes_json,metadata_json FROM motor_fiscal_v109 WHERE company_id=?', (_e,)):
+        for _fid, _fimp, tipo, blob, fmeta in db.execute('SELECT id,imported_at,tipo,notes_json,metadata_json FROM motor_fiscal_v109 WHERE company_id=?', (_e,)):
+            _sig_fiscal.append((_e, _fid, _fimp))
             _est = (json.loads(fmeta or '{}').get('cnpj') or '')
             _ns = json.loads(blob)
-            for _n in _ns:
-                _n.setdefault('origem', 'Domínio' + (f' {_est}' if _est and re.sub(r'\D', '', _est) != re.sub(r'\D', '', cnpj or '') else ''))
+            _orig = 'Domínio' + (f' {_est}' if _est and re.sub(r'\D', '', _est) != re.sub(r'\D', '', cnpj or '') else '')
+            for _n in _ns:                          # v3.0.125: origem calculada uma vez por relatório, não por nota
+                _n.setdefault('origem', _orig)
             (clientes if tipo == 'saidas' else fornecedores).extend(_ns)
+    _n_cli_dom, _n_for_dom = len(clientes), len(fornecedores)
     # v3.0.36: SPED importado nas Provisões também identifica clientes e fornecedores (dispensa o relatório de notas)
     try:
         from sped_provisao_v327 import partes_do_sped
@@ -853,7 +875,8 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
                     except Exception:
                         continue
     vinculos = {i: [i] for i in range(min(len(braw), len(fraw)))} if virtual else _links(r, fraw, _com_lote)
-    sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, Partes(clientes), Partes(fornecedores),
+    _px_cli, _px_for = _indices_partes(tuple(_sig_fiscal), clientes, fornecedores, _n_cli_dom, _n_for_dom)
+    sugs = classificar(braw, bank[0], vinculos, fraw, params, parties, _px_cli, _px_for,
                        rules, outros, {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=filiais)
     # v3.0.66: saída do banco que junta várias linhas do financeiro (SISPAG DIVERSOS): cada linha é classificada
     #   sozinha (fornecedor pelas notas/provisões, regra, memória) e o movimento vira um lançamento por linha
@@ -861,8 +884,8 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         _lotes = sorted({j for s in sugs if len(s.get('finance_rows') or []) > 1 for j in s['finance_rows'] if 0 <= j < len(fraw)})
         if _lotes and not virtual and _com_lote:
             _fl = [fraw[j] for j in _lotes]
-            _sub = classificar(_fl, bank[0], {k: [k] for k in range(len(_fl))}, _fl, params, parties, Partes(clientes),
-                               Partes(fornecedores), rules, [], {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=[])
+            _sub = classificar(_fl, bank[0], {k: [k] for k in range(len(_fl))}, _fl, params, parties, _px_cli,
+                               _px_for, rules, [], {'name': name, 'cnpj': cnpj}, memoria(db, cid, bid), filiais=[])
             import fornecedores_pagos_v364 as FP
             _cruz = None
             if _provs and any(f.get('operacao') for f in fraw):
