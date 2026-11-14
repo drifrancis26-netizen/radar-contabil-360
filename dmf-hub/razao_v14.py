@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import re
+import threading
 import uuid
 from collections import defaultdict
 from datetime import date, datetime, timezone
@@ -35,7 +36,7 @@ router = APIRouter(prefix='/api/v14')
 Z = Decimal(0)
 JANELA_SUGESTAO = 120          # dias entre lançamentos de mesmo valor para virar sugestão
 JANELA_COMBINACAO = 180
-MAX_BYTES = 25 * 1024 * 1024
+MAX_BYTES = 80 * 1024 * 1024     # v3.0.137: era 25 MB; Razão da rede inteira em PDF passa disso
 SAFE_CONTA = re.compile(r'^\d{1,10}$')
 
 
@@ -276,9 +277,7 @@ def _auto(db, cid, conta, itens):
     return len(pares) + len(notas)
 
 
-@router.post('/company/{company_id}/razao')
-async def importar(company_id: str, req: Request):
-    _local(req); cid = only(company_id)
+async def _receber(req):
     form = await req.form(max_files=1, max_fields=2)
     try:
         up = form.get('file')
@@ -286,24 +285,31 @@ async def importar(company_id: str, req: Request):
         if not up or ext not in ('pdf', 'xls', 'xlsx'):
             raise HTTPException(422, 'Envie o Razão exportado da Domínio em PDF ou Excel (.xls/.xlsx)')
         raw = await up.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES: raise HTTPException(413, 'Arquivo acima de 25 MB')
+        if len(raw) > MAX_BYTES: raise HTTPException(413, f'Arquivo acima de {MAX_BYTES // (1024 * 1024)} MB')
         filename = str(up.filename)[:200]
     finally:
         await form.close()
-    from starlette.concurrency import run_in_threadpool
     # v3.0.20: Razão em Excel (.xls/.xlsx) da Domínio, com a mesma prova de saldo do PDF; o tipo vem do conteúdo
     planilha = raw[:8] == b'\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1' or raw[:2] == b'PK'
     if ext == 'pdf' and not raw.startswith(b'%PDF-') or ext != 'pdf' and not planilha:
         raise HTTPException(422, 'O conteúdo do arquivo não corresponde à extensão (.pdf, .xls ou .xlsx).')
+    return raw, ext, filename, planilha
+
+
+def _processar(cid, raw, ext, filename, planilha, progresso=None):
+    """Leitura, conferência e gravação (bloqueante: roda fora do laço de eventos)."""
+    avisar = progresso or (lambda **k: None)
     try:
         if planilha:
             import razao_planilha
-            lido = await run_in_threadpool(razao_planilha.ler, raw, filename)
+            avisar(etapa='lendo')
+            lido = razao_planilha.ler(raw, filename)
         else:
             import razao_dominio
-            lido = await run_in_threadpool(razao_dominio.ler, raw)   # leitura longa não trava as outras telas
+            lido = razao_dominio.ler(raw, lambda lidas, total: avisar(etapa='lendo', paginas_lidas=lidas, paginas=total))
     except Exception:
         raise HTTPException(422, 'Não foi possível ler o arquivo como Razão da Domínio. Confira se é o relatório Razão (não o Balancete nem o Comparativo), salvo em PDF ou Excel pela própria Domínio.')
+    avisar(etapa='gravando', contas=len(lido['contas']))
     with _db() as db:
         cnpj, _ = company_record(db, cid)
         if lido['metadata']['cnpj'] and lido['metadata']['cnpj'] != cnpj:
@@ -315,7 +321,7 @@ async def importar(company_id: str, req: Request):
         pasta = hub_api.STORE / 'razao_files' / cid; pasta.mkdir(parents=True, exist_ok=True)
         (pasta / f'{sha}.{ext}').write_bytes(raw)                 # original guardado como veio
         contas = []
-        for c in lido['contas']:
+        for n, c in enumerate(lido['contas'], 1):
             itens = chaves(c['lancamentos'])
             db.execute('INSERT OR REPLACE INTO razao_v14_contas VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
                 cid, c['codigo'], c['classificacao'], c['nome'], lido['metadata']['inicio'], lido['metadata']['fim'], sha, filename,
@@ -323,7 +329,62 @@ async def importar(company_id: str, req: Request):
             _trilha(db, cid, c['codigo'], 'importacao', {'arquivo': filename, 'sha256': sha, 'lancamentos': len(itens), 'periodo': [lido['metadata']['inicio'], lido['metadata']['fim']]})
             auto = _auto(db, cid, c['codigo'], itens)
             contas.append({'conta': c['codigo'], 'classificacao': c['classificacao'], 'nome': c['nome'], 'lancamentos': len(itens), 'automaticas': auto})
+            if n % 25 == 0: avisar(etapa='gravando', contas=len(lido['contas']), contas_gravadas=n)
     return {'contas': contas, 'periodo': [lido['metadata']['inicio'], lido['metadata']['fim']]}
+
+
+@router.post('/company/{company_id}/razao')
+async def importar(company_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    raw, ext, filename, planilha = await _receber(req)
+    from starlette.concurrency import run_in_threadpool
+    return await run_in_threadpool(_processar, cid, raw, ext, filename, planilha)   # leitura longa não trava as outras telas
+
+
+# v3.0.137: importação em segundo plano. Razão de centenas de páginas passa do tempo limite de uma requisição
+# (o acesso pelo link do Cloudflare corta em 100 s). A tela envia o arquivo, recebe um número de importação e
+# acompanha o andamento (página X de Y). O resultado e os erros são os mesmos da importação direta.
+_IMPORTACOES: dict = {}
+_IMP_LOCK = threading.Lock()
+
+
+def _imp_atualiza(jid, **k):
+    with _IMP_LOCK:
+        if jid in _IMPORTACOES: _IMPORTACOES[jid].update(k)
+
+
+def _imp_rodar(jid, cid, raw, ext, filename, planilha):
+    try:
+        r = _processar(cid, raw, ext, filename, planilha, lambda **k: _imp_atualiza(jid, **k))
+        _imp_atualiza(jid, etapa='concluida', resultado=r)
+    except HTTPException as e:
+        _imp_atualiza(jid, etapa='erro', status=e.status_code, detail=e.detail)
+    except Exception:
+        _imp_atualiza(jid, etapa='erro', status=500, detail='Falha inesperada ao importar o Razão; nada foi gravado.')
+    finally:
+        _imp_atualiza(jid, fim=agora())
+
+
+@router.post('/company/{company_id}/razao/importacoes')
+async def importar_em_segundo_plano(company_id: str, req: Request):
+    _local(req); cid = only(company_id)
+    raw, ext, filename, planilha = await _receber(req)
+    jid = uuid.uuid4().hex
+    with _IMP_LOCK:
+        antigas = [k for k, v in _IMPORTACOES.items() if v.get('fim')]
+        for k in antigas[:-50]: _IMPORTACOES.pop(k, None)      # guarda só as últimas concluídas
+        _IMPORTACOES[jid] = {'id': jid, 'company_id': cid, 'arquivo': filename, 'etapa': 'na_fila', 'inicio': agora()}
+    threading.Thread(target=_imp_rodar, args=(jid, cid, raw, ext, filename, planilha), daemon=True, name='razao-importacao').start()
+    return {'id': jid, 'etapa': 'na_fila'}
+
+
+@router.get('/company/{company_id}/razao/importacoes/{jid}')
+def importacao_andamento(company_id: str, jid: str, req: Request):
+    _local(req, False); cid = only(company_id)
+    with _IMP_LOCK:
+        j = dict(_IMPORTACOES.get(jid) or {})
+    if not j or j.get('company_id') != cid: raise HTTPException(404, 'Importação não encontrada (o Saldovera pode ter sido reiniciado). Importe o arquivo de novo.')
+    return j
 
 
 @router.get('/company/{company_id}/razao')

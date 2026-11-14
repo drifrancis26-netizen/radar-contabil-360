@@ -129,17 +129,17 @@ def documents(company_id:str,req:Request):
         company_record(db,cid);tables(db);source_tables(db);make_tables(db)
         out=[]
         for vid,sha,name,at in db.execute('SELECT id,hash,filename,created_at FROM plan_versions WHERE company_id=?',(cid,)):
-            out.append(dict(id=vid,kind='plano',sha256=sha,filename=name,created_at=at,url=f'/api/v3/company/{cid}/plan/download/{vid}'))
+            out.append(dict(origem='plano',id=vid,kind='plano',sha256=sha,filename=name,created_at=at,url=f'/api/v3/company/{cid}/plan/download/{vid}'))
         for id,kind,sha,name,at in db.execute('SELECT id,kind,sha256,filename,imported_at FROM uploads WHERE company_id=?',(cid,)):
-            out.append(dict(id=id,kind=kind,sha256=sha,filename=name,created_at=at,url=f'/api/v2/download/{id}?company_id={cid}'))
+            out.append(dict(origem='upload',id=id,kind=kind,sha256=sha,filename=name,created_at=at,url=f'/api/v2/download/{id}?company_id={cid}'))
         for id,kind,sha,name,at in db.execute('SELECT id,kind,sha256,filename,imported_at FROM v08_sources WHERE company_id=?',(cid,)):
-            out.append(dict(id=id,kind=kind,sha256=sha,filename=name,created_at=at,url=f'/api/v5/company/{cid}/source/{id}'))
+            out.append(dict(origem='source',id=id,kind=kind,sha256=sha,filename=name,created_at=at,url=f'/api/v5/company/{cid}/source/{id}'))
         for id,kind,sha,name,at in db.execute('SELECT id,kind,sha256,filename,created_at FROM analysis_v1 WHERE company_id=?',(cid,)):
-            out.append(dict(id=id,kind=kind,sha256=sha,filename=name,created_at=at,url=(f'/api/v4/company/{cid}/fiscal/evidence/{sha}' if kind=='fiscal' else f'/api/v5/company/{cid}/analysis/{id}')))
+            out.append(dict(origem='analysis',id=id,kind=kind,sha256=sha,filename=name,created_at=at,url=(f'/api/v4/company/{cid}/fiscal/evidence/{sha}' if kind=='fiscal' else f'/api/v5/company/{cid}/analysis/{id}')))
         from hub_v08 import _movement_table
         _movement_table(db)
         for sha,name,at in db.execute('SELECT sha256,filename,created_at FROM v082_movement_results WHERE company_id=?',(cid,)):
-            out.append(dict(id=sha,kind='movimento',sha256=sha,filename=name,created_at=at,url=f'/api/v5/company/{cid}/movement-file/{sha}'))
+            out.append(dict(origem='movimento',id=sha,kind='movimento',sha256=sha,filename=name,created_at=at,url=f'/api/v5/company/{cid}/movement-file/{sha}'))
     return {'documents':sorted(out,key=lambda x:x['created_at'],reverse=True)}
 
 @router.get('/company/{company_id}/{kind}/{record_id}')

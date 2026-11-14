@@ -224,12 +224,69 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (r && r.ok) { toast('Forma de apuração salva: ' + FORMAS[v]); load(cid); }
       else { e.target.disabled = false; e.target.value = ''; toast('Não foi possível salvar a forma de apuração.'); }
     };
-    const KIND = { bank: 'Extrato', finance: 'Financeiro', plano: 'Plano de contas', plan: 'Plano de contas', balancete: 'Balancete', movimento: 'Comparativo' };
-    const list = ((docs && docs.documents) || []).slice().sort((a, b) => String(b.created_at || b.imported_at || '').localeCompare(String(a.created_at || a.imported_at || ''))).slice(0, 12);
-    $('docs').innerHTML = list.length ? `<table class="docs"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Importado</th><th></th></tr></thead><tbody>${list.map(d => `<tr><td title="${esc(d.filename)}">${esc(String(d.filename || '').replace(/^[0-9a-f]{8}-/, ''))}</td><td class="k">${esc(KIND[d.kind] || d.kind)}</td><td class="d">${esc(br(String(d.created_at || d.imported_at || '').slice(0, 10)))}</td><td>${d.url ? `<a href="${esc(d.url)}">Baixar</a>` : ''}</td></tr>`).join('')}</tbody></table>`
-      : '<div class="empty-docs">Nenhum documento importado para esta empresa.</div>';
+    S_DOCS.cid = cid; S_DOCS.todos = ((docs && docs.documents) || []).slice().sort((a, b) => String(b.created_at || b.imported_at || '').localeCompare(String(a.created_at || a.imported_at || '')));
+    S_DOCS.sel.clear(); desenharDocs();
     await pFech;
     if (window.SVReveal) SVReveal.done();     // cabeçalho, fechamento e ferramentas aparecem juntos
   }
+
+  /* v3.0.137: Documentos guardados — todos (não só os 12 últimos), excluir um ou vários com o impacto antes */
+  const KIND = { bank: 'Extrato', finance: 'Financeiro', plano: 'Plano de contas', plan: 'Plano de contas', balancete: 'Balancete', movimento: 'Comparativo', fiscal: 'Fiscal', payroll: 'Folha', support: 'Apoio' };
+  const S_DOCS = { cid: '', todos: [], sel: new Set(), tudo: false };
+  const chave = d => (d.origem || '') + '|' + d.id;
+  const nomeDoc = d => String(d.filename || '').replace(/^[0-9a-f]{8}-/, '');
+  function desenharDocs() {
+    const todos = S_DOCS.todos, list = S_DOCS.tudo ? todos : todos.slice(0, 12), podeExcluir = d => !!d.origem;
+    $('docsBar').hidden = !todos.some(podeExcluir);
+    const n = S_DOCS.sel.size; $('docsDel').disabled = !n; $('docsDel').textContent = n ? `Excluir ${plur(n, 'selecionado', 'selecionados')}` : 'Excluir selecionados';
+    $('docsSel').textContent = '';
+    if (!todos.length) { $('docs').innerHTML = '<div class="empty-docs">Nenhum documento importado para esta empresa.</div>'; return; }
+    const marcaveis = list.filter(podeExcluir), todosMarcados = marcaveis.length && marcaveis.every(d => S_DOCS.sel.has(chave(d)));
+    $('docs').innerHTML = `<table class="docs"><thead><tr><th class="ck"><input type="checkbox" id="docsAll" aria-label="Marcar todos os documentos listados"${todosMarcados ? ' checked' : ''}></th><th>Arquivo</th><th>Tipo</th><th>Importado</th><th></th></tr></thead><tbody>${list.map(d => {
+      const k = chave(d), on = S_DOCS.sel.has(k);
+      return `<tr${on ? ' class="sel"' : ''}><td class="ck">${podeExcluir(d) ? `<input type="checkbox" data-k="${esc(k)}" aria-label="Marcar ${esc(nomeDoc(d))}"${on ? ' checked' : ''}>` : ''}</td><td title="${esc(d.filename)}">${esc(nomeDoc(d))}</td><td class="k">${esc(KIND[d.kind] || d.kind)}</td><td class="d">${esc(br(String(d.created_at || d.imported_at || '').slice(0, 10)))}</td><td class="ac">${d.url ? `<a href="${esc(d.url)}">Baixar</a>` : ''}${podeExcluir(d) ? `<button type="button" class="del" data-k="${esc(k)}">Excluir</button>` : ''}</td></tr>`;
+    }).join('')}</tbody></table>` + (todos.length > 12 ? `<button type="button" class="btn link docs-mais" id="docsMais">${S_DOCS.tudo ? 'Mostrar só os 12 mais recentes' : `Mostrar todos (${todos.length})`}</button>` : '');
+  }
+  const porChave = k => S_DOCS.todos.find(d => chave(d) === k);
+  async function post(path, body) {
+    const r = await fetch(path, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json', 'x-dmf-csrf': CSRF }, body: JSON.stringify(body) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir.');
+    return b;
+  }
+  async function pedirExclusao(docs) {
+    const itens = docs.map(d => ({ origem: d.origem, id: d.id })), base = '/api/v5/company/' + enc(S_DOCS.cid) + '/documents/';
+    $('ddErr').hidden = true; $('ddOk').disabled = true; $('ddList').innerHTML = '<li class="muted">Verificando o que sai junto…</li>';
+    $('ddT').textContent = docs.length > 1 ? `Excluir ${docs.length} documentos` : 'Excluir documento';
+    if (!$('dlgDocs').open) $('dlgDocs').showModal();
+    let imp; try { imp = (await post(base + 'impacto', { itens })).itens; } catch (e) { $('ddErr').textContent = e.message; $('ddErr').hidden = false; $('ddList').innerHTML = ''; return; }
+    const ok = imp.filter(x => !x.bloqueado);
+    $('ddList').innerHTML = imp.map(x => { const d = porChave((x.origem || '') + '|' + x.id) || {};
+      return `<li class="${x.bloqueado ? 'bloq' : ''}">${esc(nomeDoc(d) || x.arquivo)} <span class="muted">· ${esc(KIND[d.kind] || d.kind || '')}</span>${x.bloqueado ? `<small>Fica: ${esc(x.bloqueado)}</small>` : x.sai_junto.length ? `<small class="junto">Sai junto: ${esc(x.sai_junto.join('; '))}</small>` : ''}</li>`; }).join('');
+    $('ddOk').textContent = ok.length ? `Excluir ${plur(ok.length, 'documento', 'documentos')}` : 'Excluir';
+    $('ddOk').disabled = !ok.length;
+    $('ddOk').onclick = async ev => {
+      ev.preventDefault(); $('ddOk').disabled = true;
+      try {
+        const r = await post(base + 'excluir', { itens: ok.map(x => ({ origem: x.origem, id: x.id })), confirmado: true });
+        $('dlgDocs').close();
+        r.excluidos.forEach(x => S_DOCS.sel.delete((x.origem || '') + '|' + x.id));
+        toast(`${plur(r.excluidos.length, 'documento excluído', 'documentos excluídos')}` + (r.mantidos.length ? `; ${r.mantidos.length} não pôde sair: ${r.mantidos[0].motivo}` : '.'));
+        load(S_DOCS.cid);
+      } catch (e) { $('ddErr').textContent = e.message; $('ddErr').hidden = false; $('ddOk').disabled = false; }
+    };
+  }
+  document.addEventListener('change', e => {
+    const t = e.target; if (!t.closest || !t.closest('#docs')) return;
+    if (t.id === 'docsAll') { const list = S_DOCS.tudo ? S_DOCS.todos : S_DOCS.todos.slice(0, 12); list.filter(d => d.origem).forEach(d => t.checked ? S_DOCS.sel.add(chave(d)) : S_DOCS.sel.delete(chave(d))); desenharDocs(); return; }
+    if (t.dataset.k) { t.checked ? S_DOCS.sel.add(t.dataset.k) : S_DOCS.sel.delete(t.dataset.k); desenharDocs(); }
+  });
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (t.id === 'docsMais') { S_DOCS.tudo = !S_DOCS.tudo; desenharDocs(); return; }
+    if (t.id === 'docsDel') { const docs = [...S_DOCS.sel].map(porChave).filter(Boolean); if (docs.length) pedirExclusao(docs); return; }
+    if (t.id === 'ddCancel') { $('dlgDocs').close(); return; }
+    if (t.classList && t.classList.contains('del') && t.closest('#docs')) { const d = porChave(t.dataset.k); if (d) pedirExclusao([d]); }
+  });
   boot();
 })();

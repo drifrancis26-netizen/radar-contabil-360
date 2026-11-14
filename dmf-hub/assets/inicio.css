@@ -52,7 +52,7 @@ main{max-width:1240px}
 table.docs{width:100%;border-collapse:collapse;margin-top:14px;font-size:var(--fs-sm)}
 table.docs th{text-align:left;font-weight:500;color:var(--muted);font-size:var(--fs-xs);padding:8px 10px;border-bottom:1px solid var(--line-strong)}
 table.docs td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-table.docs td:first-child{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table.docs td:nth-child(2){max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 table.docs td.k{color:var(--ink-2);white-space:nowrap}
 table.docs td.d{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 table.docs a{color:var(--brand);text-decoration:none;font-weight:500}
@@ -63,7 +63,7 @@ table.docs a{color:var(--brand);text-decoration:none;font-weight:500}
   .t-go{grid-column:2;justify-self:start}
   .cols{grid-template-columns:minmax(0,1fr);gap:32px}
   #docs{overflow-x:auto}
-  table.docs td:first-child{max-width:180px}
+  table.docs td:nth-child(2){max-width:180px}
   .intro h1{font-size:32px}
 }
 .checks select{height:30px;border:1px solid var(--line-strong);border-radius:var(--r-md);background-color:var(--surface);color:var(--brand);font:500 var(--fs-sm) var(--font);padding:0 30px 0 8px;cursor:pointer}
@@ -144,3 +144,21 @@ table.docs a{color:var(--brand);text-decoration:none;font-weight:500}
 .prox.px-dif .px-txt span{color:#FFB4A4}
 @media (max-width:860px){.prox{grid-template-columns:auto minmax(0,1fr)}.px-mes{border:0;padding:0}.px-txt,.px-ir{grid-column:1/-1}.px-ir{justify-content:center}
   .intro{padding-left:0}.intro::before{display:none}}
+/* v3.0.137: excluir documentos guardados */
+.docs-bar{display:flex;align-items:center;gap:12px;margin-top:12px}
+table.docs td.ck,table.docs th.ck{width:28px;padding-right:0}
+table.docs td.ck input,table.docs th.ck input{width:16px;height:16px;margin:0;accent-color:var(--brand)}
+table.docs tr.sel td{background:var(--surface-2)}
+table.docs td.ac{white-space:nowrap;text-align:right}
+table.docs td.ac a+button{margin-left:14px}
+table.docs button.del{border:0;background:none;padding:0;color:var(--neg);font:500 var(--fs-sm) var(--font);cursor:pointer}
+table.docs button.del:hover,table.docs a:hover{text-decoration:underline}
+.docs-mais{margin-top:10px}
+.dd-list{list-style:none;margin:12px 0;padding:0;max-height:46vh;overflow:auto;border-top:1px solid var(--line)}
+.dd-list li{padding:9px 0;border-bottom:1px solid var(--line);font-size:var(--fs-sm)}
+.dd-list li small{display:block;color:var(--muted);margin-top:2px}
+.dd-list li.bloq{color:var(--muted)}
+.dd-list li.bloq small{color:var(--warn)}
+.dd-list li .junto{color:var(--warn)}
+#docs{overflow-x:auto;-webkit-overflow-scrolling:touch}
+@media (max-width:640px){table.docs td.d,table.docs th:nth-child(4){display:none}table.docs td:nth-child(2){max-width:130px}table.docs td.k{white-space:normal}}

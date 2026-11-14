@@ -112,6 +112,20 @@ def _apagar_extrato(db, cid, uid, quando, motivo):
     return imp
 
 
+def _apagar_financeiro(db, cid, fid, quando, motivo):
+    imp = _impacto_financeiro(db, cid, fid)
+    for v in imp['modo_so_financeiro']:
+        _apagar_extrato(db, cid, v['id'], quando, 'Financeiro de origem excluído')
+    _x(db, 'DELETE FROM review_decisions_v107 WHERE company_id=? AND finance_source_id=?', (cid, fid))
+    _x(db, 'DELETE FROM v08_approvals WHERE company_id=? AND finance_source_id=?', (cid, fid))
+    db.execute("DELETE FROM v08_sources WHERE company_id=? AND id=? AND kind='finance'", (cid, fid))
+    from hub_motor_v109 import _schema as _ms
+    _ms(db)
+    db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)',
+               (secrets.token_urlsafe(14), cid, fid, -1, 'EXCLUIR_FINANCEIRO', json.dumps(imp, ensure_ascii=False), motivo, quando, 'OPERADOR_LOCAL'))
+    return imp
+
+
 @router.get('/company/{company_id}/arquivos/{tipo}/{item_id}/impacto')
 def impacto(company_id: str, tipo: str, item_id: str, req: Request):
     _local(req, False); cid = only(company_id)
@@ -138,15 +152,6 @@ async def excluir(company_id: str, tipo: str, item_id: str, req: Request):
             imp = _apagar_extrato(db, cid, item_id, quando, motivo)
             return {'deleted': True, **imp}
         if tipo == 'financeiro':
-            imp = _impacto_financeiro(db, cid, item_id)
-            for v in imp['modo_so_financeiro']:
-                _apagar_extrato(db, cid, v['id'], quando, 'Financeiro de origem excluído')
-            _x(db, 'DELETE FROM review_decisions_v107 WHERE company_id=? AND finance_source_id=?', (cid, item_id))
-            _x(db, 'DELETE FROM v08_approvals WHERE company_id=? AND finance_source_id=?', (cid, item_id))
-            db.execute("DELETE FROM v08_sources WHERE company_id=? AND id=? AND kind='finance'", (cid, item_id))
-            from hub_motor_v109 import _schema as _ms
-            _ms(db)
-            db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)',
-                       (secrets.token_urlsafe(14), cid, item_id, -1, 'EXCLUIR_FINANCEIRO', json.dumps(imp, ensure_ascii=False), motivo, quando, 'OPERADOR_LOCAL'))
+            imp = _apagar_financeiro(db, cid, item_id, quando, motivo)
             return {'deleted': True, **imp}
     raise HTTPException(404, 'Tipo de arquivo desconhecido')

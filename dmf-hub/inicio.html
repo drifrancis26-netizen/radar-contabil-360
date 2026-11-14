@@ -89,7 +89,8 @@
       </section>
       <section class="block" aria-labelledby="docsT">
         <h2 id="docsT">Documentos guardados</h2>
-        <p class="muted small">Originais preservados por empresa, com a data de importação.</p>
+        <p class="muted small">Originais preservados por empresa, com a data de importação. Marque para excluir vários de uma vez.</p>
+        <div class="docs-bar" id="docsBar" hidden><button type="button" class="btn ghost small" id="docsDel" disabled>Excluir selecionados</button><span class="muted small" id="docsSel"></span></div>
         <div id="docs"></div>
       </section>
     </div>
@@ -104,6 +105,15 @@
     <label class="fld">Observação<textarea id="mNota" maxlength="500" rows="3" placeholder="Obrigatória quando há diferença ou quando o item não se aplica"></textarea></label>
     <p class="m-err" id="mErr" role="alert" hidden></p>
     <div class="dialog-actions"><button type="button" class="btn ghost" id="mCancel">Cancelar</button><button class="btn primary" id="mSave">Salvar</button></div>
+  </form>
+</dialog>
+<dialog id="dlgDocs" class="dialog" aria-labelledby="ddT">
+  <form method="dialog" id="fDocs">
+    <h2 id="ddT">Excluir documentos</h2>
+    <p class="muted small">Sai o registro da importação; telas que usavam o documento passam a usar o anterior, se houver. Nada é lançado nem apagado na Domínio.</p>
+    <ul class="dd-list" id="ddList"></ul>
+    <p class="m-err" id="ddErr" role="alert" hidden></p>
+    <div class="dialog-actions"><button type="button" class="btn ghost" id="ddCancel">Cancelar</button><button class="btn danger" id="ddOk">Excluir</button></div>
   </form>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

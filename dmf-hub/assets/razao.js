@@ -352,15 +352,39 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     render();
   }
 
+  // v3.0.137: importação em segundo plano com andamento (Razão grande passava do tempo limite do link online).
+  // Servidor sem a rota nova (404/405): volta para a importação direta, como antes.
+  async function importarArquivo(fd, mostrar) {
+    const r0 = await fetch(A() + '/importacoes', { method: 'POST', body: fd, credentials: 'same-origin', cache: 'no-store', headers: { 'x-dmf-csrf': S.csrf } });
+    if (r0.status === 404 || r0.status === 405) { mostrar('lendo e conferindo o saldo linha a linha…'); return api(A(), { method: 'POST', body: fd }); }
+    const b0 = await r0.json().catch(() => ({}));
+    if (!r0.ok) { const d = b0.detail; const e = new Error(typeof d === 'string' ? d : (d && d.mensagem) || 'Não foi possível enviar o arquivo'); e.avisos = d && d.avisos; throw e; }
+    const inicio = Date.now(); let falhas = 0;
+    for (;;) {
+      await new Promise(ok => setTimeout(ok, 1200));
+      let j; try { j = await api(A() + '/importacoes/' + enc(b0.id)); falhas = 0; }
+      catch (e) { if (++falhas >= 5) throw e; continue; }       // oscilação do link: tenta de novo
+      if (j.etapa === 'concluida') return j.resultado;
+      if (j.etapa === 'erro') { const d = j.detail; const e = new Error(typeof d === 'string' ? d : (d && d.mensagem) || 'Não foi possível importar'); e.avisos = d && d.avisos; throw e; }
+      const seg = Math.round((Date.now() - inicio) / 1000), t = seg >= 60 ? `${Math.floor(seg / 60)} min ${seg % 60} s` : `${seg} s`;
+      if (j.etapa === 'lendo' && j.paginas && !j.paginas_lidas) mostrar(`lendo as ${j.paginas} páginas do PDF · ${t}`);
+      else if (j.etapa === 'lendo' && j.paginas) {
+        const pct = Math.floor(100 * (j.paginas_lidas || 0) / j.paginas), resta = j.paginas_lidas ? Math.round(seg * (j.paginas - j.paginas_lidas) / j.paginas_lidas) : null;
+        mostrar(`lendo página ${j.paginas_lidas || 0} de ${j.paginas} (${pct}%) · ${t}` + (resta != null && resta > 5 ? ` · faltam cerca de ${resta >= 60 ? Math.round(resta / 60) + ' min' : resta + ' s'}` : ''));
+      } else if (j.etapa === 'gravando') mostrar(`saldo conferido; gravando ${j.contas_gravadas ? j.contas_gravadas + ' de ' : ''}${plur(j.contas || 0, 'conta', 'contas')} e conciliando o automático · ${t}`);
+      else mostrar(`lendo… · ${t}`);
+    }
+  }
+
   // v3.0.20: um ou mais arquivos (PDF ou Excel), um de cada vez; o que falhar não impede os outros
   async function upload(files) {
     files = [...(files || [])]; if (!files.length) return;
     const st = $('impStatus'); st.className = ''; const linhas = []; let primeira = null, erros = 0;
     for (const file of files) {
-      st.textContent = linhas.concat(`Lendo ${file.name}… a conferência do saldo linha a linha pode levar até um minuto.`).join('\n');
+      st.textContent = linhas.concat(`Enviando ${file.name}…`).join('\n');
       const fd = new FormData(); fd.append('file', file);
       try {
-        const r = await api(A(), { method: 'POST', body: fd });
+        const r = await importarArquivo(fd, msg => { st.textContent = linhas.concat(`${file.name}: ${msg}`).join('\n'); });
         if (!primeira && r.contas[0]) primeira = r.contas[0].conta;
         const n = r.contas.length;
         linhas.push(n > 3 ? `${file.name}: ${plur(n, 'conta', 'contas')}, ${r.contas.reduce((a, c) => a + c.lancamentos, 0)} lançamentos, ${r.contas.reduce((a, c) => a + c.automaticas, 0)} conciliados automaticamente.`

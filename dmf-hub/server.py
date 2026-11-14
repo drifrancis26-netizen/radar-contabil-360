@@ -756,6 +756,8 @@ from partes_relacionadas_v3131 import router as _pr_router   # v3.0.131: empresa
 app.include_router(_pr_router)
 from revisao_v3135 import router as _revisao_router   # v3.0.135: Revisão do fechamento (saldo explicado; só leitura)
 app.include_router(_revisao_router)
+from documentos_v3137 import router as _docs_router   # v3.0.137: excluir documentos guardados (um ou vários)
+app.include_router(_docs_router)
 
 @app.get("/revisao")
 async def revisao_page():
