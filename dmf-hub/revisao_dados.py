@@ -165,15 +165,61 @@ def revisoes(db, cid):
             for r in _q(db, 'SELECT conta,revisor,em,saldo_aberto,itens_abertos,nota FROM razao_v18_revisao WHERE company_id=?', (cid,))}
 
 
-def _revisao_mudou(db, cid, conta, rev):
-    """Mesmo critério do Conciliador de Razão: o saldo em aberto ou a quantidade de itens em aberto mudou depois da
-    revisão (nova importação ou nova conciliação). Se não der para calcular, pede conferência (mudou = None)."""
+def _revisao_mudou(db, cid, conta, rev, importado_em=''):
+    """Devolve (mudou, motivo). Mudou depois da revisão quando:
+    - o Razão da conta foi importado de novo depois da revisão (arquivo substituído ou novo período); ou
+    - pelo critério do Conciliador de Razão, o saldo em aberto ou a quantidade de itens em aberto mudou.
+    Se não der para calcular, pede conferência (mudou = None) em vez de afirmar que está revisada."""
+    if importado_em and str(importado_em) > str(rev.get('em') or ''):
+        return True, 'O Razão desta conta foi importado de novo depois da revisão.'
     try:
         import razao_v14
         _, _, _, _, _, resumo = razao_v14._visao(db, cid, conta)
-        return rev['saldo_aberto'] != resumo['diferenca_aberta'] or rev['itens_abertos'] != resumo['itens_abertos']
+        if rev['saldo_aberto'] != resumo['diferenca_aberta'] or rev['itens_abertos'] != resumo['itens_abertos']:
+            return True, 'O saldo ou os itens em aberto mudaram depois da revisão.'
+        return False, ''
     except Exception:
-        return None
+        return None, 'Não foi possível confirmar se a conta mudou depois da revisão.'
+
+
+def _com_revisao(db, cid, conta, rev, importado_em):
+    mudou, motivo = _revisao_mudou(db, cid, conta, rev, importado_em)
+    return dict(rev, mudou=mudou, motivo=motivo)
+
+
+SITUACOES = {'cliente': 'Aguardando o cliente', 'analise': 'Em análise', 'ajuste': 'Ajustar na Domínio', 'justificado': 'Justificado, permanece'}
+# quem age em cada situação (a anotação do Razão não guarda nome de responsável; a situação diz de quem é a vez)
+COM_QUEM = {'cliente': 'Cliente', 'analise': 'Escritório', 'ajuste': 'Escritório (Domínio)', 'justificado': '—'}
+
+
+def pendencias_anotadas(db, cid, contas=None, hoje=''):
+    """Fila das anotações do Conciliador de Razão (lançamento + situação + nota), com idade e o lançamento achado no
+    Razão importado. Anotação cujo lançamento sumiu numa reimportação aparece como 'fora do Razão atual'."""
+    from datetime import date
+    contas = contas if contas is not None else razao_contas(db, cid)
+    por = {c['conta']: c for c in contas}
+    hoje_d = date.fromisoformat(hoje) if hoje else date.today()
+
+    def dias(iso):
+        try:
+            return (hoje_d - date.fromisoformat(str(iso)[:10])).days
+        except Exception:
+            return None
+    out = []
+    for conta, k, st, nt, em in _q(db, 'SELECT conta,k,status,nota,em FROM razao_v18_notas WHERE company_id=?', (cid,)):
+        c = por.get(conta)
+        it = next((x for x in (c['itens'] if c else []) if x.get('k') == k), None)
+        out.append({'conta': conta, 'nome': c['nome'] if c else '', 'k': k, 'situacao': st, 'situacao_rotulo': SITUACOES.get(st, st),
+                    'com_quem': COM_QUEM.get(st, ''), 'nota': nt, 'anotado_em': em, 'dias_anotado': dias(em),
+                    'data': it['data'] if it else '', 'historico': it.get('historico', '') if it else '', 'valor': str(it['valor']) if it else '',
+                    'lado': it['lado'] if it else '', 'dias_lancamento': dias(it['data']) if it else None, 'no_razao': bool(it)})
+    ordem = {'cliente': 0, 'ajuste': 1, 'analise': 2, 'justificado': 3}
+    out.sort(key=lambda p: (ordem.get(p['situacao'], 9), -(p['dias_anotado'] or 0)))
+    abertas = [p for p in out if p['situacao'] != 'justificado']
+    return {'itens': out, 'resumo': {'abertas': len(abertas), 'justificadas': len(out) - len(abertas),
+                                     'com_cliente': sum(1 for p in abertas if p['situacao'] == 'cliente'),
+                                     'fora_do_razao': sum(1 for p in out if not p['no_razao']),
+                                     'mais_antiga_dias': max((p['dias_anotado'] or 0 for p in abertas), default=0)}}
 
 
 def anotacoes(db, cid, conta=None):
@@ -214,7 +260,8 @@ def montar(db, cid, comp=''):
         raise ValueError('Competência inválida (use AAAA-MM)')
     comp = comp or (comps[0] if comps else '')
     out = {'competencia': comp, 'mes': nome_mes(comp) if comp else '', 'competencias': [{'id': c, 'mes': nome_mes(c)} for c in comps],
-           'grupos': GRUPOS, 'avisos': [], 'contas': [], 'fontes': {}, 'resumo': {}, 'bancos': [], 'conferencia': None, 'variacoes': None}
+           'grupos': GRUPOS, 'avisos': [], 'contas': [], 'fontes': {}, 'resumo': {}, 'bancos': [], 'conferencia': None, 'variacoes': None,
+           'pendencias': {'itens': [], 'resumo': {}}}
     if not comp:
         out['vazio'] = 'Importe o Razão (tela Razão) e o Balancete do mês para começar a revisão.'
         return out
@@ -262,7 +309,7 @@ def montar(db, cid, comp=''):
         if not atencao and not rev:
             continue
         if rev:
-            rev = dict(rev, mudou=_revisao_mudou(db, cid, c['conta'], rev))
+            rev = _com_revisao(db, cid, c['conta'], rev, c.get('importado_em'))
         linhas.append({'conta': c['conta'], 'nome': c['nome'], 'classificacao': c['classificacao'], 'grupo': grupo,
                        'saldo_balancete': None if sb is None else str(sb.quantize(Decimal('0.01'))), 'saldo_razao': r['saldo_razao'],
                        'diferenca': cmp_['diferenca'], 'status_saldo': cmp_['status'], 'contrario': r['contrario'],
@@ -285,6 +332,7 @@ def montar(db, cid, comp=''):
                     'ou com ponto de atenção forte (baixa sem documento, documento em outra conta, baixa em dobro, valor acima do fiscal). '
                     'É prioridade de revisão, não certeza de erro.'}
     out['bancos'] = _bancos_do_mes(db, cid, comp)
+    out['pendencias'] = pendencias_anotadas(db, cid, contas)
     out['conferencia'] = CR.conferir(cobre, bancos, inicio=ini, fim=fim)
     if bal and bal_ant:
         out['variacoes'] = VB.comparar(bal['rows'], bal_ant['rows'])
@@ -296,27 +344,30 @@ def montar(db, cid, comp=''):
 
 # ------------------------------------------------------------------ uma conta
 
-def conta_detalhe(db, cid, conta, comp=''):
-    contas = razao_contas(db, cid)
+def conta_detalhe(db, cid, conta, comp='', _cache=None):
+    """Composição e pontos de atenção de uma conta. `_cache` (uso interno do dossiê): fontes já lidas, para não reler
+    o Razão inteiro a cada conta."""
+    cache = _cache if _cache is not None else {}
+    contas = cache.get('contas') if 'contas' in cache else razao_contas(db, cid)
     c = next((x for x in contas if x['conta'] == str(conta)), None)
     if not c:
         return None
-    bals = balancetes(db, cid)
+    bals = cache['bals'] if 'bals' in cache else balancetes(db, cid)
     if comp and not COMP.fullmatch(comp):
         raise ValueError('Competência inválida (use AAAA-MM)')
     comp = comp or c['fim_iso'][:7]
     ini, fim = limites(comp)
     ate = min(fim, c['fim_iso'])
     cobre = [x for x in contas if x['inicio_iso'] <= fim and x['fim_iso'] >= ini]
-    fiscal, arq_fiscal = notas_fiscais(db, cid)
+    fiscal, arq_fiscal = cache['fiscal'] if 'fiscal' in cache else notas_fiscais(db, cid)
     tipo_fiscal = 'entradas' if SE.natureza(c) == 'C' else 'saidas'
-    a = SE.analisar(c, cobre, fiscal[tipo_fiscal], ate, ini)
+    a = SE.analisar(c, cobre, fiscal[tipo_fiscal], ate, ini, cache.get('ctx'))
     bal = balancete_do_mes(bals, comp)
     sb = _saldo_bal(bal, c['conta']) if ate == fim else None
     cmp_ = SE.comparar_saldos(sb, a['saldo_razao'])
     rev = revisoes(db, cid).get(c['conta'])
     if rev:
-        rev = dict(rev, mudou=_revisao_mudou(db, cid, c['conta'], rev))
+        rev = _com_revisao(db, cid, c['conta'], rev, c.get('importado_em'))
     por_codigo, por_cls = plano(db, cid)
     total_docs = len(a['documentos'])
     a['documentos'] = a['documentos'][:MAX_DOCUMENTOS]
@@ -336,3 +387,22 @@ def conta_detalhe(db, cid, conta, comp=''):
             'Sem relatório fiscal importado: não foi possível conferir se os documentos baixados existem no fiscal.' if not fiscal[tipo_fiscal] else '',
             'Vínculo "candidato" = mesmo valor, sem o número do documento: não confirma a baixa.') if t]})
     return a
+
+
+def dossie(db, cid, comp=''):
+    """Visão do mês + detalhe de cada conta listada (para o Excel do dossiê). Lê as fontes uma vez só."""
+    visao = montar(db, cid, comp)
+    if not visao.get('competencia') or visao.get('vazio'):
+        return visao, {}
+    ini, fim = limites(visao['competencia'])
+    contas = razao_contas(db, cid)
+    cobre = [x for x in contas if x['inicio_iso'] <= fim and x['fim_iso'] >= ini]
+    cache = {'contas': contas, 'bals': balancetes(db, cid), 'fiscal': notas_fiscais(db, cid), 'ctx': SE.preparar(cobre, fim)}
+    detalhes = {}
+    for linha in visao['contas']:
+        if linha['grupo'] in ('bancos', 'outras'):
+            continue
+        d = conta_detalhe(db, cid, linha['conta'], visao['competencia'], cache)
+        if d:
+            detalhes[linha['conta']] = d
+    return visao, detalhes

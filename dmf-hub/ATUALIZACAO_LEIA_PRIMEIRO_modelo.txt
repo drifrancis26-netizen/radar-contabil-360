@@ -1,5 +1,5 @@
-SALDOVERA v3.0.135 — ATUALIZAÇÃO
-13/11/2026 · inclui tudo da v3.0.20 até a v3.0.135 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.136 — ATUALIZAÇÃO
+13/11/2026 · inclui tudo da v3.0.20 até a v3.0.136 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.136) Revisão do fechamento: dossiê do mês em Excel, fila das pendências anotadas e "revisar de novo" quando o Razão é reimportado
 0. (v3.0.135) Razão › Revisão do fechamento: contas com ponto de atenção no mês, composição do saldo por documento, conferência do Razão e o que mudou desde o mês anterior (só leitura)
 0. (v3.0.134) Extrato PDF de banco sem leitor próprio lido pela prova de saldo
 0. (v3.0.134) Extrato em PDF de banco sem leitor próprio: lido quando todos os saldos impressos conferem (marcado para revisão)

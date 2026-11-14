@@ -202,3 +202,6 @@ Razão em `ferramentas_v301`. Só leitura, sem tabela nova.
   o FastAPI (testável sozinho). A revisão "mudou" usa `razao_v14._visao`; extrato × Balancete usa `fechamento_v19`.
 - `revisao_v3135.py`: `GET /api/v14/company/{id}/razao-revisao` e `…/razao-revisao/conta/{conta}`.
 Marcar como revisada e anotar lançamento continuam nas rotas do Conciliador (`razao_v14`).
+- v3.0.136: `revisao_dossie.py` (Excel do dossiê, puro) e `GET …/razao-revisao/dossie`; `revisao_dados.pendencias_anotadas()`
+  (fila das anotações `razao_v18_notas`) e `dossie()`; a revisão volta a "revisar de novo" quando `razao_v14_contas.imported_at`
+  é posterior a `razao_v18_revisao.em`.

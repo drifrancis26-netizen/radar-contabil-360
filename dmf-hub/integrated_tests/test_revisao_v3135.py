@@ -309,3 +309,70 @@ def test_competencia_anterior_usa_o_saldo_daquele_mes():
     db = _base()
     a = RD.conta_detalhe(db, 'emp', '500', '2026-09')
     assert a['saldo_razao'] == '-1000.00' and a['saldo_balancete'] == '-1000.00' and not a['contrario'] and a['pontos'] == []
+
+
+# ------------------------------------------------------------------ v3.0.136: pendências anotadas, reimportação, dossiê
+
+def _com_notas(db):
+    db.execute('CREATE TABLE razao_v18_notas (company_id,conta,k,status,nota,em)')
+    import json
+    itens = json.loads(db.execute("SELECT lancamentos_json FROM razao_v14_contas WHERE company_id='emp' AND conta='500'").fetchone()[0])
+    k99 = next(x['k'] for x in itens if 'NF 99' in x['historico'])
+    db.execute("INSERT INTO razao_v18_notas VALUES ('emp','500',?,'cliente','pedir a NF 99','2026-11-01T10:00:00')", (k99,))
+    db.execute("INSERT INTO razao_v18_notas VALUES ('emp','500','k-que-sumiu','ajuste','reclassificar','2026-10-20T10:00:00')")
+    db.execute("INSERT INTO razao_v18_notas VALUES ('emp','100','k-x','justificado','ok, permanece','2026-11-02T10:00:00')")
+    db.execute("INSERT INTO razao_v18_notas VALUES ('outra','500','k-y','cliente','de outra empresa','2026-11-02T10:00:00')")
+    return k99
+
+
+def test_pendencias_anotadas_com_idade_e_lancamento():
+    import revisao_dados as RD
+    db = _base()
+    _com_notas(db)
+    p = RD.pendencias_anotadas(db, 'emp', hoje='2026-11-14')
+    assert [x['situacao'] for x in p['itens']] == ['cliente', 'ajuste', 'justificado']      # outra empresa não aparece
+    c = p['itens'][0]
+    assert c['com_quem'] == 'Cliente' and c['historico'] == 'PAGTO ALFA NF 99' and c['valor'] == '300.00' and c['dias_anotado'] == 13 and c['no_razao']
+    assert not p['itens'][1]['no_razao'] and p['itens'][1]['historico'] == ''               # lançamento sumiu na reimportação
+    assert p['resumo'] == {'abertas': 2, 'justificadas': 1, 'com_cliente': 1, 'fora_do_razao': 2, 'mais_antiga_dias': 25}
+
+
+def test_reimportacao_depois_da_revisao_pede_revisar_de_novo():
+    import revisao_dados as RD
+    db = _base()
+    db.execute("INSERT INTO razao_v18_revisao VALUES ('emp','500','Ana','2026-11-01T09:00:00','300.00',1,0,'ok')")
+    o = RD.montar(db, 'emp', '2026-10')                         # Razão importado em 10/11, depois da revisão de 01/11
+    rev = next(x for x in o['contas'] if x['conta'] == '500')['revisao']
+    assert rev['mudou'] is True and 'importado de novo' in rev['motivo']
+
+
+def test_dossie_excel_tem_as_abas_e_numeros_como_numero():
+    import io
+    from openpyxl import load_workbook
+    import revisao_dados as RD
+    import revisao_dossie as RX
+    db = _base()
+    _com_notas(db)
+    visao, detalhes = RD.dossie(db, 'emp', '2026-10')
+    visao['empresa'] = 'EMPRESA EXEMPLO LTDA'
+    assert set(detalhes) == {'500', '100'}
+    wb = load_workbook(io.BytesIO(RX.gerar(visao, detalhes, agora=__import__('datetime').datetime(2026, 11, 14, 11, 0))))
+    assert wb.sheetnames == ['Resumo', 'Contas a revisar', 'Pontos de atenção', 'Lançamentos dos pontos', 'Repetidos', 'Transitórias',
+                             'Contas de pendência', 'Bancos', 'O que mudou', 'Pendências anotadas', 'Limitações']
+    assert wb['Resumo']['B2'].value == 'EMPRESA EXEMPLO LTDA' and wb['Resumo']['B3'].value == 'outubro de 2026'
+    contas = {r[0]: r for r in wb['Contas a revisar'].iter_rows(min_row=2, values_only=True)}
+    assert contas['500'][4] == 300.0 and contas['500'][6] == 'Sim' and contas['100'][5] == 200.0
+    pontos = list(wb['Pontos de atenção'].iter_rows(min_row=2, values_only=True))
+    assert any(p[0] == '500' and p[2] == 'Baixa sem documento lançado' and p[4] == 300.0 for p in pontos)
+    lanc = list(wb['Lançamentos dos pontos'].iter_rows(min_row=2, values_only=True))
+    assert any(l[5] == 'PAGTO ALFA NF 99' and l[7] == 300.0 for l in lanc)
+    pend = list(wb['Pendências anotadas'].iter_rows(min_row=4, values_only=True))
+    assert pend[0][0] == 'Aguardando o cliente' and pend[0][6] == 300.0
+    assert RX.nome_arquivo('EMPRESA EXEMPLO LTDA', '2026-10') == 'Revisao_fechamento_EMPRESA_EXEMPLO_LTDA_2026-10.xlsx'
+
+
+def test_dossie_sem_nada_importado_nao_quebra():
+    import sqlite3
+    import revisao_dados as RD
+    visao, detalhes = RD.dossie(sqlite3.connect(':memory:'), 'emp', '')
+    assert visao.get('vazio') and detalhes == {}

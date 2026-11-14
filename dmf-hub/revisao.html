@@ -19,6 +19,7 @@
     <h1 class="tl">Revisão do fechamento</h1>
     <label class="rv-per"><span class="sr-only">Competência</span><select id="selComp"></select></label>
     <div class="top-actions">
+      <a class="btn ghost" id="lnkDossie" href="#" download title="Pasta do Excel com o resumo, as contas, os pontos de atenção com evidência, a conferência, o que mudou e as pendências">Baixar dossiê (Excel)</a>
       <a class="btn ghost" id="lnkRazao" href="/razao">Abrir o Razão</a>
     </div>
   </header>
@@ -39,6 +40,7 @@
           <button type="button" role="radio" aria-checked="true" data-v="contas">Contas a revisar <b id="nContas"></b></button>
           <button type="button" role="radio" aria-checked="false" data-v="conf">Conferência do Razão <b id="nConf"></b></button>
           <button type="button" role="radio" aria-checked="false" data-v="mud">O que mudou <b id="nMud"></b></button>
+          <button type="button" role="radio" aria-checked="false" data-v="pend">Pendências anotadas <b id="nPend"></b></button>
         </div>
         <div class="seg" role="radiogroup" aria-label="Grupo" id="segGrupo"></div>
       </div>
@@ -56,6 +58,16 @@
         <div class="rv-box"><h2>Possíveis lançamentos repetidos <small>mesma data, conta, valor e histórico, com números diferentes</small></h2><div id="cfDup"></div></div>
         <div class="rv-box"><h2>Contas transitórias <small>devem fechar em zero</small></h2><div id="cfTra"></div></div>
         <div class="rv-box"><h2>Contas de pendência com saldo <small>a identificar, a classificar, a regularizar</small></h2><div id="cfPen"></div></div>
+      </section>
+
+      <section id="tabPend" hidden>
+        <p class="rv-crit" id="pendResumo"></p>
+        <div class="rv-tabs"><div class="seg" role="radiogroup" aria-label="Situação" id="segPend"></div></div>
+        <table class="rv-t" id="tblPend">
+          <thead><tr><th>Situação</th><th>Com quem</th><th>Conta</th><th>Lançamento</th><th class="num">Valor</th><th>Anotação</th><th class="num">Há quantos dias</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="rv-nada" id="semPend" hidden></p>
       </section>
 
       <section id="tabMud" hidden>
