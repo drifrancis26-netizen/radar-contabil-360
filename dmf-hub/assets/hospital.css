@@ -71,3 +71,10 @@ button.hp-kpi:hover{border-color:var(--brand-line);box-shadow:var(--shadow-2)}
 .hp-saved{font-size:var(--fs-xs);color:var(--pos);margin-left:4px}
 @media(max-width:980px){.hp-grid2{grid-template-columns:1fr}}
 @media(max-width:760px){.hp-main{padding:16px 14px 50px}.hp-tabs{padding:0 8px}.topline{padding:10px 14px;gap:10px;flex-wrap:wrap}.hp-pac{display:none}.hp-kpi .v{font-size:22px}.hp-t td,.hp-t th{padding:7px 8px}}
+/* v3.0.138: título numa linha, aviso de competência sem espremer o título, abas com indicação de que há mais à direita */
+.topline h1.tl{white-space:nowrap}
+.hp-comp{max-width:min(440px,40vw);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;line-height:24px}
+.hp-tabs{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 48px),transparent);padding-right:48px}
+.hp-tabs.fim{-webkit-mask-image:none;mask-image:none}
+@media(max-width:760px){.topline h1.tl{white-space:normal}.hp-comp{max-width:100%}}
+.hp-comp[hidden]{display:none}

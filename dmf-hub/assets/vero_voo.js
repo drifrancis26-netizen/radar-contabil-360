@@ -56,6 +56,7 @@
 
   const css = `#svVero{position:fixed;left:0;top:0;z-index:60;width:${W}px;height:${H}px;pointer-events:none;will-change:transform;opacity:0;transition:opacity .4s}
     #svVero.on{opacity:1}
+    #svVero.on[data-afasta]{opacity:.12}#svVero[data-afasta] button{pointer-events:none}
     #svVero button{all:unset;display:block;cursor:pointer;pointer-events:auto;border-radius:50%}
     #svVero button:focus-visible{outline:2px solid #F2A541;outline-offset:2px}
     #svVero svg{display:block;overflow:visible;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
@@ -186,6 +187,23 @@
   document.addEventListener('sv-mascote', () => { if (!ativo()) { if (el) { el.className = ''; estado = 'fora'; } } else if (escuro()) pousar(false); });
   window.addEventListener('resize', reposicionar);
   setInterval(reposicionar, 2500);                     // rodapé fixo que aparece ou some depois
+  // v3.0.138: pousada sobre um botão, link ou campo da página, a Vero fica quase transparente e deixa o clique passar
+  //   enquanto o mouse estiver ali (em área vazia ela continua clicável)
+  let afRaf = 0;
+  document.addEventListener('mousemove', ev => {
+    if (afRaf || !el) return;
+    afRaf = requestAnimationFrame(() => {
+      afRaf = 0;
+      if (!el || !/pousada/.test(el.className)) { if (el) delete el.dataset.afasta; return; }
+      const r = el.getBoundingClientRect(), x = ev.clientX, y = ev.clientY;
+      const perto = x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8;
+      let sob = false;
+      if (perto) {
+        try { sob = document.elementsFromPoint(x, y).some(n => !el.contains(n) && n.closest && n.closest('a,button,input,select,textarea,label,summary,[role=button],[role=radio],[role=tab],tr[tabindex]')); } catch (_) {}
+      }
+      if (sob) el.dataset.afasta = '1'; else delete el.dataset.afasta;
+    });
+  }, { passive: true });
   const iniciar = () => { if (escuro()) setTimeout(() => pousar(false), 500); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   // v3.0.49: saudação ao entrar. Veste a roupa de contador (viseira verde, óculos de aro grosso, gravata, caneta no bolso),

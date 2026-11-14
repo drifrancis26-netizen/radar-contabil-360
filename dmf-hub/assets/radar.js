@@ -550,6 +550,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
 
   /* ---------------- importação ---------------- */
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#btnSemCmp')) openImport(); });
+  // v3.0.138: outras telas mandam para cá com #importar (ex.: Apuração sem Comparativo) e a janela de importação já abre
+  if (location.hash === '#importar') setTimeout(() => { try { if (S.cid) openImport(); history.replaceState(null, '', location.pathname + location.search); } catch (_) {} }, 1200);
   function openImport() { const d = $('importDlg'); d.querySelectorAll('[data-status]').forEach(e => { e.textContent = ''; e.className = ''; }); d.showModal(); loadReports(); }
   async function loadReports() {
     try {

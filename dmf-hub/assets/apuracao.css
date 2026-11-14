@@ -56,3 +56,4 @@ table.ap-t tr:last-child td{border-bottom:1px solid var(--line-strong)}
 .ap-aviso::before{content:"!";position:absolute;left:12px;top:10px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--warn);color:var(--on-solid);font:700 11px/1 var(--font)}
 .ap-aviso.sim{border-color:var(--info-soft);border-left-color:var(--info)}
 .ap-aviso.sim::before{content:"i";background:var(--info);font-style:italic}
+.ap-vazio-acao{margin:14px 0 0}

@@ -25,10 +25,12 @@
     <div class="top-actions">
       <a class="btn ghost" id="lnkRevisao" href="/revisao" title="Contas com ponto de atenção no mês: saldo contrário, diferença com o Balancete, baixa sem documento">Revisão do fechamento</a>
       <button type="button" class="btn ghost" id="btnImport">Importar Razão</button>
-      <button type="button" class="btn ghost" id="btnCruz" hidden title="Achar a mesma nota em outra conta importada (ex.: pagamento lançado no Adiantamento × nota na conta do fornecedor)">Cruzar contas</button>
-      <a class="btn ghost" id="btnXlsx" href="#" hidden title="Composição do saldo em aberto">Excel em aberto</a>
       <button type="button" class="btn ghost" id="btnMore" hidden aria-haspopup="menu" aria-expanded="false">Mais</button>
       <div class="menu" id="menuMore" role="menu" hidden>
+        <!-- v3.0.138: Cruzar contas e Excel em aberto vieram do topo para o menu (o topo quebrava em 3 linhas) -->
+        <button type="button" role="menuitem" id="btnCruz" hidden title="Achar a mesma nota em outra conta importada (ex.: pagamento lançado no Adiantamento × nota na conta do fornecedor)">Cruzar com outras contas</button>
+        <a role="menuitem" id="btnXlsx" href="#" hidden title="Composição do saldo em aberto">Excel do saldo em aberto</a>
+        <hr class="menu-sep">
         <button type="button" role="menuitem" id="mAuto">Conciliar automáticos de novo</button>
         <button type="button" role="menuitem" id="mUndoAuto">Desfazer conciliações automáticas</button>
         <button type="button" role="menuitem" id="mReview">Marcar conta como revisada</button>

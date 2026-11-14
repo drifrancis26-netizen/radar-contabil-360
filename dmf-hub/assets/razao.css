@@ -319,3 +319,20 @@ table.sug.cruz tr.fraca td{background:color-mix(in srgb,var(--surface-2) 60%,tra
 .imp-arqs li span{display:flex;flex-direction:column;min-width:0}
 .imp-arqs li b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .imp-arqs li small{color:var(--muted)}
+
+/* v3.0.138: topo em duas linhas — título e ações em cima, busca e conta embaixo (antes as ações quebravam em 3 linhas) */
+.topline{flex-wrap:wrap;row-gap:10px}
+.topline .acc-pick{order:3;flex:1 1 100%}
+.topline .top-actions{margin-left:auto;flex-wrap:nowrap}
+.acc-pick .acc-q input{min-width:260px}
+.acc-pick select{max-width:520px}
+.menu hr.menu-sep{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.menu [hidden]+hr.menu-sep{display:none}
+@media (max-width:760px){
+  .topline .top-actions{margin-left:0;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .topline .top-actions .btn{width:100%;justify-content:center}
+  .acc-pick .acc-q{flex:1 1 100%}.acc-pick .acc-q input{min-width:0;width:100%}
+}
+/* v3.0.138: valor nunca cortado com "…": a fonte acompanha a largura do quadro e, se ainda não couber, quebra a linha */
+.lh-nums div{container-type:inline-size}
+.lh-nums dd{font-size:clamp(16px,16cqi,24px);white-space:normal;overflow:visible;overflow-wrap:anywhere}

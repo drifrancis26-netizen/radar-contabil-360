@@ -351,3 +351,11 @@ main:focus{outline:none}
   .sv-lateral .toast{left:auto}
 }
 @media print{.sv-lado{display:none!important}.sv-lateral body{padding-left:0!important}}
+/* v3.0.138: barra de cima cabe no celular (antes o tema e a ajuda ficavam cortados à direita) */
+@media (max-width:520px){
+  .appbar{gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+  .appbar::-webkit-scrollbar{display:none}
+  .appbar .ab-sep,.appbar .ab-ajuda{display:none}
+  .appbar .ab-aud{padding:0 9px;margin-right:0;font-size:12px}
+  .appbar .ab-more-b{padding:0 6px}
+}

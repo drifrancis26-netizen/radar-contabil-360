@@ -93,15 +93,16 @@
   p.addEventListener('click', e => { const b = e.target.closest('.aj-it'); if (b) mostrar(b.parentElement); });
 
   // primeira visita a esta tela: convite discreto, uma vez
-  const vezes = +(store('sv.ajuda.convite.' + tela) || 0);   // mostra no máximo 3 vezes se ninguém clicar
-  if (!store('sv.ajuda.visto.' + tela) && vezes < 3) {
+  // v3.0.138: uma vez por tela (antes eram 3) e nunca mais em nenhuma tela depois de dispensado; some em 9 s
+  const vezes = +(store('sv.ajuda.convite.' + tela) || 0);
+  if (!store('sv.ajuda.visto.' + tela) && !store('sv.ajuda.convite.off') && vezes < 1) {
     store('sv.ajuda.convite.' + tela, String(vezes + 1));
     const c = document.createElement('div');
     c.className = 'sv-ajuda-convite'; c.id = 'svAjudaConvite'; c.setAttribute('role', 'status');
     c.innerHTML = `<span>Novo nesta tela? Veja para que serve cada botão.</span><button type="button" class="aj-c-ok">Abrir a ajuda</button><button type="button" class="aj-c-x" aria-label="Dispensar">×</button>`;
     document.body.appendChild(c);
     c.querySelector('.aj-c-ok').onclick = () => abrir(true);
-    c.querySelector('.aj-c-x').onclick = () => { store('sv.ajuda.visto.' + tela, '1'); c.remove(); };
-    setTimeout(() => { if (c.isConnected) c.classList.add('sai'); setTimeout(() => c.remove(), 600); }, 14000);
+    c.querySelector('.aj-c-x').onclick = () => { store('sv.ajuda.visto.' + tela, '1'); store('sv.ajuda.convite.off', '1'); c.remove(); };
+    setTimeout(() => { if (c.isConnected) c.classList.add('sai'); setTimeout(() => c.remove(), 600); }, 9000);
   }
 })();

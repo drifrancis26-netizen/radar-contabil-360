@@ -82,3 +82,7 @@ table.rv-t td.neg,.rv-nums .neg dd{color:var(--neg);font-weight:600}
 .rv a:not(.btn):hover,.rv-db a:not(.btn):hover{text-decoration:underline}
 #tabPend{display:flex;flex-direction:column;gap:12px}
 #tabPend[hidden]{display:none}
+/* v3.0.138: valores dos quadros diminuem em vez de estourar */
+.rv-head>div,.rv-nums>div{container-type:inline-size}
+.rv-head b{font-size:clamp(16px,11cqi,26px)}
+.rv-nums dd{font-size:clamp(14px,10cqi,19px)}

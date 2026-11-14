@@ -606,6 +606,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const menu = $('menuMore');
   $('btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; $('btnMore').setAttribute('aria-expanded', String(!menu.hidden)); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) { menu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });
+  menu.addEventListener('click', e => { if (e.target.closest('#btnCruz,#btnXlsx')) { menu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });   // v3.0.138
   $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); toast(r.conciliados ? `${plur(r.conciliados, 'conciliação automática nova', 'conciliações automáticas novas')} (pela nota ou por mesma data e valor).` : 'Nada novo para conciliar sozinho: nem mesma nota com a mesma soma, nem mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { toast(e.message, true); } });
   $('mUndoAuto').addEventListener('click', async () => {
     menu.hidden = true; if (!confirm('Desfazer todas as conciliações automáticas desta conta? As manuais e as sugestões aceitas ficam.')) return;

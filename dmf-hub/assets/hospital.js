@@ -390,6 +390,9 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
   let deb; const later = fn => { clearTimeout(deb); deb = setTimeout(fn, 220); };
 
   $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) go(b.dataset.view); });
+  // v3.0.138: tira o esmaecido da direita quando as abas cabem ou chegaram ao fim
+  const fimAbas = () => { const t = $('tabs'); t.classList.toggle('fim', t.scrollLeft + t.clientWidth >= t.scrollWidth - 4); };
+  $('tabs').addEventListener('scroll', fimAbas, { passive: true }); window.addEventListener('resize', fimAbas); new MutationObserver(fimAbas).observe($('tabs'), { childList: true });
   $('main').addEventListener('click', e => {
     const t = e.target;
     const k = t.closest('[data-go]'); if (k) return go(k.dataset.go);
@@ -428,7 +431,7 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
     try {
       const r = await api('/api/v330/company/' + enc(S.cid) + '/hospital');
       S.D = r.docs; S.pac = r.pacote; S.ST = r.estado || {};
-      $('comp').textContent = 'Competência 08/2026 · corte 31/08 · balancete provisório'; $('comp').hidden = false;
+      $('comp').textContent = 'Competência 08/2026 · corte 31/08 · balancete provisório'; $('comp').title = $('comp').textContent; $('comp').hidden = false;
       $('pac').textContent = 'Dados: ' + (r.pacote.versao || '') + ' · ' + dt(r.pacote.carregado_em);
       if (manual) toast(r.pacote.atualizado_agora ? 'Pacote novo gravado no banco' : 'Dados já estavam atualizados');
       render();

@@ -38,7 +38,16 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const av = [`<p class="ap-selo"><b>Estimativa para revisão</b> · ${esc(d.config.forma ? forma : forma + ' (padrão: escolha na Configuração)')} · nada aqui vira guia ou lançamento.</p>`]
       .concat((d.avisos || []).map(a => `<p class="ap-aviso${/^Simulação/.test(a) ? ' sim' : ''}">${esc(a)}</p>`));
     $('avisos').innerHTML = av.join('');
-    if (d.vazio || !d.calculo) { $('vazio').hidden = false; $('vazio').textContent = d.vazio || 'Sem dados para apurar.'; $('conteudo').hidden = true; renderCfg(); return; }
+    if (d.vazio || !d.calculo) {
+      $('vazio').hidden = false; $('vazio').textContent = d.vazio || 'Sem dados para apurar.';
+      // v3.0.138: o aviso leva direto à importação (antes não havia botão)
+      if (/Comparativo|Balancete/.test($('vazio').textContent)) {
+        const p = document.createElement('p'); p.className = 'ap-vazio-acao';
+        p.innerHTML = `<a class="btn primary small" href="/radar?c=${enc(S.cid)}#importar">Importar Comparativo ou Balancete</a>`;
+        $('vazio').appendChild(p);
+      }
+      $('conteudo').hidden = true; renderCfg(); return;
+    }
     $('vazio').hidden = true; $('conteudo').hidden = false;
     const c = d.calculo;
     $('tTotal').textContent = money(c.total); $('tIrpj').textContent = money(c.irpj.a_pagar); $('tCsll').textContent = money(c.csll.a_pagar); $('tLair').textContent = money(d.lucro_antes);
