@@ -69,6 +69,8 @@ TIPOS = {
     'SEM_IDENTIFICACAO': 'Baixa sem identificação',
     'CONTA_PARECIDA': 'Conta com nome parecido',
 }
+# pontos leves: comuns em conta genérica (baixa sem número, centavos de encargos); não puxam a conta para a fila sozinhos
+LEVES = {'SEM_IDENTIFICACAO', 'BAIXA_COM_ENCARGOS', 'CONTA_PARECIDA'}
 PROXIMA_ACAO = {
     'BAIXA_SEM_DOCUMENTO': 'Localizar o documento e conferir se foi escriturado.',
     'DOCUMENTO_EM_OUTRA_CONTA': 'Conferir se as duas contas são da mesma pessoa e reclassificar na contabilidade.',
@@ -339,27 +341,54 @@ def compor(conta, ate='', fiscal=None):
             '_grupos': grupos, '_resto': resto, '_acima': acima}
 
 
-def analisar(conta, todas=(), fiscal=None, ate='', inicio_competencia='', bancos=()):
+def _prefixo(conta):
+    return '.'.join(str(conta.get('classificacao') or '').split('.')[:3])
+
+
+def preparar(contas, ate=''):
+    """Contexto montado uma vez para analisar muitas contas: documento -> conta -> [débitos, créditos], palavras do
+    nome de cada conta e as contas de cada grupo (mesmo começo de classificação)."""
+    ix = defaultdict(lambda: defaultdict(lambda: [Z, Z]))
+    nomes, grupos = {}, defaultdict(list)
+    for c in contas:
+        nomes[c['conta']] = palavras(c.get('nome'))
+        if _prefixo(c):
+            grupos[_prefixo(c)].append(c)
+        for x in c['itens']:
+            if ate and x['data'] > ate:
+                continue
+            for d in documentos(x.get('historico'))[:1]:
+                ix[d][c['conta']][0 if x['lado'] == 'D' else 1] += D(x['valor'])
+    freq = {}
+    for pre, cs in grupos.items():
+        f = defaultdict(int)
+        for c in cs:
+            for w in nomes[c['conta']]:
+                f[w] += 1
+        freq[pre] = f
+    return {'indice': ix, 'nomes': nomes, 'grupos': grupos, 'freq': freq}
+
+
+def analisar(conta, todas=(), fiscal=None, ate='', inicio_competencia='', contexto=None):
     """Composição + pontos de atenção da conta. `todas`: as outras contas importadas (para achar documento em outra
     conta e nome citado). `inicio_competencia`: 1º dia do mês em revisão (separa o que vem de antes)."""
     comp = compor(conta, ate, fiscal)
     nat = comp['natureza']
+    ctx = contexto or preparar(todas, ate)
+    indice = ctx['indice']
     grupos, resto, acima = comp.pop('_grupos'), comp.pop('_resto'), comp.pop('_acima')
     notas, titulos = _indice_fiscal(fiscal, conta.get('nome'))
     cod, nome = conta['conta'], conta.get('nome', '')
-    prefixo = '.'.join(str(conta.get('classificacao') or '').split('.')[:3])
-    irmas = [c for c in todas if c['conta'] != cod and '.'.join(str(c.get('classificacao') or '').split('.')[:3]) == prefixo and prefixo]
-    nomes = {c['conta']: palavras(c.get('nome')) for c in irmas}
-    freq = defaultdict(int)
-    for ps in nomes.values():
-        for w in ps:
-            freq[w] += 1
+    prefixo = _prefixo(conta)
+    irmas = [c for c in ctx['grupos'].get(prefixo, []) if c['conta'] != cod]
+    nomes = ctx['nomes']
+    freq = ctx['freq'].get(prefixo, {})
     meu = palavras(nome)
     proprio = next((w for w in re.findall(r'[A-Z0-9]{2,}', _sem_acento(nome)) if not w.isdigit()), '')
     pontos = []
 
     def ponto(tipo, valor, texto, evidencias, itens=(), reclassificar=None, antes=False):
-        pontos.append({'tipo': tipo, 'rotulo': TIPOS[tipo], 'valor': _q(valor), 'texto': texto, 'evidencias': evidencias,
+        pontos.append({'tipo': tipo, 'rotulo': TIPOS[tipo], 'peso': 'leve' if tipo in LEVES else 'forte', 'valor': _q(valor), 'texto': texto, 'evidencias': evidencias,
                        'proxima_acao': PROXIMA_ACAO[tipo], 'antes_da_competencia': bool(antes),
                        'lancamentos': [_resumo(i) for i in itens if i], 'reclassificar': reclassificar})
 
@@ -407,13 +436,10 @@ def analisar(conta, todas=(), fiscal=None, ate='', inicio_competencia='', bancos
                 continue
             outra = None
             for c in irmas:                                   # mesmo número lançado em outra conta, com valor compatível e em aberto
-                l2 = b2 = Z
-                for x in c['itens']:
-                    if doc in documentos(x.get('historico')):
-                        if x['lado'] == nat:
-                            l2 += D(x['valor'])
-                        else:
-                            b2 += D(x['valor'])
+                dc = indice.get(doc, {}).get(c['conta'])
+                if not dc:
+                    continue
+                l2, b2 = (dc[0], dc[1]) if nat == 'D' else (dc[1], dc[0])
                 if l2 > CENT and l2 - b2 >= dif - max(dif * ENCARGOS_MAX, ENCARGOS_MIN) and _casa(dif, l2) in (0, 1):
                     outra = (c, l2); break
             citada = cita(' '.join(i.get('historico') or '' for i in baixas))
@@ -463,7 +489,7 @@ def analisar(conta, todas=(), fiscal=None, ate='', inicio_competencia='', bancos
         for c in irmas:
             comuns = meu & nomes[c['conta']]
             if comuns and len(comuns) >= min(2, len(meu), len(nomes[c['conta']])) and not contrario(c, ate) and abs(saldo_em(c, ate)) > CENT:
-                pontos.append({'tipo': 'CONTA_PARECIDA', 'rotulo': TIPOS['CONTA_PARECIDA'], 'valor': '0.00', 'informativo': True,
+                pontos.append({'tipo': 'CONTA_PARECIDA', 'rotulo': TIPOS['CONTA_PARECIDA'], 'peso': 'leve', 'valor': '0.00', 'informativo': True,
                                'texto': f'A conta {c["conta"]} ({c.get("nome", "")}) tem nome parecido e saldo de R$ {_br(abs(saldo_em(c, ate)))} do lado natural. '
                                         'Pode ser a mesma pessoa em duas contas, ou outro estabelecimento.',
                                'evidencias': [f'Palavras em comum no nome: {", ".join(sorted(comuns))}'], 'proxima_acao': PROXIMA_ACAO['CONTA_PARECIDA'],
@@ -478,10 +504,14 @@ def analisar(conta, todas=(), fiscal=None, ate='', inicio_competencia='', bancos
     return comp
 
 
-def resumo_conta(conta, todas=(), fiscal=None, ate='', inicio_competencia=''):
+def resumo_conta(conta, todas=(), fiscal=None, ate='', inicio_competencia='', contexto=None):
     """Versão curta de `analisar` para a fila: só contagem e valor dos pontos (sem as listas)."""
-    a = analisar(conta, todas, fiscal, ate, inicio_competencia)
+    a = analisar(conta, todas, fiscal, ate, inicio_competencia, contexto)
     reais = [p for p in a['pontos'] if not p.get('informativo')]
-    return {'conta': a['conta'], 'contrario': a['contrario'], 'pontos': len(reais), 'valor_pontos': _q(sum((D(p['valor']) for p in reais), Z)),
-            'principal': reais[0]['rotulo'] if reais else '', 'saldo_razao': a['saldo_razao'],
-            'saldo_anterior_sem_composicao': a['saldo_anterior_sem_composicao']}
+    fortes = [p for p in reais if p['peso'] == 'forte']
+    return {'conta': a['conta'], 'contrario': a['contrario'], 'pontos': len(reais), 'pontos_fortes': len(fortes),
+            'pontos_da_competencia': sum(1 for p in fortes if not p['antes_da_competencia']),
+            'valor_pontos': _q(sum((D(p['valor']) for p in fortes), Z)),
+            'principal': (fortes or reais)[0]['rotulo'] if reais else '', 'saldo_razao': a['saldo_razao'],
+            'saldo_anterior_sem_composicao': a['saldo_anterior_sem_composicao'],
+            'documentos_abertos': sum(1 for l in a['documentos'] if abs(D(l['aberto'])) > CENT)}

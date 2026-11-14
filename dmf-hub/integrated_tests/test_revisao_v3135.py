@@ -220,3 +220,92 @@ def test_variacoes_do_balancete():
     assert [x['codigo'] for x in v['novas']] == ['701'] and [x['codigo'] for x in v['zeradas']] == ['700']
     assert v['totais'] == {'novas': 1, 'zeradas': 1, 'mudou_de_lado': 1, 'variacoes': 1}      # resultado (4.x) fica de fora
     assert 'pelo menos' in v['criterio']['texto']
+
+
+# ------------------------------------------------------------------ visão da empresa (banco de dados fictício em memória)
+
+def _base():
+    import json
+    import sqlite3
+    db = sqlite3.connect(':memory:')
+    db.execute('CREATE TABLE razao_v14_contas (company_id,conta,classificacao,nome,inicio,fim,sha256,filename,saldo_anterior,total_debito,total_credito,saldo_final,lancamentos_json,imported_at)')
+    db.execute('CREATE TABLE analysis_v1 (id,company_id,kind,filename,result_json,created_at)')
+    db.execute('CREATE TABLE plan_versions (id,company_id,hash,filename,created_at,count,scope)')
+    db.execute('CREATE TABLE plan_accounts (version_id,company_id,code,class_code,description,analytical)')
+    db.execute('CREATE TABLE bank_accounts (id,company_id,name,compe,branch,account_number,dominio_code,account_type,created_at)')
+    db.execute('CREATE TABLE razao_v18_revisao (company_id,conta,revisor,em,saldo_aberto,itens_abertos,conciliacoes,nota)')
+    db.execute("INSERT INTO plan_versions VALUES ('v','emp','h','plano.pdf','2026-01-01',0,'')")
+    for code, cls, desc in [('', '2.1.3', 'FORNECEDORES'), ('', '1.1.2', 'CLIENTES'), ('500', FORN, 'FORNECEDOR ALFA LTDA'),
+                            ('501', '2.1.3.01.002', 'FORNECEDOR BETA LTDA'), ('100', CLI, 'CLIENTE DELTA SA'), ('9', '1.1.1.02.001', 'BANCO NORTE')]:
+        db.execute('INSERT INTO plan_accounts VALUES (?,?,?,?,?,?)', ('v', 'emp', code or cls, cls, desc, 1 if code else 0))
+    db.execute("INSERT INTO bank_accounts VALUES ('b','emp','Banco Norte','001','1','123','9','corrente','')")
+    contas = [
+        conta('500', 'FORNECEDOR ALFA LTDA', FORN, [it('2026-09-10', 'C', '1000.00', 'NF 10 ALFA'), it('2026-10-05', 'D', '1000.00', 'PAGTO ALFA NF 10'),
+                                                     it('2026-10-20', 'D', '300.00', 'PAGTO ALFA NF 99')]),
+        conta('501', 'FORNECEDOR BETA LTDA', '2.1.3.01.002', [it('2026-10-02', 'C', '800.00', 'NF 20 BETA')]),
+        conta('100', 'CLIENTE DELTA SA', CLI, [it('2026-10-03', 'D', '5000.00', 'NF 7 DELTA')]),
+        conta('9', 'BANCO NORTE', '1.1.1.02.001', [it('2026-10-05', 'C', '1000.00', 'PAGTO ALFA NF 10'), it('2026-10-20', 'C', '300.00', 'PAGTO ALFA NF 99')], ant='2000.00')]
+    for c in contas:
+        db.execute('INSERT INTO razao_v14_contas VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', ('emp', c['conta'], c['classificacao'], c['nome'], '01/01/2026', '31/10/2026',
+                   'abc123abc123abc123', 'razao_ficticio.pdf', c['saldo_anterior'], '0', '0', c['saldo_final'], json.dumps(c['itens']), '2026-11-10T10:00:00'))
+    def bal(fim, saldos):
+        rows = [{'codigo': k, 'classificacao': cl, 'descricao': d, 'saldo_atual': v, 'analitica': 'SIM'} for k, cl, d, v in saldos]
+        db.execute('INSERT INTO analysis_v1 VALUES (?,?,?,?,?,?)', (fim, 'emp', 'balancete', f'balancete_{fim}.pdf',
+                   json.dumps({'metadata': {'start': '01/01/2026', 'end': fim}, 'rows': rows}), fim))
+    bal('30/09/2026', [('500', FORN, 'FORNECEDOR ALFA LTDA', '-1000.00'), ('100', CLI, 'CLIENTE DELTA SA', '0'), ('9', '1.1.1.02.001', 'BANCO NORTE', '2000.00')])
+    bal('31/10/2026', [('500', FORN, 'FORNECEDOR ALFA LTDA', '300.00'), ('501', '2.1.3.01.002', 'FORNECEDOR BETA LTDA', '-800.00'),
+                       ('100', CLI, 'CLIENTE DELTA SA', '5200.00'), ('9', '1.1.1.02.001', 'BANCO NORTE', '700.00')])
+    return db
+
+
+def test_visao_da_empresa_lista_so_o_que_tem_ponto_de_atencao():
+    import revisao_dados as RD
+    db = _base()
+    o = RD.montar(db, 'emp', '2026-10')
+    por = {c['conta']: c for c in o['contas']}
+    assert set(por) == {'500', '100'}                                # Beta e o banco conferem: não entram na fila
+    assert por['500']['contrario'] and por['500']['grupo'] == 'fornecedores' and por['500']['principal'] == 'Baixa sem documento lançado'
+    assert por['500']['status_saldo'] == 'ok' and por['500']['saldo_balancete'] == '300.00'
+    assert por['100']['status_saldo'] == 'divergente' and por['100']['diferenca'] == '200.00' and por['100']['grupo'] == 'clientes'
+    assert o['resumo']['texto'] == '0 de 2 contas com ponto de atenção revisadas'
+    assert o['variacoes']['mudou_de_lado'][0]['codigo'] == '500' and [x['codigo'] for x in o['variacoes']['novas']] == ['100', '501']      # maior variação primeiro
+    assert o['fontes']['balancete']['arquivo'] == 'balancete_31/10/2026.pdf' and o['fontes']['razao']['contas'] == 4
+
+
+def test_sem_balancete_avisa_e_nao_inventa_diferenca():
+    import revisao_dados as RD
+    db = _base()
+    db.execute("DELETE FROM analysis_v1 WHERE id='31/10/2026'")
+    o = RD.montar(db, 'emp', '2026-10')
+    c = next(x for x in o['contas'] if x['conta'] == '500')
+    assert c['saldo_balancete'] is None and c['status_saldo'] == 'sem_balancete' and c['diferenca'] is None
+    assert any('Nenhum Balancete' in a for a in o['avisos']) and o['variacoes'] is None
+
+
+def test_revisao_existente_aparece_e_pede_nova_conferencia_se_nao_der_para_confirmar():
+    import revisao_dados as RD
+    db = _base()
+    db.execute("INSERT INTO razao_v18_revisao VALUES ('emp','500','Ana','2026-11-11T09:00:00','300.00',1,0,'ok')")
+    o = RD.montar(db, 'emp', '2026-10')
+    rev = next(x for x in o['contas'] if x['conta'] == '500')['revisao']
+    assert rev['revisor'] == 'Ana' and rev['mudou'] is not False      # sem o Conciliador carregado, não afirma "revisada"
+    assert o['resumo']['revisadas'] == 0 and o['resumo']['revisar_de_novo'] == 1
+
+
+def test_detalhe_da_conta_traz_evidencia_e_limitacoes():
+    import revisao_dados as RD
+    db = _base()
+    a = RD.conta_detalhe(db, 'emp', '500', '2026-10')
+    assert a['saldo_razao'] == '300.00' and a['saldo_balancete'] == '300.00' and a['contrario']
+    assert a['pontos'][0]['tipo'] == 'BAIXA_SEM_DOCUMENTO' and a['pontos'][0]['lancamentos'][0]['historico'] == 'PAGTO ALFA NF 99'
+    assert a['fontes']['razao']['arquivo'] == 'razao_ficticio.pdf'
+    assert any('relatório fiscal' in l for l in a['limitacoes'])
+    assert RD.conta_detalhe(db, 'emp', '999', '2026-10') is None       # conta sem Razão
+    assert RD.conta_detalhe(db, 'outra_empresa', '500', '2026-10') is None   # Razão de uma empresa não aparece em outra
+
+
+def test_competencia_anterior_usa_o_saldo_daquele_mes():
+    import revisao_dados as RD
+    db = _base()
+    a = RD.conta_detalhe(db, 'emp', '500', '2026-09')
+    assert a['saldo_razao'] == '-1000.00' and a['saldo_balancete'] == '-1000.00' and not a['contrario'] and a['pontos'] == []

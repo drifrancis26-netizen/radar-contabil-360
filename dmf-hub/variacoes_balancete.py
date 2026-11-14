@@ -34,6 +34,10 @@ def _q(v):
     return str(D(v).quantize(Decimal('0.01')))
 
 
+def _brl(v):
+    return f'{D(v):,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
 def _n(s):
     return unicodedata.normalize('NFKD', str(s or '')).encode('ascii', 'ignore').decode().upper()
 
@@ -96,7 +100,7 @@ def comparar(atual, anterior, minimo=Decimal('1000'), percentual=Decimal('0.20')
     por_valor = lambda l: sorted(l, key=lambda r: -abs(D(r['variacao'])))
     total = {'novas': len(novas), 'zeradas': len(zeradas), 'mudou_de_lado': len(lado), 'variacoes': len(variacoes)}
     return {'criterio': {'minimo': _q(minimo), 'percentual': _q(percentual * 100),
-                         'texto': f'Variação relevante: pelo menos R$ {_q(minimo).replace(".", ",")} e pelo menos {int(percentual * 100)}% do saldo anterior. '
+                         'texto': f'Variação relevante: pelo menos R$ {_brl(minimo)} e pelo menos {int(percentual * 100)}% do saldo anterior. '
                                   'Só contas patrimoniais analíticas.'},
             'totais': total, 'novas': por_valor(novas)[:limite], 'zeradas': por_valor(zeradas)[:limite],
             'mudou_de_lado': por_valor(lado)[:limite], 'variacoes': por_valor(variacoes)[:limite]}

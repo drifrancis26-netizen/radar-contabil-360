@@ -754,3 +754,9 @@ from export_consolidado_v3130 import router as _consol_router   # v3.0.130: um a
 app.include_router(_consol_router)
 from partes_relacionadas_v3131 import router as _pr_router   # v3.0.131: empresas do grupo / partes relacionadas
 app.include_router(_pr_router)
+from revisao_v3135 import router as _revisao_router   # v3.0.135: Revisão do fechamento (saldo explicado; só leitura)
+app.include_router(_revisao_router)
+
+@app.get("/revisao")
+async def revisao_page():
+    return FileResponse(ROOT/"revisao.html",media_type="text/html")

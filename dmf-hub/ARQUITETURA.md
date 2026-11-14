@@ -189,3 +189,16 @@ pessoa (ou deixa sem responsável); `/controle/atribuir` faz a atribuição em l
   `DELETE …/conciliacao/{mid}` de um lado desfaz os dois (`desfazer_ligada`). Resumo: `entre_contas` separado de
   `diferencas_justificadas`. Sempre reclassificação a fazer na Domínio; nada é lançado.
 
+
+## Revisão do fechamento (v3.0.135)
+Tela `/revisao` (`revisao.html`, `assets/revisao.js/.css`), aberta pelo botão no topo do Razão; faz parte da ferramenta
+Razão em `ferramentas_v301`. Só leitura, sem tabela nova.
+- `saldo_explicado.py` (puro): `compor()` (saldo por documento; a soma sempre fecha com o Razão), `analisar()` (pontos de
+  atenção com evidência; `preparar()` monta o contexto uma vez para muitas contas), `natureza()`/`contrario()`.
+- `conferencia_razao.py` (puro): `duplicidades()`, `transitorias()`, `pendencias()`.
+- `variacoes_balancete.py` (puro): `comparar(atual, anterior)`.
+- `revisao_dados.py`: `montar(db, cid, comp)` e `conta_detalhe(db, cid, conta, comp)`; lê `razao_v14_contas`,
+  `analysis_v1` (balancete), `plan_accounts`, `bank_accounts`, `motor_fiscal_v109`, `razao_v18_revisao/notas`. Não importa
+  o FastAPI (testável sozinho). A revisão "mudou" usa `razao_v14._visao`; extrato × Balancete usa `fechamento_v19`.
+- `revisao_v3135.py`: `GET /api/v14/company/{id}/razao-revisao` e `…/razao-revisao/conta/{conta}`.
+Marcar como revisada e anotar lançamento continuam nas rotas do Conciliador (`razao_v14`).

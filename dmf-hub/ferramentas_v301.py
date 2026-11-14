@@ -22,7 +22,7 @@ router = APIRouter()
 FERRAMENTAS = [
     ('conciliar', 'Conciliação', ('/conciliar',), (r'^/api/v11/company/[^/]+/motor/', r'^/api/v18/company/[^/]+/(contas|lote)')),
     ('radar', 'Radar 360', ('/radar',), (r'^/api/v12/company/[^/]+/radar',)),
-    ('razao', 'Razão', ('/razao',), (r'^/api/v14/company/[^/]+/(razao|contas-balancete)',)),
+    ('razao', 'Razão', ('/razao', '/revisao'), (r'^/api/v14/company/[^/]+/(razao|contas-balancete)',)),   # v3.0.135: + Revisão do fechamento
     ('demonstrativos', 'Demonstrativos', ('/demonstrativos',), (r'^/api/v13/company/[^/]+/(balanco|dre)',)),
     ('controladoria', 'Controladoria', ('/controladoria',), (r'^/api/v22/company/[^/]+/controladoria',)),
     ('provisao', 'Provisões do SPED Fiscal', ('/provisao',), (r'^/api/v22/company/[^/]+/sped-provisao',)),

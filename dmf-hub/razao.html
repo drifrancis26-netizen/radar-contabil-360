@@ -23,6 +23,7 @@
       <span class="acc-n small muted" id="accN"></span>
     </div>
     <div class="top-actions">
+      <a class="btn ghost" id="lnkRevisao" href="/revisao" title="Contas com ponto de atenção no mês: saldo contrário, diferença com o Balancete, baixa sem documento">Revisão do fechamento</a>
       <button type="button" class="btn ghost" id="btnImport">Importar Razão</button>
       <button type="button" class="btn ghost" id="btnCruz" hidden title="Achar a mesma nota em outra conta importada (ex.: pagamento lançado no Adiantamento × nota na conta do fornecedor)">Cruzar contas</button>
       <a class="btn ghost" id="btnXlsx" href="#" hidden title="Composição do saldo em aberto">Excel em aberto</a>
@@ -205,6 +206,7 @@
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script>(function(){var a=document.getElementById('lnkRevisao');if(a&&window.DMF&&window.DMF.cid)a.href='/revisao?c='+encodeURIComponent(window.DMF.cid);})();</script>
 <script src="/assets/razao.js"></script>
 <script src="/assets/razao_balancete.js"></script>
 </body>
