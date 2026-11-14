@@ -223,7 +223,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       try {
         const r = await api(C() + '/plan/search?q=' + enc(q));
         if (seq !== Pop.seq || Pop.input !== inp) return;
-        Pop.items = (r.accounts || []).filter(a => a.analytical).slice(0, 12);
+        Pop.items = (r.accounts || []).filter(a => a.analytical).slice(0, 12); Pop.modo = r.modo || 'texto';
         for (const a of Pop.items) S.accNames[a.code] = a.description;
         Pop.idx = Pop.items.length ? 0 : -1; popRender(); showAccName(inp);
       } catch (_) {}
@@ -238,11 +238,27 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     pop.style.minWidth = Math.max(r.width, 340) + 'px';
     pop.innerHTML = Pop.items.length ? Pop.items.map((a, i) => `<div class="acct-opt${i === Pop.idx ? ' on' : ''}${(a.gemeas || []).length ? ' gemea' : ''}" role="option" data-i="${i}" aria-selected="${i === Pop.idx}">
         <b class="num">${esc(a.code)}</b><span>${esc(a.description)}</span><small>${esc(a.class_code)}</small>${usoConta(a)}</div>`).join('')
-      : '<div class="acct-empty">Nenhuma conta analítica encontrada</div>';
+      : `<div class="acct-empty">${Pop.modo === 'nenhuma' ? 'Nenhuma conta parecida no plano.' : 'Nenhuma conta analítica encontrada'}</div>`;
     const q = inp.value.trim();
+    // v3.0.139: nada com o texto inteiro → mostra as parecidas (pelas palavras que distinguem o nome) e avisa
+    if (Pop.modo === 'parecidas' && Pop.items.length)
+      pop.insertAdjacentHTML('afterbegin', `<div class="acct-aviso">Nenhuma conta com “${esc(q)}”. Parecidas pelo nome:</div>`);
+    // v3.0.139: campo vazio numa linha do extrato → atalho para procurar pelo nome de quem pagou/recebeu
+    const linha = /^ct(\d+)$/.exec(inp.id || ''), xr = linha && S.motor && S.motor.items.find(i => i.bank_row === +linha[1]);
+    if (!q && xr && xr.party) { const pn = pessoaDe(xr); pop.insertAdjacentHTML('afterbegin', `<button type="button" class="acct-busca" data-busca="${esc(pn)}">Procurar pelo nome: <b>${esc(pn)}</b></button>`); }
     if (/^\d{1,7}$/.test(q) && !Pop.items.some(a => a.code === q))
       pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add" data-add="${esc(q)}">+ Incluir a conta ${esc(q)} no plano (já criada na Domínio)</button>`);
+    // v3.0.139: criar conta nova direto daqui, como nas Provisões; em destaque quando nada parecido existe
+    if (window.SVContasNovas && !/^\d+$/.test(q) && (q.length >= 3 || xr))
+      pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add acct-nova${Pop.modo === 'nenhuma' || (Pop.modo === 'parecidas') ? ' forte' : ''}" data-nova="1">+ Criar conta nova${q ? ` “${esc(q.slice(0, 60))}”` : ''} <small>ainda não existe na Domínio</small></button>`);
     pop.hidden = false;
+    const busca = pop.querySelector('[data-busca]');
+    if (busca) busca.onmousedown = e => { e.preventDefault(); inp.value = busca.dataset.busca; popOpen(inp); };
+    const nova = pop.querySelector('[data-nova]');
+    if (nova) nova.onmousedown = e => {
+      e.preventDefault(); const target = inp, desc = (q || (xr && pessoaDe(xr)) || '').slice(0, 60); popClose();
+      window.SVContasNovas.abrir({ alvo: target, descricao: desc });
+    };
     pop.querySelectorAll('.acct-opt').forEach(o => o.onmousedown = e => { e.preventDefault(); popPick(+o.dataset.i); });
     const add = pop.querySelector('[data-add]');
     if (add) add.onmousedown = async e => {
@@ -276,7 +292,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const inteiro = t => esc(t).replace(/(c\/c )?\S*\d-\d\S*/g, m => `<span class="nowrap">${m}</span>`);
   function showAccName(inp) { const s = document.querySelector(`[data-acct-for="${inp.id}"]`); if (s) s.innerHTML = inteiro(S.accNames[inp.value.trim()] || ''); }
   document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input[data-acct]') && S.cid) popOpen(e.target); });
-  document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-acct]')) { setDraft(e.target); showAccName(e.target); if (S.cid) popOpen(e.target); } });
+  document.addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-acct]')) {
+    setDraft(e.target); showAccName(e.target);
+    if (!e.isTrusted) {                                   // v3.0.139: conta acabou de ser criada (Contas novas): só busca o nome
+      const inp = e.target, code = inp.value.trim();
+      if (S.cid && code) api(C() + '/plan/search?q=' + enc(code)).then(r => { const a = (r.accounts || []).find(a => a.code === code); if (a) { S.accNames[code] = a.description; showAccName(inp); } }).catch(() => {});
+      return;
+    }
+    if (S.cid) popOpen(e.target); } });
   document.addEventListener('focusout', e => { if (e.target === Pop.input) setTimeout(() => { if (document.activeElement !== Pop.input) popClose(); }, 120); });
   document.addEventListener('keydown', e => {
     if (!Pop.input || e.target !== Pop.input || $('acctPop').hidden) return;
@@ -1501,15 +1524,48 @@ ${DARF_ATIVO ? `
      histórico, no mesmo sentido. O grupo mostra quantos, total, quantos já aprovados e a conta; "Aprovar"
      aprova o grupo inteiro (com a conta digitada, ou a sugerida em cada linha). Abrir mostra as linhas. */
   S._vg = [];
+  const histChave = x => {
+    const doBanco = normTxt(x.description).replace(PREFIXO_BANCO, ''), fin = normTxt(x.fin_description);
+    const base = fin && !(/^TRANS?F/.test(fin) && /[A-Z]{3}/.test(doBanco)) ? fin : doBanco;
+    return base.split(' ').filter(w => w && !/\d/.test(w) && w.length > 1).slice(0, 3).join(' ');
+  };
+  /* v3.0.139: histórico que é só o CANAL do pagamento ("SISPAG DIVERSOS PAG TIT", "PIX ENVIADO", "PAG BOLETO") e não a
+     natureza: o mesmo começo de histórico com muitas pessoas diferentes. Nesses, quem recebe é que define a conta, então
+     o agrupamento e a sugestão de "mesma conta nos parecidos" vão pela pessoa, nunca pelo canal. Decide pelos próprios
+     dados do extrato (nenhum banco ou palavra fixa): pelo menos 3 pessoas diferentes e uma pessoa a cada 3 lançamentos. */
+  let canalCache = { ref: null, set: new Set() };
+  function canais() {
+    const items = (S.motor && S.motor.items) || [];
+    if (canalCache.ref === items) return canalCache.set;
+    const by = new Map();
+    for (const x of items) {
+      const t = canalChave(x); if (t.length < 3) continue;
+      const k = t + sgnOf(x); if (!by.has(k)) by.set(k, { n: 0, p: new Set() });
+      const g = by.get(k); g.n++; if (x.party) g.p.add(normTxt(x.party));
+    }
+    const set = new Set([...by].filter(([, g]) => g.p.size >= 3 && g.p.size * 3 >= g.n).map(([k]) => k));
+    canalCache = { ref: items, set };
+    return set;
+  }
+  // canal = as 2 primeiras palavras (sem números): "SISPAG DIVERSOS - FULANO" e "SISPAG DIVERSOS PAG TIT ... - BELTRANO" são o mesmo canal
+  const canalChave = x => histChave(x).split(' ').slice(0, 2).join(' ');
+  const ehCanal = x => !!x.party && canais().has(canalChave(x) + sgnOf(x));
+  // nome de quem recebe/paga num histórico de canal: o banco põe depois do " - " ("SISPAG ... BANCO 237 - FULANO LTDA");
+  // tira CPF/CNPJ do começo ("65.700.564 RONE SILVA" → "RONE SILVA")
+  function pessoaDe(x) {
+    const d = String(x.description || ''), i = d.lastIndexOf(' - ');
+    let n = i >= 0 ? d.slice(i + 3) : String(x.party || '');
+    n = n.replace(/^[\d.\/\-\s]{6,}/, '').trim();
+    return n.length >= 3 ? n : String(x.party || '');
+  }
   function chaveGrupo(x) {
     const sg = sgnOf(x);
     if (ehLote(x)) return ['L|' + x.bank_row, x.description];          // v3.0.66: lote do financeiro não recebe conta de grupo
     if (['CLIENTE', 'FORNECEDOR', 'GRUPO'].includes(x.layer) && x.party) return ['P|' + normTxt(x.party) + sg, x.party];
+    if (ehCanal(x)) return ['P|' + normTxt(pessoaDe(x)) + sg, pessoaDe(x)];   // v3.0.139: canal de pagamento: agrupa por quem recebe
     // mesma natureza = mesmas 3 primeiras palavras do histórico (sem números); "DEB AUTOR SEM PARAR" não se
     // mistura com "DEB AUTOR SEGURO". A chave curta (patternOf) continua sendo a sugestão de regra.
-    const doBanco = normTxt(x.description).replace(PREFIXO_BANCO, ''), fin = normTxt(x.fin_description);
-    const base = fin && !(/^TRANS?F/.test(fin) && /[A-Z]{3}/.test(doBanco)) ? fin : doBanco;
-    const txt = base.split(' ').filter(w => w && !/\d/.test(w) && w.length > 1).slice(0, 3).join(' ');
+    const txt = histChave(x);
     if (txt.length >= 3) return ['H|' + txt + sg, txt];
     return ['D|' + normTxt(x.description) + sg, x.description];
   }
@@ -1640,6 +1696,7 @@ ${DARF_ATIVO ? `
   function groupPending(items) {
     const by = new Map();
     for (const x of items) {
+      if (ehCanal(x)) continue;                                        // v3.0.139: canal de pagamento não é natureza
       const key = patternOf(x); if (key.length < 3) continue;
       const sg = toNum(x.amount) > 0 ? '+' : '-', k = key + '|' + sg;
       if (!by.has(k)) by.set(k, { key, sign: sg, items: [], total: 0 });
@@ -2132,17 +2189,19 @@ ${DARF_ATIVO ? `
   /* ---------- sugestor: mesma conta para os parecidos + regra ---------- */
   function smartSuggest(x, contra, pattern, includeSelf) {
     const sgn = toNum(x.amount) > 0 ? '+' : '-';
-    const analytic = ['CLIENTE', 'FORNECEDOR'].includes(x.layer);
-    const papel = x.layer === 'CLIENTE' ? 'cliente' : 'fornecedor';
+    // v3.0.139: canal de pagamento (SISPAG, PIX…) com pessoas diferentes: a sugestão vai pela pessoa, nunca pelo canal
+    const canal = !pattern && ehCanal(x);
+    const analytic = ['CLIENTE', 'FORNECEDOR'].includes(x.layer) || canal;
+    const papel = x.layer === 'CLIENTE' || (canal && sgn === '+') ? 'cliente' : 'fornecedor';
     let pat = pattern || patternOf(x);
     const dlg = $('smartDialog');
     $('smartText').innerHTML = `Conta <b>${esc(contra)} · ${esc(S.accNames[contra] || '')}</b> para "${esc(x.description)}".`;
     $('smartRule').innerHTML = analytic
-      ? `<label class="check"><input type="checkbox" id="smRule" checked> <span>Usar sempre esta conta para <b>${esc(x.party)}</b> (${papel}) nos próximos meses</span></label>`
+      ? `<label class="check"><input type="checkbox" id="smRule" checked> <span>Usar sempre esta conta para <b>${esc(canal ? pessoaDe(x) : x.party)}</b> (${papel}) nos próximos meses</span></label>`
       : `<div class="smart-rule"><label class="check"><input type="checkbox" id="smRule" checked> <span>Criar regra para os próximos meses: ${sgn === '+' ? 'entradas' : 'saídas'} com histórico contendo</span></label>
          <input id="smPattern" value="${esc(pat)}" aria-label="Palavras da regra"></div>`;
     const draw = () => {
-      const hits = analytic ? S.motor.items.filter(i => i !== x && semConta(i) && normTxt(i.party) === normTxt(x.party) && sgnOf(i) === sgn)
+      const hits = analytic ? S.motor.items.filter(i => i !== x && semConta(i) && sgnOf(i) === sgn && (canal ? ehCanal(i) && normTxt(pessoaDe(i)) === normTxt(pessoaDe(x)) : normTxt(i.party) === normTxt(x.party)))
                             : ruleHits(pat, sgn, includeSelf ? null : x);
       $('smartTitle').textContent = hits.length ? `Usar a mesma conta em ${plur(hits.length, 'lançamento parecido', 'lançamentos parecidos')}?` : 'Guardar para os próximos meses?';
       $('smartList').innerHTML = hits.length ? `<label class="check all"><input type="checkbox" id="smAll" checked> <span>Selecionar todos</span></label><table class="mini smart"><tbody>${hits.map(h => `<tr><td><input type="checkbox" data-sm="${h.bank_row}" checked aria-label="Incluir"></td><td class="d">${date(h.date)}</td><td>${esc(h.description)}<small> ${esc(h.party)}</small></td><td class="v ${sign(h.amount)}">${money(h.amount)}</td><td class="muted small">sem conta</td></tr>`).join('')}</tbody></table>`
@@ -2159,7 +2218,7 @@ ${DARF_ATIVO ? `
       const ruleOn = $('smRule') && $('smRule').checked;
       try {
         if (ruleOn) await comConta(async () => {
-          if (analytic) await api(M() + '/parties', { method: 'POST', json: { role: papel, name: x.party, account_in: contra, account_out: contra } });
+          if (analytic) await api(M() + '/parties', { method: 'POST', json: { role: papel, name: canal ? pessoaDe(x) : x.party, account_in: contra, account_out: contra } });
           else if (normTxt(pat).length >= 3) await api(M() + '/rules', { method: 'POST', json: { pattern: normTxt(pat), sign: sgn, account: contra, label: '' } });
         });
         if (rows.length) await approve(rows, true);

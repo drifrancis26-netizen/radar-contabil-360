@@ -107,7 +107,7 @@
       ev.preventDefault();
       try {
         const r = await api(A(), { method: 'POST', json: { code: $('cnCode').value.trim(), class_code: $('cnCls').value.trim(), tipo: $('cnTipo').value, descricao: $('cnDesc').value } });
-        const c = r.conta, dl = $('contas');
+        const c = r.conta, dl = $('contas') && $('contas').tagName === 'DATALIST' ? $('contas') : null;   // v3.0.139: na Conciliação 'contas' é outra coisa
         if (c.analytical && dl && ![...dl.options].some(o => o.value === c.code)) { const o = document.createElement('option'); o.value = c.code; o.textContent = `${c.class_code} · ${c.description}`; dl.appendChild(o); }
         window.dispatchEvent(new CustomEvent('sv:conta-nova', { detail: c }));
         if (S.alvo && c.analytical) { S.alvo.value = c.code; S.alvo.dispatchEvent(new Event('input', { bubbles: true })); S.alvo.dispatchEvent(new Event('change', { bubbles: true })); S.alvo = null; }

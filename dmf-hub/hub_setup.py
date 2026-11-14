@@ -329,12 +329,40 @@ async def plan_search(company_id:str,req:Request,q:str=''):
         rows=db.execute('SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=? AND (code LIKE ? OR description LIKE ? OR class_code LIKE ?) ORDER BY CAST(code AS INTEGER) LIMIT 80',
                         (id,last[0],*(('%'+str(q)[:80]+'%',)*3))).fetchall()
         contas=[dict(zip(('code','class_code','description','analytical'),r)) for r in rows]
+        modo='texto'
+        if not contas and len(str(q).strip())>=3 and not str(q).strip().isdigit():
+            # v3.0.139: nada com o texto inteiro (ex.: nome completo do extrato) -> contas parecidas pelas palavras que
+            # distinguem o nome; a tela mostra como "parecidas" e oferece criar conta nova
+            todas=db.execute('SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=? AND analytical=1',(id,last[0])).fetchall()
+            contas=parecidas(q,todas);modo='parecidas' if contas else 'nenhuma'
         try:
             import uso_contas_v3103 as _UC          # v3.0.103: qual conta já tem lançamento + contas de mesma descrição
             contas=_UC.anotar(db,id,last[0],contas)
         except Exception:
             pass
-    return {'accounts':contas,'count':len(rows)}
+    return {'accounts':contas,'count':len(contas),'modo':modo}
+
+_GENERICAS={'LTDA','EIRELI','EPP','ME','SA','S/A','CIA','COMERCIO','COMERCIAL','INDUSTRIA','INDUSTRIAL','SERVICOS','SERVICO','DE','DA','DO','DOS','DAS','E',
+            'EM','PARA','COM','DISTRIBUIDORA','DISTRIBUICAO','PRODUTOS','LTDA.','MEI','NO','NA','PAG','PAGTO','PGTO','TIT','TITULO','BANCO','SISPAG','DIVERSOS',
+            'PIX','TED','DOC','TRANSF','TRANSFERENCIA','ENVIADO','RECEBIDO','BOLETO','FORNECEDOR','FORNECEDORES','CLIENTE','CLIENTES','CONTA'}
+
+def _sem_acento(t):
+    import unicodedata
+    return ''.join(c for c in unicodedata.normalize('NFD',str(t or '').upper()) if unicodedata.category(c)!='Mn')
+
+def parecidas(q,contas,limite=12):
+    """Contas cuja descrição tem as palavras que distinguem o texto procurado (sem LTDA, COMERCIO, SISPAG…).
+    Ordena por quantas palavras casam e, no empate, pela que casa a primeira palavra."""
+    import re as _re
+    pal=[w for w in _re.findall(r'[A-Z0-9]{3,}',_sem_acento(q)) if w not in _GENERICAS and not w.isdigit()]
+    if not pal:return []
+    out=[]
+    for r in contas:
+        d=set(_re.findall(r'[A-Z0-9]{3,}',_sem_acento(r[2])))
+        casou=[w for w in pal if w in d or any(len(w)>=5 and len(x)>=5 and (x.startswith(w[:5])) for x in d)]
+        if casou:out.append((-len(casou),0 if pal[0] in casou else 1,int(r[0]) if str(r[0]).isdigit() else 0,r,casou))
+    out.sort(key=lambda t:t[:3])
+    return [dict(zip(('code','class_code','description','analytical'),t[3]),parecida=True,casou=t[4]) for t in out[:limite]]
 
 @router.post('/company/{company_id}/upload')
 async def scoped_upload(company_id:str,req:Request):
