@@ -1,5 +1,5 @@
-SALDOVERA v3.0.139 — ATUALIZAÇÃO
-14/11/2026 · inclui tudo da v3.0.20 até a v3.0.139 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.140 — ATUALIZAÇÃO
+16/11/2026 · inclui tudo da v3.0.20 até a v3.0.140 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.140) Controladoria: filtro de centro de custo vale no Balancete; vários centros e 'todos exceto'
 0. (v3.0.139) Conciliação: SISPAG/PIX com pessoas diferentes agrupa por quem recebe; escolha de conta mostra parecidas e oferece criar conta nova; ajustes visuais (v3.0.138)
 0. (v3.0.137) Documentos guardados: excluir um ou vários (com o que sai junto); Razão em PDF grande lido em paralelo e em segundo plano, com andamento
 0. (v3.0.136) Revisão do fechamento: dossiê do mês em Excel, fila das pendências anotadas e "revisar de novo" quando o Razão é reimportado
