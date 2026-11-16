@@ -69,6 +69,10 @@ def _copia_diaria():
     import threading as _th, radar_v2 as _RV
     _th.Thread(target=_RV.aquecer, daemon=True).start()
     _SESS.iniciar_atualizacao(_SESSIONS,_LOCK)   # v3.0.126: última atividade das sessões no banco a cada 30 s
+    try:
+        import entrada_v3143 as _E; _E.iniciar()   # v3.0.143: pasta de entrada
+    except Exception:
+        pass
     if _SV.servidor():
         # v2.1.0: no servidor o Saldovera fica aberto dias seguidos: confere a cópia do dia a cada hora
         async def _todo_dia():
@@ -758,6 +762,8 @@ from revisao_v3135 import router as _revisao_router   # v3.0.135: Revisão do fe
 app.include_router(_revisao_router)
 from documentos_v3137 import router as _docs_router   # v3.0.137: excluir documentos guardados (um ou vários)
 app.include_router(_docs_router)
+import entrada_v3143 as _ENT   # v3.0.143: pasta de entrada (importa sozinho os relatórios da Domínio salvos nela)
+app.include_router(_ENT.router)
 
 @app.get("/revisao")
 async def revisao_page():

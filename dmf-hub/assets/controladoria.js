@@ -903,6 +903,7 @@
         <div class="pop-ac"><button type="button" class="btn link" data-ac="todos">Marcar todos</button><button type="button" class="btn link" data-ac="nenhum">Limpar</button><button type="button" class="btn link" data-ac="inv">Inverter</button></div>
         <ul id="ccUl">${lista('')}</ul>
         <p class="small muted ct-ccinfo" id="ccInfo"></p>
+        <p class="small muted ct-ccinfo" id="ccEntrada"></p>
         <footer class="ct-ccfoot"><button type="button" class="btn link" data-ac="ajustes" title="Centros trocados aqui que faltam corrigir na Domínio">Ajustes${S.ccAjPend ? ` (${S.ccAjPend})` : ''}</button><label class="btn link" title="Razão da Domínio com quebra por centro de custo (PDF), relatório Centros de Custos (PDF) ou arquivo de lote (.txt)">Importar Razão por CC<input type="file" accept=".pdf,.txt,.csv" multiple hidden data-ccimp></label><span class="esp"></span><button type="button" class="btn ghost small" data-ac="cancela">Cancelar</button><button type="button" class="btn primary small" data-ac="aplica">Aplicar</button></footer>`;
       info(); liga();
     };
@@ -924,10 +925,24 @@
       p.querySelector('[data-ccimp]').onchange = e => { fechaCC(); $('pCCfile').onchange(e); };
     };
     desenha();
+    api('/api/v21/entrada').then(e => { const el = $('ccEntrada'); if (!el) return; const u = (e.eventos || [])[0];
+      el.innerHTML = `<b>Pasta de entrada</b>: salve ali o PDF do Razão, Balancete ou Centros de Custos da Domínio e o Saldovera importa sozinho.<br><code>${esc(e.pasta)}</code>${u ? `<br>Último: ${esc(u.arquivo)} · ${u.ok ? 'importado' : 'recusado: ' + esc(u.mensagem)}` : ''}`; }).catch(() => {});
     const r = $('pCC').getBoundingClientRect();
     p.style.top = (r.bottom + 6) + 'px'; p.style.left = Math.max(8, Math.min(r.left, innerWidth - 380)) + 'px';
     p.hidden = false; $('pCC').setAttribute('aria-expanded', 'true'); $('ccBusca').focus();
   }
+  /* v3.0.143: pasta de entrada — quando o Saldovera importa sozinho um relatório, a tela avisa e se atualiza */
+  let entVisto = null;
+  async function olhaEntrada() {
+    try {
+      const e = await api('/api/v21/entrada'), novos = (e.eventos || []).filter(x => entVisto !== null && x.em > entVisto);
+      if (entVisto === null || novos.length) entVisto = (e.eventos[0] || {}).em || '';
+      if (!novos.length) return;
+      toast(novos.map(x => `${x.ok ? 'Importado da pasta de entrada' : 'Pasta de entrada recusou'}: ${x.arquivo} — ${x.mensagem}`).join(' · '), novos.some(x => !x.ok));
+      if (novos.some(x => x.ok) && S.dom) { S.bd = null; await modoDominio(); desenhar(); }
+    } catch (_) {}
+  }
+  setInterval(olhaEntrada, 20000);
   function balDoPeriodo() { const bm = S.dom.D.base.balancetes[S.dom.D.ate]; const id = bm ? bm.id : ''; if (id !== (S.bdBal || '')) { S.bdBal = id; S.bd = null; } }
   async function iniciar() {
     try {

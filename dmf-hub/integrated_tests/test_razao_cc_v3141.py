@@ -24,7 +24,7 @@ def _razao_cc():
     buf, c, t = _canvas()
     t(0, 20, 'Empresa:'); t(70, 20, 'EMPRESA TESTE LTDA')
     t(0, 30, 'C.N.P.J.:'); t(70, 30, '11.222.333/0001-81')
-    t(0, 40, 'Período:'); t(70, 40, '01/09/2026 - 30/09/2026'); t(0, 50, 'CONSOLIDADO')
+    t(0, 40, 'Período:'); t(70, 40, '01/09/2026 - 30/09/2026'); t(0, 50, 'CONSOLIDADO'); t(260, 60, 'RAZÃO')
     for x, s in ((10, 'Data'), (90, 'Histórico'), (287, 'Cta.C.Part.'), (389, 'Débito'), (447, 'Crédito'), (500, 'Saldo'), (540, 'Saldo-Exercício')):
         t(x, 70, s)
     y = [80]

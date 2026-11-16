@@ -335,3 +335,4 @@ button.cd-pill:hover{filter:brightness(.97)}
 .bd-ccsel{max-width:220px;height:28px;padding:0 6px;border:1px solid var(--line-strong);border-radius:var(--r-sm);font:inherit;font-size:var(--fs-xs);background:var(--surface);color:var(--ink)}
 .bd-ajtag{display:block;margin-top:2px;font-size:var(--fs-xs);font-weight:600;color:var(--neg)}
 .bd-ajtag.ok{color:var(--pos)}
+.ct-ccinfo code{font-size:var(--fs-xs);word-break:break-all}
