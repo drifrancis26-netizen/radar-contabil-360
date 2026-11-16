@@ -111,7 +111,7 @@ def razao_pdf(lanc=LANC, anterior=Decimal('1000'), cnpj='11.222.333/0001-81', qu
 def test_leitura_do_razao_confere_saldo_e_junta_historico():
     d = R.ler(razao_pdf())
     assert d['conferido'], d['avisos']
-    assert d['metadata'] == {'empresa': 'EMPRESA TESTE LTDA', 'cnpj': '11222333000181', 'inicio': '01/01/2026', 'fim': '28/02/2026'}
+    assert d['metadata'] == {'empresa': 'EMPRESA TESTE LTDA', 'cnpj': '11222333000181', 'inicio': '01/01/2026', 'fim': '28/02/2026', 'por_centro': False}
     c = d['contas'][0]
     assert (c['codigo'], c['classificacao'], c['nome']) == ('504', '1.1.2.01.001', 'CLIENTES DIVERSOS')
     assert c['saldo_anterior'] == Decimal('1000') and len(c['lancamentos']) == 9

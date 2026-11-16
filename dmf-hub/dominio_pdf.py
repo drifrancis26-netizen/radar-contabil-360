@@ -134,6 +134,30 @@ def _fiscal(doc,name,digest):
     return ParsedPDF('fiscal',name,digest,cnpj,company,start,end,scope,tuple(lines),totals,1)
 
 
+def _first_accounting_value_start(page, baseline, right, code_end):
+    """Localiza o primeiro valor pela borda direita, sem cortar dígitos."""
+    chars = sorted(_near_chars(page, baseline, 0.055), key=lambda c: c['x0'])
+    ends = [(abs(c['x1'] - right), i) for i, c in enumerate(chars)
+            if c['text'] in '0123456789CD' and abs(c['x1'] - right) <= 3 and c['x0'] > code_end]
+    if not ends:
+        return None
+    _, end = min(ends)
+    start = end
+    while start > 0:
+        left, nxt = chars[start - 1], chars[start]
+        if left['x0'] <= code_end + 2 or left['text'] not in '0123456789., \u00a0':
+            break
+        if nxt['x0'] - left['x1'] > max(4, float(left.get('size') or 7) * 0.8):
+            break
+        start -= 1
+    text = ''.join(c['text'] for c in chars[start:end + 1]).strip()
+    if not re.fullmatch(r'\d[\d. \u00a0]*,\d{2}[CD]?', text):
+        return None
+    if start and chars[start - 1]['text'] in '-+(' and chars[start]['x0'] - chars[start - 1]['x1'] < 4:
+        return None
+    return chars[start]['x0'] - 0.05
+
+
 def _accounting(doc,name,digest):
     cnpj,company,start,end,scope=_meta(doc.pages[0],'contabil')
     entries=[];first_header=None
@@ -179,8 +203,13 @@ def _accounting(doc,name,digest):
             # ("48 954 909,32C127 494 782,10C"). Cortar pela borda da coluna perdia o "1" da frente (a SC AGRO
             # ficou com R$ 700 mi a menos de receita). Agora a linha inteira é lida de uma vez e separada pelo
             # formato do valor (",dd" + C/D); cada valor tem de terminar na borda direita da sua coluna.
+            inicio=_first_accounting_value_start(p,baseline,rights[0],word['x1'])
+            if inicio is None:
+                raise ValidationError(f'Página {index+1}, conta {code}: primeiro valor mensal não isolado com segurança')
+            # Validar a linha inteira: cortar na última borda pode esconder uma
+            # natureza ou dígitos deslocados e aceitar um valor incompleto.
             glifos=sorted((c for c in _near_chars(p,baseline,0.055)
-                           if header[0]['x0']-21<=c['x0']<rights[-1]+0.6 and c['text'] in '0123456789,CD'),key=lambda c:c['x0'])
+                           if inicio<=c['x0'] and c['text'] in '0123456789,CD'),key=lambda c:c['x0'])
             texto=''.join(c['text'] for c in glifos)
             achados=list(re.finditer(r'(\d+,\d{2})([CD]?)',texto))
             if len(achados)!=len(periods) or achados and (achados[0].start()!=0 or any(a.end()!=b.start() for a,b in zip(achados,achados[1:])) or achados[-1].end()!=len(texto)):
@@ -212,7 +241,7 @@ def parse_dominio_pdf(data:bytes,filename:str,expected_kind:str)->ParsedPDF:
             if doc.doc.encryption is not None:
                 raise ValidationError('PDF protegido por senha não suportado')
             if not 1<=len(doc.pages)<=MAX_PDF_PAGES:
-                raise ValidationError('PDF fora do limite de 1 a 60 páginas')
+                raise ValidationError(f'PDF fora do limite de 1 a {MAX_PDF_PAGES} páginas')
             if not any(p.chars for p in doc.pages):
                 raise ValidationError('PDF digitalizado sem camada de texto: exporte PDF nativo do Domínio')
             digest=hashlib.sha256(data).hexdigest()

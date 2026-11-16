@@ -1,0 +1,64 @@
+name: Saldovera — interface da Controladoria
+on:
+  push:
+    branches: ['melhoria/**']
+    paths:
+      - 'dmf-hub/assets/controladoria*'
+      - 'dmf-hub/controladoria.html'
+      - 'dmf-hub/integrated_tests/test_controladoria_evolucao_ui_v3145.py'
+      - '.github/workflows/controladoria-ui.yml'
+  pull_request:
+    paths:
+      - 'dmf-hub/assets/controladoria*'
+      - 'dmf-hub/controladoria.html'
+      - 'dmf-hub/integrated_tests/test_controladoria_evolucao_ui_v3145.py'
+      - '.github/workflows/controladoria-ui.yml'
+permissions:
+  contents: read
+jobs:
+  navegador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install 'pytest>=8,<10' 'playwright==1.51.0'
+      - run: python -m playwright install --with-deps chromium
+      - name: Conferir desktop, celular, filtros e composição
+        working-directory: dmf-hub
+        env:
+          SALDOVERA_UI_TESTS: '1'
+        run: python -m pytest -q integrated_tests/test_controladoria_evolucao_ui_v3145.py
+      - name: Montar atualização de código sem dados empresariais
+        shell: python
+        run: |
+          from pathlib import Path
+          import hashlib
+          import shutil
+          root = Path("dmf-hub")
+          dest = Path("artifacts/atualizacao-saldovera")
+          files = ["dominio_pdf.py", "controladoria.html", "assets/controladoria_dominio.js",
+                   "assets/controladoria_evolucao.js", "assets/controladoria_evolucao.css"]
+          manifest = []
+          for rel in files:
+              source = root / rel
+              target = dest / rel
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(source, target)
+              manifest.append(hashlib.sha256(source.read_bytes()).hexdigest() + "  " + rel)
+          shutil.copy2(root / "CHANGELOG_v3_0_145.md", dest / "LEIA_PRIMEIRO.md")
+          (dest / "SHA256.txt").write_text("\n".join(manifest) + "\n", encoding="utf-8")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Saldovera-v3.0.145-ATUALIZACAO
+          path: artifacts/atualizacao-saldovera/
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controladoria-exemplos-sinteticos
+          path: artifacts/controladoria-v3145/*.png
+          if-no-files-found: ignore
+          retention-days: 7

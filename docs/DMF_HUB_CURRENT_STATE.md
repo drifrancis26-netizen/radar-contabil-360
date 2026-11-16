@@ -72,3 +72,8 @@ SIEG real desativado; IA externa (v1.9.6, a pedido do usuário) é opcional e ve
 - v3.0.72: XML das provisões conferido com o SIEG (NFS-e ListaNfse, consignação fora, histórico padrão, filtro mês/tipo, contas por grupo de itens) e Balancete da Domínio interativo na Controladoria (composição, centro de custo, grupos arrastáveis, sem duplicar MV × XML). Ver CHANGELOG_v3_0_72_release.md.
 - v3.0.135 (branch `melhoria/v3135-revisao-fechamento`): Revisão do fechamento em `/revisao` (saldo explicado por documento, pontos de atenção, conferência do Razão, variações do Balancete); só leitura, sem tabela nova. Ver CHANGELOG_v3_0_135.md.
 - v3.0.136 (mesma branch): dossiê da revisão em Excel, fila das pendências anotadas e "revisar de novo" por reimportação. Ver CHANGELOG_v3_0_136.md.
+
+
+## v3.0.145 — Comparativo e evolução por conta (16/11/2026)
+Branch `melhoria/v3145-evolucao-contas-comparativo`, sobre a v3.0.144 do Claude (`99985ae1`). Nova aba `Controladoria → Evolução das contas`, com gráficos e variações mensais, fonte Balancete/Razão existente, isolamento por empresa e filtros de CC preservados. Módulo `assets/controladoria_evolucao.js`; sem migração de banco.
+O parser `dominio_pdf.py` passa a isolar o início do primeiro valor e valida toda a linha até sua borda final, para evitar truncamento silencioso. O erro foi reproduzido por testes sintéticos antes da correção. O PDF real anexado não pôde ser executado nesta conversa: ambiente local indisponível. Resultados efetivos dos testes e pacote de atualização nos pipelines/PR da branch. Leia `dmf-hub/CHANGELOG_v3_0_145.md` para escopo, critérios, aplicação e retorno. Não afirmar que a instalação do usuário ou análises salvas já foram atualizadas.
