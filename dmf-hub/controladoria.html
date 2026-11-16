@@ -9,34 +9,42 @@
 <meta name="color-scheme" content="light">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
-<link rel="stylesheet" href="/assets/controladoria.css">
+<link rel="stylesheet" href="/assets/controladoria.css?v=3.0.149">
 <link rel="stylesheet" href="/assets/controladoria_evolucao.css?v=3.0.145">
 </head>
 <body class="app">
 <div id="appbar" data-active="controladoria"></div>
 <script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
 <div class="page">
-  <header class="topline">
+  <header class="topline ct-head">
     <h1 class="tl">Controladoria</h1>
+    <p class="ct-onde" id="ctOnde" aria-live="polite"></p>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="btnAtualizar" title="Reler os dados já importados">Atualizar</button>
+      <div class="ct-menu" id="ctMais" hidden>
+        <button type="button" class="btn ghost" id="btnMais" aria-haspopup="menu" aria-expanded="false" aria-controls="mnMais">Mais <span aria-hidden="true">▾</span></button>
+        <div class="ct-menu-pop" id="mnMais" role="menu" hidden>
+          <button type="button" role="menuitem" id="pPortal" hidden><b>Portal do cliente</b><small>Publicar meses e dar acesso de consulta ao gestor</small></button>
+          <label role="menuitem" tabindex="0" id="pCCimp" hidden><b>Importar Razão por centro de custo</b><small>Razão da Domínio com quebra por centro de custo e relatório Centros de Custos (PDF), ou o lote .txt</small><input type="file" id="pCCfile" accept=".pdf,.txt,.csv" multiple hidden></label>
+        </div>
+      </div>
+      <button type="button" class="btn primary" id="pBook" hidden title="Apresentação gerencial em PDF do período e do filtro escolhidos">Book de Resultados</button>
+    </div>
+  </header>
+  <div class="ct-bar" id="ctBar">
+    <nav class="ct-tabs" id="tabs" aria-label="Visões da controladoria">
+      <button type="button" data-tab="painel">Painel</button>
+      <button type="button" data-tab="explorar">Explorar</button>
+      <button type="button" data-tab="balancete">Balancete</button>
+      <button type="button" data-tab="orcamento">Orçamento</button>
+      <button type="button" data-tab="fontes">Fontes</button>
+    </nav>
     <div class="ct-periodo" id="periodo" hidden>
       <label>De <select id="pDe" aria-label="Mês inicial"></select></label>
       <label>até <select id="pAte" aria-label="Mês final"></select></label>
-      <button type="button" class="btn ghost small" id="pBook" hidden title="Apresentação gerencial em PDF do período e filtro escolhidos">Book de Resultados (PDF)</button>
-      <button type="button" class="btn ghost small" id="pPortal" hidden title="Acesso só de consulta para o gestor do cliente">Portal do cliente</button>
-      <span id="pCCw" class="ct-ccw" hidden>Centro de custo <button type="button" class="ct-ccbtn" id="pCC" aria-haspopup="dialog" aria-expanded="false">Todos</button></span>
-      <label id="pCCimp" class="btn ghost small" hidden title="Para filtrar por centro de custo: na Domínio, emita o Razão com quebra por centro de custo e o relatório Centros de Custos (PDF) e importe os dois aqui. O arquivo de lote (.txt) também serve.">Centro de custo: importar Razão<input type="file" id="pCCfile" accept=".pdf,.txt,.csv" multiple hidden></label>
+      <span id="pCCw" class="ct-ccw" hidden><span class="ct-ccl">Centro de custo</span> <button type="button" class="ct-ccbtn" id="pCC" aria-haspopup="dialog" aria-expanded="false">Todos</button><button type="button" class="ct-ccx" id="pCCx" hidden aria-label="Limpar filtro de centro de custo" title="Limpar filtro">×</button></span>
     </div>
-    <div class="top-actions">
-      <button type="button" class="btn ghost" id="btnAtualizar">Atualizar</button>
-    </div>
-  </header>
-  <nav class="ct-tabs" id="tabs" aria-label="Visões da controladoria">
-    <button type="button" data-tab="painel">Painel</button>
-    <button type="button" data-tab="explorar">Explorar</button>
-    <button type="button" data-tab="balancete">Balancete</button>
-    <button type="button" data-tab="orcamento">Orçamento</button>
-    <button type="button" data-tab="fontes">Fontes</button>
-  </nav>
+  </div>
   <main class="ct-main" id="main" aria-live="polite"><p class="muted">Juntando o que já está importado…</p></main>
 </div>
 <dialog id="dlgDet" class="ct-dlg" aria-labelledby="detTit">
@@ -53,9 +61,9 @@
 <p class="ct-hosp muted small" id="hospLink" hidden>Esta empresa também tem o <a href="/hospital">Painel do hospital</a> (fotografia do fechamento do SoulMV). A Controladoria mostra o que está importado agora.</p>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/controladoria_evolucao.js?v=3.0.145"></script>
-<script src="/assets/controladoria_book.js?v=3.0.147"></script>
+<script src="/assets/controladoria_book.js?v=3.0.149"></script>
 <script src="/assets/controladoria_portal.js?v=3.0.148"></script>
 <script src="/assets/controladoria_dominio.js?v=3.0.145"></script>
-<script src="/assets/controladoria.js"></script>
+<script src="/assets/controladoria.js?v=3.0.149"></script>
 </body>
 </html>

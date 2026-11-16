@@ -806,7 +806,31 @@
 
   /* ---------- casca ---------- */
   function ir(tab) { S.tab = tab; history.replaceState(null, '', location.pathname + location.search + '#' + tab); desenhar(); }
+  /* v3.0.149: redesenhar a mesma aba (filtro, período, abrir/fechar linha) mantém a rolagem da página e das tabelas;
+     trocar de aba volta ao começo do conteúdo (ou à posição em que a aba foi deixada), sem pular para o topo da página. */
+  const rolagem = {}; let abaNaTela = '';
+  const ja = y => { try { scrollTo({ top: y, behavior: 'instant' }); } catch (_) { scrollTo(0, y); } };
+  function ctxAtualiza() {
+    const de = $('pDe'), ate = $('pAte'), t = x => x.selectedOptions && x.selectedOptions[0] ? x.selectedOptions[0].textContent : '';
+    const per = $('periodo').hidden || !ate.value ? '' : (de.value === ate.value ? t(ate) : t(de) + ' a ' + t(ate)), emp = (window.DMF && window.DMF.companyName) || '';
+    $('ctOnde').innerHTML = (emp ? `<span class="emp" title="Empresa">${esc(emp)}</span>` : '') + (per ? `<span title="Período analisado">${esc(per)}</span>` : '') +
+      (S.cc ? `<span class="f" title="Filtro ativo: vale para as contas de resultado">Centro de custo: ${esc(ccRotulo(S.cc))}</span>` : '');
+    $('pCCx').hidden = !S.cc;
+  }
   async function desenhar() {
+    const main = $('main'), mesma = abaNaTela === S.tab, y = scrollY;
+    const dentro = mesma ? [...main.querySelectorAll('.ct-scroll')].map(e => [e.scrollTop, e.scrollLeft]) : [];
+    if (abaNaTela) rolagem[abaNaTela] = y;
+    main.style.minHeight = main.offsetHeight + 'px'; main.setAttribute('aria-busy', 'true');
+    try { await desenharJa(); } finally { main.removeAttribute('aria-busy'); }
+    ctxAtualiza();
+    if (mesma) { main.querySelectorAll('.ct-scroll').forEach((e, i) => { if (dentro[i]) { e.scrollTop = dentro[i][0]; e.scrollLeft = dentro[i][1]; } }); main.style.minHeight = ''; ja(y); }
+    else { main.style.minHeight = ''; const h = document.querySelector('.ct-head'), preso = h ? h.getBoundingClientRect().bottom + scrollY - 56 : 0;
+      const base = Math.min(y, Math.max(0, preso)); ja(abaNaTela && rolagem[S.tab] > base ? rolagem[S.tab] : base);   // as abas não saem de baixo do cursor
+      main.classList.remove('ct-in'); void main.offsetWidth; main.classList.add('ct-in'); }
+    abaNaTela = S.tab;
+  }
+  async function desenharJa() {
     const main = $('main'); $('pop').hidden = true;
     document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
     try {
@@ -845,7 +869,7 @@
     $('pDe').innerHTML = opts; $('pAte').innerHTML = opts; $('pDe').value = dom.D.de; $('pAte').value = dom.D.ate; $('periodo').hidden = !b.meses.length;
     // v3.0.114: filtro por centro de custo (lançamentos com CC importados em Demonstrativos)
     const ccs = (b.cc && b.cc.centros) || [];
-    $('pCCw').hidden = !ccs.length; $('pCCimp').hidden = !!ccs.length;
+    $('pCCw').hidden = !ccs.length; $('pCCimp').hidden = false;   // v3.0.149: a importação fica no menu Mais, sempre à mão
     // v3.0.147: Book de Resultados — apresentação gerencial em PDF com os dados da tela (período e filtro de CC)
     if ($('pPortal')) { $('pPortal').hidden = !window.CTPortal; $('pPortal').onclick = () => window.CTPortal.abrir({ api, esc, toast, nomeMes, cid: S.cid }); }   // v3.0.148
     if ($('pBook')) { $('pBook').hidden = !window.CTBook; $('pBook').onclick = () => {
@@ -969,6 +993,22 @@
     if (S.dom) { S.dom.D.de = $('pDe').value; S.dom.D.ate = $('pAte').value; balDoPeriodo(); desenhar(); return; }
     await carregar(); desenhar(); };
   $('pDe').onchange = mudaPeriodo; $('pAte').onchange = mudaPeriodo;
+  /* v3.0.149: menu "Mais" (ações secundárias) — teclado: setas, Home/End, Esc; fecha ao clicar fora ou escolher */
+  (function () {
+    const bt = $('btnMais'), mn = $('mnMais'), itens = () => [...mn.querySelectorAll('[role=menuitem]')].filter(x => !x.hidden);
+    const fecha = foco => { if (mn.hidden) return; mn.hidden = true; bt.setAttribute('aria-expanded', 'false'); if (foco) bt.focus(); };
+    const abre = () => { mn.hidden = false; bt.setAttribute('aria-expanded', 'true'); const i = itens()[0]; if (i) i.focus(); };
+    bt.onclick = e => { e.stopPropagation(); mn.hidden ? abre() : fecha(); };
+    mn.addEventListener('click', e => { if (e.target.closest('[role=menuitem]')) fecha(); });
+    mn.addEventListener('keydown', e => { const is = itens(), i = is.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); is[(i + 1) % is.length].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); is[(i - 1 + is.length) % is.length].focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); is[0].focus(); } else if (e.key === 'End') { e.preventDefault(); is[is.length - 1].focus(); }
+      else if (e.key === 'Escape') { e.stopPropagation(); fecha(true); }
+      else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement.tagName === 'LABEL') { e.preventDefault(); document.activeElement.click(); } });
+    document.addEventListener('click', e => { if (!e.target.closest('#ctMais')) fecha(); });
+    new MutationObserver(() => { $('ctMais').hidden = !itens().length; }).observe(mn, { attributes: true, subtree: true, attributeFilter: ['hidden'] });
+    $('pCCx').onclick = () => { S.cc = null; aplicaCC(true); $('pCC').focus(); };
+  })();
   document.addEventListener('click', e => { const p = $('pop'); if (!p.hidden && !p.contains(e.target) && !e.target.closest('[data-filtro]')) p.hidden = true; });
   $('dlgDet').addEventListener('close', async () => { if (!S.ccSujo) return; S.ccSujo = false; S.bd = null; if (S.dom) await modoDominio(); desenhar(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('pop').hidden = true; if (!$('ccPop').hidden) { fechaCC(); $('pCC').focus(); } } });

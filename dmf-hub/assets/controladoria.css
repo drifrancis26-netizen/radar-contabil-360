@@ -336,3 +336,44 @@ button.cd-pill:hover{filter:brightness(.97)}
 .bd-ajtag{display:block;margin-top:2px;font-size:var(--fs-xs);font-weight:600;color:var(--neg)}
 .bd-ajtag.ok{color:var(--pos)}
 .ct-ccinfo code{font-size:var(--fs-xs);word-break:break-all}
+/* v3.0.149 — cabeçalho em dois níveis: título + ações (rola com a página) e barra de contexto fixa (abas + período + filtro).
+   Antes tudo ficava numa linha só, sem quebra: em janelas médias as ações saíam da tela e o [hidden] dos botões era ignorado. */
+.ct-head [hidden],.ct-bar [hidden]{display:none!important}
+.ct-head{position:static;flex-wrap:wrap;gap:8px 16px;border-bottom:0;background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;padding-bottom:6px}
+.ct-head h1.tl{flex:none}
+.ct-onde{flex:1 1 200px;min-width:0;margin:0;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:var(--fs-sm);color:var(--muted)}
+.ct-onde span{display:inline-flex;align-items:center;max-width:100%;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ct-onde span.f{background:var(--warn-soft);border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent-ink);font-weight:600}
+.ct-onde span.emp{display:none}
+.ct-head .top-actions{flex:none;flex-wrap:nowrap;align-items:center;position:relative}
+.ct-head .btn{height:36px;white-space:nowrap;transition:background-color .14s,border-color .14s,transform .08s}
+.ct-head .btn:active,.ct-bar button:active{transform:translateY(1px)}
+.ct-menu{position:relative;display:flex}
+.ct-menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:min(340px,calc(100vw - 24px));max-height:min(70vh,420px);overflow:auto;padding:6px;display:grid;gap:2px;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);animation:ctPop .14s var(--ease)}
+.ct-menu-pop [role=menuitem]{display:grid;gap:2px;width:100%;text-align:left;padding:10px 12px;border:0;background:none;border-radius:var(--r-md);cursor:pointer;font:inherit;color:var(--ink)}
+.ct-menu-pop [role=menuitem] b{font-weight:600}.ct-menu-pop [role=menuitem] small{color:var(--muted);font-size:var(--fs-xs);line-height:1.35;white-space:normal}
+.ct-menu-pop [role=menuitem]:hover,.ct-menu-pop [role=menuitem]:focus-visible{background:var(--brand-soft);outline:0}
+.ct-bar{position:sticky;top:56px;z-index:29;display:flex;align-items:center;flex-wrap:wrap;gap:0 24px;padding:0 40px;background:var(--glass);backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);border-bottom:1px solid var(--line)}
+.ct-bar .ct-tabs{flex:1 1 300px;min-width:0;padding:0;border-bottom:0;background:none}
+.ct-bar .ct-periodo{flex:none;flex-wrap:wrap;gap:6px 12px;padding:6px 0;max-width:100%}
+.ct-periodo label{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.ct-ccw{white-space:nowrap;gap:6px}.ct-ccbtn{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:border-color .14s,background-color .14s}
+.ct-ccbtn.on{border-color:var(--accent);background-color:var(--warn-soft);color:var(--accent-ink)}
+.ct-ccx{width:28px;height:28px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--muted);font-size:16px;line-height:1;cursor:pointer}
+.ct-ccx:hover{color:var(--ink);border-color:var(--ink)}
+.ct-tabs button{transition:color .14s,border-color .14s}
+.ct-tabs button:focus-visible,.ct-ccbtn:focus-visible,.ct-ccx:focus-visible,.ct-periodo select:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.ct-periodo select{transition:border-color .14s}.ct-periodo select:hover,.ct-ccbtn:hover{border-color:var(--ink)}
+.ct-main.ct-in{animation:ctIn .18s var(--ease)}
+.ct-main[aria-busy=true]{opacity:.55;transition:opacity .15s .12s}
+@keyframes ctIn{from{opacity:0;transform:translateY(4px)}}
+@keyframes ctPop{from{opacity:0;transform:translateY(-4px)}}
+.ct-lado{top:118px;max-height:calc(100vh - 136px)}
+.ct-main{scroll-margin-top:120px}
+@media (max-width:1100px){.ct-onde span.emp{display:inline-flex}}
+@media (max-width:1000px){.ct-bar{padding:0 16px}.ct-bar .ct-tabs{flex-basis:100%}.ct-bar .ct-periodo{padding:0 0 8px}}
+@media (max-width:760px){.ct-head .top-actions{width:100%}.ct-menu{position:static;flex:1}.ct-menu>.btn{flex:1}.ct-menu-pop{left:0;right:0;width:auto}
+  .ct-periodo select,.ct-ccbtn{height:34px}.ct-ccl{display:none}.ct-ccbtn:not(.on)::before{content:"Centro de custo: "}.ct-ccbtn{max-width:52vw}}
+@media print{.ct-bar{position:static}.ct-bar .ct-periodo,.ct-onde{display:none}}
+@media (min-width:900px){.sv-lateral .ct-onde span.emp{display:none}}
+@media (max-width:760px){.ct-bar .ct-periodo{flex-wrap:nowrap;width:100%}.ct-ccw{flex:1;min-width:0}.ct-ccbtn{flex:1;min-width:0;max-width:none}}
