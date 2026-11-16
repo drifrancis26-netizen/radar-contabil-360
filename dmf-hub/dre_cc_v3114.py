@@ -84,7 +84,7 @@ def _plano(db, cid, version):
         'SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=?', (cid, version))}
 
 
-def _linhas_periodo(db, cid, ini_iso, fim_iso):
+def _linhas_brutas(db, cid, ini_iso, fim_iso):
     """Lançamentos dos arquivos importados dentro do período. Se dois arquivos cobrirem o mesmo dia, vale o mais recente
     para esse dia (reimportar um mês corrigido substitui o anterior). v3.0.141: o Razão com centro de custo cobre todos os
     dias do período dele (mesmo os sem lançamento de resultado), então substitui os arquivos de lote desses dias."""
@@ -104,6 +104,103 @@ def _linhas_periodo(db, cid, ini_iso, fim_iso):
         for d in dias:
             dono[d] = sha
     return [l for sha, ls in por_sha.items() for l in ls if ini_iso <= l[0] <= fim_iso and dono.get(l[0]) == sha]
+
+
+def _linhas_periodo(db, cid, ini_iso, fim_iso):
+    """Lançamentos com centro de custo do período, já com os ajustes feitos na Controladoria (v3.0.142). Um ajuste só vale
+    enquanto a fonte (Razão/lote) ainda traz o centro antigo; quando a Domínio já tem o novo, ou outro, vale a Domínio."""
+    ls = _linhas_brutas(db, cid, ini_iso, fim_iso)
+    aj = _ajustes(db, cid)
+    if not aj:
+        return ls
+    out = []
+    for k, l in chaves(ls):
+        a = aj.get(k)
+        if a and (l[4] or '') == a['de']:
+            l = [l[0], l[1], l[2], l[3], a['para'], l[5]]
+        out.append(l)
+    return out
+
+
+def chaves(linhas):
+    """v3.0.142: chave estável de cada lançamento (data|conta|lado|valor|começo do histórico|ocorrência). A mesma no Razão
+    da conta e no arquivo de centros de custo, e de uma importação para a outra do mesmo Razão."""
+    vez, out = {}, []
+    for l in linhas:
+        try:
+            v = str(Decimal(str(l[3])))
+        except InvalidOperation:
+            v = str(l[3])
+        b = f'{l[0]}|{l[1]}|{l[2]}|{v}|{_norm(l[5])[:60]}'
+        vez[b] = vez.get(b, 0) + 1
+        out.append((f'{b}|{vez[b]}', l))
+    return out
+
+
+def _schema_aj(db):
+    db.execute('''CREATE TABLE IF NOT EXISTS dre_cc_ajustes_v3142 (
+        company_id TEXT NOT NULL, chave TEXT NOT NULL, conta TEXT NOT NULL, data TEXT NOT NULL, lado TEXT NOT NULL, valor TEXT NOT NULL,
+        historico TEXT NOT NULL, de TEXT NOT NULL, para TEXT NOT NULL, motivo TEXT NOT NULL DEFAULT '', por TEXT NOT NULL DEFAULT '',
+        em TEXT NOT NULL, PRIMARY KEY (company_id, chave))''')
+
+
+def _ajustes(db, cid):
+    _schema_aj(db)
+    cols = ('chave', 'conta', 'data', 'lado', 'valor', 'historico', 'de', 'para', 'motivo', 'por', 'em')
+    return {r[0]: dict(zip(cols, r)) for r in db.execute('SELECT ' + ','.join(cols) + ' FROM dre_cc_ajustes_v3142 WHERE company_id=?', (cid,))}
+
+
+def _estado(a, fonte_cc):
+    """pendente: a Domínio ainda tem o centro antigo (vale o ajuste) · feito: a Domínio já tem o novo · diferente: a Domínio
+    tem um terceiro centro (vale a Domínio) · sumiu: o lançamento não está mais no Razão importado."""
+    if fonte_cc is None:
+        return 'sumiu'
+    return 'pendente' if fonte_cc == a['de'] else 'feito' if fonte_cc == a['para'] else 'diferente'
+
+
+def lancamentos(db, cid, contas, ini, fim):
+    """Lançamentos com CC das contas no período: chave, centro em vigor, centro da fonte e o ajuste (se houver)."""
+    aj = _ajustes(db, cid)
+    out = []
+    for k, l in chaves(_linhas_brutas(db, cid, ini, fim)):
+        if l[1] not in contas:
+            continue
+        a = aj.get(k)
+        e = _estado(a, l[4] or '') if a else None
+        out.append({'chave': k, 'data': l[0], 'conta': l[1], 'lado': l[2], 'valor': l[3], 'historico': l[5],
+                    'centro': a['para'] if e == 'pendente' else (l[4] or ''), 'centro_fonte': l[4] or '',
+                    **({'ajuste': {'de': a['de'], 'para': a['para'], 'estado': e, 'motivo': a['motivo'], 'por': a['por'], 'em': a['em']}} if a else {})})
+    return out
+
+
+def listar_ajustes(db, cid):
+    aj = _ajustes(db, cid)
+    if not aj:
+        return []
+    fonte = {k: (l[4] or '') for k, l in chaves(_linhas_brutas(db, cid, '0000-00-00', '9999-12-31'))}
+    out = [{**a, 'estado': _estado(a, fonte.get(k))} for k, a in aj.items()]
+    out.sort(key=lambda a: (a['estado'] != 'pendente', a['data'], a['conta']))
+    return out
+
+
+def ajustar(db, cid, chave, para, motivo='', por=''):
+    """Troca o centro de custo de UM lançamento na Controladoria (não lança nada na Domínio). Voltar ao centro da fonte
+    apaga o ajuste. ValueError se o lançamento não existir ou o centro não estiver no cadastro."""
+    para = '' if str(para or '').strip().lower() in ('', 'sem') else str(para).strip()
+    linha = next((l for k, l in chaves(_linhas_brutas(db, cid, '0000-00-00', '9999-12-31')) if k == chave), None)
+    if linha is None:
+        raise ValueError('lançamento não encontrado no Razão/lote importado (reimportado depois de aberto?)')
+    if para and _tem(db, 'notas_setores_v359') and \
+            not db.execute('SELECT 1 FROM notas_setores_v359 WHERE company_id=? AND code=?', (cid, para)).fetchone():
+        raise ValueError(f'centro de custo {para} não está no cadastro (importe o relatório Centros de Custos da Domínio)')
+    _schema_aj(db)
+    de = linha[4] or ''
+    if para == de:
+        db.execute('DELETE FROM dre_cc_ajustes_v3142 WHERE company_id=? AND chave=?', (cid, chave))
+        return {'removido': True}
+    db.execute('INSERT OR REPLACE INTO dre_cc_ajustes_v3142 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+               (cid, chave, linha[1], linha[0], linha[2], str(linha[3]), linha[5], de, para, str(motivo or '')[:200], str(por or '')[:80], _agora()))
+    return {'salvo': True, 'de': de, 'para': para}
 
 
 def _norm(t):
@@ -425,6 +522,60 @@ def _importar_pdf(cid, raw, nome):
     except Exception:
         pass
     return {'saved': True, 'tipo': 'razao', **r}
+
+
+def _quem(req):
+    try:
+        import usuarios_v210 as U
+        u = U.usuario_da_sessao(req) if U.servidor() else None
+        return (u or {}).get('nome') or ''
+    except Exception:
+        return ''
+
+
+@router.get('/company/{company_id}/dre-cc/lancamentos')
+def rota_lancamentos(company_id: str, req: Request, conta: str = '', inicio: str = '', fim: str = ''):
+    _local(req, False); cid = only(company_id)
+    contas = {c for c in re.split(r'[,\s]+', conta or '') if c.isdigit()}
+    if not contas or len(contas) > 2000:
+        raise HTTPException(422, 'Informe a conta')
+    with _db() as db:
+        return {'lancamentos': lancamentos(db, cid, contas, inicio or '0000-00-00', fim or '9999-12-31')[:5000]}
+
+
+@router.get('/company/{company_id}/dre-cc/ajustes')
+def rota_ajustes(company_id: str, req: Request):
+    _local(req, False); cid = only(company_id)
+    with _db() as db:
+        aj = listar_ajustes(db, cid)
+        nomes = centros_nomes(db, cid)
+    return {'ajustes': aj, 'nomes': nomes, 'pendentes': sum(1 for a in aj if a['estado'] == 'pendente')}
+
+
+@router.post('/company/{company_id}/dre-cc/ajustes')
+async def rota_ajustar(company_id: str, req: Request):
+    """{chave, centro, motivo}: troca o centro de custo de um lançamento só na Controladoria. Nada vai para a Domínio."""
+    _local(req); cid = only(company_id)
+    o = await req.json()
+    with _db() as db:
+        try:
+            return ajustar(db, cid, str(o.get('chave') or ''), o.get('centro'), o.get('motivo') or '', _quem(req))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
+
+@router.post('/company/{company_id}/dre-cc/ajustes/limpar')
+async def rota_limpar(company_id: str, req: Request):
+    """{chaves: [...]} desfaz esses ajustes; {feitos: true} apaga os que a Domínio já tem (feito/diferente/sumiu)."""
+    _local(req); cid = only(company_id)
+    o = await req.json()
+    with _db() as db:
+        _schema_aj(db)
+        ks = [str(k) for k in (o.get('chaves') or [])][:5000]
+        if o.get('feitos'):
+            ks += [a['chave'] for a in listar_ajustes(db, cid) if a['estado'] != 'pendente']
+        n = sum(db.execute('DELETE FROM dre_cc_ajustes_v3142 WHERE company_id=? AND chave=?', (cid, k)).rowcount for k in set(ks))
+    return {'removidos': n}
 
 
 @router.delete('/company/{company_id}/dre-cc/arquivos/{sha}')

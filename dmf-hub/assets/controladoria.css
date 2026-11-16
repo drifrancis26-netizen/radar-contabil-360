@@ -328,3 +328,10 @@ button.cd-pill:hover{filter:brightness(.97)}
 .ct-selo.cc{background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ct-ccmodo button[aria-pressed="true"]{background:var(--surface);color:var(--brand-ink);font-weight:600;box-shadow:0 1px 2px rgba(18,26,43,.08),0 0 0 1px var(--line)}
 .ct-ccbtn.on{border-color:var(--brand);color:var(--brand-ink)}
+/* v3.0.142: centro de custo por lançamento na composição */
+.ct-det tr.bd-fora td{opacity:.45}
+.ct-det tr.bd-fora .bd-cccel{opacity:1}
+.bd-cccel{min-width:190px}
+.bd-ccsel{max-width:220px;height:28px;padding:0 6px;border:1px solid var(--line-strong);border-radius:var(--r-sm);font:inherit;font-size:var(--fs-xs);background:var(--surface);color:var(--ink)}
+.bd-ajtag{display:block;margin-top:2px;font-size:var(--fs-xs);font-weight:600;color:var(--neg)}
+.bd-ajtag.ok{color:var(--pos)}

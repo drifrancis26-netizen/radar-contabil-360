@@ -493,14 +493,14 @@
         <td class="v num">${money(D(l.anterior))}</td><td class="v num">${D(l.debito) ? money(D(l.debito)) : '<span class="z">—</span>'}</td><td class="v num">${D(l.credito) ? money(D(l.credito)) : '<span class="z">—</span>'}</td><td class="v num tot${D(l.atual) < 0 ? ' neg' : ''}">${money(D(l.atual))}</td>
         <td class="v bd-exp">${mv ? `<span class="bd-meter s" title="${money(ex)} de ${money(mv)} explicados pelo Saldovera"><i style="width:${p}%"></i></span><small class="muted"> ${p}%</small>` : ''}</td>
         ${cs.map(c => `<td class="v num">${(l.cc || {})[c] ? money(D(l.cc[c])) : '<span class="z">—</span>'}</td>`).join('')}</tr>`; }).join('');
-    return `<div class="ct-scroll bd-plano"><table class="ct-t ct-bal"><thead><tr><th>Conta</th><th class="v">Saldo anterior</th><th class="v">Débitos</th><th class="v">Créditos</th><th class="v">Saldo atual</th><th class="v">Explicado</th>${cs.map(c => `<th class="v bd-cch" title="${esc(c)}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    return `<div class="ct-scroll bd-plano"><table class="ct-t ct-bal"><thead><tr><th>Conta</th><th class="v">Saldo anterior</th><th class="v">Débitos</th><th class="v">Créditos</th><th class="v">Saldo atual</th><th class="v">Explicado</th>${cs.map(c => `<th class="v bd-cch" title="${esc(ccTxt(c) || c)}">${esc(ccTxt(c) || c)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
       <p class="muted small ct-info">Saldo positivo = devedor; negativo = credor. ${cc ? 'Colunas de centro de custo: movimento do período; o que a Domínio tem e o Saldovera não identificou fica em "sem centro de custo". ' : ''}Clique numa conta para a composição.</p>`;
   }
   async function bdComposicao(titulo, ls) {
     const bd = S.bd, mv = somaL(ls, 'movimento'), org = {}, cc = somaCc(ls);
     ls.forEach(l => Object.entries(l.origens || {}).forEach(([k, v]) => { org[k] = (org[k] || 0) + D(v); }));
     const barras = (o, cls) => { const it = Object.entries(o).filter(([, v]) => v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), mx = Math.max(1, ...it.map(([, v]) => Math.abs(v)));
-      return it.length ? `<ul class="ct-bars bd-bars">${it.map(([k, v]) => `<li${cls ? ` data-cc="${esc(k)}"` : ''}><span class="b-n">${esc(k)}</span><span class="b-t"><i class="${k === OUTROS || k === SEMCC ? 'outro' : ''}" style="width:${Math.max(1, Math.abs(v) / mx * 100)}%"></i></span><span class="b-v num${v < 0 ? ' neg' : ''}">${money(v)}</span></li>`).join('')}</ul>` : '<p class="muted small">Sem movimento no período.</p>'; };
+      return it.length ? `<ul class="ct-bars bd-bars">${it.map(([k, v]) => `<li${cls ? ` data-cc="${esc(k)}"` : ''}><span class="b-n">${esc(cls ? ccTxt(k) || k : k)}</span><span class="b-t"><i class="${k === OUTROS || k === SEMCC ? 'outro' : ''}" style="width:${Math.max(1, Math.abs(v) / mx * 100)}%"></i></span><span class="b-v num${v < 0 ? ' neg' : ''}">${money(v)}</span></li>`).join('')}</ul>` : '<p class="muted small">Sem movimento no período.</p>'; };
     $('detTit').textContent = titulo; $('detSub').textContent = `Balancete da Domínio de ${dataBr(bd.balancete.inicio)} a ${dataBr(bd.balancete.fim)}`;
     $('detCorpo').innerHTML = `<div class="bd-ponte"><span><small>Saldo anterior</small><b class="num">${money(somaL(ls, 'anterior'))}</b></span><span class="op">+</span><span><small>Débitos</small><b class="num">${money(somaL(ls, 'debito'))}</b></span><span class="op">−</span><span><small>Créditos</small><b class="num">${money(somaL(ls, 'credito'))}</b></span><span class="op">=</span><span class="tot"><small>Saldo atual</small><b class="num">${money(somaL(ls, 'atual'))}</b></span></div>
       <div class="bd-cols"><section><h4>De onde vem o movimento (${money(mv)})</h4>${barras(org)}</section><section><h4>Por centro de custo</h4>${barras(cc, true)}</section></div>
@@ -509,7 +509,7 @@
     $('dlgDet').showModal();
     try {
       const contas = [...new Set(ls.map(l => l.conta))].join(','), r = await api(A() + '/balancete-dominio/composicao?bal=' + enc(bd.balancete.id) + '&conta=' + enc(contas));
-      razaoHtml(r.razao, ls);
+      razaoHtml(r.razao, ls, r);
       $('bdLanc').className = '';
       $('bdLanc').innerHTML = r.quantidade ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Origem</th><th>Conta</th><th>Centro de custo</th><th>Natureza</th><th>Doc.</th><th>Histórico</th><th class="v">Valor</th></tr></thead><tbody>${r.lancamentos.map(x => `<tr><td>${dataBr(x.data)}</td><td>${esc(x.origem)}</td><td>${esc(x.conta)}</td><td>${esc(x.centro)}</td><td>${esc(x.natureza || '')}</td><td>${esc(x.doc)}</td><td class="small">${esc(x.historico)}</td><td class="v num${D(x.valor) < 0 ? ' neg' : ''}">${money(D(x.valor))}</td></tr>`).join('')}</tbody></table>`
         : '<p class="muted small">O Saldovera não tem lançamentos nestas contas no período: todo o movimento veio de lançamentos feitos direto na Domínio.</p>';
@@ -518,28 +518,45 @@
       $('detCsv').onclick = () => baixar(`composicao_${titulo.replace(/[^\w À-ÿ-]+/g, ' ').trim().slice(0, 40)}.csv`, [['Data', 'Origem', 'Conta', 'Centro de custo', 'Documento', 'Histórico', 'Valor'], ...r.lancamentos.map(x => [dataBr(x.data), x.origem, x.conta, x.centro, x.doc, x.historico, x.valor.replace('.', ',')])]);
     } catch (e) { $('bdLanc').textContent = e.message; }
   }
-  function razaoHtml(rz, ls) {
+  /* v3.0.142: centro de custo de cada lançamento, com troca na própria Controladoria (a Domínio é corrigida à mão) */
+  const ccDe = x => x.centro === undefined ? null : (x.centro || 'sem');
+  function ccPassaJs() { const f = S.dom && S.cc; if (!f) return null; const st = new Set(f.centros); return f.modo === 'exceto' ? k => !st.has(k) : k => st.has(k); }
+  function ccSel(x, i, nomes) {
+    const cs = Object.keys(nomes).sort((a, b) => (+a || 0) - (+b || 0)), atual = ccDe(x);
+    if (atual !== 'sem' && !cs.includes(atual)) cs.push(atual);
+    const aj = x.ajuste, tag = !aj ? '' : aj.estado === 'pendente' ? `<small class="bd-ajtag" title="Trocado aqui em ${esc((aj.em || '').slice(0, 10))}${aj.por ? ' por ' + esc(aj.por) : ''}. Na Domínio ainda está ${esc(aj.de || 'sem centro')}.">alterado aqui · falta na Domínio</small>`
+      : aj.estado === 'feito' ? '<small class="bd-ajtag ok">já corrigido na Domínio</small>' : aj.estado === 'diferente' ? `<small class="bd-ajtag" title="A Domínio tem outro centro; vale a Domínio">Domínio tem outro centro</small>` : '';
+    return `<select class="bd-ccsel" data-cci="${i}" aria-label="Centro de custo do lançamento"><option value="sem"${atual === 'sem' ? ' selected' : ''}>Sem centro de custo</option>${cs.map(c => `<option value="${esc(c)}"${c === atual ? ' selected' : ''}>${esc(c + (nomes[c] ? ' · ' + nomes[c] : ''))}</option>`).join('')}</select>${tag}`;
+  }
+  function razaoHtml(rz, ls, comp) {
     const el = $('bdRazao'); if (!el) return;
     if (!rz || !rz.lancamentos) { el.innerHTML = '<p class="muted small">Razão da Domínio não importado para estas contas. Importe o Razão do período na tela <a href="/razao?c=' + enc(S.cid) + '">Razão</a> para ver aqui os lançamentos que formam o saldo.</p>'; return; }
+    const nomes = (comp && comp.cc_nomes) || {}, temCc = rz.lancamentos.some(x => x.centro !== undefined), passa = temCc ? ccPassaJs() : null;
+    const dentro = x => !passa || passa(ccDe(x) || 'sem');
     const bal = Object.fromEntries(S.bd.linhas.filter(l => l.analitica).map(l => [l.conta, l]));
-    const conf = Object.entries(rz.contas).map(([c, x]) => { const b = bal[c] || {}; const ok = D(x.debito) === D(b.debito || 0) && D(x.credito) === D(b.credito || 0);
-      return { c, ok, x, b }; });
+    // com filtro de centro de custo, a conferência é só do que passa no filtro (o balancete também está filtrado)
+    const somaRz = {}; if (passa) rz.lancamentos.forEach(x => { if (!dentro(x)) return; const o = somaRz[x.conta] = somaRz[x.conta] || { debito: 0, credito: 0 }; o[x.lado === 'D' ? 'debito' : 'credito'] += D(x.valor); });
+    const conf = Object.entries(rz.contas).map(([c, x0]) => { const x = passa ? { ...x0, debito: String((somaRz[c] || {}).debito / 100 || 0), credito: String((somaRz[c] || {}).credito / 100 || 0) } : x0, b = bal[c] || {};
+      const ok = D(x.debito) === D(b.debito || 0) && D(x.credito) === D(b.credito || 0); return { c, ok, x, b }; });
     const todos = conf.every(k => k.ok), faltam = ls.filter(l => !rz.contas[l.conta]).length;
-    const meses = {}; rz.lancamentos.forEach(x => { const m = x.data.slice(0, 7); meses[m] = (meses[m] || 0) + (x.lado === 'D' ? 1 : -1) * D(x.valor); });
-    let sd = conf.reduce((t, k) => t + D(k.x.saldo_anterior), 0);
+    const meses = {}; rz.lancamentos.forEach(x => { if (!dentro(x)) return; const m = x.data.slice(0, 7); meses[m] = (meses[m] || 0) + (x.lado === 'D' ? 1 : -1) * D(x.valor); });
+    let sd = passa ? 0 : conf.reduce((t, k) => t + D(k.x.saldo_anterior), 0);
     el.className = '';
     const temNf = x => /\b(NFS-?e|NF-?e|NFe|NF|CT-?e)\s*\d/i.test(x.historico);
-    el.innerHTML = `${rz.repetidos ? `<p class="warn small">⚠ ${rz.repetidos} lançamento(s) a mais aparecem repetidos no Razão (mesmo dia, conta, valor e histórico), somando ${money(D(rz.repetidos_valor))} em excesso: possível duplicidade na Domínio (ou Razão emitido antes de excluir um lote). Estão marcados abaixo.</p>` : ''}<p class="${todos ? 'bd-ok' : 'warn'} small">${todos ? '✓ O Razão confere com o balancete (débitos e créditos do período).' : '⚠ O Razão não bate com o balancete em: ' + conf.filter(k => !k.ok).map(k => `${esc(k.c)} (Razão D ${money(D(k.x.debito))} C ${money(D(k.x.credito))} × balancete D ${money(D(k.b.debito || 0))} C ${money(D(k.b.credito || 0))})`).join('; ') + '. Confira se o Razão é do mesmo período.'}${faltam ? ` ${faltam} conta(s) sem Razão importado.` : ''}</p>
+    const fora = passa ? rz.lancamentos.filter(x => !dentro(x)).length : 0;
+    el.innerHTML = `${rz.fonte === 'centro_custo' ? '<p class="small muted">Lançamentos do Razão por centro de custo (o Razão desta conta não foi importado na tela Razão).</p>' : ''}${rz.repetidos ? `<p class="warn small">⚠ ${rz.repetidos} lançamento(s) a mais aparecem repetidos no Razão (mesmo dia, conta, valor e histórico), somando ${money(D(rz.repetidos_valor))} em excesso: possível duplicidade na Domínio (ou Razão emitido antes de excluir um lote). Estão marcados abaixo.</p>` : ''}<p class="${todos ? 'bd-ok' : 'warn'} small">${todos ? `✓ O Razão confere com o balancete (débitos e créditos do período${passa ? ', só os centros do filtro' : ''}).` : '⚠ O Razão não bate com o balancete em: ' + conf.filter(k => !k.ok).map(k => `${esc(k.c)} (Razão D ${money(D(k.x.debito))} C ${money(D(k.x.credito))} × balancete D ${money(D(k.b.debito || 0))} C ${money(D(k.b.credito || 0))})`).join('; ') + '. Confira se o Razão é do mesmo período.'}${faltam ? ` ${faltam} conta(s) sem Razão importado.` : ''}</p>
+      ${fora ? `<p class="small muted">${fora} lançamento(s) de outros centros aparecem apagados e fora do saldo: o filtro de centro de custo está ligado. Troque o centro na coluna se ele estiver errado.</p>` : ''}
+      ${temCc ? '<p class="small muted">Centro de custo errado? Troque na coluna: muda aqui na hora (filtros, painel e balancete). Depois corrija na Domínio; a lista fica em <b>Centro de custo › Ajustes para a Domínio</b>.</p>' : ''}
       <div class="bd-meses small">${Object.entries(meses).sort().map(([m, v]) => `<span>${nomeMes(m)} <b class="num${v < 0 ? ' neg' : ''}">${money(v)}</b></span>`).join('')}</div>
-      <table class="ct-t ct-det"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th><th>C. part.</th><th class="v">Débito</th><th class="v">Crédito</th><th class="v">Saldo</th></tr></thead><tbody>
-      <tr class="muted"><td></td><td></td><td>Saldo anterior</td><td></td><td></td><td></td><td class="v num">${money(sd)}</td></tr>
-      ${rz.lancamentos.map((x, i) => { sd += (x.lado === 'D' ? 1 : -1) * D(x.valor); return `<tr${x.repetido ? ' class="bd-rep" title="Repetido: mesmo dia, conta, valor e histórico"' : ''}><td>${dataBr(x.data)}</td><td>${esc(x.conta)}</td><td class="small">${x.repetido ? '<b class="bd-reptag">repetido</b> ' : ''}${esc(x.historico)}${temNf(x) ? ` <button type="button" class="btn link bd-nf" data-nf="${i}" aria-expanded="false">produtos</button>` : ''}</td><td>${esc(x.contrapartida)}</td><td class="v num">${x.lado === 'D' ? money(D(x.valor)) : ''}</td><td class="v num">${x.lado === 'C' ? money(D(x.valor)) : ''}</td><td class="v num${sd < 0 ? ' neg' : ''}">${money(sd)}</td></tr>`; }).join('')}</tbody></table>
+      <table class="ct-t ct-det"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th>${temCc ? '<th>Centro de custo</th>' : ''}<th>C. part.</th><th class="v">Débito</th><th class="v">Crédito</th><th class="v">Saldo</th></tr></thead><tbody>
+      <tr class="muted"><td></td><td></td><td>Saldo anterior</td>${temCc ? '<td></td>' : ''}<td></td><td></td><td></td><td class="v num">${money(sd)}</td></tr>
+      ${rz.lancamentos.map((x, i) => { const ok = dentro(x); if (ok) sd += (x.lado === 'D' ? 1 : -1) * D(x.valor); return `<tr class="${x.repetido ? 'bd-rep' : ''}${ok ? '' : ' bd-fora'}"${x.repetido ? ' title="Repetido: mesmo dia, conta, valor e histórico"' : !ok ? ' title="Fora do filtro de centro de custo"' : ''}><td>${dataBr(x.data)}</td><td>${esc(x.conta)}</td><td class="small">${x.repetido ? '<b class="bd-reptag">repetido</b> ' : ''}${esc(x.historico)}${temNf(x) ? ` <button type="button" class="btn link bd-nf" data-nf="${i}" aria-expanded="false">produtos</button>` : ''}</td>${temCc ? `<td class="bd-cccel">${x.chave ? ccSel(x, i, nomes) : '<small class="muted">—</small>'}</td>` : ''}<td>${esc(x.contrapartida)}</td><td class="v num">${x.lado === 'D' ? money(D(x.valor)) : ''}</td><td class="v num">${x.lado === 'C' ? money(D(x.valor)) : ''}</td><td class="v num${sd < 0 ? ' neg' : ''}">${ok ? money(sd) : ''}</td></tr>`; }).join('')}</tbody></table>
       ${rz.cortado ? '<p class="small muted">Mostrando os 3.000 primeiros lançamentos.</p>' : ''}
       <p><button type="button" class="btn ghost small" id="bdRzCsv">Baixar o Razão desta composição (CSV)</button></p>`;
     el.querySelectorAll('[data-nf]').forEach(b => b.onclick = async () => {
       const tr = b.closest('tr'), prox = tr.nextElementSibling;
       if (prox && prox.classList.contains('bd-nfrow')) { prox.remove(); b.setAttribute('aria-expanded', 'false'); return; }
-      const x = rz.lancamentos[+b.dataset.nf], nova = document.createElement('tr'); nova.className = 'bd-nfrow'; nova.innerHTML = '<td colspan="7" class="small muted">buscando a nota…</td>'; tr.after(nova); b.setAttribute('aria-expanded', 'true');
+      const x = rz.lancamentos[+b.dataset.nf], nova = document.createElement('tr'); nova.className = 'bd-nfrow'; nova.innerHTML = `<td colspan="${temCc ? 8 : 7}" class="small muted">buscando a nota…</td>`; tr.after(nova); b.setAttribute('aria-expanded', 'true');
       try {
         const n = await api(A() + '/nota-do-lancamento?historico=' + enc(x.historico) + '&valor=' + enc(x.valor) + '&data=' + enc(x.data));
         nova.firstElementChild.innerHTML = !n.achada ? `Nota ${esc(n.numero)} não encontrada nos XML importados${n.ambigua ? ` (${n.ambigua} notas com esse número; o histórico não diz o fornecedor)` : ''}. Importe o XML em Provisões › XML para ver os produtos.`
@@ -549,7 +566,41 @@
         nova.firstElementChild.classList.remove('muted');
       } catch (e) { nova.firstElementChild.textContent = e.message; }
     });
-    $('bdRzCsv').onclick = () => baixar('razao_composicao.csv', [['Data', 'Conta', 'Histórico', 'Contrapartida', 'Débito', 'Crédito'], ...rz.lancamentos.map(x => [dataBr(x.data), x.conta, x.historico, x.contrapartida, x.lado === 'D' ? x.valor.replace('.', ',') : '', x.lado === 'C' ? x.valor.replace('.', ',') : ''])]);
+    $('bdRzCsv').onclick = () => baixar('razao_composicao.csv', [['Data', 'Conta', 'Histórico', ...(temCc ? ['Centro de custo', 'Centro na Domínio'] : []), 'Contrapartida', 'Débito', 'Crédito'], ...rz.lancamentos.map(x => [dataBr(x.data), x.conta, x.historico, ...(temCc ? [ccTxt(ccDe(x) || ''), ccTxt(x.centro_fonte === undefined ? '' : (x.centro_fonte || 'sem'))] : []), x.contrapartida, x.lado === 'D' ? x.valor.replace('.', ',') : '', x.lado === 'C' ? x.valor.replace('.', ',') : ''])]);
+    el.querySelectorAll('[data-cci]').forEach(sel => sel.onchange = async () => {
+      const x = rz.lancamentos[+sel.dataset.cci], antes = ccDe(x), novo = sel.value; sel.disabled = true;
+      try {
+        const r = await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/ajustes', { method: 'POST', json: { chave: x.chave, centro: novo } });
+        x.centro = novo === 'sem' ? '' : novo;
+        if (r.removido) delete x.ajuste; else x.ajuste = { de: r.de, para: r.para, estado: 'pendente', em: new Date().toISOString(), por: '' };
+        S.ccSujo = true;
+        toast(r.removido ? 'Ajuste desfeito: voltou ao centro que está na Domínio.' : `Centro de custo trocado na Controladoria: ${ccTxt(novo)}. Corrija também na Domínio (Centro de custo › Ajustes para a Domínio).`);
+        razaoHtml(rz, ls, comp);
+      } catch (e) { toast(e.message, true); sel.value = antes; sel.disabled = false; }
+    });
+  }
+  const ccTxt = k => k === 'sem' || k === SEMCC ? 'Sem centro de custo' : !k ? '' : k + ((S.bd && S.bd.cc_nomes || {})[k] ? ' · ' + S.bd.cc_nomes[k] : '');
+  /* v3.0.142: lista do que foi trocado aqui e falta fazer na Domínio */
+  async function abrirAjustes() {
+    let r; try { r = await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/ajustes'); } catch (e) { toast(e.message, true); return; }
+    const nm = k => !k ? 'Sem centro de custo' : k + (r.nomes[k] ? ' · ' + r.nomes[k] : '');
+    const EST = { pendente: 'Falta fazer na Domínio', feito: 'Já corrigido na Domínio', diferente: 'Domínio tem outro centro (vale a Domínio)', sumiu: 'Lançamento não está mais no Razão' };
+    const desenha = () => {
+      $('detTit').textContent = 'Ajustes de centro de custo para a Domínio';
+      $('detSub').textContent = r.ajustes.length ? `${r.pendentes} para fazer na Domínio. Depois de corrigir lá e importar o Razão de novo, o Saldovera marca como corrigido sozinho.` : '';
+      $('detCorpo').innerHTML = r.ajustes.length ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th><th class="v">Valor</th><th>Na Domínio</th><th>Trocar para</th><th>Situação</th><th></th></tr></thead><tbody>
+        ${r.ajustes.map((a, i) => `<tr class="${a.estado === 'pendente' ? '' : 'bd-fora'}"><td>${dataBr(a.data)}</td><td>${esc(a.conta)}</td><td class="small">${esc(a.historico)}${a.motivo ? `<br><small class="muted">${esc(a.motivo)}</small>` : ''}</td><td class="v num">${money(D(a.valor))} ${a.lado}</td><td>${esc(nm(a.de))}</td><td><b>${esc(nm(a.para))}</b></td><td class="small">${EST[a.estado] || a.estado}${a.por ? `<br><small class="muted">${esc(a.por)} · ${esc(a.em.slice(0, 10))}</small>` : ''}</td><td><button type="button" class="btn link small" data-desf="${i}">${a.estado === 'pendente' ? 'Desfazer' : 'Tirar da lista'}</button></td></tr>`).join('')}</tbody></table>
+        ${r.ajustes.some(a => a.estado !== 'pendente') ? '<p><button type="button" class="btn ghost small" id="ajLimpa">Tirar da lista os que a Domínio já tem</button></p>' : ''}`
+        : '<p class="muted">Nenhum centro de custo trocado na Controladoria. Para trocar: Balancete › clique numa conta › coluna Centro de custo.</p>';
+      $('detTot').textContent = '';
+      $('detCsv').onclick = () => baixar('ajustes_centro_de_custo_para_dominio.csv', [['Data', 'Conta', 'Histórico', 'Valor', 'D/C', 'Centro na Domínio', 'Trocar para', 'Situação', 'Motivo'],
+        ...r.ajustes.map(a => [dataBr(a.data), a.conta, a.historico, a.valor.replace('.', ','), a.lado, nm(a.de), nm(a.para), EST[a.estado] || a.estado, a.motivo])]);
+      const limpa = async body => { try { await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/ajustes/limpar', { method: 'POST', json: body }); S.ccSujo = true;
+        r = await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/ajustes'); desenha(); } catch (e) { toast(e.message, true); } };
+      $('detCorpo').querySelectorAll('[data-desf]').forEach(b => b.onclick = () => limpa({ chaves: [r.ajustes[+b.dataset.desf].chave] }));
+      if ($('ajLimpa')) $('ajLimpa').onclick = () => limpa({ feitos: true });
+    };
+    desenha(); if (!$('dlgDet').open) $('dlgDet').showModal();
   }
   /* v3.0.99: regras da natureza gerencial (ordem importa: a primeira que casa vence) */
   function natRegras() {
@@ -819,7 +870,7 @@
       // v3.0.140: vários centros, "só estes" ou "todos exceto estes"; vale para Painel, Resultado, Lançamentos e Balancete
       const ok = new Set(ccs.map(c => c.cc));
       if (S.cc) { S.cc.centros = S.cc.centros.filter(c => ok.has(c)); if (!S.cc.centros.length) S.cc = null; }
-      S.ccLista = ccs; aplicaCC(false);
+      S.ccLista = ccs; S.ccAjPend = (b.cc && b.cc.ajustes_pendentes) || 0; aplicaCC(false);
       $('pCC').onclick = e => { e.stopPropagation(); $('ccPop').hidden ? abreCC() : fechaCC(); };
     }
     balDoPeriodo();
@@ -852,7 +903,7 @@
         <div class="pop-ac"><button type="button" class="btn link" data-ac="todos">Marcar todos</button><button type="button" class="btn link" data-ac="nenhum">Limpar</button><button type="button" class="btn link" data-ac="inv">Inverter</button></div>
         <ul id="ccUl">${lista('')}</ul>
         <p class="small muted ct-ccinfo" id="ccInfo"></p>
-        <footer class="ct-ccfoot"><label class="btn link" title="Razão da Domínio com quebra por centro de custo (PDF), relatório Centros de Custos (PDF) ou arquivo de lote (.txt)">Importar Razão por CC<input type="file" accept=".pdf,.txt,.csv" multiple hidden data-ccimp></label><span class="esp"></span><button type="button" class="btn ghost small" data-ac="cancela">Cancelar</button><button type="button" class="btn primary small" data-ac="aplica">Aplicar</button></footer>`;
+        <footer class="ct-ccfoot"><button type="button" class="btn link" data-ac="ajustes" title="Centros trocados aqui que faltam corrigir na Domínio">Ajustes${S.ccAjPend ? ` (${S.ccAjPend})` : ''}</button><label class="btn link" title="Razão da Domínio com quebra por centro de custo (PDF), relatório Centros de Custos (PDF) ou arquivo de lote (.txt)">Importar Razão por CC<input type="file" accept=".pdf,.txt,.csv" multiple hidden data-ccimp></label><span class="esp"></span><button type="button" class="btn ghost small" data-ac="cancela">Cancelar</button><button type="button" class="btn primary small" data-ac="aplica">Aplicar</button></footer>`;
       info(); liga();
     };
     const info = () => { const n = marc.size; $('ccInfo').textContent = !modo ? 'Mostrando todos os centros de custo (sem filtro).'
@@ -866,6 +917,7 @@
       p.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { const a = b.dataset.ac, vis = [...ul.querySelectorAll('input')].map(i => i.value);
         if (a === 'todos') vis.forEach(v => marc.add(v)); else if (a === 'nenhum') marc.clear(); else if (a === 'inv') vis.forEach(v => marc.has(v) ? marc.delete(v) : marc.add(v));
         if (a === 'cancela') return fechaCC();
+        if (a === 'ajustes') { fechaCC(); return abrirAjustes(); }
         if (a === 'aplica') { if (modo && !marc.size) { toast('Marque ao menos um centro de custo', true); return; }
           S.cc = modo ? { modo, centros: ccs.map(c => c.cc).filter(c => marc.has(c)) } : null; fechaCC(); aplicaCC(true); return; }
         ul.querySelectorAll('input').forEach(i => { i.checked = marc.has(i.value); }); info(); });
@@ -898,6 +950,7 @@
     await carregar(); desenhar(); };
   $('pDe').onchange = mudaPeriodo; $('pAte').onchange = mudaPeriodo;
   document.addEventListener('click', e => { const p = $('pop'); if (!p.hidden && !p.contains(e.target) && !e.target.closest('[data-filtro]')) p.hidden = true; });
+  $('dlgDet').addEventListener('close', async () => { if (!S.ccSujo) return; S.ccSujo = false; S.bd = null; if (S.dom) await modoDominio(); desenhar(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('pop').hidden = true; if (!$('ccPop').hidden) { fechaCC(); $('pCC').focus(); } } });
   document.addEventListener('click', e => { const p = $('ccPop'); if (!p.hidden && !p.contains(e.target) && e.target.id !== 'pCC') fechaCC(); });
   iniciar();

@@ -139,6 +139,14 @@ def filtro_cc(cc='', modo=''):
     return {'modo': modo, 'centros': cs} if cs else None
 
 
+def _nomes_cc(db, cid):
+    try:
+        import dre_cc_v3114 as DCC
+        return DCC.centros_nomes(db, cid)
+    except Exception:
+        return {}
+
+
 def _e_res(classe):
     return str(classe)[:1] in ('3', '4')
 
@@ -310,6 +318,7 @@ def montar(db, cid, uid='', filtro=None):
         'grupos': grupos, 'grupos_padrao': padrao,
         'debitos': s(td), 'creditos': s(tc), 'fecha': td == tc,
         'contas_fora_do_balancete': fora,
+        'cc_nomes': _nomes_cc(db, cid),
         'filtro_cc': ({'modo': filtro['modo'], 'centros': sorted(filtro['centros']), 'aplicado': ccmap is not None} if filtro else None),
         'avisos': [f'Saldos e movimento da Domínio ({b["inicio"][8:]}/{b["inicio"][5:7]}/{b["inicio"][:4]} a {b["fim"][8:]}/{b["fim"][5:7]}/{b["fim"][:4]}). '
                    + ('O Saldovera não soma nada por cima: ele explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha); '
@@ -351,6 +360,7 @@ def rota_composicao(company_id: str, req: Request, conta: str = '', bal: str = '
               and (not centro or (f['centro'] or SEM_CC) == centro)] if usa_sv else []
         classe = {str(x.get('codigo')): str(x.get('classificacao') or '') for x in _linhas(db, cid, b['id'])}
         rz = N.razao_da_conta(db, cid, sorted(contas), b['inicio'] or b['fim'], b['fim'])
+        rz, cc_lanc, nomes = _cc_no_razao(db, cid, contas, b, rz)
     fs.sort(key=lambda f: (f['data'], f['pessoa'], f['doc']))
     nat = lambda f: N.natureza(ncfg, f['conta'], classe.get(f['conta'], ''), f['centro'] or SEM_CC) if N.no_escopo(ncfg, f['conta'], classe.get(f['conta'], '')) else ''
     if rz:
@@ -359,7 +369,39 @@ def rota_composicao(company_id: str, req: Request, conta: str = '', bal: str = '
         rz['lancamentos'] = rz['lancamentos'][:3000]
     return {'lancamentos': [{'data': f['data'], 'origem': f['pessoa'], 'conta': f['conta'], 'centro': f['centro'] or SEM_CC, 'doc': f['doc'],
                              'historico': f['detalhe'], 'valor': str(f['valor']), 'natureza': nat(f)} for f in fs[:1500]],
-            'total': str(sum((f['valor'] for f in fs), Z)), 'quantidade': len(fs), 'cortado': len(fs) > 1500, 'razao': rz, 'usa_saldovera': usa_sv}
+            'total': str(sum((f['valor'] for f in fs), Z)), 'quantidade': len(fs), 'cortado': len(fs) > 1500, 'razao': rz, 'usa_saldovera': usa_sv,
+            'centro_custo': bool(cc_lanc), 'cc_nomes': nomes}
+
+
+def _cc_no_razao(db, cid, contas, b, rz):
+    """v3.0.142: põe em cada lançamento do Razão o centro de custo (e a chave para trocá-lo). Sem Razão importado na tela Razão,
+    os lançamentos com centro de custo fazem o papel do Razão nas contas de resultado."""
+    try:
+        import dre_cc_v3114 as DCC
+        ini, fim = b['inicio'] or b['fim'], b['fim']
+        cc = DCC.lancamentos(db, cid, contas, ini, fim)
+        nomes = DCC.centros_nomes(db, cid) if cc else {}
+    except Exception:
+        return rz, [], {}
+    if not cc:
+        return rz, cc, nomes
+    por = {x['chave']: x for x in cc}
+    if rz and rz.get('lancamentos'):
+        ls = [[x['data'], x['conta'], x['lado'], x['valor'], '', x['historico']] for x in rz['lancamentos']]
+        for (k, _), x in zip(DCC.chaves(ls), rz['lancamentos']):
+            c = por.get(k)
+            if c:
+                x.update({'chave': k, 'centro': c['centro'], 'centro_fonte': c['centro_fonte'], **({'ajuste': c['ajuste']} if 'ajuste' in c else {})})
+        return rz, cc, nomes
+    resumo = {}
+    for x in cc:
+        r = resumo.setdefault(x['conta'], {'saldo_anterior': '0', 'debito': Z, 'credito': Z})
+        r['debito' if x['lado'] == 'D' else 'credito'] += Decimal(x['valor'])
+    for r in resumo.values():
+        r['saldo_final'] = str(r['debito'] - r['credito']); r['debito'], r['credito'] = str(r['debito']), str(r['credito'])
+    lanc = sorted(({**x, 'contrapartida': '', 'numero': ''} for x in cc), key=lambda x: (x['data'], x['conta']))
+    return {'lancamentos': lanc[:3000], 'contas': resumo, 'repetidos': 0, 'repetidos_valor': '0', 'cortado': len(lanc) > 3000,
+            'fonte': 'centro_custo'}, cc, nomes
 
 
 @router.post(API + '/grupos')

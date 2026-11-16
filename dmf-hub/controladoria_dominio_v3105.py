@@ -172,7 +172,8 @@ def base(db, cid) -> dict:
                        if (contas.get(conta, {}).get('c') or '')[:1] in ('3', '4')]
             usados = sorted({l[5] for l in cc_lanc}, key=lambda k: (k == DCC.SEM, int(k) if k.isdigit() else 0))
             cc_out = {'centros': [{'cc': k, 'nome': 'Sem centro de custo' if k == DCC.SEM else nomes.get(k, '')} for k in usados],
-                      'lanc': cc_lanc, 'meses': sorted({l[0][:7] for l in cc_lanc})}
+                      'lanc': cc_lanc, 'meses': sorted({l[0][:7] for l in cc_lanc}),
+                      'ajustes_pendentes': sum(1 for a in DCC.listar_ajustes(db, cid) if a['estado'] == 'pendente')}
     except Exception:
         cc_out = None
 
