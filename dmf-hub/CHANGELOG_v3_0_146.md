@@ -1,0 +1,4 @@
+# v3.0.146
+- Controladoria › Variações (antes "Evolução das contas"): refeita no padrão de revisão analítica: materialidade em R$ e % definida pelo usuário, variações significativas destacadas, resumo "Pontos para explicar", quadro de variações (mês anterior × mês analisado × variação R$/% × leitura), gráfico da conta e matriz mensal em valores com intensidade pelo desvio da média da conta.
+- Bug centro de custo (Longevus, agosto/26): sem filtro, a quebra por centro de custo do Balancete vinha só dos fatos do Saldovera (desligados quando há Razão) e mostrava tudo como "sem centro de custo". Agora vem do Razão por centro de custo/lote 11758, com resíduo como "sem centro de custo", sem alterar saldos.
+- Chave do lançamento para ajuste de centro de custo não depende mais das casas decimais do valor (10000.0 = 10000.00).

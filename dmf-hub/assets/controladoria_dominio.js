@@ -174,7 +174,7 @@
       const leitura = `<section class="ct-leitura" aria-label="Leitura do período"><span class="ct-l-k">${esc(per)} · Balancete e Razão da Domínio</span>
         <p class="ct-l-t">Custos e despesas de <b>${money(tdp)}</b>${tr ? ` para receitas de <b>${money(tr)}</b>` : ', ainda sem receita lançada'}${maior ? `; o maior grupo é <b>${esc(nomeClasse(maior[0]))}</b>, com ${pct(maior[1], tdp)}` : ''}.</p>
         ${n ? `<button type="button" class="cd-pill warn" data-ir="conferencia">⚠ ${plur(n, 'ponto de conferência', 'pontos de conferência')} nos dados — ver</button>` : '<span class="cd-pill ok">✓ Balancete e Razão conferem</span>'}</section>`;
-      return `${leitura}${evolucao ? '<p><button type="button" class="btn ghost small" data-ir="evolucao">Evolução e variação das contas →</button></p>' : ''}<div class="ct-kpis">${cards}</div><div class="ct-grid">${evol}
+      return `${leitura}${evolucao ? '<p><button type="button" class="btn ghost small" data-ir="evolucao">Análise de variações →</button></p>' : ''}<div class="ct-kpis">${cards}</div><div class="ct-grid">${evol}
         ${barras('Maiores despesas', `contas de custo e despesa · ${per}`, despesas, 'conta')}
         ${barras('Maiores fornecedores', `notas lançadas a crédito do fornecedor · ${per}`, Object.entries(forn).map(([c, v]) => [c, v, C(c).n.replace(/\s*\[MV \d+\]/, '')]), 'forn', 'sem lançamentos em contas de fornecedor no Razão')}
         ${natB.length ? barras(`Natureza do gasto: ${(b.natureza.naturezas || []).join(' × ')}`, `regras por conta (ajuste na aba Balancete › Regras) · ${per}`, natB, 'nat') : ''}
@@ -347,6 +347,6 @@
         try { await api(A() + '/natureza', { method: 'POST', json: { saldovera: true } }); location.reload(); } catch (err) { toast(err.message, true); } };
     }
     return { carregar, D, setCC, meses, render: tab => tab === 'evolucao' && evolucao ? evolucao.render() : tab === 'resultado' ? resultado() : tab === 'lancamentos' ? lancamentos() : tab === 'conferencia' ? conferencia() : tab === 'fontes' ? fontes() : painel(), liga, alertas,
-             TABS: [['painel', 'Painel'], ...(evolucao ? [['evolucao', 'Evolução das contas']] : []), ['resultado', 'Resultado'], ['balancete', 'Balancete'], ['lancamentos', 'Lançamentos'], ['conferencia', 'Conferência'], ['fontes', 'Fontes']] };
+             TABS: [['painel', 'Painel'], ...(evolucao ? [['evolucao', 'Variações']] : []), ['resultado', 'Resultado'], ['balancete', 'Balancete'], ['lancamentos', 'Lançamentos'], ['conferencia', 'Conferência'], ['fontes', 'Fontes']] };
   };
 })();

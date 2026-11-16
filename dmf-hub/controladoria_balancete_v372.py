@@ -217,6 +217,33 @@ def aplicar_filtro_cc(db, cid, b, linhas, filtro):
     return {'ccmap': ccmap, 'avisos': av}
 
 
+def quebra_cc(db, cid, b, linhas):
+    """v3.0.146: sem filtro, a coluna/lista de centros de custo das contas de resultado também vem do Razão por centro de
+    custo (ou lote 11758). Antes vinha só dos fatos do Saldovera (MV/XML), desligados quando há Razão: tudo aparecia como
+    "sem centro de custo" (Longevus, agosto/26). Não altera saldos. Resíduo (Balancete − arquivo) = sem centro de custo."""
+    try:
+        import dre_cc_v3114 as DCC
+        cl = DCC._linhas_periodo(db, cid, b['inicio'] or b['fim'], b['fim'])
+    except Exception:
+        return None
+    if not cl:
+        return None
+    an = {l['conta']: l for l in linhas if l['analitica'] and _e_res(l['classe'])}
+    por = {}
+    for _d, conta, lado, v, cc, _h in cl:
+        if conta in an:
+            x = por.setdefault(conta, {}).setdefault(cc or 'sem', Z)
+            por[conta][cc or 'sem'] = x + (Decimal(v) if lado == 'D' else -Decimal(v))
+    out = {}
+    for conta, d in por.items():
+        l = an[conta]
+        res = (l['debito'] - l['credito']) - sum(d.values(), Z)
+        if res:
+            d['sem'] = d.get('sem', Z) + res
+        out[conta] = {(SEM_CC if k == 'sem' else k): v for k, v in d.items() if v}
+    return out
+
+
 def montar(db, cid, uid='', filtro=None):
     bs = balancetes(db, cid)
     if not bs:
@@ -235,6 +262,8 @@ def montar(db, cid, uid='', filtro=None):
         l['nivel'] = _nivel(l['classe'])
     fcc = aplicar_filtro_cc(db, cid, b, linhas, filtro) if filtro else None
     ccmap = (fcc or {}).get('ccmap')
+    if not filtro:
+        ccmap = quebra_cc(db, cid, b, linhas)
     # composição pelo Saldovera no período do balancete (só contas analíticas; o código reduzido é o mesmo da Domínio)
     meses = set(_meses(b['inicio'] or b['fim'], b['fim']))
     import controladoria_natureza_v3099 as N

@@ -76,7 +76,9 @@ def test_dashboard_contas_layout_and_interaction(width, dark):
         page.wait_for_function("window.__ready === true")
         if dark:
             page.evaluate("document.documentElement.dataset.theme='dark'")
-        expect(page.get_by_role("heading", name="O que mudou, mês a mês")).to_be_visible()
+        expect(page.get_by_role("heading", name="Análise de variações")).to_be_visible()
+        if os.getenv("SALDOVERA_UI_SHOT"):
+            page.screenshot(path=f"/tmp/ce_{width}_{int(dark)}.png", full_page=True)
         assert page.evaluate("__dom.TABS.some(t=>t[0]==='evolucao')")
         page.locator("[data-ev-group]").select_option("4")
         page.locator("[data-ev-query]").fill("medicos")

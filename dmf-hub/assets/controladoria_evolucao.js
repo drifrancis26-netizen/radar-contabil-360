@@ -116,84 +116,106 @@
   }
   function create(x) {
     const { esc, money, curto, nomeMes, baixar } = x;
-    const state = { metric: 'movimento', group: 'resultado', query: '', account: '', focus: '' };
+    const state = { metric: 'movimento', group: 'resultado', query: '', account: '', focus: '', mat: 10000, pct: 10, only: false };
     let current;
     const cash = v => integer(v) ? 'R$ ' + money(v) : '—';
     const percent = ch => ch.state === 'missing' ? 'Sem base comparável' : ch.state === 'reversal' ? 'Troca de sinal' :
       ch.state === 'zero' ? 'Base anterior zero' : (ch.pct > 0 ? '+' : '') +
       ch.pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
     const deltaText = ch => ch.delta === null ? '—' : (ch.delta > 0 ? '+' : '') + cash(ch.delta);
+    /* v3.0.146: leitura de variações no padrão de revisão analítica (flux analysis): materialidade definida pelo usuário,
+       contas significativas destacadas, resumo executivo e matriz mensal em valores — sem cores decorativas. */
+    const signif = (r, mat, pct) => r.change.delta !== null && r.change.delta !== 0 && Math.abs(r.change.delta) >= mat &&
+      (r.change.state !== 'change' || Math.abs(r.change.pct) >= pct);
+    const flag = r => r.change.state === 'reversal' ? 'Troca de sinal' : r.change.state === 'zero' ? 'Sem base anterior' :
+      r.change.state === 'missing' ? 'Sem comparação' : (r.change.delta > 0 ? 'Aumento' : r.change.delta < 0 ? 'Redução' : 'Sem variação');
     function render() {
       const m = current = model(x.context(), state), r = m.selected;
       if (!m.months.length) return '<div class="ct-vazio"><h2>Selecione um período com dados</h2></div>';
       state.account = r ? r.code : ''; state.focus = m.focus;
+      const mat = Math.max(0, Math.round((+state.mat || 0) * 100)), pct = Math.max(0, +state.pct || 0);
       const option = (v, label, on) => '<option value="' + v + '"' + (on === v ? ' selected' : '') + '>' + esc(label) + '</option>';
+      const per = esc(nomeMes(m.months[0]) + ' a ' + nomeMes(m.months[m.months.length - 1]));
+      const header = '<header class="ce-header"><div><span class="ce-eyebrow">Controladoria · Revisão analítica</span><h2>Análise de variações</h2><p>' +
+        per + ' · ' + esc(m.cc) + ' · ' + (m.metric === 'saldo' ? 'saldo final do balancete' : 'movimento do mês') +
+        '</p></div><span class="ce-tag">Somente leitura</span></header>';
       const controls = '<div class="ce-controls"><label>Medida<select data-ev-metric>' +
         option('movimento', 'Movimento do mês', state.metric) + option('saldo', 'Saldo final do balancete', state.metric) +
-        '</select></label><label>Contas<select data-ev-group>' + [['resultado','Resultado'],['4','Custos e despesas'],['3','Receitas'],['1','Ativo'],['2','Passivo e patrimônio'],['','Todas']].map(a =>
-        option(a[0], a[1], state.group)).join('') + '</select></label><label>Mês em foco<select data-ev-focus>' +
-        m.months.map(k => option(k, nomeMes(k), m.focus)).join('') + '</select></label><label class="ce-search">Buscar conta<input data-ev-query type="search" placeholder="Código ou nome da conta" value="' +
-        esc(state.query) + '"></label><button type="button" class="btn ghost small" data-ev-csv>Baixar análise CSV</button></div>';
-      const header = '<header class="ce-header"><div><span class="ce-eyebrow">EVOLUÇÃO DAS CONTAS</span><h2>O que mudou, mês a mês</h2><p>' +
-        esc(nomeMes(m.months[0]) + ' a ' + nomeMes(m.months[m.months.length - 1])) + ' · ' + esc(m.cc) +
-        '</p></div><span class="ce-tag">Somente leitura</span></header>';
-      const note = '<p class="ce-method">' + (m.metric === 'saldo' ?
-        'Saldo final vem somente do balancete mensal. Valores devedores são positivos; credores, negativos. Saldos de meses diferentes não são somados.' :
-        'Movimento líquido do mês: débito menos crédito; nas receitas, crédito menos débito. Não representa saldo final nem fluxo de caixa.') +
-        (m.filtered ? ' O filtro de centro de custo recorta as contas de resultado; saldos patrimoniais permanecem consolidados.' : '') +
-        ' Ausência de valor fica como “—”; zero significa zero documentado.</p>';
+        '</select></label><label>Grupo<select data-ev-group>' + [['resultado','Resultado'],['4','Custos e despesas'],['3','Receitas'],['1','Ativo'],['2','Passivo e PL'],['','Todas']].map(a =>
+        option(a[0], a[1], state.group)).join('') + '</select></label><label>Mês analisado<select data-ev-focus>' +
+        m.months.map(k => option(k, nomeMes(k), m.focus)).join('') + '</select></label>' +
+        '<label class="ce-num">Materialidade (R$)<input data-ev-mat type="number" min="0" step="1000" value="' + esc(String(state.mat)) + '"></label>' +
+        '<label class="ce-num">Variação mínima (%)<input data-ev-pct type="number" min="0" step="5" value="' + esc(String(state.pct)) + '"></label>' +
+        '<label class="ce-search">Buscar conta<input data-ev-query type="search" placeholder="Código ou nome" value="' + esc(state.query) + '"></label>' +
+        '<button type="button" class="btn ghost small" data-ev-csv>Exportar CSV</button></div>';
+      const note = '<p class="ce-method">Critério: variação contra ' + esc(m.previous ? nomeMes(m.previous) : 'o mês anterior') +
+        ' igual ou acima de R$ ' + esc(money(mat)) + ' e de ' + esc(String(pct)) + '% (troca de sinal e base zero entram pelo valor). ' +
+        (m.metric === 'saldo' ? 'Saldo final somente do balancete mensal; devedor positivo, credor negativo.' :
+          'Movimento líquido: débito − crédito; receitas, crédito − débito. Não é saldo nem fluxo de caixa.') +
+        (m.filtered ? ' Filtro de centro de custo recorta só as contas de resultado.' : '') + ' “—” = sem fonte; 0 = zero documentado.</p>';
       if (!r) return '<div class="ce-root">' + header + controls + note +
         '<section class="ct-card ce-empty"><h3>Nenhuma conta com valores neste recorte</h3><p>Experimente outra medida, grupo ou busca. Saldo final exige balancete mensal; o Razão sozinho fornece movimentos.</p></section></div>';
-      const vals = r.values.filter(integer), peak = vals.reduce((a, b) => Math.abs(a) >= Math.abs(b) ? a : b, vals[0]);
-      const stats = '<div class="ce-kpis"><article><small>Conta selecionada</small><strong class="ce-account">' + esc(r.name) +
-        '</strong><span>' + esc(r.code + ' · ' + r.classification) + '</span></article><article><small>' +
-        esc(nomeMes(m.focus)) + '</small><strong>' + cash(r.current) + '</strong><span>' +
-        (m.metric === 'saldo' ? 'saldo final documentado' : 'movimento do mês') + '</span></article><article><small>Variação contra ' +
-        esc(m.previous ? nomeMes(m.previous) : 'mês anterior') + '</small><strong>' + deltaText(r.change) + '</strong><span>' +
-        esc(percent(r.change)) + '</span></article><article><small>Maior magnitude no intervalo</small><strong>' +
-        cash(peak) + '</strong><span>' + r.available + ' de ' + m.months.length + ' meses com valor</span></article></div>';
-      const series = '<section class="ct-card ce-series"><header><div><h3>' + esc(r.name) +
-        '</h3><small>Selecione um ponto para comparar o mês · valores em reais</small></div><button type="button" class="btn link small" data-ev-detail>Ver lançamentos →</button></header>' +
+      const comp = m.rows.filter(a => a.change.delta !== null), sig = comp.filter(a => signif(a, mat, pct));
+      const up = comp.filter(a => a.change.delta > 0).sort((a, b) => b.change.delta - a.change.delta)[0];
+      const down = comp.filter(a => a.change.delta < 0).sort((a, b) => a.change.delta - b.change.delta)[0];
+      const net = comp.reduce((s, a) => s + a.change.delta, 0), sigSum = sig.reduce((s, a) => s + Math.abs(a.change.delta), 0);
+      const tile = (k, v, s, cls) => '<article' + (cls ? ' class="' + cls + '"' : '') + '><small>' + k + '</small><strong>' + v + '</strong><span>' + s + '</span></article>';
+      const kpis = '<div class="ce-kpis">' +
+        tile('Contas comparáveis', String(comp.length), 'de ' + m.rows.length + ' com valor no intervalo') +
+        tile('Variações significativas', String(sig.length), 'somam ' + esc(cash(sigSum)) + ' em valor absoluto', sig.length ? 'is-alert' : '') +
+        tile('Variação líquida do grupo', esc(deltaText({ delta: net })), esc((m.previous ? nomeMes(m.previous) : '') + ' → ' + nomeMes(m.focus))) +
+        tile('Maior aumento · maior redução', esc(up ? deltaText(up.change) : '—'), esc(up ? up.name : 'sem aumento') + (down ? ' · ' + esc(deltaText(down.change)) + ' em ' + esc(down.name) : '')) + '</div>';
+      const top = sig.slice(0, 3);
+      const resumo = '<section class="ce-summary"><h3>Pontos para explicar</h3>' + (top.length ? '<ol>' + top.map(a =>
+        '<li><button type="button" data-ev-select="' + esc(a.code) + '"><b>' + esc(a.name) + '</b> variou ' + esc(deltaText(a.change)) +
+        ' (' + esc(percent(a.change)) + '), de ' + esc(cash(a.previous)) + ' para ' + esc(cash(a.current)) + '.</button></li>').join('') + '</ol>' :
+        '<p>Nenhuma conta acima da materialidade em ' + esc(nomeMes(m.focus)) + '. Reduza os limites para ampliar a revisão.</p>') +
+        '<p class="ce-foot">A direção da variação não indica erro. Cada ponto pede explicação documentada (contrato, nota, provisão, reclassificação).</p></section>';
+      const lista = (state.only ? sig : comp).slice(0, 40);
+      const flux = '<section class="ct-card ce-flux"><header><div><h3>Quadro de variações · ' + esc(nomeMes(m.focus)) + '</h3><small>' +
+        (state.only ? sig.length + ' significativas' : comp.length + ' contas') + ' · ordenadas pela variação em reais · CSV traz todas</small></div>' +
+        '<label class="ck small"><input type="checkbox" data-ev-only' + (state.only ? ' checked' : '') + '> Só significativas</label></header>' +
+        '<div class="ct-scroll"><table class="ct-t ce-flux-t"><thead><tr><th scope="col">Conta</th><th scope="col" class="v">' + esc(m.previous ? nomeMes(m.previous) : 'Anterior') +
+        '</th><th scope="col" class="v">' + esc(nomeMes(m.focus)) + '</th><th scope="col" class="v">Variação R$</th><th scope="col" class="v">Variação %</th><th scope="col">Leitura</th></tr></thead><tbody>' +
+        (lista.length ? lista.map(a => { const s = signif(a, mat, pct);
+          return '<tr class="' + (s ? 'is-sig' : '') + (a.code === r.code ? ' ce-selected' : '') + '"><th scope="row"><button type="button" class="ce-account-btn" data-ev-select="' + esc(a.code) + '">' +
+            esc(a.name) + '<small>' + esc(a.code + ' · ' + a.classification) + '</small></button></th><td class="v num">' + cash(a.previous) +
+            '</td><td class="v num">' + cash(a.current) + '</td><td class="v num ' + (a.change.delta > 0 ? 'up' : a.change.delta < 0 ? 'down' : '') + '">' + deltaText(a.change) +
+            '</td><td class="v num">' + esc(percent(a.change)) + '</td><td><span class="ce-flag' + (s ? ' sig' : '') + '">' + (s ? 'Significativa · ' : '') + esc(flag(a)) + '</span></td></tr>'; }).join('') :
+          '<tr><td colspan="6" class="muted">Nenhuma conta acima dos limites.</td></tr>') + '</tbody></table></div></section>';
+      const vals = r.values.filter(integer), avg = vals.length ? Math.round(vals.reduce((s, v) => s + v, 0) / vals.length) : null;
+      const series = '<section class="ct-card ce-series"><header><div><h3>' + esc(r.name) + '</h3><small>' + esc(r.code + ' · ' + r.classification) +
+        ' · média do intervalo ' + cash(avg) + ' · selecione um ponto para analisar o mês</small></div><button type="button" class="btn link small" data-ev-detail>Ver lançamentos →</button></header>' +
         '<div class="ce-chart-scroll">' + chart(r.values, m.months, v => 'R$ ' + curto(v), nomeMes, m.focus, esc) +
         '</div><div class="ct-scroll"><table class="ct-t ce-values"><caption class="ce-sr">Valores exatos da conta selecionada</caption><thead><tr>' +
         m.months.map(k => '<th scope="col">' + esc(nomeMes(k)) + '</th>').join('') + '</tr></thead><tbody><tr>' +
-        r.values.map((v,i) => '<td class="num' + (m.months[i] === m.focus ? ' ce-focus' : '') + '">' + cash(v) + '</td>').join('') +
+        r.values.map((v, i) => '<td class="num' + (m.months[i] === m.focus ? ' ce-focus' : '') + '">' + cash(v) + '</td>').join('') +
         '</tr></tbody></table></div></section>';
-      const comparable = m.rows.filter(a => a.change.delta !== null && a.change.delta !== 0), top = comparable.slice(0,8);
-      const max = Math.max(1, ...top.map(a => Math.abs(a.change.delta)));
-      const movers = '<section class="ct-card ce-movers"><header><div><h3>Maiores variações em reais</h3><small>' +
-        esc(m.previous ? nomeMes(m.previous) + ' → ' + nomeMes(m.focus) : 'Inclua o mês anterior no período para comparar') +
-        ' · contas analíticas</small></div></header>' + (top.length ? '<ul>' + top.map(a =>
-        '<li><button type="button" data-ev-select="' + esc(a.code) + '" aria-label="' + esc('Analisar ' + a.name) + '">' +
-        '<span class="ce-mover-name">' + esc(a.name) + '<small>' + esc(a.code) + '</small></span><span class="ce-diverging ' +
-        (a.change.delta > 0 ? 'increase' : 'decrease') + '"><i style="width:' + svgNumber(Math.abs(a.change.delta)/max*48) +
-        '%"></i></span><span class="num">' + deltaText(a.change) + '</span></button></li>').join('') + '</ul>' :
-        '<p class="ce-empty">Sem variação documentada entre dois meses consecutivos neste recorte.</p>') +
-        '<p class="ce-legend">Petróleo: aumento · terracota: redução. A direção, isoladamente, não indica erro ou melhora.</p></section>';
-      const shown = m.rows.slice(0,20);
-      const heatmap = '<section class="ct-card ce-map"><header><div><h3>Mapa de variações mensais</h3><small>' +
-        shown.length + ' de ' + m.rows.length + ' contas · ordenadas pela variação em reais do mês em foco · CSV traz todas</small></div></header><div class="ct-scroll"><table class="ct-t"><thead><tr><th scope="col">Conta</th>' +
-        m.months.map(k => '<th scope="col" class="v">' + esc(nomeMes(k)) + '</th>').join('') + '<th scope="col" class="v">Δ em reais</th></tr></thead><tbody>' +
-        shown.map(a => '<tr' + (a.code === r.code ? ' class="ce-selected"' : '') + '><th scope="row"><button type="button" class="ce-account-btn" data-ev-select="' +
-          esc(a.code) + '">' + esc(a.name) + '<small>' + esc(a.code + ' · ' + a.classification) + '</small></button></th>' +
-          a.values.map((v,i) => {
-            const ch = change(v, i ? a.values[i-1] : null), dir = ch.delta > 0 ? 'increase' : ch.delta < 0 ? 'decrease' : '';
-            return '<td class="v"><button type="button" class="ce-cell ' + dir + '" data-ev-select="' + esc(a.code) +
-              '" data-ev-at="' + m.months[i] + '" title="' + esc(cash(v) + ' · ' + percent(ch) + ' · Δ ' + deltaText(ch)) + '">' +
-              esc(percent(ch)) + '</button></td>';
-          }).join('') + '<td class="v num">' + deltaText(a.change) + '</td></tr>').join('') + '</tbody></table></div>' +
-        '<p class="ce-legend">Percentual = (atual − anterior) ÷ |anterior|. Base zero e troca de sinal têm indicação própria. A comparação usa o mês calendário anterior.</p></section>';
+      const shown = (state.only && sig.length ? sig : m.rows).slice(0, 25);
+      const matrix = '<section class="ct-card ce-map"><header><div><h3>Matriz mensal</h3><small>' + shown.length + ' contas · valor do mês; tom mais forte = mais distante da média da própria conta</small></div></header>' +
+        '<div class="ct-scroll"><table class="ct-t"><thead><tr><th scope="col">Conta</th>' + m.months.map(k => '<th scope="col" class="v">' + esc(nomeMes(k)) + '</th>').join('') +
+        '</tr></thead><tbody>' + shown.map(a => {
+          const vs = a.values.filter(integer), md = vs.length ? vs.reduce((s, v) => s + v, 0) / vs.length : 0,
+            dev = Math.max(1, ...vs.map(v => Math.abs(v - md)));
+          return '<tr' + (a.code === r.code ? ' class="ce-selected"' : '') + '><th scope="row"><button type="button" class="ce-account-btn" data-ev-select="' + esc(a.code) + '">' +
+            esc(a.name) + '<small>' + esc(a.code) + '</small></button></th>' + a.values.map((v, i) => {
+              if (!integer(v)) return '<td class="v muted">—</td>';
+              const t = Math.min(1, Math.abs(v - md) / dev), lvl = t > .75 ? 3 : t > .45 ? 2 : t > .2 ? 1 : 0;
+              return '<td class="v"><button type="button" class="ce-cell l' + lvl + (v - md >= 0 ? ' hi' : ' lo') + (m.months[i] === m.focus ? ' f' : '') +
+                '" data-ev-select="' + esc(a.code) + '" data-ev-at="' + m.months[i] + '" title="' + esc(nomeMes(m.months[i]) + ': ' + cash(v)) + '">' + esc(curto(v)) + '</button></td>';
+            }).join('') + '</tr>'; }).join('') + '</tbody></table></div></section>';
       const sources = '<details class="ce-sources"><summary>Fontes e cobertura · ' + m.comparable + ' contas comparáveis em ' +
         esc(nomeMes(m.focus)) + '</summary><ul>' + m.sources.map(s => '<li><b>' + esc(nomeMes(s.month)) + '</b> · ' +
         esc(s.kind) + (s.name ? ': ' + esc(s.name) : '') + (s.from ? ' · ' + esc(s.from + ' a ' + s.to) : '') +
         (m.filtered && !((x.context().base.cc || {}).meses || []).includes(s.month) ? ' · sem cobertura de centro de custo para resultado' : '') +
-        '</li>').join('') + '</ul><p>O mesmo mês usa a fonte já escolhida pela Controladoria; Balancete e Razão não são somados entre si. Somente contas analíticas entram nesta análise.</p></details>';
-      return '<div class="ce-root">' + header + controls + note + stats + '<div class="ce-layout">' + series + movers + '</div>' + heatmap + sources + '</div>';
+        '</li>').join('') + '</ul><p>Balancete e Razão não são somados entre si. Somente contas analíticas.</p></details>';
+      return '<div class="ce-root">' + header + controls + note + kpis + '<div class="ce-top">' + resumo + series + '</div>' + flux + matrix + sources + '</div>';
     }
     function bind(root, redraw) {
       const one = s => root.querySelector(s);
       const changeControl = (sel, key) => { const el = one(sel); if (el) el.onchange = () => { state[key] = el.value; redraw(); }; };
-      changeControl('[data-ev-metric]', 'metric'); changeControl('[data-ev-group]', 'group'); changeControl('[data-ev-focus]', 'focus');
+      changeControl('[data-ev-metric]', 'metric'); changeControl('[data-ev-mat]', 'mat'); changeControl('[data-ev-pct]', 'pct');
+      const only = one('[data-ev-only]'); if (only) only.onchange = () => { state.only = only.checked; redraw(); }; changeControl('[data-ev-group]', 'group'); changeControl('[data-ev-focus]', 'focus');
       const query = one('[data-ev-query]');
       if (query) query.oninput = () => { state.query = query.value; clearTimeout(bind.timer); bind.timer = setTimeout(() => {
         redraw(); const fresh = one('[data-ev-query]'); if (fresh) { fresh.focus(); const n=fresh.value.length; try { fresh.setSelectionRange(n,n); } catch (_) {} }

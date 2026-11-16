@@ -128,7 +128,7 @@ def chaves(linhas):
     vez, out = {}, []
     for l in linhas:
         try:
-            v = str(Decimal(str(l[3])))
+            v = str(Decimal(str(l[3])).quantize(Decimal('0.01')))   # v3.0.146: '10000.0' e '10000.00' são o mesmo lançamento
         except InvalidOperation:
             v = str(l[3])
         b = f'{l[0]}|{l[1]}|{l[2]}|{v}|{_norm(l[5])[:60]}'
