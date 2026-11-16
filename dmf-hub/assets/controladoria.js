@@ -795,11 +795,26 @@
     // v3.0.114: filtro por centro de custo (lançamentos com CC importados em Demonstrativos)
     const ccs = (b.cc && b.cc.centros) || [];
     $('pCCw').hidden = !ccs.length; $('pCCimp').hidden = !!ccs.length;
-    $('pCCfile').onchange = async e => {        // importa aqui mesmo o TXT de lote com CC (mesmo endpoint dos Demonstrativos)
-      const f = e.target.files[0]; if (!f) return; const fd = new FormData(); fd.append('file', f);
-      try { const r = await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/importar', { method: 'POST', body: fd });
-        toast(`Lançamentos com centro de custo importados: ${r.linhas.toLocaleString('pt-BR')} linhas.`); await modoDominio(); desenhar(); }
-      catch (err) { toast(err.message, true); } e.target.value = ''; };
+    // v3.0.141: aceita o Razão da Domínio com quebra por centro de custo (PDF), o cadastro "Centros de Custos" (PDF) e o TXT
+    // de lote; vários de uma vez (o cadastro entra primeiro e o Razão recusado por falta dele é tentado de novo)
+    $('pCCfile').onchange = async e => {
+      const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return;
+      const envia = f => { const fd = new FormData(); fd.append('file', f); return api('/api/v13/company/' + enc(S.cid) + '/dre-cc/importar', { method: 'POST', body: fd }); };
+      const msg = r => r.tipo === 'cadastro' ? `Cadastro de centros de custos: ${r.centros} centros.`
+        : r.tipo === 'razao' ? `Razão por centro de custo: ${r.linhas.toLocaleString('pt-BR')} lançamentos de resultado em ${r.centros} centros (${dataBr(r.inicio)} a ${dataBr(r.fim)})${r.resultado_sem_cc ? ` · ${r.resultado_sem_cc} sem centro de custo` : ''}.`
+        : `Lançamentos com centro de custo importados: ${r.linhas.toLocaleString('pt-BR')} linhas.`;
+      toast(fs.some(f => /\.pdf$/i.test(f.name)) ? 'Lendo o PDF…' : 'Importando…');
+      const ok = [], erros = [];
+      let fila = fs;
+      for (let volta = 0; volta < 2 && fila.length; volta++) {
+        const falhou = [];
+        for (const f of fila) { try { ok.push(msg(await envia(f))); } catch (err) { falhou.push([f, err.message]); } }
+        if (!ok.length || falhou.length === fila.length) { erros.push(...falhou.map(x => x[1])); break; }
+        fila = falhou.map(x => x[0]); if (volta === 1) erros.push(...falhou.map(x => x[1]));
+      }
+      if (ok.length) { toast(ok.join(' ') + (erros.length ? ' ' + erros.join(' ') : ''), !!erros.length); await modoDominio(); S.bd = null; desenhar(); }
+      else toast(erros.join(' '), true);
+    };
     if (ccs.length) {
       // v3.0.140: vários centros, "só estes" ou "todos exceto estes"; vale para Painel, Resultado, Lançamentos e Balancete
       const ok = new Set(ccs.map(c => c.cc));
@@ -837,7 +852,7 @@
         <div class="pop-ac"><button type="button" class="btn link" data-ac="todos">Marcar todos</button><button type="button" class="btn link" data-ac="nenhum">Limpar</button><button type="button" class="btn link" data-ac="inv">Inverter</button></div>
         <ul id="ccUl">${lista('')}</ul>
         <p class="small muted ct-ccinfo" id="ccInfo"></p>
-        <footer class="ct-ccfoot"><label class="btn link">Importar mais lançamentos<input type="file" accept=".txt,.csv" hidden data-ccimp></label><span class="esp"></span><button type="button" class="btn ghost small" data-ac="cancela">Cancelar</button><button type="button" class="btn primary small" data-ac="aplica">Aplicar</button></footer>`;
+        <footer class="ct-ccfoot"><label class="btn link" title="Razão da Domínio com quebra por centro de custo (PDF), relatório Centros de Custos (PDF) ou arquivo de lote (.txt)">Importar Razão por CC<input type="file" accept=".pdf,.txt,.csv" multiple hidden data-ccimp></label><span class="esp"></span><button type="button" class="btn ghost small" data-ac="cancela">Cancelar</button><button type="button" class="btn primary small" data-ac="aplica">Aplicar</button></footer>`;
       info(); liga();
     };
     const info = () => { const n = marc.size; $('ccInfo').textContent = !modo ? 'Mostrando todos os centros de custo (sem filtro).'

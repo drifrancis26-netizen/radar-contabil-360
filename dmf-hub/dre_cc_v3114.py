@@ -29,6 +29,8 @@ def _schema(db):
         company_id TEXT NOT NULL, sha256 TEXT NOT NULL, nome TEXT NOT NULL, inicio TEXT NOT NULL, fim TEXT NOT NULL,
         linhas_json TEXT NOT NULL, importado_em TEXT NOT NULL, por TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (company_id, sha256))''')
+    # v3.0.141: arquivos que cobrem o período inteiro (Razão com centro de custo): valem para todos os dias de início a fim
+    db.execute('CREATE TABLE IF NOT EXISTS dre_cc_completos_v3141 (company_id TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (company_id, sha256))')
 
 
 def _iso(d: str) -> str:
@@ -84,16 +86,113 @@ def _plano(db, cid, version):
 
 def _linhas_periodo(db, cid, ini_iso, fim_iso):
     """Lançamentos dos arquivos importados dentro do período. Se dois arquivos cobrirem o mesmo dia, vale o mais recente
-    para esse dia (reimportar um mês corrigido substitui o anterior)."""
+    para esse dia (reimportar um mês corrigido substitui o anterior). v3.0.141: o Razão com centro de custo cobre todos os
+    dias do período dele (mesmo os sem lançamento de resultado), então substitui os arquivos de lote desses dias."""
     _schema(db)
+    from datetime import date, timedelta
+    completos = {r[0] for r in db.execute('SELECT sha256 FROM dre_cc_completos_v3141 WHERE company_id=?', (cid,))}
     dono = {}
-    arqs = db.execute('SELECT sha256,linhas_json,importado_em FROM dre_cc_arquivos_v3114 WHERE company_id=? ORDER BY importado_em', (cid,)).fetchall()
+    arqs = db.execute('SELECT sha256,linhas_json,importado_em,inicio,fim FROM dre_cc_arquivos_v3114 WHERE company_id=? ORDER BY importado_em', (cid,)).fetchall()
     por_sha = {}
-    for sha, lj, em in arqs:
+    for sha, lj, em, ini, fim in arqs:
         ls = json.loads(lj); por_sha[sha] = ls
-        for d in {l[0] for l in ls}:
+        dias = {l[0] for l in ls}
+        if sha in completos and re.fullmatch(r'\d{4}-\d{2}-\d{2}', ini or '') and re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim or ''):
+            d, f = date.fromisoformat(ini), date.fromisoformat(fim)
+            while d <= f:
+                dias.add(d.isoformat()); d += timedelta(days=1)
+        for d in dias:
             dono[d] = sha
     return [l for sha, ls in por_sha.items() for l in ls if ini_iso <= l[0] <= fim_iso and dono.get(l[0]) == sha]
+
+
+def _norm(t):
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(t or '')).encode('ascii', 'ignore').decode()
+    return re.sub(r'\s+', ' ', t).strip().upper()
+
+
+def ler_cadastro(raw: bytes) -> list:
+    """v3.0.141: relatório "Centros de Custos" da Domínio (PDF): [{'code', 'nome', 'depto'}]. Confere com o total impresso
+    ("Total de centros de custos listados: N"). ValueError se não for esse relatório ou se a contagem não bater."""
+    import razao_dominio as RD
+    linhas = [ln for pg in RD.paginas(raw) for ln in pg]
+    textos = [' '.join(t for _, _, t in ln['runs']) for ln in linhas]
+    if not any(t.strip().upper() == 'CENTROS DE CUSTOS' for t in textos):
+        raise ValueError('não é o relatório "Centros de Custos" da Domínio')
+    out, total = [], None
+    for ln, t in zip(linhas, textos):
+        m = re.search(r'Total de centros de custos listados:\s*(\d+)', t)
+        if m:
+            total = int(m.group(1)); continue
+        r = [x for _, _, x in ln['runs']]
+        if len(r) >= 2 and re.fullmatch(r'\d{1,9}', r[0]) and not r[1].startswith('Descri'):
+            depto = ' '.join(r[3:]) if len(r) >= 4 and re.fullmatch(r'\d{1,9}', r[2]) else ' '.join(r[2:])
+            out.append({'code': r[0], 'nome': re.sub(r'\s+', ' ', r[1]).strip()[:60], 'depto': depto.strip()[:60]})
+    if not out:
+        raise ValueError('nenhum centro de custo encontrado no relatório')
+    if total is not None and total != len(out):
+        raise ValueError(f'o relatório diz {total} centros e foram lidos {len(out)}')
+    return out
+
+
+def gravar_cadastro(db, cid, cad):
+    """Grava o cadastro no mesmo lugar dos setores (Provisões/Conciliação usam a mesma lista). O nome da Domínio prevalece."""
+    import notas_mv_v353 as NM
+    NM.mais_setores(db, cid, [])
+    for c in cad:
+        db.execute('INSERT OR REPLACE INTO notas_setores_v359 VALUES (?,?,?,?)', (cid, c['code'], c['nome'].upper(), _agora()))
+    return len(cad)
+
+
+def gravar_razao(db, cid, lido, nome, sha):
+    """v3.0.141: Razão da Domínio emitido com quebra por centro de custo → lançamentos com CC das contas de resultado (3 e 4),
+    no mesmo formato do arquivo de lote 11758. O nome do centro no Razão é casado com o cadastro (sem acento/maiúsculas);
+    nome sem código no cadastro recusa o arquivo (nada é gravado). "Sem Centro de Custo" fica sem código."""
+    import razao_dominio as RD
+    if not lido['metadata'].get('por_centro'):
+        raise ValueError('o Razão não foi emitido com quebra por centro de custo')
+    if not lido.get('conferido'):
+        raise ValueError('a leitura do Razão não fechou com os saldos do relatório')
+    _schema(db)
+    cad = {}
+    for code, nm in db.execute('SELECT code,nome FROM notas_setores_v359 WHERE company_id=?', (cid,)) if _tem(db, 'notas_setores_v359') else []:
+        cad.setdefault(_norm(nm), set()).add(code)
+    linhas, faltam, ambiguos = [], set(), set()
+    for c in lido['contas']:
+        if str(c['classificacao'])[:1] not in ('3', '4'):
+            continue
+        ctr = c.get('centro') or ''
+        if not ctr or RD.SEM_CENTRO.match(ctr):
+            code = ''
+        else:
+            cs = cad.get(_norm(ctr), set())
+            if len(cs) != 1:
+                (ambiguos if cs else faltam).add(ctr); continue
+            code = next(iter(cs))
+        for e in c['lancamentos']:
+            d = _iso(e['data'])
+            if e['debito']:
+                linhas.append([d, c['codigo'], 'D', str(e['debito']), code, (e['historico'] or '')[:200]])
+            if e['credito']:
+                linhas.append([d, c['codigo'], 'C', str(e['credito']), code, (e['historico'] or '')[:200]])
+    if faltam or ambiguos:
+        raise ValueError(('centros do Razão sem código no cadastro: ' + ', '.join(sorted(faltam)) + '. ' if faltam else '')
+                         + ('centros com o mesmo nome no cadastro: ' + ', '.join(sorted(ambiguos)) + '. ' if ambiguos else '')
+                         + 'Importe o relatório "Centros de Custos" da Domínio (mesmo botão) e depois o Razão de novo')
+    ini, fim = _iso(lido['metadata']['inicio']), _iso(lido['metadata']['fim'])
+    if not ini or not fim:
+        raise ValueError('o Razão não traz o período')
+    db.execute('INSERT OR REPLACE INTO dre_cc_arquivos_v3114 VALUES (?,?,?,?,?,?,?,?)',
+               (cid, sha, str(nome)[:200], ini, fim, json.dumps(linhas, ensure_ascii=False), _agora(), ''))
+    db.execute('INSERT OR REPLACE INTO dre_cc_completos_v3141 VALUES (?,?)', (cid, sha))
+    centros = {l[4] for l in linhas if l[4]}
+    return {'inicio': ini, 'fim': fim, 'linhas': len(linhas), 'centros': len(centros),
+            'resultado_sem_cc': sum(1 for l in linhas if not l[4])}
+
+
+def _tem(db, t):
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone())
 
 
 def _e_resultado(cls):
@@ -147,6 +246,13 @@ def centros_nomes(db, cid):
     try:
         import centro_custo_conc_v3104 as CCC
         nomes = {c['code']: c['nome'] for c in CCC.centros(db, cid) if c.get('nome')}
+    except Exception:
+        pass
+    try:                                    # v3.0.141: cadastro importado da Domínio, mesmo sem notas/conciliação
+        if _tem(db, 'notas_setores_v359'):
+            for c, nm in db.execute('SELECT code,nome FROM notas_setores_v359 WHERE company_id=?', (cid,)):
+                if nm and not nomes.get(c):
+                    nomes[c] = nm
     except Exception:
         pass
     try:
@@ -246,6 +352,9 @@ async def importar(company_id: str, req: Request):
         await form.close()
     if len(raw) > MAX_BYTES:
         raise HTTPException(413, 'Arquivo acima de 20 MB')
+    if raw[:5] == b'%PDF-':
+        from starlette.concurrency import run_in_threadpool
+        return await run_in_threadpool(_importar_pdf, cid, raw, nome)
     try:
         lido = ler(raw)
     except ValueError as e:
@@ -277,6 +386,45 @@ async def importar(company_id: str, req: Request):
         pass
     return {'saved': True, 'inicio': lido['inicio'], 'fim': lido['fim'], 'lotes': lido['lotes'], 'linhas': len(lido['linhas']),
             'resultado_sem_cc': sem_cc}
+
+
+def _importar_pdf(cid, raw, nome):
+    """v3.0.141: PDF da Domínio — relatório "Centros de Custos" (cadastro) ou "Razão" emitido com quebra por centro de custo."""
+    import razao_dominio as RD
+    sha = hashlib.sha256(raw).hexdigest()
+    try:
+        cad = ler_cadastro(raw)
+    except ValueError as e:
+        cad, erro_cad = None, str(e)
+    if cad is not None:
+        with _db() as db:
+            company_record(db, cid)
+            n = gravar_cadastro(db, cid, cad)
+        return {'saved': True, 'tipo': 'cadastro', 'centros': n}
+    if 'não é o relatório' not in erro_cad:
+        raise HTTPException(422, f'Cadastro de centros de custos recusado: {erro_cad}. Nada foi gravado.')
+    try:
+        lido = RD.ler(raw)
+    except Exception:
+        raise HTTPException(422, 'PDF não reconhecido. Use o relatório "Razão" da Domínio emitido com quebra por centro de custo '
+                                 'ou o relatório "Centros de Custos". Nada foi gravado.')
+    with _db() as db:
+        cnpj, _ = company_record(db, cid)
+        if lido['metadata'].get('cnpj') and cnpj and lido['metadata']['cnpj'] != re.sub(r'\D', '', cnpj):
+            raise HTTPException(409, 'O Razão é de outro CNPJ. Confira a empresa antes de importar. Nada foi gravado.')
+        if not lido['conferido']:
+            raise HTTPException(422, {'mensagem': 'A leitura do Razão não fechou com os saldos do relatório; nada foi gravado.', 'avisos': lido['avisos'][:20]})
+        try:
+            r = gravar_razao(db, cid, lido, nome, sha)
+        except ValueError as e:
+            raise HTTPException(422, f'Razão recusado: {e}. Nada foi gravado.')
+    try:
+        import hub_api
+        pasta = hub_api.STORE / 'dre_cc' / cid; pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / f'{sha}.pdf').write_bytes(raw)          # original guardado como veio
+    except Exception:
+        pass
+    return {'saved': True, 'tipo': 'razao', **r}
 
 
 @router.delete('/company/{company_id}/dre-cc/arquivos/{sha}')

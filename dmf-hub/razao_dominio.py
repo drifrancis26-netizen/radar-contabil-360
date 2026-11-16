@@ -23,6 +23,8 @@ DATA = re.compile(r'^\d{2}/\d{2}/\d{4}$')
 # milhar com espaço ("2 763 087,23") ou ponto ("2.763.087,23"), conforme a configuração da Domínio
 VALOR = re.compile(r'^\d{1,3}(?:([ .])\d{3}(?:\1\d{3})*)?,\d{2}([DC])?$')
 CONTA = re.compile(r'^Conta:\s*(\d+)\s*-\s*([\d.]+)\s+(.+)$')
+CENTRO = re.compile(r'^Centro de Custos?:\s*(.+)$')
+SEM_CENTRO = re.compile(r'^sem centro de custos?$', re.I)
 CINZA = ((0.91,), [0.91], (0.91, 0.91, 0.91), [0.91, 0.91, 0.91])
 
 
@@ -131,8 +133,8 @@ def ler(raw: bytes, progresso=None) -> dict:
 
 
 def interpretar(paginas_linhas: list) -> dict:
-    meta = {'empresa': '', 'cnpj': '', 'inicio': '', 'fim': ''}
-    contas, conta, ultimo, col = [], None, None, None
+    meta = {'empresa': '', 'cnpj': '', 'inicio': '', 'fim': '', 'por_centro': False}
+    contas, conta, ultimo, col, centro = [], None, None, None, None
     for linhas_pagina in paginas_linhas:
         dentro = False
         for ln in linhas_pagina:
@@ -148,11 +150,16 @@ def interpretar(paginas_linhas: list) -> dict:
             if texto.startswith('Data ') and 'Débito' in texto:
                 col = _colunas(runs) or col; dentro = True; continue
             if not dentro or texto.startswith('Sistema licenciado'): continue
+            # v3.0.141: Razão emitido com quebra por centro de custo — a mesma conta aparece uma vez em cada centro
+            mcc = CENTRO.match(texto)
+            if mcc:
+                centro = re.sub(r'\s+', ' ', mcc.group(1)).strip(); meta['por_centro'] = True; continue
             m = CONTA.match(texto)
             if m:
                 codigo, classif, nome = m.groups()
-                if not conta or conta['codigo'] != codigo:
-                    conta = {'codigo': codigo, 'classificacao': classif, 'nome': nome.strip(), 'saldo_anterior': Z, 'lancamentos': [], 'totais': None}
+                if not conta or conta['codigo'] != codigo or conta.get('centro') != centro:
+                    conta = {'codigo': codigo, 'classificacao': classif, 'nome': nome.strip(), 'saldo_anterior': Z, 'lancamentos': [], 'totais': None,
+                             'centro': centro}
                     contas.append(conta); ultimo = None
                 continue
             if conta is None: continue
@@ -210,3 +217,27 @@ def interpretar(paginas_linhas: list) -> dict:
                 avisos.append(f"Conta {c['codigo']}, {e['data']} nº {e['numero']}: valor sem coluna de débito/crédito definida.")
     if not contas: avisos.append('Nenhuma conta encontrada: o arquivo não parece um Razão da Domínio.')
     return {'metadata': meta, 'contas': contas, 'avisos': avisos, 'conferido': not avisos}
+
+
+def juntar_por_conta(contas: list) -> list:
+    """v3.0.141: no Razão com quebra por centro de custo a mesma conta vem em vários blocos (um por centro). Para o Razão
+    da conta (conciliação, saldo), os blocos viram uma conta só: saldo anterior e totais somados, lançamentos em ordem de
+    data (a ordem do relatório se mantém dentro do mesmo dia). Cada lançamento guarda o centro de onde veio."""
+    out, por = [], {}
+    for c in contas:
+        for e in c['lancamentos']:
+            e.setdefault('centro', c.get('centro'))
+        j = por.get(c['codigo'])
+        if j is None:
+            j = por[c['codigo']] = {**c, 'lancamentos': list(c['lancamentos']), 'totais': None}
+            out.append(j)
+            continue
+        j['saldo_anterior'] += c['saldo_anterior']
+        j['lancamentos'].extend(c['lancamentos'])
+    for j in out:
+        j['lancamentos'].sort(key=lambda e: e['data'][6:] + e['data'][3:5] + e['data'][:2])
+        j['total_debito'] = sum((e['debito'] for e in j['lancamentos']), Z)
+        j['total_credito'] = sum((e['credito'] for e in j['lancamentos']), Z)
+        j['saldo_final'] = j['saldo_anterior'] + j['total_debito'] - j['total_credito']
+        j.pop('centro', None)
+    return out

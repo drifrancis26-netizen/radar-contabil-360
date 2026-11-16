@@ -227,15 +227,15 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       ${conf ? (conf.ok ? `<div class="ck"><i>✓</i><span><b>Confere com o Balancete.</b> A soma dos centros de custo é igual ao movimento de cada conta de resultado.</span></div>`
         : `<div class="ck warn"><i>!</i><span><b>${plur(conf.contas_com_diferenca, 'conta não confere', 'contas não conferem')} com o Balancete.</b> Centros ${acc(conf.resultado_centros)} × Balancete ${acc(conf.resultado_balancete)}. Importe os lançamentos de todo o período (ou o Balancete do mesmo período).${conf.itens.length ? `<details><summary>Ver as contas</summary><ul class="cc-dif">${conf.itens.slice(0, 15).map(i => `<li>${esc(i.conta)} ${esc(i.desc)}: diferença ${acc(i.diferenca)}</li>`).join('')}</ul></details>` : ''}</span></div>`) : ''}`
       : `<p class="muted small">Nenhum lançamento com centro de custo no período ${esc(d.periodo ? `${d.periodo.inicio} a ${d.periodo.fim}` : '')}.</p>`}
-      <p class="muted small">Fonte: o arquivo de lançamentos com centro de custo (leiaute de lote 11758, o mesmo importado na Domínio). O saldo continua vindo do Balancete.</p>
-      <label class="btn ghost small cc-up">Importar lançamentos com CC (.txt)<input type="file" id="ccFile" accept=".txt,.csv" hidden></label>
+      <p class="muted small">Fonte: o Razão da Domínio emitido com quebra por centro de custo (PDF, com o relatório Centros de Custos para os códigos) ou o arquivo de lote 11758. O saldo continua vindo do Balancete.</p>
+      <label class="btn ghost small cc-up">Importar Razão por CC (PDF) ou lote (.txt)<input type="file" id="ccFile" accept=".pdf,.txt,.csv" hidden></label>
       ${d.arquivos.length ? `<ul class="cc-arqs">${d.arquivos.map(a => `<li><span>${esc(a.nome)}<small>${dt(a.inicio)} a ${dt(a.fim)} · ${a.linhas.toLocaleString('pt-BR')} linhas</small></span><button type="button" class="btn link small" data-ccdel="${esc(a.sha)}" data-nome="${esc(a.nome)}">Excluir</button></li>`).join('')}</ul>` : ''}`;
     const escolhe = v => { S.cc = v; S.open.clear(); load(); };
     if ($('selCC')) $('selCC').onchange = e => escolhe(e.target.value);
     box.querySelectorAll('tr[data-cc]').forEach(tr => { tr.onclick = () => escolhe(S.cc === tr.dataset.cc ? '' : tr.dataset.cc); tr.onkeydown = e => { if (e.key === 'Enter') tr.onclick(); }; });
     $('ccFile').onchange = async e => {
       const f = e.target.files[0]; if (!f) return; const fd = new FormData(); fd.append('file', f);
-      try { const x = await api(A() + '/dre-cc/importar', { method: 'POST', body: fd }); toast(`Lançamentos importados: ${x.linhas.toLocaleString('pt-BR')} linhas de ${dt(x.inicio)} a ${dt(x.fim)}${x.resultado_sem_cc ? ` · ${x.resultado_sem_cc} linhas de resultado sem centro de custo` : ''}.`); carregaCC(); }
+      try { const x = await api(A() + '/dre-cc/importar', { method: 'POST', body: fd }); toast(x.tipo === 'cadastro' ? `Cadastro de centros de custos: ${x.centros} centros.` : `Lançamentos importados: ${x.linhas.toLocaleString('pt-BR')} linhas de ${dt(x.inicio)} a ${dt(x.fim)}${x.resultado_sem_cc ? ` · ${x.resultado_sem_cc} linhas de resultado sem centro de custo` : ''}.`); carregaCC(); }
       catch (err) { toast(err.message, true); } e.target.value = ''; };
     box.querySelectorAll('[data-ccdel]').forEach(b => b.onclick = async () => {
       if (!confirm(`Excluir o arquivo "${b.dataset.nome}" dos lançamentos com centro de custo?`)) return;

@@ -389,6 +389,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         const n = r.contas.length;
         linhas.push(n > 3 ? `${file.name}: ${plur(n, 'conta', 'contas')}, ${r.contas.reduce((a, c) => a + c.lancamentos, 0)} lançamentos, ${r.contas.reduce((a, c) => a + c.automaticas, 0)} conciliados automaticamente.`
           : r.contas.map(c => `Conta ${c.conta} – ${c.nome}: ${c.lancamentos} lançamentos, ${c.automaticas} conciliados automaticamente.`).join('\n'));
+        const cc = r.centro_custo;      // v3.0.141: Razão emitido com quebra por centro de custo
+        if (cc) linhas.push(cc.erro ? `${file.name}: centros de custo não foram para a Controladoria (${cc.erro}).`
+          : `${file.name}: ${cc.linhas.toLocaleString('pt-BR')} lançamentos de resultado em ${cc.centros} centros de custo foram para a Controladoria (filtro por centro de custo).`);
       } catch (e) {
         erros++; linhas.push(`${file.name}: ${e.message}` + (e.avisos && e.avisos.length ? '\n' + e.avisos.slice(0, 4).join('\n') : ''));
       }

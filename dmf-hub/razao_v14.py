@@ -309,6 +309,12 @@ def _processar(cid, raw, ext, filename, planilha, progresso=None):
             lido = razao_dominio.ler(raw, lambda lidas, total: avisar(etapa='lendo', paginas_lidas=lidas, paginas=total))
     except Exception:
         raise HTTPException(422, 'Não foi possível ler o arquivo como Razão da Domínio. Confira se é o relatório Razão (não o Balancete nem o Comparativo), salvo em PDF ou Excel pela própria Domínio.')
+    # v3.0.141: Razão com quebra por centro de custo: a conta vira uma só aqui; os lançamentos com centro de custo das
+    # contas de resultado vão também para a Controladoria (mesma base do arquivo de lote 11758)
+    blocos = lido['contas']
+    if lido['metadata'].get('por_centro'):
+        import razao_dominio as RD
+        lido = {**lido, 'contas': RD.juntar_por_conta(blocos)}
     avisar(etapa='gravando', contas=len(lido['contas']))
     with _db() as db:
         cnpj, _ = company_record(db, cid)
@@ -330,7 +336,14 @@ def _processar(cid, raw, ext, filename, planilha, progresso=None):
             auto = _auto(db, cid, c['codigo'], itens)
             contas.append({'conta': c['codigo'], 'classificacao': c['classificacao'], 'nome': c['nome'], 'lancamentos': len(itens), 'automaticas': auto})
             if n % 25 == 0: avisar(etapa='gravando', contas=len(lido['contas']), contas_gravadas=n)
-    return {'contas': contas, 'periodo': [lido['metadata']['inicio'], lido['metadata']['fim']]}
+        cc = None
+        if lido['metadata'].get('por_centro'):
+            import dre_cc_v3114 as DCC
+            try:
+                cc = DCC.gravar_razao(db, cid, {**lido, 'contas': blocos}, filename, sha)
+            except ValueError as e:
+                cc = {'erro': str(e)}
+    return {'contas': contas, 'periodo': [lido['metadata']['inicio'], lido['metadata']['fim']], **({'centro_custo': cc} if cc else {})}
 
 
 @router.post('/company/{company_id}/razao')
