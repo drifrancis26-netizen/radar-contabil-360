@@ -121,7 +121,7 @@ def criar_usuario(db, email, nome, senha, papel='membro', trocar_senha=False, pe
     erro = '' if pendente else senha_valida(senha, email, nome)
     if erro:
         raise ValueError(erro)
-    if papel not in ('admin', 'membro'):
+    if papel not in ('admin', 'membro', 'cliente'):
         raise ValueError('Papel inválido.')
     uid = secrets.token_urlsafe(12)
     try:

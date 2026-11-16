@@ -168,6 +168,10 @@ async def safety(request:Request,call_next):
         _recusa=_AUD.portao(request)
         if _recusa is not None:return _recusa
     _u=_SV.usuario_da_sessao(request) if servidor and not _SV.livre(request.url.path) else None
+    if _u:   # v3.0.148: cliente do portal só alcança /portal e /api/portal (deny-by-default)
+        import portal_v3148 as _PT
+        _recusa=_PT.barra_cliente(request,_u)
+        if _recusa is not None:return _recusa
     if _u and _u.get('trocar_senha') and request.url.path not in _SV.SO_COM_SENHA_PROVISORIA:
         if request.url.path.startswith('/api/'):
             return JSONResponse({'detail':'Crie sua senha antes de continuar.'},status_code=403)
@@ -762,6 +766,11 @@ from revisao_v3135 import router as _revisao_router   # v3.0.135: Revisão do fe
 app.include_router(_revisao_router)
 from documentos_v3137 import router as _docs_router   # v3.0.137: excluir documentos guardados (um ou vários)
 app.include_router(_docs_router)
+import portal_v3148 as _PORTAL   # v3.0.148: portal do cliente (consulta, por empresa e por mês publicado)
+app.include_router(_PORTAL.router)
+@app.get('/portal')
+def portal_page():
+    return FileResponse(ROOT/'portal.html',media_type='text/html')
 import entrada_v3143 as _ENT   # v3.0.143: pasta de entrada (importa sozinho os relatórios da Domínio salvos nela)
 app.include_router(_ENT.router)
 

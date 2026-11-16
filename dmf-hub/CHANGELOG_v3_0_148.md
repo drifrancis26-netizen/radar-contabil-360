@@ -1,0 +1,6 @@
+# v3.0.148 — Portal do cliente
+- Novo perfil `cliente` (e-mail e senha, convite por link/e-mail, 2 etapas e bloqueio como os demais usuários). O servidor barra o cliente em tudo que não seja /portal, /api/portal/* e login/sessão (portão no middleware, antes de qualquer outra checagem). Auditor continua 404 para quem não está na lista.
+- O cliente só vê empresas ligadas a ele e só os meses que o administrador PUBLICAR (nada aparece sozinho). Os dados vão reduzidos: sem Razão, lançamentos, histórico, conferência, avisos nem nomes de arquivos.
+- Tela /portal para o gestor: Visão geral (receita, custos, resultado, margem, caixa, onde está o custo), Resultado em árvore, Gastos por centro de custo (mês/acumulado, detalhe por conta e evolução), Evolução de qualquer conta e Posição patrimonial. Linguagem de gestor, sem alertas contábeis. "Não alocado" é o que o balancete tem e o Razão por centro de custo não tem.
+- Controladoria › botão "Portal do cliente" (administrador): publicar/despublicar meses com mensagem ao gestor, escolher as seções visíveis, convidar, tirar acesso da empresa ou bloquear o usuário (derruba a sessão) e "Ver como o cliente vê".
+- Testes: test_portal_v3148.py (redução dos dados, centros fecham com o balancete, portão, renderização). Teste de ponta a ponta com login real: fazer na instalação com um cliente de teste.

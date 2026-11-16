@@ -847,6 +847,7 @@
     const ccs = (b.cc && b.cc.centros) || [];
     $('pCCw').hidden = !ccs.length; $('pCCimp').hidden = !!ccs.length;
     // v3.0.147: Book de Resultados — apresentação gerencial em PDF com os dados da tela (período e filtro de CC)
+    if ($('pPortal')) { $('pPortal').hidden = !window.CTPortal; $('pPortal').onclick = () => window.CTPortal.abrir({ api, esc, toast, nomeMes, cid: S.cid }); }   // v3.0.148
     if ($('pBook')) { $('pBook').hidden = !window.CTBook; $('pBook').onclick = () => {
       const e = ((window.DMF && window.DMF.empresas) || []).find(x => x.id === S.cid) || {};
       try { window.CTBook.abrir({ D: dom.D, esc, money, nomeMes, empresa: e.name || S.cid, cnpj: e.cnpj || '' }); } catch (err) { toast(err.message, true); } }; }
