@@ -13,11 +13,14 @@ on:
       - 'dmf-hub/controladoria.html'
       - 'dmf-hub/integrated_tests/test_controladoria_evolucao_ui_v3145.py'
       - '.github/workflows/controladoria-ui.yml'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   navegador:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4

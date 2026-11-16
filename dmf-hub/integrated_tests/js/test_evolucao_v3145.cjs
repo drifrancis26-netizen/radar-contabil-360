@@ -1,7 +1,11 @@
 /* Dados exclusivamente sintéticos. Executar com node --test. */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const E = require('../../assets/controladoria_evolucao.js');
+const fs = require('node:fs'), path = require('node:path');
+const source = fs.readFileSync(path.resolve(__dirname, '../../assets/controladoria_evolucao.js'), 'utf8');
+const browserModule = { exports: {} };
+new Function('module', 'exports', source)(browserModule, browserModule.exports);
+const E = browserModule.exports;
 function fixture() {
   return { de:'2026-08', ate:'2026-10', base:{
     contas:{'510':{a:1,c:'4.1.1',n:'Serviços médicos'},'408':{a:1,c:'3.1.1',n:'Receitas'},
