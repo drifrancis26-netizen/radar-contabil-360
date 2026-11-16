@@ -315,3 +315,16 @@ button.cd-pill:hover{filter:brightness(.97)}
 .cd-chk>.ct-scroll,.cd-chk>p{margin:0 14px 12px}
 .cd-chk>.ct-scroll{max-height:420px;border:1px solid var(--line);border-radius:var(--r-md)}
 .bd-fonte[hidden]{display:none!important}
+/* v3.0.140: filtro de centro de custo com vários centros e "todos exceto" */
+.ct-ccw{display:inline-flex;gap:8px;align-items:center}
+.ct-ccbtn{height:32px;max-width:280px;padding:0 28px 0 10px;border:1px solid var(--line-strong);border-radius:var(--r-md);font:inherit;color:var(--ink);background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23667' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;text-align:left}
+.ct-ccbtn.on{border-color:var(--ink);font-weight:600;background-color:var(--surface-2)}
+.ct-ccpop{width:360px;max-height:520px}
+.ct-ccmodo{display:flex}
+.ct-ccmodo button{flex:1;font-size:var(--fs-xs);padding:5px 6px}
+.ct-ccinfo{margin:0;padding:4px 12px}
+.ct-ccfoot{display:flex;gap:6px;align-items:center;padding:8px 10px;border-top:1px solid var(--line)}
+.ct-ccfoot .esp{flex:1}
+.ct-selo.cc{background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-ccmodo button[aria-pressed="true"]{background:var(--surface);color:var(--brand-ink);font-weight:600;box-shadow:0 1px 2px rgba(18,26,43,.08),0 0 0 1px var(--line)}
+.ct-ccbtn.on{border-color:var(--brand);color:var(--brand-ink)}

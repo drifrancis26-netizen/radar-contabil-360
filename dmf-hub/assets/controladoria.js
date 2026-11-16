@@ -410,7 +410,10 @@
   }
   async function balancete() {
     if (S.bdPrevia) return balancetePrevia();
-    if (!S.bd || S.bd._bal !== (S.bdBal || '')) { S.bd = await api(A() + '/balancete-dominio' + (S.bdBal ? '?bal=' + enc(S.bdBal) : '')); S.bd._bal = S.bdBal || ''; }
+    const chave = (S.bdBal || '') + '|' + ccKey();     // v3.0.140: o balancete também respeita o filtro de centro de custo
+    if (!S.bd || S.bd._bal !== chave) { const qs = new URLSearchParams(); if (S.bdBal) qs.set('bal', S.bdBal); if (ccKey()) { qs.set('cc', S.cc.centros.join(',')); qs.set('cc_modo', S.cc.modo); }
+      S.bd = await api(A() + '/balancete-dominio' + (qs.toString() ? '?' + qs : '')); S.bd._bal = chave; }
+    const fcc = S.bd.filtro_cc && S.bd.filtro_cc.aplicado;
     const bd = vistaNat(S.bd);
     if (!bd.balancetes.length) return `<div class="ct-vazio"><h2>Importe o balancete da Domínio</h2><p>Esta visão parte do <b>balancete da Domínio</b> (Excel ou PDF), que é a fonte dos saldos. O Saldovera explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha) e separa por centro de custo. Importe o balancete no <b>Radar 360 › Balancete</b>.</p>
       <p><a class="btn primary" href="/radar?c=${enc(S.cid)}">Ir para o Radar 360</a> <button type="button" class="btn ghost" id="bdPrevia">Ver a prévia do que o Saldovera já classificou</button></p></div>`;
@@ -420,9 +423,10 @@
     const per = `${dataBr(b.inicio)} a ${dataBr(b.fim)}`;
     const topo = `<div class="ct-barra"><label>Balancete <select id="bdBal">${bd.balancetes.map(x => `<option value="${esc(x.id)}"${x.id === b.id ? ' selected' : ''}>${dataBr(x.inicio)} a ${dataBr(x.fim)}${x.nome ? ' · ' + esc(x.nome.slice(0, 40)) : ''}</option>`).join('')}</select></label>
         <div class="seg bd-seg" role="group" aria-label="Visão"><button type="button" data-bdv="grupos" aria-pressed="${visao === 'grupos'}">Grupos gerenciais</button><button type="button" data-bdv="plano" aria-pressed="${visao === 'plano'}">Plano de contas</button><button type="button" data-bdv="imob" aria-pressed="${visao === 'imob'}">Imobilizado</button></div>
-        ${bd.usa_saldovera ? `<label class="ck"><input type="checkbox" id="bdCc"${cc ? ' checked' : ''}> Por centro de custo</label>` : ''}
+        ${bd.usa_saldovera || fcc ? `<label class="ck"><input type="checkbox" id="bdCc"${cc ? ' checked' : ''}> Por centro de custo</label>` : ''}
         <input type="search" id="bdBusca" placeholder="Buscar conta ou grupo" value="${esc(S.bdBusca || '')}"><span class="esp"></span>
-        <span class="ct-selo ${bd.fecha ? 'ok' : 'bad'}">${bd.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'}</span>
+        ${fcc ? `<span class="ct-selo cc" title="Com filtro de centro de custo só as contas de resultado são recortadas; débitos e créditos deixam de fechar nesta visão">Filtro: ${esc(ccRotulo(S.cc))}</span>`
+          : `<span class="ct-selo ${bd.fecha ? 'ok' : 'bad'}">${bd.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'}</span>`}
         <button type="button" class="btn ghost small" id="bdCsv">Baixar CSV</button>${bd.usa_saldovera ? '<button type="button" class="btn link" id="bdPrevia">Prévia do Saldovera</button>' : ''}</div>
       <div class="bd-kpis"><div><small>Período (Domínio)</small><b>${per}</b></div><div><small>Débitos</small><b class="num">${money(D(bd.debitos))}</b></div><div><small>Créditos</small><b class="num">${money(D(bd.creditos))}</b></div>
         ${bd.usa_saldovera ? `<div title="Quanto do movimento das contas analíticas o Saldovera já explica com lançamentos próprios (provisões, conciliação, folha)"><small>Explicado pelo Saldovera</small><b class="num">${pct}%</b><span class="bd-meter"><i style="width:${pct}%"></i></span></div>`
@@ -602,7 +606,7 @@
     if ($('bdFonte')) $('bdFonte').onchange = async e => { try { await api(A() + '/natureza', { method: 'POST', json: { saldovera: e.target.checked } }); S.bd = null; desenhar(); } catch (err) { toast(err.message, true); } };
     if ($('bdCc')) $('bdCc').onchange = e => { S.bdCc = e.target.checked; desenhar(); };
     let tb; $('bdBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(() => { S.bdBusca = e.target.value; desenhar().then(() => { const b = $('bdBusca'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }); }, 250); };
-    $('bdCsv').onclick = () => { const cs = bd.centros; baixar(`balancete_${bd.balancete.fim}.csv`, [['Classificação', 'Código', 'Conta', 'Analítica', 'Saldo anterior', 'Débitos', 'Créditos', 'Saldo atual', 'Explicado pelo Saldovera', ...cs],
+    $('bdCsv').onclick = () => { const cs = bd.centros; baixar(`balancete_${bd.balancete.fim}${ccKey() ? '_cc_' + ccKey().replace(/[^\w]+/g, '-') : ''}.csv`, [['Classificação', 'Código', 'Conta', 'Analítica', 'Saldo anterior', 'Débitos', 'Créditos', 'Saldo atual', 'Explicado pelo Saldovera', ...cs],
       ...bd.linhas.map(l => [l.classe, l.conta, l.nome, l.analitica ? 'S' : 'N', ...['anterior', 'debito', 'credito', 'atual', 'explicado'].map(k => l[k].replace('.', ',')), ...cs.map(c => ((l.cc || {})[c] || '').replace('.', ','))])]); };
     const linhaDe = cls => bd.linhas.find(l => l.classe === cls) || bd.linhas.find(l => l.conta === cls);
     const anDe = it => bd.linhas.filter(l => l.analitica && (l.classe === it || l.classe.startsWith(it + '.') || l.conta === it));
@@ -797,14 +801,65 @@
         toast(`Lançamentos com centro de custo importados: ${r.linhas.toLocaleString('pt-BR')} linhas.`); await modoDominio(); desenhar(); }
       catch (err) { toast(err.message, true); } e.target.value = ''; };
     if (ccs.length) {
-      const atual = S.cc && ccs.some(c => c.cc === S.cc) ? S.cc : '';
-      $('pCC').innerHTML = '<option value="">Todos</option>' + ccs.map(c => `<option value="${esc(c.cc)}">${esc(c.cc === 'sem' ? 'Sem centro de custo' : c.cc + (c.nome ? ' · ' + c.nome : ''))}</option>`).join('');
-      $('pCC').value = atual; S.cc = atual; dom.setCC(atual);
-      $('pCC').onchange = () => { S.cc = $('pCC').value; S.dom.setCC(S.cc); desenhar(); };
+      // v3.0.140: vários centros, "só estes" ou "todos exceto estes"; vale para Painel, Resultado, Lançamentos e Balancete
+      const ok = new Set(ccs.map(c => c.cc));
+      if (S.cc) { S.cc.centros = S.cc.centros.filter(c => ok.has(c)); if (!S.cc.centros.length) S.cc = null; }
+      S.ccLista = ccs; aplicaCC(false);
+      $('pCC').onclick = e => { e.stopPropagation(); $('ccPop').hidden ? abreCC() : fechaCC(); };
     }
     balDoPeriodo();
     if (!dom.TABS.some(t => t[0] === S.tab)) S.tab = 'painel';
     return true;
+  }
+  const ccNome = c => c.cc === 'sem' ? 'Sem centro de custo' : c.cc + (c.nome ? ' · ' + c.nome : '');
+  function ccRotulo(f) {
+    if (!f) return 'Todos';
+    const nm = k => ccNome((S.ccLista || []).find(c => c.cc === k) || { cc: k }), n = f.centros.length;
+    const lista = n === 1 ? nm(f.centros[0]) : n === 2 ? f.centros.map(nm).join(' e ') : `${n} centros`;
+    return (f.modo === 'exceto' ? 'Todos exceto ' : 'Só ') + lista;
+  }
+  const ccKey = () => S.dom && S.cc ? S.cc.modo + ':' + S.cc.centros.join(',') : '';
+  function aplicaCC(redesenha) {
+    const r = ccRotulo(S.cc), b = $('pCC');
+    b.textContent = r; b.title = S.cc ? r : 'Todos os centros de custo'; b.classList.toggle('on', !!S.cc);
+    if (S.dom) S.dom.setCC(S.cc, r);
+    if (redesenha) desenhar();
+  }
+  function fechaCC() { $('ccPop').hidden = true; $('pCC').setAttribute('aria-expanded', 'false'); }
+  function abreCC() {
+    const p = $('ccPop'), ccs = S.ccLista || [];
+    let modo = S.cc ? S.cc.modo : '', marc = new Set(S.cc ? S.cc.centros : []);
+    const lista = q => ccs.filter(c => !q || ccNome(c).toLowerCase().includes(q)).map(c => `<li><label><input type="checkbox" value="${esc(c.cc)}"${marc.has(c.cc) ? ' checked' : ''}><span>${esc(ccNome(c))}</span></label></li>`).join('') || '<li class="muted small">Nenhum centro com esse nome</li>';
+    const desenha = () => {
+      p.innerHTML = `<header><div class="seg ct-ccmodo" role="radiogroup" aria-label="Como filtrar">
+          <button type="button" data-m="" aria-pressed="${!modo}">Todos</button><button type="button" data-m="so" aria-pressed="${modo === 'so'}">Só os marcados</button><button type="button" data-m="exceto" aria-pressed="${modo === 'exceto'}">Todos exceto</button></div>
+          <input type="search" id="ccBusca" placeholder="Buscar centro de custo" aria-label="Buscar centro de custo"></header>
+        <div class="pop-ac"><button type="button" class="btn link" data-ac="todos">Marcar todos</button><button type="button" class="btn link" data-ac="nenhum">Limpar</button><button type="button" class="btn link" data-ac="inv">Inverter</button></div>
+        <ul id="ccUl">${lista('')}</ul>
+        <p class="small muted ct-ccinfo" id="ccInfo"></p>
+        <footer class="ct-ccfoot"><label class="btn link">Importar mais lançamentos<input type="file" accept=".txt,.csv" hidden data-ccimp></label><span class="esp"></span><button type="button" class="btn ghost small" data-ac="cancela">Cancelar</button><button type="button" class="btn primary small" data-ac="aplica">Aplicar</button></footer>`;
+      info(); liga();
+    };
+    const info = () => { const n = marc.size; $('ccInfo').textContent = !modo ? 'Mostrando todos os centros de custo (sem filtro).'
+      : !n ? 'Marque ao menos um centro.' : modo === 'so' ? `Mostra só ${n === 1 ? 'o centro marcado' : `os ${n} centros marcados`}.` : `Mostra tudo, menos ${n === 1 ? 'o centro marcado' : `os ${n} centros marcados`}. Ex.: tudo menos obras.`; };
+    const liga = () => {
+      p.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { modo = b.dataset.m; p.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', x === b)); info(); });
+      const ul = $('ccUl');
+      const ligaCk = () => ul.querySelectorAll('input').forEach(i => i.onchange = () => { i.checked ? marc.add(i.value) : marc.delete(i.value); if (i.checked && !modo) { modo = 'so'; p.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', x.dataset.m === 'so')); } info(); });
+      ligaCk();
+      $('ccBusca').oninput = e => { ul.innerHTML = lista(e.target.value.toLowerCase().trim()); ligaCk(); };
+      p.querySelectorAll('[data-ac]').forEach(b => b.onclick = () => { const a = b.dataset.ac, vis = [...ul.querySelectorAll('input')].map(i => i.value);
+        if (a === 'todos') vis.forEach(v => marc.add(v)); else if (a === 'nenhum') marc.clear(); else if (a === 'inv') vis.forEach(v => marc.has(v) ? marc.delete(v) : marc.add(v));
+        if (a === 'cancela') return fechaCC();
+        if (a === 'aplica') { if (modo && !marc.size) { toast('Marque ao menos um centro de custo', true); return; }
+          S.cc = modo ? { modo, centros: ccs.map(c => c.cc).filter(c => marc.has(c)) } : null; fechaCC(); aplicaCC(true); return; }
+        ul.querySelectorAll('input').forEach(i => { i.checked = marc.has(i.value); }); info(); });
+      p.querySelector('[data-ccimp]').onchange = e => { fechaCC(); $('pCCfile').onchange(e); };
+    };
+    desenha();
+    const r = $('pCC').getBoundingClientRect();
+    p.style.top = (r.bottom + 6) + 'px'; p.style.left = Math.max(8, Math.min(r.left, innerWidth - 380)) + 'px';
+    p.hidden = false; $('pCC').setAttribute('aria-expanded', 'true'); $('ccBusca').focus();
   }
   function balDoPeriodo() { const bm = S.dom.D.base.balancetes[S.dom.D.ate]; const id = bm ? bm.id : ''; if (id !== (S.bdBal || '')) { S.bdBal = id; S.bd = null; } }
   async function iniciar() {
@@ -828,6 +883,7 @@
     await carregar(); desenhar(); };
   $('pDe').onchange = mudaPeriodo; $('pAte').onchange = mudaPeriodo;
   document.addEventListener('click', e => { const p = $('pop'); if (!p.hidden && !p.contains(e.target) && !e.target.closest('[data-filtro]')) p.hidden = true; });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('pop').hidden = true; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('pop').hidden = true; if (!$('ccPop').hidden) { fechaCC(); $('pCC').focus(); } } });
+  document.addEventListener('click', e => { const p = $('ccPop'); if (!p.hidden && !p.contains(e.target) && e.target.id !== 'pCC') fechaCC(); });
   iniciar();
 })();

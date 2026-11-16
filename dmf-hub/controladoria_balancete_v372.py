@@ -131,7 +131,85 @@ def grupos_padrao(linhas):
     return out
 
 
-def montar(db, cid, uid=''):
+def filtro_cc(cc='', modo=''):
+    """v3.0.140: filtro de centro de custo vindo da tela. cc = códigos separados por vírgula ('sem' = sem centro de custo);
+    modo 'so' (só os marcados) ou 'exceto' (tudo menos os marcados). Devolve None quando não há filtro."""
+    cs = {c.strip() for c in re.split(r'[,;]+', str(cc or '')) if re.fullmatch(r'[\w.\-]{1,40}', c.strip())}
+    modo = 'exceto' if str(modo).strip().lower() == 'exceto' else 'so'
+    return {'modo': modo, 'centros': cs} if cs else None
+
+
+def _e_res(classe):
+    return str(classe)[:1] in ('3', '4')
+
+
+def aplicar_filtro_cc(db, cid, b, linhas, filtro):
+    """v3.0.140: recorta as contas de RESULTADO do balancete pelo centro de custo (lançamentos do leiaute 11758 importados).
+    O balancete da Domínio não tem centro de custo; para cada conta de resultado:
+        resíduo = movimento do Balancete − soma de todos os CCs do arquivo  (conta como "sem centro de custo")
+        filtrado = soma dos CCs que passam no filtro (+ resíduo, se "sem" passa)
+    Assim "todos exceto 70" = Balancete − centro 70, e "só 70" = o que o arquivo tem no 70. Contas patrimoniais não se
+    dividem por centro de custo e continuam com o saldo do Balancete. Saldo anterior das contas de resultado fica zero
+    (o recorte mostra o movimento do período). Devolve {'ccmap': {conta: {centro: mov}}, 'avisos': [...]} ou None."""
+    try:
+        import dre_cc_v3114 as DCC
+        ini, fim = b['inicio'] or b['fim'], b['fim']
+        cl = DCC._linhas_periodo(db, cid, ini, fim)
+        nomes = DCC.centros_nomes(db, cid)
+    except Exception:
+        cl, nomes = [], {}
+    if not cl:
+        return {'ccmap': None, 'avisos': ['Filtro de centro de custo NÃO aplicado no Balancete: não há lançamentos com centro de custo '
+                                          'importados no período deste balancete (botão "Centro de custo: importar lançamentos").']}
+    passa = (lambda k: k in filtro['centros']) if filtro['modo'] == 'so' else (lambda k: k not in filtro['centros'])
+    an = {l['conta']: l for l in linhas if l['analitica'] and _e_res(l['classe'])}
+    tot, sel, fora = {}, {}, set()
+    for data, conta, lado, v, cc, h in cl:
+        if conta not in an:
+            fora.add(conta)
+            continue
+        k = cc or 'sem'
+        i = 0 if lado == 'D' else 1
+        tot.setdefault(conta, [Z, Z])[i] += Decimal(v)
+        if passa(k):
+            d = sel.setdefault(conta, {})
+            d.setdefault(k, [Z, Z])[i] += Decimal(v)
+    ccmap = {}
+    for conta, l in an.items():
+        td, tc = tot.get(conta, [Z, Z])
+        por = {k: list(v) for k, v in sel.get(conta, {}).items()}
+        if passa('sem'):
+            rd, rc = l['debito'] - td, l['credito'] - tc
+            if rd or rc:
+                x = por.setdefault('sem', [Z, Z]); x[0] += rd; x[1] += rc
+        deb = sum((v[0] for v in por.values()), Z)
+        cre = sum((v[1] for v in por.values()), Z)
+        l['anterior'], l['debito'], l['credito'], l['atual'] = Z, deb, cre, deb - cre
+        ccmap[conta] = {(SEM_CC if k == 'sem' else k): v[0] - v[1] for k, v in por.items() if v[0] - v[1]}
+    # sintéticas de resultado: soma das analíticas filhas (o saldo da Domínio não se divide por centro de custo)
+    for l in linhas:
+        if l['analitica'] or not _e_res(l['classe']):
+            continue
+        fs = [f for f in an.values() if f['classe'].startswith(l['classe'] + '.')]
+        for k in ('anterior', 'debito', 'credito', 'atual'):
+            l[k] = sum((f[k] for f in fs), Z)
+    meses_b = set(_meses(b['inicio'] or b['fim'], b['fim']))
+    faltam = sorted(meses_b - {l[0][:7] for l in cl})
+    rot = lambda k: 'sem centro de custo' if k == 'sem' else (f'{k} · {nomes[k]}' if nomes.get(k) else k)
+    desc = ', '.join(rot(k) for k in sorted(filtro['centros']))
+    av = [('Filtro de centro de custo: ' + ('só ' if filtro['modo'] == 'so' else 'todos exceto ') + desc + '. '
+           'As contas de resultado (grupos 3 e 4) mostram só o movimento do período desses centros; o saldo anterior delas fica zero. '
+           'Ativo e passivo não se dividem por centro de custo e continuam com o saldo do Balancete, por isso débitos e créditos '
+           'deixam de fechar nesta visão. O que o Balancete tem e o arquivo de centros de custo não tem conta como "sem centro de custo".')]
+    if faltam:
+        av.append('O arquivo de lançamentos com centro de custo não cobre ' + ', '.join(f'{m[5:]}/{m[:4]}' for m in faltam)
+                  + ': nesses meses o movimento inteiro do Balancete conta como "sem centro de custo". Importe o arquivo desses meses.')
+    if fora:
+        av.append(f'{len(fora)} conta(s) do arquivo de centros de custo não estão neste balancete ({", ".join(sorted(fora)[:6])}).')
+    return {'ccmap': ccmap, 'avisos': av}
+
+
+def montar(db, cid, uid='', filtro=None):
     bs = balancetes(db, cid)
     if not bs:
         return {'balancetes': [], 'linhas': []}
@@ -147,6 +225,8 @@ def montar(db, cid, uid=''):
     for l in linhas:
         l['pai'] = _pai(l['classe'], classes)
         l['nivel'] = _nivel(l['classe'])
+    fcc = aplicar_filtro_cc(db, cid, b, linhas, filtro) if filtro else None
+    ccmap = (fcc or {}).get('ccmap')
     # composição pelo Saldovera no período do balancete (só contas analíticas; o código reduzido é o mesmo da Domínio)
     meses = set(_meses(b['inicio'] or b['fim'], b['fim']))
     import controladoria_natureza_v3099 as N
@@ -176,6 +256,8 @@ def montar(db, cid, uid=''):
         if outros:
             cc[SEM_CC] = cc.get(SEM_CC, Z) + outros
         l['cc'] = {k: v for k, v in cc.items() if v}
+        if ccmap is not None and l['conta'] in ccmap:
+            l['cc'] = dict(ccmap[l['conta']])      # v3.0.140: recorte por centro de custo (arquivo 11758)
         l['explicado'] = x['total']
         l['fatos'] = x['n']
         centros |= set(l['cc'])
@@ -228,6 +310,7 @@ def montar(db, cid, uid=''):
         'grupos': grupos, 'grupos_padrao': padrao,
         'debitos': s(td), 'creditos': s(tc), 'fecha': td == tc,
         'contas_fora_do_balancete': fora,
+        'filtro_cc': ({'modo': filtro['modo'], 'centros': sorted(filtro['centros']), 'aplicado': ccmap is not None} if filtro else None),
         'avisos': [f'Saldos e movimento da Domínio ({b["inicio"][8:]}/{b["inicio"][5:7]}/{b["inicio"][:4]} a {b["fim"][8:]}/{b["fim"][5:7]}/{b["fim"][:4]}). '
                    + ('O Saldovera não soma nada por cima: ele explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha); '
                       f'a diferença aparece como "{OUTROS}".' if usa_sv else
@@ -235,15 +318,16 @@ def montar(db, cid, uid=''):
                       'não entram nesta visão; centro de custo vem das regras de natureza por conta.')]
                   + ([f'{len(fora)} conta(s) com lançamento no Saldovera no período não estão neste balancete ({", ".join(fora[:6])}): '
                       'confira se o balancete é do mesmo plano ou se faltou importar na Domínio.'] if fora else [])
-                  + ([] if td == tc else ['Débitos e créditos das contas analíticas não fecham neste balancete: confira o arquivo da Domínio.']),
+                  + ((fcc or {}).get('avisos') or [])
+                  + ([] if td == tc or ccmap is not None else ['Débitos e créditos das contas analíticas não fecham neste balancete: confira o arquivo da Domínio.']),
     }
 
 
 @router.get(API)
-def rota(company_id: str, req: Request, bal: str = ''):
+def rota(company_id: str, req: Request, bal: str = '', cc: str = '', cc_modo: str = ''):
     cid, _db = C._ctx(req, company_id)
     with _db() as db:
-        return montar(db, cid, bal)
+        return montar(db, cid, bal, filtro_cc(cc, cc_modo))
 
 
 @router.get(API + '/composicao')

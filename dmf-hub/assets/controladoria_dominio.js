@@ -29,16 +29,31 @@
         else for (const l of b.razao.lanc) if (l[0].slice(0, 7) === m) { const a = o[l[1]] = o[l[1]] || [null, 0, 0, null]; a[1 + l[2]] += l[3]; }
       }
       D.classeDe = {}; for (const [k, v] of Object.entries(b.contas)) if (!v.a && v.c) D.classeDe[v.c] = k;
-      // v3.0.114: com um centro de custo escolhido, as contas de resultado vêm só dos lançamentos daquele CC
+      // v3.0.114/v3.0.140: com filtro de centro de custo (só estes / todos exceto estes), as contas de resultado vêm dos
+      // lançamentos com CC. O que o Balancete tem e o arquivo de CC não tem (resíduo) conta como "sem centro de custo".
       D.ccLanc = null;
-      if (D.cc && b.cc) {
-        const res = c => /^[34]/.test(C(c).c || '');
-        D.ccLanc = b.cc.lanc.filter(l => l[5] === D.cc).map(l => [l[0], l[1], l[2], l[3], l[4], 'CC ' + (l[5] === 'sem' ? 'sem' : l[5])]);
-        for (const m of b.meses) { const o = D.mov[m]; for (const c of Object.keys(o)) if (res(c)) delete o[c]; }
-        for (const l of D.ccLanc) { const m = l[0].slice(0, 7); const o = D.mov[m]; if (!o) continue; const a = o[l[1]] = o[l[1]] || [null, 0, 0, null]; a[1 + l[2]] += l[3]; }
+      const passa = ccPassa();
+      if (passa && b.cc) {
+        const res = c => /^[34]/.test(C(c).c || ''), all = {}, sel = {}, semOk = passa('sem');
+        D.ccLanc = [];
+        for (const l of b.cc.lanc) {
+          const m = l[0].slice(0, 7), am = all[m] = all[m] || {}, a = am[l[1]] = am[l[1]] || [0, 0]; a[l[2]] += l[3];
+          if (!passa(l[5])) continue;
+          const sm = sel[m] = sel[m] || {}, x = sm[l[1]] = sm[l[1]] || [0, 0]; x[l[2]] += l[3];
+          D.ccLanc.push([l[0], l[1], l[2], l[3], l[4], 'CC ' + l[5]]);
+        }
+        for (const m of b.meses) {
+          const o = D.mov[m];
+          for (const c of Object.keys(o)) if (res(c)) {
+            const bal = o[c], a = (all[m] || {})[c] || [0, 0], x = (sel[m] || {})[c] || [0, 0];
+            o[c] = [null, x[0] + (semOk ? bal[1] - a[0] : 0), x[1] + (semOk ? bal[2] - a[1] : 0), null];
+          }
+          for (const [c, x] of Object.entries(sel[m] || {})) if (!o[c]) o[c] = [null, x[0], x[1], null];
+        }
       }
     }
-    function setCC(v) { D.cc = v || ''; prepara(); }
+    function ccPassa() { const f = D.cc; if (!f || !f.centros || !f.centros.length) return null; const s = new Set(f.centros); return f.modo === 'exceto' ? k => !s.has(k) : k => s.has(k); }
+    function setCC(f, rotulo) { D.cc = f && f.centros && f.centros.length ? f : null; D.ccRot = D.cc ? (rotulo || '') : ''; prepara(); }
     const meses = () => D.base.meses.filter(m => m >= D.de && m <= D.ate);
     const lancs = () => (D.ccLanc ? D.base.razao.lanc.filter(l => !/^[34]/.test(C(l[1]).c || '')).concat(D.ccLanc) : D.base.razao.lanc)
       .filter(l => l[0].slice(0, 7) >= D.de && l[0].slice(0, 7) <= D.ate);
@@ -200,7 +215,7 @@
           <div class="bd-seg" role="group" aria-label="Nível de detalhe">${[[2, 'Grupos'], [3, 'Subgrupos'], [4, 'Detalhe'], [9, 'Contas']].map(([v, t]) => `<button type="button" data-nivel="${v}" aria-pressed="${D.nivel === v}">${t}</button>`).join('')}</div>
           <span class="esp"></span><button type="button" class="btn ghost small" id="cdCsv">Baixar CSV</button></div>
         <div class="bd-kpis"><div><small>Receitas</small><b class="num">${money(tr)}</b></div><div><small>Custos e despesas</small><b class="num">${money(tdp)}</b></div><div><small>Resultado</small><b class="num${tr - tdp < 0 ? ' neg' : ''}">${money(tr - tdp)}</b></div>
-          <div><small>Base</small><b class="cd-base">${D.cc ? `Centro de custo ${D.cc === 'sem' ? '(sem CC)' : esc(D.cc)}` : `Balancete${ms.some(m => !b.balancetes[m]) ? ' / Razão' : ''}`}</b><span class="muted small">${ms.map(nomeMes).join(' · ')}</span></div></div>
+          <div><small>Base</small><b class="cd-base">${D.cc ? `Centro de custo: ${esc(D.ccRot)}` : `Balancete${ms.some(m => !b.balancetes[m]) ? ' / Razão' : ''}`}</b><span class="muted small">${ms.map(nomeMes).join(' · ')}</span></div></div>
         <div class="ct-scroll cd-dre"><table class="ct-t"><thead><tr><th>Conta</th>${ms.map(m => `<th class="v">${nomeMes(m)}</th>`).join('')}<th class="v">Período</th><th class="v" title="Participação no total de receitas ou de custos e despesas">%</th></tr></thead>
         <tbody>${corpo || `<tr><td colspan="${ms.length + 3}" class="muted">Nenhuma conta de resultado com movimento${q ? ' para esta busca' : ''}.</td></tr>`}</tbody>
         <tfoot><tr><th>Resultado do período</th>${ms.map(m => { const v = totalTipo('3', [m]) - totalTipo('4', [m]); return `<td class="v num${v < 0 ? ' neg' : ''}">${money(v)}</td>`; }).join('')}<td class="v num${tr - tdp < 0 ? ' neg' : ''}">${money(tr - tdp)}</td><td></td></tr></tfoot></table></div>
