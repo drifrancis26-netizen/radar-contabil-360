@@ -141,7 +141,9 @@ def _accounting(doc,name,digest):
         if not 820<=p.width<=860 or not 580<=p.height<=610:
             raise ValidationError('Layout do Comparativo diferente do homologado (paisagem)')
         text=p.extract_text(x_tolerance=1,y_tolerance=1) or ''
-        if 'COMPARATIVO DE MOVIMENTO' not in text or 'Saldo acumulado' not in text:
+        # v3.0.144: o PDF real do Domínio (Grãos da Terra, jan–out/26) não traz a expressão "Saldo acumulado";
+        # o título do relatório e a coluna "Descrição" bastam para reconhecer o layout.
+        if 'COMPARATIVO DE MOVIMENTO' not in text:
             raise ValidationError(f'Página {index+1}: cabeçalho do Comparativo não reconhecido')
         m=CNPJ_PATTERN.search(text)
         if not m or m.group(0)!=cnpj:
