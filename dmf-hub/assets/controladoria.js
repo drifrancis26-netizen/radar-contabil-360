@@ -846,6 +846,10 @@
     // v3.0.114: filtro por centro de custo (lançamentos com CC importados em Demonstrativos)
     const ccs = (b.cc && b.cc.centros) || [];
     $('pCCw').hidden = !ccs.length; $('pCCimp').hidden = !!ccs.length;
+    // v3.0.147: Book de Resultados — apresentação gerencial em PDF com os dados da tela (período e filtro de CC)
+    if ($('pBook')) { $('pBook').hidden = !window.CTBook; $('pBook').onclick = () => {
+      const e = ((window.DMF && window.DMF.empresas) || []).find(x => x.id === S.cid) || {};
+      try { window.CTBook.abrir({ D: dom.D, esc, money, nomeMes, empresa: e.name || S.cid, cnpj: e.cnpj || '' }); } catch (err) { toast(err.message, true); } }; }
     // v3.0.141: aceita o Razão da Domínio com quebra por centro de custo (PDF), o cadastro "Centros de Custos" (PDF) e o TXT
     // de lote; vários de uma vez (o cadastro entra primeiro e o Razão recusado por falta dele é tentado de novo)
     $('pCCfile').onchange = async e => {

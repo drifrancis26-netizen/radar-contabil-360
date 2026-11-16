@@ -1,0 +1,3 @@
+# v3.0.147
+- Controladoria: botão "Book de Resultados (PDF)" ao lado do período. Abre uma apresentação gerencial 16:9 do período e do filtro de centro de custo escolhidos: capa (nome do cliente), sumário executivo (receita líquida, resultado, margem, caixa e o que mais mudou), DRE gerencial (mês anterior × mês × variação × acumulado), evolução mensal, gastos por centro de custo (Razão por CC, com participação) e variações significativas com espaço para comentário. Os comentários são digitados na prévia e saem no PDF ("Salvar como PDF"), sem ficar salvos. Somente leitura; nada é estimado.
+- Teste: test_controladoria_book_v3147.py (navegador, SALDOVERA_UI_TESTS=1).
