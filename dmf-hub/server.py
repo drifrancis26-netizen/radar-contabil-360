@@ -771,6 +771,8 @@ app.include_router(_PORTAL.router)
 @app.get('/portal')
 def portal_page():
     return FileResponse(ROOT/'portal.html',media_type='text/html')
+import rtc_v3154 as _RTC   # v3.0.154: tabelas oficiais IBS/CBS da Receita (consulta; conferência nas notas XML)
+app.include_router(_RTC.router)
 import reforma_v3153 as _REFORMA   # v3.0.153: simulador IBS/CBS (parâmetros do usuário, memória de cálculo)
 app.include_router(_REFORMA.router)
 import normas_v3150 as _NORMAS   # v3.0.150: base interna de normas (textos oficiais importados, por versão e vigência)

@@ -25,12 +25,13 @@ from fastapi.responses import Response
 
 import notas_mv_v353 as MV
 import notas_natureza_v363 as NAT
+import rtc_v3154 as RTC
 
 router = APIRouter(prefix='/api/v22')
 Z = Decimal('0')
 MAX_XML = 2 * 1024 * 1024
 MAX_ARQ = 5000
-VERSAO_LEITURA = 372      # v3.0.63: nota guardada por versão anterior é atualizada ao importar o XML de novo
+VERSAO_LEITURA = 373      # v3.0.63: nota guardada por versão anterior é atualizada ao importar o XML de novo
 
 
 def _l(tag):
@@ -423,6 +424,12 @@ def ler_xml(raw: bytes, nome: str = ''):
     n['arquivo'] = nome[-120:]
     if not (n['fornecedor_cod'] and n['emissao'] and (n['total'] > 0 or n.get('zero'))):
         n['problemas'].append('Nota sem emitente, data ou valor')
+    try:                              # v3.0.154: grupo IBS/CBS (Reforma Tributária) para a conferência com a tabela oficial
+        _g = RTC.extrair(r, n['modelo'])
+        if _g:
+            n['rtc'] = RTC.para_json(_g)
+    except Exception:
+        pass
     n['rateio'] = [{'perc': '100', 'valor': n['total'], 'setor': '', 'setor_nome': ''}]
     _separar_descricao(n)
     n['lancamento'] = ''
@@ -877,6 +884,60 @@ def rota_resumo(company_id: str, req: Request, mes: str = '', tipo: str = ''):
         f['natureza'] = _natureza_rotulo(por.get(f['cod'], []))
     return r
 
+
+
+@router.get('/company/{company_id}/notas-xml/rtc')
+def rota_rtc(company_id: str, req: Request, mes: str = ''):
+    """v3.0.154: conferência do IBS/CBS das notas recebidas no mês com a tabela oficial da Receita (rtc_v3154).
+    Pontos de revisão, não prova de erro. Nada é lançado."""
+    cid, _db = _ctx(req, company_id)
+    mes = mes if re.fullmatch(r'\d{4}-\d{2}', mes or '') else ''
+    with _db() as db:
+        _l, todas, *_ = _estado(db, cid)
+        ign = [n for n in _estado.ignoradas if not n.get('cancelada')]
+    notas = [n for n in _filtrar(todas + ign, mes, '') if n.get('modelo') in ('NF-e', 'NFC-e', 'CT-e', 'NFS-e')]
+    return conferencia_rtc(notas, mes)
+
+
+def conferencia_rtc(notas, mes=''):
+    from collections import Counter
+    Zd = Decimal('0')
+    t = RTC.tabelas()
+    res = {'mes': mes, 'base': {'versao': t['versao'], 'data': t['data'], 'fonte': t['fonte']}, 'notas': len(notas),
+           'com_grupo': 0, 'sem_grupo': 0, 'sem_leitura': 0, 'municipais': 0,
+           'valores': {'base': Zd, 'cbs': Zd, 'ibs': Zd, 'cbs_credito': Zd, 'ibs_credito': Zd},
+           'por_cclass': [], 'pontos': [], 'sem_grupo_fornecedores': []}
+    cc, semf = Counter(), Counter()
+    for n in notas:
+        if 'rtc' not in n:
+            if n.get('modelo') == 'NFS-e' and n.get('v', 0) >= 373:
+                res['municipais'] += 1          # NFS-e municipal (ABRASF): leiaute sem o grupo
+            else:
+                res['sem_leitura'] += 1         # importada antes da v3.0.154: importar o XML de novo para conferir
+            continue
+        g = RTC.de_json(n['rtc'])
+        if not g.get('tem'):
+            res['sem_grupo'] += 1
+            semf[n.get('fornecedor') or n.get('fornecedor_cod') or '?'] += 1
+            continue
+        res['com_grupo'] += 1
+        for it in g['itens']:
+            if it.get('cc'):
+                cc[(it.get('cst') or '', it['cc'])] += 1
+            res['valores']['base'] += it.get('vbc') or Zd
+        cr = RTC.credito(g, n.get('emissao'))
+        res['valores']['cbs'] += cr['cbs']; res['valores']['ibs'] += cr['ibs']
+        res['valores']['cbs_credito'] += cr['cbs_cred']; res['valores']['ibs_credito'] += cr['ibs_cred']
+        for p in RTC.conferir(g, n.get('emissao')):
+            if p['nivel'] == 'atencao':
+                res['pontos'].append({'chave': n['chave'], 'modelo': n['modelo'], 'numero': n.get('numero', ''), 'emissao': n.get('emissao', ''),
+                                      'fornecedor': n.get('fornecedor', ''), 'total': str(n.get('total', '')), **p})
+    for (cst, cd), q in cc.most_common():
+        c = RTC.cclass(cd, '', cst)
+        res['por_cclass'].append({'cst': cst, 'cclass': cd, 'descricao': c['d'] if c else '(fora da tabela oficial)', 'itens': q})
+    res['sem_grupo_fornecedores'] = [{'fornecedor': f, 'notas': q} for f, q in semf.most_common(30)]
+    res['valores'] = {k: str(v.quantize(Decimal('0.01'))) for k, v in res['valores'].items()}
+    return res
 
 def _natureza_rotulo(ns):
     """v3.0.63: o que o fornecedor fornece, para a lista: grupo do serviço (LC 116), 'Mercadorias' ou 'Frete'."""

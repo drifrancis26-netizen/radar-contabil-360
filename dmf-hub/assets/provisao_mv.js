@@ -221,7 +221,7 @@
     if (XML && !S.res.notas) { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true; return; }
     $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = false;
     const fs = S.res.fornecedores;
-    if (!manterSel || !(S.sel === 'imp' || S.sel === 'ncm' || S.sel === 'cmv' || S.sel === 'conf' || S.sel === 'grp' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
+    if (!manterSel || !(S.sel === 'imp' || S.sel === 'ncm' || S.sel === 'cmv' || S.sel === 'conf' || S.sel === 'grp' || S.sel === 'rtc' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
     kpis(); lista(); await detalhe();
   }
 
@@ -253,6 +253,8 @@
         <span class="ch"><span class="chip">${r.contas_mv ? plur(r.contas_mv, 'regra', 'regras') : 'opcional'}</span></span></button>` : ''}
       ${XML ? `<button type="button" class="item" data-s="conf" aria-current="${S.sel === 'conf'}"><span class="cf">✓</span><span class="nm">Conferência com o SIEG</span><span class="vl"></span>
         <span class="ch"><span class="chip">${plur(r.notas + r.ignoradas, 'nota lida', 'notas lidas')}</span></span></button>
+        <button type="button" class="item" data-s="rtc" aria-current="${S.sel === 'rtc'}"><span class="cf">§</span><span class="nm">IBS/CBS: conferência com a tabela oficial</span><span class="vl"></span>
+        <span class="ch"><span class="chip">Reforma Tributária</span></span></button>
         <button type="button" class="item" data-s="grp" aria-current="${S.sel === 'grp'}"><span class="cf">≡</span><span class="nm">Contas por grupo de itens (mercadorias)</span><span class="vl"></span>
         <span class="ch"><span class="chip">medicamento, material, imobilizado…</span></span></button>` : ''}
       ${XML ? `<button type="button" class="item" data-s="ncm" aria-current="${S.sel === 'ncm'}"><span class="cf">#</span><span class="nm">Contas por NCM (mercadorias)</span><span class="vl"></span>
@@ -292,6 +294,28 @@
       <p class="small muted">CT-e em que a empresa é remetente ou destinatária, mas não paga o frete, não entra (aparece na importação como "outro tomador").</p></div>`;
   }
 
+  // v3.0.154: grupo IBS/CBS das notas conferido com as tabelas oficiais da Receita (CST, cClassTrib, anexos, reduções)
+  async function detRtc(d) {
+    d.innerHTML = '<div class="card"><p class="sub">Conferindo com a tabela oficial…</p></div>';
+    let r; try { r = await api(X() + '/rtc?mes=' + enc(S.mes || '')); } catch (e) { d.innerHTML = `<p class="aviso">${esc(e.message)}</p>`; return; }
+    const v = r.valores, br = x => Number(x).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    d.innerHTML = `<div class="card"><h2>IBS/CBS: conferência com a tabela oficial</h2>
+      <p class="sub">Cada nota${S.mes ? ' de ' + nomeMes(S.mes) : ''} é conferida com as tabelas da Receita Federal (base ${esc(r.base.versao)} de ${esc(r.base.data.split('-').reverse().join('/'))}): CST e cClassTrib vigentes na emissão, cClassTrib compatível com o CST e o documento, NCM dentro do anexo da LC 214/2025, redução, alíquota de referência e a conta base × alíquota. São <b>pontos para revisão</b>, não prova de erro: quem decide o enquadramento é o contador. Nada é lançado.</p>
+      <div class="pv-kpis"><div class="kpi"><b>${r.com_grupo}</b><span>com o grupo IBS/CBS</span></div><div class="kpi"><b>${r.sem_grupo}</b><span>sem o grupo</span></div>
+        <div class="kpi ${r.pontos.length ? 'warn' : ''}"><b>${r.pontos.length}</b><span>pontos para revisar</span></div>
+        <div class="kpi"><b>R$ ${br(v.cbs)}</b><span>CBS destacada · R$ ${br(v.cbs_credito)} com crédito pela tabela</span></div>
+        <div class="kpi"><b>R$ ${br(v.ibs)}</b><span>IBS destacado · R$ ${br(v.ibs_credito)} com crédito pela tabela</span></div></div>
+      ${r.sem_leitura ? `<p class="aviso">${plur(r.sem_leitura, 'nota foi importada', 'notas foram importadas')} antes desta versão: importe os XML do mês de novo para que ${r.sem_leitura === 1 ? 'ela entre' : 'entrem'} na conferência (nada do que já foi classificado se perde).</p>` : ''}
+      ${r.pontos.length ? `<h3 class="mv-sub">Pontos para revisar</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Nota</th><th>Ponto</th></tr></thead><tbody>
+        ${r.pontos.map(p => `<tr><td><b>${esc(p.modelo)} ${esc(p.numero)}</b><span class="s">${esc(p.fornecedor)} · ${esc((p.emissao || '').split('-').reverse().join('/'))}</span></td><td>${esc(p.msg)}${p.itens.length ? `<span class="s">${p.itens.length === 1 ? 'item ' : 'itens '}${esc(p.itens.slice(0, 12).join(', '))}${p.itens.length > 12 ? '…' : ''}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : (r.com_grupo ? '<p class="small">Nenhuma divergência com a tabela oficial.</p>' : '')}
+      ${r.por_cclass.length ? `<h3 class="mv-sub">Classificações usadas pelos fornecedores</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>CST · cClassTrib</th><th>Descrição oficial</th><th class="n">Itens</th></tr></thead><tbody>
+        ${r.por_cclass.map(c => `<tr><td>${esc(c.cst)} · <a href="/normas#cc=${esc(c.cclass)}" target="_blank" rel="noopener">${esc(c.cclass)}</a></td><td>${esc(c.descricao)}</td><td class="n">${c.itens}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${r.sem_grupo_fornecedores.length ? `<h3 class="mv-sub">Fornecedores que emitiram sem o grupo IBS/CBS</h3><p class="small muted">Em 2026 o destaque é informativo; vale avisar o fornecedor para que as notas venham completas quando o crédito valer.</p>
+        <div class="tbl-wrap"><table class="tbl"><tbody>${r.sem_grupo_fornecedores.map(f => `<tr><td>${esc(f.fornecedor)}</td><td class="n">${f.notas}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${r.municipais ? `<p class="small muted">${plur(r.municipais, 'NFS-e municipal (ABRASF)', 'NFS-e municipais (ABRASF)')}: o leiaute não tem o grupo IBS/CBS.</p>` : ''}
+      <p class="small muted">Fonte: ${esc(r.base.fonte)}. Consulte qualquer cClassTrib, NCM ou NBS em Normas › Tabelas IBS/CBS.</p></div>`;
+  }
+
   async function detGrupos(d) {
     let g; try { g = await api(X() + '/grupos?mes=' + enc(S.mes || '')); } catch (e) { d.innerHTML = `<p class="aviso">${esc(e.message)}</p>`; return; }
     d.innerHTML = `<div class="card"><h2>Contas por grupo de itens</h2><p class="sub">Os itens de cada NF-e são separados pelo NCM: numa mesma nota, o medicamento vai para a conta de medicamentos e o material hospitalar para a de material, cada um com o seu valor (o total da nota é rateado pelos itens). <b>${plur(g.notas_com_mais_de_um_grupo, 'nota tem', 'notas têm')} itens de mais de um grupo</b>${S.mes ? ' em ' + nomeMes(S.mes) : ''}.</p>
@@ -327,6 +351,7 @@
     if (S.sel === 'ncm') return detNcm(d);
     if (S.sel === 'conf') return detConf(d);
     if (S.sel === 'grp') return detGrupos(d);
+    if (S.sel === 'rtc') return detRtc(d);
     if (S.sel === 'cmv') return detCmv(d);
     if (!S.sel) { d.innerHTML = ''; return; }
     try {

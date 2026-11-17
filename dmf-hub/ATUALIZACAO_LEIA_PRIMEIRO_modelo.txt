@@ -1,5 +1,5 @@
-SALDOVERA v3.0.150 — ATUALIZAÇÃO
-16/11/2026 · inclui tudo da v3.0.20 até a v3.0.150 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.153 — ATUALIZAÇÃO
+16/11/2026 · inclui tudo da v3.0.20 até a v3.0.153 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.153) Normas por URL oficial e simulador IBS/CBS
 0. (v3.0.150) Cabeçalhos e base de normas
 0. (v3.0.149) Controladoria: cabeçalho, navegação e Book
 0. (v3.0.147) Book de Resultados em PDF

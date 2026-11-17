@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="light">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
-<link rel="stylesheet" href="/assets/normas.css?v=3.0.150">
+<link rel="stylesheet" href="/assets/normas.css?v=3.0.154">
 </head>
 <body class="app">
 <div id="appbar" data-active="normas"></div>
@@ -17,7 +17,7 @@
 <div class="page">
   <header class="topline tl-2">
     <h1 class="tl">Normas</h1>
-    <div class="seg nm-modo" role="tablist" aria-label="Visão"><button type="button" role="tab" data-m="consulta" aria-selected="true">Consulta</button><button type="button" role="tab" data-m="sim" aria-selected="false">Simulador IBS/CBS</button></div>
+    <div class="seg nm-modo" role="tablist" aria-label="Visão"><button type="button" role="tab" data-m="consulta" aria-selected="true">Consulta</button><button type="button" role="tab" data-m="sim" aria-selected="false">Simulador IBS/CBS</button><button type="button" role="tab" data-m="tab" aria-selected="false">Tabelas IBS/CBS</button></div>
     <span class="tl-quebra" aria-hidden="true"></span>
     <form class="nm-busca" id="fBusca" role="search">
       <input type="search" id="q" autocomplete="off" placeholder="Pergunte do seu jeito: “essa nota dá crédito?”, “alíquota reduzida saúde”" aria-label="Buscar nas normas">
@@ -27,7 +27,7 @@
     <div class="top-actions"><button type="button" class="btn ghost" id="bImp" hidden>Importar norma</button></div>
   </header>
   <main class="nm-sim" id="sim" hidden>
-    <p class="nm-aviso">Simulação com parâmetros que <b>você</b> informa. O simulador não traz alíquota oficial embutida; confira as alíquotas e reduções aplicáveis na aba Consulta antes de usar o resultado. Não é apuração nem valor devido.</p>
+    <p class="nm-aviso">Simulação com parâmetros que <b>você</b> informa. O botão abaixo preenche a alíquota de referência da tabela oficial da Receita para o ano escolhido; reduções e créditos aplicáveis você confere na aba Tabelas IBS/CBS. Não é apuração nem valor devido.</p>
     <form id="fSim" class="nm-simg">
       <fieldset><legend>Mês analisado</legend>
         <label>Receita do mês (R$)<input name="receita" inputmode="decimal" placeholder="100.000,00" required></label>
@@ -37,11 +37,22 @@
       <fieldset><legend>Cenário IBS/CBS (hipótese)</legend>
         <label>Alíquota CBS (%)<input name="aliq_cbs" inputmode="decimal" required></label>
         <label>Alíquota IBS (%)<input name="aliq_ibs" inputmode="decimal" required></label>
+        <p class="small"><button type="button" class="btn link small" id="simRef">Usar a alíquota de referência oficial</button> <span id="simRefI" class="muted"></span></p>
         <label>Redução de alíquota da atividade (%)<input name="reducao_pct" inputmode="decimal" placeholder="0"></label>
         <label>Alíquota nas compras (%)<input name="aliq_compras" inputmode="decimal" placeholder="em branco = CBS + IBS"></label></fieldset>
       <div class="nm-simac"><button class="btn primary">Simular</button></div>
     </form>
     <section id="simRes" aria-live="polite"></section>
+  </main>
+  <main class="nm-tab" id="tab" hidden>
+    <form class="nm-busca" id="fTab" role="search">
+      <input type="search" id="tq" autocomplete="off" placeholder="NCM (30049099), NBS, cClassTrib (200032) ou texto (dispositivos médicos)" aria-label="Consultar tabelas IBS/CBS">
+      <select id="tt" aria-label="Tipo"><option value="auto">Detectar</option><option value="NCM">NCM</option><option value="NBS">NBS</option><option value="CC">cClassTrib / texto</option></select>
+      <label class="nm-em">Em <input type="date" id="td" aria-label="Data de referência"></label>
+      <button type="submit" class="btn primary">Consultar</button>
+    </form>
+    <p class="nm-info" id="tInfo"></p>
+    <section id="tRes" aria-live="polite"></section>
   </main>
   <main class="nm-main" id="consulta" aria-live="polite">
     <section class="nm-res" id="res"></section>
@@ -67,6 +78,6 @@
   <p id="impMsg" class="small"></p>
   <footer><button type="button" class="btn ghost" id="impX">Cancelar</button><button class="btn primary">Importar</button></footer>
 </form></dialog>
-<script src="/assets/normas.js?v=3.0.150"></script>
+<script src="/assets/normas.js?v=3.0.154"></script>
 </body>
 </html>

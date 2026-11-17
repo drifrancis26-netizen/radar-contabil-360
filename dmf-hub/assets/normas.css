@@ -29,7 +29,7 @@
 @media (max-width:900px){.nm-main{grid-template-columns:minmax(0,1fr);padding:14px 16px 80px}.nm-lado{position:static;max-height:none}.nm-g{grid-template-columns:1fr}}
 /* v3.0.153 — simulador IBS/CBS */
 .nm-modo{flex:none}.nm-modo button[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.nm-sim{padding:18px 40px 80px;max-width:1100px}.nm-sim[hidden],.nm-main[hidden],.nm-busca[hidden]{display:none!important}
+.nm-sim{padding:18px 40px 80px;max-width:1100px}.nm-sim[hidden],.nm-tab[hidden],.nm-main[hidden],.nm-busca[hidden]{display:none!important}
 .nm-aviso{background:var(--warn-soft);color:var(--accent-ink);border-radius:var(--r-md);padding:10px 14px;font-size:13px;line-height:1.5}
 .nm-simg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
 .nm-simg fieldset{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);padding:12px 14px;display:grid;gap:8px;align-content:start;min-width:0}
@@ -42,3 +42,8 @@
 .nm-prem{margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.6}.nm-mem{width:100%;border-collapse:collapse;font-size:13px;background:var(--surface);border-radius:var(--r-lg)}
 .nm-mem td{padding:7px 10px;border-bottom:1px solid var(--line)}.nm-mem td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.nm-mem td:first-child{color:var(--muted);width:80px}
 @media (max-width:900px){.nm-sim{padding:14px 16px 80px}.nm-simg,.nm-kpis{grid-template-columns:1fr}}
+
+/* v3.0.154: tabelas IBS/CBS */
+.nm-tab{padding:18px 40px 80px;max-width:1100px}.nm-tab .nm-busca{margin-bottom:10px}
+@media (max-width:900px){.nm-tab{padding:14px 16px 80px}}
+.nm-tab .nm-docs{padding:0;margin:8px 0;list-style:none;display:grid;gap:10px}.nm-tab .nm-busca select{height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}

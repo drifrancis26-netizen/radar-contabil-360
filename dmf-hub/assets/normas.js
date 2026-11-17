@@ -1,4 +1,4 @@
-/* Saldovera v3.0.150 — Normas: busca na base interna e leitura do trecho com fonte, versão e vigência. */
+/* Saldovera v3.0.150/154 — Normas: busca na base interna e leitura do trecho com fonte, versão e vigência. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id), API = '/api/v3150/normas';
@@ -49,9 +49,39 @@
   $('simAtuais').innerHTML = [['PIS', ''], ['COFINS', ''], ['ISS ou ICMS', '']].map(x => linhaTrib(...x)).join('');
   $('simMais').onclick = () => $('simAtuais').insertAdjacentHTML('beforeend', linhaTrib());
   $('simAtuais').onclick = e => { const b = e.target.closest('[data-tx]'); if (b) b.parentElement.remove(); };
-  document.querySelectorAll('.nm-modo [data-m]').forEach(b => b.onclick = () => { const sim = b.dataset.m === 'sim';
-    document.querySelectorAll('.nm-modo [data-m]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
-    $('sim').hidden = !sim; $('consulta').hidden = sim; $('fBusca').hidden = sim; });
+  const modo = m => { document.querySelectorAll('.nm-modo [data-m]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.m === m)));
+    $('sim').hidden = m !== 'sim'; $('tab').hidden = m !== 'tab'; $('consulta').hidden = m !== 'consulta'; $('fBusca').hidden = m !== 'consulta'; if (m === 'tab') tabInfo(); };
+  document.querySelectorAll('.nm-modo [data-m]').forEach(b => b.onclick = () => modo(b.dataset.m));
+  /* v3.0.154: tabelas oficiais da Receita (CST, cClassTrib, anexos da LC 214/2025, reduções, alíquota de referência) */
+  const RT = '/api/v3154/rtc', pct = x => String(x).replace('.', ',') + '%';
+  let tInfoOk = false;
+  async function tabInfo() { if (tInfoOk) return; try { const v = await get(RT + '/versao' + ($('td').value ? '?data=' + $('td').value : ''));
+    tInfoOk = true; const a = v.aliquota_referencia;
+    $('tInfo').innerHTML = `Tabela oficial da Receita Federal, base ${esc(v.versao)} de ${dBr(v.data)} · ${v.cclass} cClassTrib · alíquota de referência em ${dBr(v.em)}: CBS ${pct(a.CBS || '—')}, IBS estadual ${pct(a.IBSUF || '—')}, IBS municipal ${pct(a.IBSMun || '0')}`; } catch (e) { $('tInfo').textContent = e.message; } }
+  const ccHtml = c => `<li class="nm-it"><header><b>${esc(c.cclass)}</b> <span class="nm-tag">CST ${esc(c.cst)}</span>${c.anexo ? ` <span class="nm-tag">Anexo ${esc(c.anexo)}</span>` : ''}<small>${esc(c.tipo)}${c.nomenclatura ? ' · por ' + esc(c.nomenclatura) : ''}</small></header>
+    <p><b>${esc(c.descricao)}</b></p><p>Redução: ${Object.keys(c.reducao).length ? Object.entries(c.reducao).map(([t, p]) => esc(t) + ' ' + pct(p)).join(' · ') : '—'} · Crédito ao adquirente: CBS ${c.credito_adquirente.cbs ? 'sim' : 'não'}, IBS ${c.credito_adquirente.ibs ? 'sim' : 'não'}${c.documentos.length ? ' · documentos (modelo): ' + c.documentos.join(', ') : ''}</p>
+    ${c.fundamentacao ? `<p class="meta">${esc(c.fundamentacao)}${c.texto_legal ? ' — ' + esc(c.texto_legal.slice(0, 260)) + (c.texto_legal.length > 260 ? '…' : '') : ''}</p>` : ''}</li>`;
+  async function tabBusca(e) { if (e) e.preventDefault(); tabInfo(); const q = $('tq').value.trim(); if (!q) return; const dig = q.replace(/\D/g, ''); let t = $('tt').value;
+    const dt = $('td').value ? '&data=' + $('td').value : '', soDig = dig && dig === q.replace(/[\s.\-]/g, '');
+    if (t === 'auto' && soDig && dig.length === 6) { try { const r = await get(`${RT}/cclasstrib?q=${dig}${dt}`); if (r.itens.some(c => c.cclass === dig)) t = 'CC'; } catch (_) {} }
+    if (t === 'auto') t = soDig ? (dig.length === 9 && /^1/.test(dig) ? 'NBS' : 'NCM') : 'CC';
+    $('tRes').innerHTML = '<p class="nm-info">Consultando…</p>';
+    try {
+      if (t === 'CC') { const r = await get(`${RT}/cclasstrib?q=${encodeURIComponent(q)}${dt}`);
+        $('tRes').innerHTML = r.itens.length ? `<p class="nm-info"><b>${r.total}</b> classificação(ões)</p><ul class="nm-docs">${r.itens.map(ccHtml).join('')}</ul>` : '<div class="nm-vazio">Nenhum cClassTrib com esse código ou texto.</div>'; return; }
+      const r = await get(`${RT}/codigo/${dig}?tipo=${t}${dt}`);
+      $('tRes').innerHTML = `<p class="nm-info"><b>${t} ${esc(r.codigo)}</b>${r.descricao ? ' · ' + esc(r.descricao) : ''}</p>` + (r.enquadramentos.length
+        ? `<ul class="nm-docs">${r.enquadramentos.map(x => `<li class="nm-it"><header><b>${esc(x.cclass)}</b> <span class="nm-tag">CST ${esc(x.cst)}</span> <span class="nm-tag">${esc(x.anexo)}</span><small>${t} ${esc(x.prefixo)}…</small></header><p>${esc(x.descricao)}${x.reducao_cbs != null ? ' · redução ' + pct(x.reducao_cbs) : ''}</p>${x.fund ? `<p class="meta">${esc(x.fund)}</p>` : ''}<p><button type="button" class="btn link small" data-cc="${esc(x.cclass)}">ver a classificação completa</button></p></li>`).join('')}</ul>
+           <p class="small muted">O código aparece no anexo, mas o enquadramento depende também da operação e de quem compra (ex.: venda a órgão público ou entidade imune). Em dúvida, confirme com o contador.</p>`
+        : `<div class="nm-vazio">${esc(r.obs)}</div>`);
+      $('tRes').querySelectorAll('[data-cc]').forEach(b => b.onclick = () => { $('tq').value = b.dataset.cc; $('tt').value = 'auto'; tabBusca(); });
+    } catch (err) { $('tRes').innerHTML = `<div class="nm-vazio">${esc(err.message)}</div>`; } }
+  $('fTab').onsubmit = tabBusca;
+  $('simRef').onclick = async () => { const ano = prompt('Ano de referência', String(new Date().getFullYear())); if (!ano || !/^\d{4}$/.test(ano)) return;
+    try { const v = await get(`${RT}/versao?data=${ano}-07-01`), a = v.aliquota_referencia;
+      if (!a.CBS) { $('simRefI').textContent = `A tabela oficial (base ${v.versao}) ainda não traz alíquota de referência para ${ano}.`; return; }
+      const f = $('fSim'); f.aliq_cbs.value = String(a.CBS).replace('.', ','); f.aliq_ibs.value = String(Number(a.IBSUF || 0) + Number(a.IBSMun || 0)).replace('.', ',');
+      $('simRefI').textContent = `Referência oficial de ${ano} (Receita, base ${v.versao}). Reduções da atividade você informa.`; } catch (e) { $('simRefI').textContent = e.message; } };
   $('fSim').onsubmit = async e => { e.preventDefault(); const o = Object.fromEntries(new FormData(e.target));
     o.tributos_atuais = [...document.querySelectorAll('.nm-trib')].map(d => ({ nome: d.querySelector('[data-tn]').value, aliq: d.querySelector('[data-ta]').value })).filter(t => t.aliq);
     $('simRes').innerHTML = '<p class="nm-info">Calculando…</p>';
@@ -77,6 +107,7 @@
   (async () => {
     try { const b = await get('/api/bootstrap'); csrf = b.csrf; } catch (_) {}
     try { const eu = await get('/api/auth/eu'); $('bImp').hidden = !(eu.modo === 'local' || eu.papel === 'admin'); } catch (_) {}
-    const h = decodeURIComponent((location.hash.match(/q=([^&]+)/) || [])[1] || ''); if (h) { $('q').value = h; busca(); } else documentos().catch(e => { $('res').innerHTML = `<div class="nm-vazio">${esc(e.message)}</div>`; });
+    const cc = (location.hash.match(/cc=(\d{6})/) || [])[1]; if (cc) { modo('tab'); $('tq').value = cc; tabBusca(); }
+    const h = decodeURIComponent((location.hash.match(/q=([^&]+)/) || [])[1] || ''); if (cc) documentos().catch(() => {}); else if (h) { $('q').value = h; busca(); } else documentos().catch(e => { $('res').innerHTML = `<div class="nm-vazio">${esc(e.message)}</div>`; });
   })();
 })();
