@@ -583,7 +583,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       try { const x = await api(RZA() + '/' + b.dataset.rz, { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } });
     $('rzTudo').onclick = async () => {
       if (!confirm('Excluir TODO o Razão importado desta empresa para importar outro do zero? As conciliações ficam guardadas e voltam se você reimportar.')) return;
-      try { const x = await api(RZA(), { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } };
+      try { const x = await api(RZA() + '?confirmar=tudo', { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } };
   }
   const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); listaArquivos(); };
   $('btnImport').addEventListener('click', openImport); $('btnImport2').addEventListener('click', openImport);

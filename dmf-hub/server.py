@@ -133,6 +133,31 @@ async def _json_quebrado(request:Request,exc):
     return JSONResponse({'detail':'Conteúdo enviado não é um JSON válido'},status_code=400)
 
 
+# v3.0.155: arquivo enviado que não é o que diz ser (PDF corrompido, zip quebrado) é erro do pedido (422), não falha do
+# servidor (500). Auditoria: diário de títulos, notas do MV, lançamentos anteriores e normas caíam com 500.
+def _arquivo_invalido(request:Request,exc):
+    return JSONResponse({'detail':'O arquivo enviado não pôde ser lido: está danificado ou não é do tipo esperado. '
+                                   'Gere o arquivo de novo no sistema de origem e tente outra vez.'},status_code=422)
+try:
+    from importador_universal import ArquivoIlegivel as _Ileg      # já traz a mensagem certa para o usuário
+    app.add_exception_handler(_Ileg,lambda request,exc:JSONResponse({'detail':str(exc)},status_code=422))
+except Exception: pass
+import zipfile as _zipfile
+app.add_exception_handler(_zipfile.BadZipFile,_arquivo_invalido)
+try:
+    from pdfplumber.utils.exceptions import PdfminerException as _PdfErr
+    app.add_exception_handler(_PdfErr,_arquivo_invalido)
+except Exception: pass
+try:
+    from pdfminer.psparser import PSException as _PSErr
+    app.add_exception_handler(_PSErr,_arquivo_invalido)
+except Exception: pass
+try:
+    from pypdfium2 import PdfiumError as _PdfiumErr
+    app.add_exception_handler(_PdfiumErr,_arquivo_invalido)
+except Exception: pass
+
+
 _ULTIMO_PEDIDO=[time.monotonic()]
 def _versao():
     vs=[p.stem.replace('ATUALIZACAO_v','').replace('_LEIA_PRIMEIRO','').replace('_','.') for p in ROOT.glob('ATUALIZACAO_v*_LEIA_PRIMEIRO.txt')]
@@ -206,6 +231,14 @@ async def safety(request:Request,call_next):
         except ValueError: return JSONResponse({'detail':'Tamanho inválido'},status_code=400)
         if content_len>MAX_MULTIPART_BYTES:
             return JSONResponse({'detail':'Limite total de upload excedido'},status_code=413)
+        # v3.0.155: toda rota JSON recebe um objeto ({...}); lista ou valor solto quebrava ".get" e virava erro 500
+        if request.headers.get('content-type','').split(';')[0].strip().lower()=='application/json' and content_len<=2*1024*1024:
+            corpo=await request.body()
+            if corpo.strip():
+                try: _obj=json.loads(corpo)
+                except (ValueError,UnicodeDecodeError): return JSONResponse({'detail':'Conteúdo enviado não é um JSON válido'},status_code=400)
+                if not isinstance(_obj,dict):
+                    return JSONResponse({'detail':'O conteúdo enviado deve ser um objeto JSON ({...}).'},status_code=422)
     resp=await call_next(request)
     if liberar_depois:
         import acesso_v301 as _AC

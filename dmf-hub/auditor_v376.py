@@ -455,7 +455,9 @@ async def conceder(usuario_id: str, req: Request):
     o = await req.json()
     with _db() as db:
         _schema(db)
-        if not db.execute('SELECT 1 FROM usuarios_v210 WHERE id=?', (usuario_id,)).fetchone():
+        # v3.0.155: no modo local a tabela de usuários pode não existir ainda (era erro 500)
+        tem_tab = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='usuarios_v210'").fetchone()
+        if not tem_tab or not db.execute('SELECT 1 FROM usuarios_v210 WHERE id=?', (usuario_id,)).fetchone():
             raise HTTPException(404, 'Usuário não encontrado')
         if o.get('conceder'):
             db.execute('INSERT OR REPLACE INTO aud_acessos VALUES (?,?,?)', (usuario_id, _quem(u), _agora()))

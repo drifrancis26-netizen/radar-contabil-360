@@ -825,9 +825,12 @@ def excluir_arquivo(company_id: str, sha: str, req: Request):
 
 
 @router.delete('/company/{company_id}/razao-arquivos')
-def excluir_tudo(company_id: str, req: Request):
-    """Exclui todo o Razão importado da empresa (para importar outro do zero). Conciliações ficam guardadas."""
+def excluir_tudo(company_id: str, req: Request, confirmar: str = ''):
+    """Exclui todo o Razão importado da empresa (para importar outro do zero). Conciliações ficam guardadas.
+    v3.0.155: exige ?confirmar=tudo — a confirmação não fica só na tela (padrão das outras exclusões em lote)."""
     _local(req); cid = only(company_id)
+    if confirmar != 'tudo':
+        raise HTTPException(422, 'Confirme a exclusão de todo o Razão da empresa')
     with _db() as db:
         _schema(db)
         n = _excluir_onde(db, cid)

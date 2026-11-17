@@ -679,6 +679,8 @@ async def layout_testar(company_id: str, req: Request):
     from hub_setup import only
     _local(req); only(company_id)
     form = await req.form(max_files=1, max_fields=3)
+    if not hasattr(form.get('file'), 'read'):              # v3.0.155: sem arquivo era erro 500
+        raise HTTPException(422, 'Envie o arquivo de exemplo para testar o layout.')
     try:
         up = form.get('file'); raw = await up.read(30 * 1024 * 1024 + 1); nome = up.filename
         receita = json.loads(str(form.get('receita') or '{}'))

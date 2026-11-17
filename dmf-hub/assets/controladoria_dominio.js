@@ -341,7 +341,7 @@
           try { const r = await api(RZ + '/' + b.dataset.rzdel, { method: 'DELETE' }); toast(`Razão excluído (${plur(r.contas, 'conta', 'contas')}).`); setTimeout(() => location.reload(), 700); } catch (e) { toast(e.message, true); } });
         if ($('cdRzTudo')) $('cdRzTudo').onclick = async () => {
           if (!confirm('Excluir TODO o Razão importado desta empresa? Use para importar outro do zero. As conciliações ficam guardadas e voltam se você reimportar.')) return;
-          try { const r = await api(RZ, { method: 'DELETE' }); toast(`Razão excluído (${plur(r.contas, 'conta', 'contas')}).`); setTimeout(() => location.reload(), 700); } catch (e) { toast(e.message, true); } };
+          try { const r = await api(RZ + '?confirmar=tudo', { method: 'DELETE' }); toast(`Razão excluído (${plur(r.contas, 'conta', 'contas')}).`); setTimeout(() => location.reload(), 700); } catch (e) { toast(e.message, true); } };
       }
       if (tab === 'fontes' && $('cdSaldovera')) $('cdSaldovera').onchange = async e => { if (!confirm('Voltar para a visão antiga da Controladoria, com provisões do MV/XML, conciliação e folha?')) { e.target.checked = false; return; }
         try { await api(A() + '/natureza', { method: 'POST', json: { saldovera: true } }); location.reload(); } catch (err) { toast(err.message, true); } };

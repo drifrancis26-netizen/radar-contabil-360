@@ -230,6 +230,8 @@ def _db():
 def _quem(req, admin=False):
     import usuarios_v210 as SV
     if not SV.servidor():
+        import server                 # v3.0.155: modo local também exige a sessão da tela e o CSRF nas importações
+        server._session(req, req.method not in ('GET', 'HEAD'))
         return {'email': 'local', 'papel': 'admin'}
     return SV.exige(req, admin=admin)
 
