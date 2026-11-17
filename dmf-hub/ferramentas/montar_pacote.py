@@ -83,9 +83,32 @@ def conferir(nomes: list[str]) -> list[str]:
     return erros
 
 
+def versoes_fora_daqui(versao: str) -> list[str]:
+    """v3.0.158: duas conversas trabalhando em paralelo publicaram a mesma numeração (3.0.154 e 3.0.155) e o pacote de uma
+    instalou por cima do da outra. Antes de montar, busca o GitHub e recusa se algum ramo tem versão igual ou maior que
+    não está neste ramo: junte (git merge) primeiro."""
+    num = lambda v: tuple(int(x) for x in v.split('.'))
+    try:
+        subprocess.run(['git', 'fetch', '-q', '--all'], cwd=RAIZ, capture_output=True, timeout=60)
+        out = subprocess.run(['git', 'log', '--all', '--not', 'HEAD', '--format=%h %s'], cwd=RAIZ, capture_output=True, text=True, timeout=60).stdout
+    except Exception:
+        return []
+    achados = []
+    for linha in out.splitlines():
+        m = re.match(r'(\w+) v(\d+\.\d+\.\d+)\b', linha)
+        if m and num(m.group(2)) >= num(versao):
+            achados.append(linha[:100])
+    return achados
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != '--sem-conferir']
     versao, nota = args[0], args[1]
+    outras = versoes_fora_daqui(versao)
+    if outras:
+        print(f'PACOTE RECUSADO — há versão igual ou maior que a v{versao} em outro ramo, fora deste. Junte antes (git merge):',
+              *outras[:10], sep='\n- ', file=sys.stderr)
+        sys.exit(1)
     if '--sem-conferir' not in sys.argv:
         erros = conferir(list(arquivos()))
         if erros:
