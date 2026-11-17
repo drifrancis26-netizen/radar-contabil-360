@@ -34,7 +34,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const L = S.lidos;
     $('rulesSub').innerHTML = 'Monte os grupos: quais <b>acumuladores</b> da Escrita Fiscal correspondem a quais <b>contas</b> do Comparativo. Só depois de aprovar a comparação roda.';
     $('rules').innerHTML = `<div class="fx-ed">${S.ed.map((r, i) => `<div class="fx-ed-r" data-i="${i}">
-        <input data-f="grupo" value="${esc(r.grupo)}" placeholder="Grupo (ex.: VENDAS)" maxlength="60">
+        <input data-f="grupo" value="${esc(r.grupo)}" placeholder="Grupo (ex.: VENDAS)" maxlength="60" aria-label="Nome do grupo">
         <label>Acumuladores<input data-f="acumuladores" value="${esc(r.acumuladores)}" placeholder="5101;5102;6101"></label>
         <label>Seção<select data-f="secao"><option${r.secao !== 'ENTRADAS' ? ' selected' : ''}>SAÍDAS</option><option${r.secao === 'ENTRADAS' ? ' selected' : ''}>ENTRADAS</option></select></label>
         <label>Contas (código reduzido)<input data-f="contas" value="${esc(r.contas)}" placeholder="408;411"></label>

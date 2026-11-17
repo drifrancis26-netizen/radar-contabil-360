@@ -25,7 +25,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     await load();
   }
   async function load(per) {
-    try { S.d = await api(URL() + (per ? '?periodo=' + enc(per) : '')); } catch (e) { $('vazio').hidden = false; $('vazio').textContent = e.message; return; }
+    try { S.d = await api(URL() + (per ? '?periodo=' + enc(per) : '')); } catch (e) { $('vazio').hidden = false; $('vazio').textContent = e.message;
+      $('selPer').closest('label').hidden = true; $('btnPrint').disabled = true; $('btnPrint').title = 'Nada para imprimir ainda'; return; }   // v3.0.155: sem dados, nada de seletor vazio nem impressão em branco
+    $('selPer').closest('label').hidden = false; $('btnPrint').disabled = false; $('btnPrint').title = '';
     S.per = S.d.periodo || '';
     render();
   }

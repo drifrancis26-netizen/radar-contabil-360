@@ -191,7 +191,7 @@ table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 
 /* estados e dica */
 .state{max-width:760px;margin:40px 0}
-.state h1{font:500 var(--fs-3xl)/1.12 var(--display);letter-spacing:-.022em;margin:0 0 16px}
+.state h1,.state h2{font:500 var(--fs-3xl)/1.12 var(--display);letter-spacing:-.022em;margin:0 0 16px}
 .state p{font:400 18px/1.6 var(--serif);color:var(--ink-2);margin:0 0 24px}
 .tip{position:fixed;z-index:90;pointer-events:none;background:var(--solid);color:var(--on-solid);border-radius:var(--r-md);padding:8px 11px;font-size:var(--fs-xs);line-height:1.45;box-shadow:var(--shadow-pop);max-width:280px}
 .tip b{font-weight:600;font-size:var(--fs-sm);font-variant-numeric:tabular-nums}

@@ -95,7 +95,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function showState(title, text, actions) {
     for (const id of ['hero', 'kpis', 'board']) $(id).hidden = true;
     $('state').hidden = false;
-    $('state').innerHTML = `<h1>${esc(title)}</h1><p>${text}</p><div class="row">${actions || ''}</div>`;
+    $('state').innerHTML = `<h2>${esc(title)}</h2><p>${text}</p><div class="row">${actions || ''}</div>`;
   }
 
   /* ---------------- render geral ---------------- */

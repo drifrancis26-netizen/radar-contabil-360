@@ -238,8 +238,7 @@ def conferir(rtc: dict, emissao: str) -> list:
         ncm = re.sub(r'\D', '', it.get('ncm') or '')
         lista = _exige_lista(cd, data) if ncm else []
         if lista and not any(_casa_prefixo(ncm, p, exc) for p, exc in lista):
-            add('atencao', n, f'NCM {ncm} não consta da lista do cClassTrib {cd} ({c["d"][:70]}; {c.get("anexo") and "Anexo " + c["anexo"] or "LC 214/2025"}). '
-                              'Confira se a redução cabe.')
+            add('atencao', n, f'NCM {ncm} não consta da lista do cClassTrib {cd} ({c["d"]}). Confira se o enquadramento e a redução cabem.')
         # redução e alíquota
         for trib, chave_r, chave_p, chave_e, chave_v in (('CBS', 'r_cbs', 'p_cbs', 'e_cbs', 'v_cbs'),
                                                         ('IBSUF', 'r_uf', 'p_uf', 'e_uf', 'v_uf'),
