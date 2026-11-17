@@ -22,11 +22,11 @@
   const TOOLS = [['painel', 'Painel', '/empresa'],
                  ['conciliar', 'Conciliação', '/conciliar'], ['provisao', 'Provisões', '/provisao'], ['fiscal', 'Fiscal × Contábil', '/fiscal'],
                  ['razao', 'Razão', '/razao'], ['apuracao', 'Apuração', '/apuracao'], ['ecd', 'ECD', '/ecd'],
-                 ['radar', 'Radar 360', '/radar'], ['controladoria', 'Controladoria', '/controladoria'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'],
+                 ['radar', 'Radar 360', '/radar'], ['controladoria', 'Controladoria', '/controladoria'], ['demonstrativos', 'Demonstrativos', '/demonstrativos'], ['normas', 'Normas', '/normas'],
                  ['agentes', 'Agentes', '/agentes']];
   const SECAO = { painel: 'Painel da empresa', conciliar: 'Operação contábil', provisao: 'Operação contábil', fiscal: 'Operação contábil',
                   razao: 'Fechamento', apuracao: 'Fechamento', ecd: 'Fechamento', radar: 'Análises', controladoria: 'Análises',
-                  demonstrativos: 'Análises', agentes: 'Configurações', hospital: 'Análises',
+                  demonstrativos: 'Análises', normas: 'Consulta', agentes: 'Configurações', hospital: 'Análises',
                   empresas: 'Carteira', controle: 'Documentos', calendario: 'Carteira', carteira: 'Carteira', usuarios: 'Configurações' };
   // palavras do analista para a central de comandos ("importar extrato", "classificar XML", "abrir razão"…)
   const VOCAB = { conciliar: 'importar extrato financeiro ofx conciliar banco movimentos lancamentos aprovar arquivos do mes lote txt exportar dominio',
@@ -34,7 +34,7 @@
                   fiscal: 'fiscal contabil confronto notas saidas entradas cfop', razao: 'razao abrir conta lancamentos conferir lote composicao saldo',
                   apuracao: 'apuracao impostos pis cofins irpj csll', ecd: 'ecd sped contabil', radar: 'radar indicadores alertas fechamento pendencias',
                   controladoria: 'controladoria balancete gerencial centro de custo orcamento dre', demonstrativos: 'demonstrativos balanco dre relatorios',
-                  agentes: 'agentes leitor layout ia ensinar', painel: 'painel fechamento pendencias resumo empresa' };
+                  agentes: 'agentes leitor layout ia ensinar', normas: 'normas lei artigo reforma tributaria ibs cbs credito aliquota legislacao consulta', painel: 'painel fechamento pendencias resumo empresa' };
   // v3.0.30 (hospital): aba Hospital (controladoria hospitalar) só na empresa do hospital e só para administrador; o servidor confirma
   if (el && el.dataset.active === 'hospital') TOOLS.splice(1, 0, ['hospital', 'Hospital', '/hospital']);
   // cada aba fica presa à própria empresa: o endereço sempre leva ?c= (outra aba aberta com outra
@@ -102,6 +102,7 @@
       empresas: I('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8.5 7.5h.01M12 7.5h.01M15.5 7.5h.01M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>'),
       controle: I('<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="m8.5 13 2.2 2.2L15.5 10"/>'),
       carteira: I('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/><path d="m12.5 14.5 1.5 1.5 3-3"/>'),
+      normas: I('<path d="M5 4h9l5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M14 4v5h5M8 13h8M8 17h5"/>'),
       calendario: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>'),
       painel: I('<rect x="3.5" y="3.5" width="7" height="8" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5"/><rect x="3.5" y="14.5" width="7" height="6" rx="1.5"/>'),
       conciliar: I('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),

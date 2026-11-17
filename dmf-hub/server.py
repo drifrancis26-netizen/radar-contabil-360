@@ -771,6 +771,11 @@ app.include_router(_PORTAL.router)
 @app.get('/portal')
 def portal_page():
     return FileResponse(ROOT/'portal.html',media_type='text/html')
+import normas_v3150 as _NORMAS   # v3.0.150: base interna de normas (textos oficiais importados, por versão e vigência)
+app.include_router(_NORMAS.router)
+@app.get('/normas')
+def normas_page():
+    return FileResponse(ROOT/'normas.html',media_type='text/html')
 import entrada_v3143 as _ENT   # v3.0.143: pasta de entrada (importa sozinho os relatórios da Domínio salvos nela)
 app.include_router(_ENT.router)
 

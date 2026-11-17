@@ -70,7 +70,7 @@
 :root[data-theme="dark"] .toast.err{background:#3A1410!important;color:#FECDCA!important;border-color:#912018}
 @media (max-width:980px){.pv-work{grid-template-columns:1fr}.pv-lista{position:static;max-height:none}}
 /* v3.0.53: notas de entrada do MV */
-.pv-modo{margin-left:12px}
+.pv-modo{margin-left:0}
 .mv-top{display:flex;gap:10px;align-items:center;padding:0 40px}
 .mv-top .top-actions{margin-left:auto}
 .mv-top select{height:34px;max-width:420px;padding:0 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--surface);color:var(--ink)}

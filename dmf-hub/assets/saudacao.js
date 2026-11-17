@@ -28,6 +28,7 @@
     box-shadow:0 12px 32px rgba(0,0,0,.18);cursor:pointer;font:inherit;text-align:left;
     animation:svSaudIn .55s cubic-bezier(.2,.9,.3,1.3) both}
   .sv-saud.sai{animation:svSaudOut .35s ease-in both}
+  @media (max-width:760px){.sv-saud{top:auto;bottom:16px;right:16px;left:16px;max-width:none}}   /* v3.0.150: no celular não cobre o título */
   .sv-saud img{width:38px;height:38px;flex:none;animation:svSaudAceno 1.4s ease-in-out .5s 2}
   .sv-saud b{display:block;font-size:1.02rem;letter-spacing:-.01em}
   .sv-saud span{display:block;font-size:.88rem;color:var(--ink-2,#5b6666);margin-top:2px}
