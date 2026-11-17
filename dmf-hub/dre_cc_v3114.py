@@ -515,6 +515,10 @@ def _importar_pdf(cid, raw, nome):
             r = gravar_razao(db, cid, lido, nome, sha)
         except ValueError as e:
             raise HTTPException(422, f'Razão recusado: {e}. Nada foi gravado.')
+        # v3.0.155: o mesmo arquivo É o Razão do período. Antes, importado por aqui, ele só alimentava o filtro de centro
+        # de custo: o mês novo não aparecia na Controladoria e a Conferência comparava o balancete com o Razão antigo.
+        import razao_v14 as RZ
+        r['razao_contas'] = len(RZ.gravar_contas(db, cid, {**lido, 'contas': RD.juntar_por_conta(lido['contas'])}, raw, 'pdf', nome, sha))
     try:
         import hub_api
         pasta = hub_api.STORE / 'dre_cc' / cid; pasta.mkdir(parents=True, exist_ok=True)

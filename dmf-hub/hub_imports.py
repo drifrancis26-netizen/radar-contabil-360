@@ -160,6 +160,9 @@ def parse_bank_pdf(raw):
     import bancos_coop_v3119 as _COOP                # v3.0.119: SICOOB (SISBR) e SICREDI
     _lido=_COOP.ler(raw)
     if _lido is not None:return _lido
+    import bnb_consolidado_v3155 as _BNBC             # v3.0.155: Banco do Nordeste, Extrato Consolidado do mês (várias contas)
+    _lido=_BNBC.ler(raw)
+    if _lido is not None:return _lido
     import bancos_v3031 as _B31
     _lido=_B31.ler(raw)
     if _lido is not None:return _lido
@@ -461,6 +464,10 @@ def identify_document(raw,filename):
     except Exception:pass
     import bancos_coop_v3119 as _COOP                 # v3.0.119: SICOOB e SICREDI
     try:_id=_COOP.identificar(raw)
+    except Exception:_id=None
+    if _id:return _id
+    import bnb_consolidado_v3155 as _BNBC             # v3.0.155: BNB Extrato Consolidado (pode trazer várias contas)
+    try:_id=_BNBC.identificar(raw)
     except Exception:_id=None
     if _id:return _id
     import bancos_v3031 as _B31                       # v3.0.31: CAIXA e SAFRA

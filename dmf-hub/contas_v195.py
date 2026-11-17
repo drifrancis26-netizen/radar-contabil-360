@@ -203,6 +203,9 @@ async def lote_identificar(company_id: str, req: Request):
     out = {'arquivo': nome, 'tipo': kind, 'nome_tipo': idn.get('name')}
     if kind not in ('bank', 'finance'):
         return out
+    if idn.get('dividir'):               # v3.0.155: extrato com várias contas: a tela pede as partes (uma por conta) e lê cada uma
+        out['dividir'] = True
+        return out
     try:
         r = await run_in_threadpool(process, raw, nome, kind)
     except ValueError as e:
