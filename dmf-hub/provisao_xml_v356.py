@@ -586,7 +586,13 @@ def _palavra(nome):
 
 def _mesma(n):
     """Identidade da nota fora da chave: a mesma NFS-e pode vir no padrão municipal (ABRASF) e no Nacional."""
-    return (n['modelo'], n['fornecedor_cod'], str(n['numero']).lstrip('0'), str(n['total']))
+    # v3.0.156: o valor entra pelo número, não pelo texto. O XML Nacional traz "18400" e o municipal "18400.00": como texto
+    # eram notas diferentes e a mesma NFS-e ia duas vezes para a Domínio (Rede Longevus, DMF 8534/8588/8607 e Alutec 483).
+    try:
+        total = Decimal(str(n['total'])).quantize(Decimal('0.01'))
+    except Exception:
+        total = str(n['total'])
+    return (n['modelo'], _dig(n['fornecedor_cod']), _dig(n['numero']).lstrip('0'), total)
 
 
 def _setor_do_mv(db, cid):

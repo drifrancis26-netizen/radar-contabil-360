@@ -577,14 +577,32 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       em.textContent = kind === 'cmp' ? `Importado: ${(r.periods || []).length} meses.` : `Importado: ${(r.metadata || {}).count || ''} contas, ${(r.metadata || {}).start || ''} a ${(r.metadata || {}).end || ''}.`;
       await load(S.cid); await loadReports();
     } catch (e) {
-      // v1.9.4: erro em caixa própria, com o motivo e o que fazer (antes era uma linha vermelha corrida)
-      const msg = String(e.message || '').replace(/^Não consegui ler este Comparativo de Movimento\.\s*/, '');
-      const dica = /CNPJ/.test(msg) ? 'Confira se o relatório é desta empresa.'
-        : /protegido|senha/i.test(msg) ? 'Exporte de novo da Domínio sem senha.'
-        : /digitalizado|camada de texto/i.test(msg) ? 'Exporte da Domínio direto em PDF (não escaneado).'
-        : 'Exporte de novo da Domínio em PDF, do mesmo período do Balancete. Se continuar, me envie o arquivo.';
+      // v3.0.154: erro em linguagem de quem usa — o que aconteceu, o que fazer e, se o arquivo já foi registrado para
+      // ajuste, o número do pedido. O detalhe técnico fica recolhido. (A dica usava a classe do balão flutuante e
+      // cobria o texto.)
+      const nome = kind === 'cmp' ? 'Comparativo de Movimento' : 'Balancete';
+      let bruto = String(e.message || '').replace(/^Não consegui ler este Comparativo de Movimento\.\s*/, '');
+      const ped = /\(pedido ([\w-]+)\)/.exec(bruto);
+      bruto = bruto.replace(/\s*·\s*O Saldovera ainda não lê este layout:[\s\S]*$/, '').trim();
+      const onde = (/Página (\d+)(?:, conta (\d+))?/.exec(bruto) || []);
+      const local = onde[1] ? ` (página ${onde[1]}${onde[2] ? ', conta ' + onde[2] : ''})` : '';
+      const casos = [
+        [/CNPJ/, 'O CNPJ do relatório não é o desta empresa.', 'Confira se o arquivo é desta empresa e importe de novo.'],
+        [/protegido|senha/i, 'O PDF está protegido por senha.', 'Exporte de novo da Domínio sem senha.'],
+        [/digitalizado|camada de texto/i, 'O PDF é uma imagem (escaneado), sem texto para ler.', 'Exporte o relatório da Domínio direto em PDF.'],
+        [/soma dos meses/, 'Em uma linha, a soma dos meses não bate com o saldo acumulado' + local + '.', 'Exporte o relatório de novo. Se repetir, o arquivo pode estar cortado.'],
+        [/valores lidos para|fora da coluna|não isolado|ilegível/, 'As colunas de valores não estão como o esperado' + local + '.', 'Não precisa fazer nada no arquivo: é um formato que o Saldovera ainda vai aprender.'],
+        [/meses fora de sequência|colunas mensais|competências/, 'Os meses do cabeçalho não estão em sequência' + local + '.', 'Exporte o relatório com meses seguidos (ex.: agosto a outubro).'],
+        [/paisagem|cabeçalho do Comparativo|Envie Comparativo/, 'Este arquivo não parece ser o ' + nome + ' da Domínio em PDF.', 'Confira se escolheu o relatório certo.'],
+        [/15 MB/, 'O arquivo passa de 15 MB.', 'Exporte um período menor.'],
+        [/plano de contas/i, 'A empresa ainda não tem plano de contas importado.', 'Importe o plano de contas e depois este relatório.'],
+      ];
+      const c = casos.find(x => x[0].test(bruto));
+      const oque = c ? c[1] : bruto, fazer = c ? c[2] : 'Exporte de novo da Domínio em PDF, do mesmo período do Balancete.';
       em.className = 'imp-err';
-      em.innerHTML = `<b>Não deu para importar este arquivo.</b><span>${esc(msg)}</span><span class="tip">${esc(dica)}</span>`;
+      em.innerHTML = `<b>Não consegui ler este ${esc(nome)}.</b><span>${esc(oque)}</span><span class="imp-dica"><i>O que fazer:</i> ${esc(fazer)}</span>`
+        + (ped ? `<span class="imp-ped">O arquivo já ficou registrado para ajuste (pedido ${esc(ped[1])}). Você não precisa enviar de novo: aparece um aviso no topo da tela quando estiver pronto.</span>` : '')
+        + (c && bruto ? `<details class="imp-tec"><summary>Detalhe técnico</summary>${esc(bruto)}</details>` : '');
     }
   }
   document.querySelectorAll('.imp-drop').forEach(z => {

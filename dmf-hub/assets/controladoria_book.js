@@ -179,7 +179,7 @@ footer b{color:var(--ink);font-weight:600}footer .pg{font:500 13px var(--ser);co
 .vazio{color:var(--mut);font-size:14px;padding:24mm 0;text-align:center;line-height:1.7}.vazio.sm{padding:0;text-align:left}.nota{font-size:9.5px;color:#8C969B;margin:8px 0 0}
 [contenteditable]{cursor:text}[contenteditable]:focus{outline:1.5px dashed var(--pet2);outline-offset:2px}
 [data-c]{cursor:pointer}b[data-c]:hover,tr[data-c]:hover th,td[data-c]:hover{text-decoration:underline;text-decoration-color:var(--amb);text-underline-offset:3px}rect[data-c]:hover{opacity:.82}
-.so-tela{position:absolute;top:4mm;right:16mm;max-width:62%;display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:flex-end;align-items:center;font-size:11px;color:var(--mut);padding:6px 10px;background:var(--pap);border:1px dashed var(--ln);border-radius:8px}
+.so-tela{position:static;margin:0 0 10px;display:flex;gap:6px 14px;flex-wrap:wrap;justify-content:flex-start;align-items:center;font-size:11px;color:var(--mut);padding:6px 10px;background:var(--pap);border:1px dashed var(--ln);border-radius:8px}
 .so-tela select{font:inherit;padding:4px 6px;border:1px solid var(--ln);border-radius:6px;background:#fff;color:var(--ink)}.so-tela label{display:inline-flex;gap:6px;align-items:center}
 .so-tela .oc{display:inline-flex;gap:4px;align-items:center;padding:2px 4px 2px 8px;border:1px solid var(--ln);border-radius:99px;background:#fff;color:var(--ink)}.so-tela .oc button{border:0;background:none;cursor:pointer;color:var(--pet2);font-weight:700}
 .t.dre th .hx{visibility:hidden;margin-left:6px;border:0;background:none;color:var(--mut);cursor:pointer;font-size:13px;line-height:1}.t.dre tr:hover th .hx{visibility:visible}
@@ -249,16 +249,19 @@ ${corpo}
       (dep(p) === 3 || (dep(p) < 3 && nos[p].leaf)); })); }
     var cols = [B.P || '', B.M, 'D', 'P%', 'A'];
     function tr(rot, pr, cls, n, p) { var vs = cols.map(function (c) { return c === 'P%' || !c ? null : soma(pr, c); }); var pm = vs[0], m = vs[1];
-      var pct = pm && m != null ? ((m - pm) / Math.abs(pm) * 100) : null, dc = pr.join(',');
+      var pct = pm && m != null ? ((pm < 0) === (m < 0) ? (Math.abs(m) - Math.abs(pm)) / Math.abs(pm) * 100 : (m - pm) / Math.abs(pm) * 100) : null, dc = pr.join(',');
       return '<tr class="' + (cls || '') + '" style="--n:' + (n || 0) + '"><th>' + e(rot) + (p ? '<button type="button" class="hx" data-h="' + e(p) + '" title="Ocultar esta linha do Book">×</button>' : '') + '</th>' +
         '<td' + (B.P ? ' data-c="g:' + dc + ':' + B.P + '" data-t="' + e(rot + ' · ' + nm(B.P)) + '"' : '') + '>' + (B.P ? Rs(pm) : '') + '</td>' +
         '<td class="foco" data-c="g:' + dc + ':' + B.M + '" data-t="' + e(rot + ' · ' + nm(B.M)) + '">' + Rs(m) + '</td>' +
         '<td class="' + ((vs[2] || 0) < 0 ? 'neg' : '') + '"' + (B.P ? ' data-c="g:' + dc + ':D" data-t="' + e(rot + ' · variação ' + nm(B.P) + ' → ' + nm(B.M)) + '"' : '') + '>' + (B.P ? Rs(vs[2]) : '') + '</td>' +
-        '<td>' + (pct == null ? '—' : (pct > 0 ? '+' : '') + pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%') + '</td>' +
+        '<td class="' + (pct != null && (vs[2] || 0) < 0 ? 'neg' : '') + '">' + (pct == null ? '—' : (pct > 0 ? '+' : '') + pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%') + '</td>' +
         '<td data-c="g:' + dc + ':A" data-t="' + e(rot + ' · acumulado') + '">' + Rs(vs[4]) + '</td></tr>'; }
+    function igual(a, b) { var n = function (x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase(); }; return n(a) === n(b); }
     function vazio(p) { return ['A', B.M, B.P].every(function (c) { return !c || !soma([p], c); }); }
     function ramo(p, n) { if (CF.ocultas.indexOf(p) >= 0 || (!CF.zeradas && vazio(p))) return '';
-      var fs = ord(Object.keys(nos[p].f)); if (dep(p) < CF.nivel && fs.length) return tr(nome(p), [p], 'gp', n, p) + fs.map(function (x) { return ramo(x, n + 1); }).join('');
+      var fs = ord(Object.keys(nos[p].f));
+      if (fs.length === 1 && !nos[p].leaf && igual(nome(fs[0]), nome(p))) return ramo(fs[0], n);   // grupo com um filho de mesmo nome: uma linha só
+      if (dep(p) < CF.nivel && fs.length) return tr(nome(p), [p], 'gp', n, p) + fs.map(function (x) { return ramo(x, n + 1); }).join('');
       return tr(nome(p), [p], '', n, p); }
     function dre() {
       var h = inicio('3').map(function (p) { return ramo(p, 0); }).join('') + tr('Receita líquida', ['3'], 'tot') +
@@ -278,9 +281,10 @@ ${corpo}
     function pagina() {
       d.querySelectorAll('section.s.cont').forEach(function (x) { x.querySelectorAll('#dreBody tr, tbody.cont tr').forEach(function (r) { $('dreBody').appendChild(r); }); x.remove(); });
       var sec = $('dreT').closest('section'), n = 0;
-      while (n++ < 12) { var ob0 = sec.querySelector('.obs'), lim = (ob0 ? ob0.getBoundingClientRect().top : sec.querySelector('footer').getBoundingClientRect().top) - (sec.querySelector('.nota') ? 30 : 10);
+      while (n++ < 80) { var ob0 = sec.querySelector('.obs'), lim = (ob0 ? ob0.getBoundingClientRect().top : sec.querySelector('footer').getBoundingClientRect().top) - (sec.querySelector('.nota') ? 30 : 10);
         var rows = [].slice.call(sec.querySelectorAll('tbody tr')); var corte = rows.findIndex(function (r) { return r.getBoundingClientRect().bottom > lim; });
         if (corte < 1) break;
+        if (rows.length - corte < 3 && corte > 3) corte = rows.length - 3;   // não deixa o total sozinho na última página
         var nova = sec.cloneNode(true); nova.classList.add('cont'); nova.querySelector('h2').textContent = 'DRE gerencial (continuação)'; var hp = nova.querySelector('header p'); if (hp) hp.remove();
         var ct = nova.querySelector('.so-tela'); if (ct) ct.remove(); var ob = nova.querySelector('.obs'); if (ob) ob.remove(); nova.querySelector('.nota') && nova.querySelector('.nota').remove();
         nova.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); }); var tb = nova.querySelector('tbody'); tb.className = 'cont'; tb.innerHTML = '';

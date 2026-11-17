@@ -2308,7 +2308,7 @@ ${DARF_ATIVO ? `
         const f = new FormData(); f.append('file', file);
         const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: f });
         kind = r.kind; nome = r.name || '';
-        if (r.multi_contas) return importarLote(files);   // v3.0.20: relatório com várias contas vai sempre pelo lote
+        if (r.multi_contas || r.dividir) return importarLote(files);   // v3.0.20: relatório com várias contas vai sempre pelo lote (v3.0.155: extrato com várias contas também)
       } catch (err) { avisos.push(`${file.name}: ${err.message}`); continue; }
       if (kind === 'diario_titulos') { salvarDiario(file); continue; }   // v3.0.39: só complementa os históricos
       if (kind === 'lanc_anteriores') { previewAnteriores(file); continue; }   // v3.0.122: natureza do período anterior
@@ -2484,6 +2484,20 @@ ${DARF_ATIVO ? `
       finally { clearTimeout(prazo); lendo.delete(ctl); }
       if (x.r && x.r.tipo === 'diario_titulos') {   // v3.0.39: guarda o Diário de Títulos à parte (não é movimento)
         x.st = 'pronto'; x.usar = false; x.r.fora = 'Diário de Títulos: guardado para complementar os históricos'; salvarDiario(x.file); desenhar(); continue;
+      }
+      if (x.r && x.r.dividir) {
+        // v3.0.155: extrato em PDF com várias contas (BNB Extrato Consolidado): o Saldovera devolve uma cópia por conta
+        try {
+          const fd = new FormData(); fd.append('file', x.file);
+          const z = await api('/api/v22/company/' + enc(S.cid) + '/lote/desempacotar', { method: 'POST', body: fd });
+          x.expandido = true; x.st = 'pronto';
+          for (const a of z.arquivos) {
+            const bin = atob(a.b64), u8 = new Uint8Array(bin.length);
+            for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+            L.push({ file: new File([u8], a.nome, { type: 'application/pdf' }), st: 'lendo' }); fila.push(L.length - 1);
+          }
+        } catch (e) { x.r = { erro: e.message }; x.st = 'pronto'; }
+        decidir(); desenhar(); continue;
       }
       if (x.r && x.r.multi_contas) {
         // v3.0.20: um PDF com várias contas (e meses) → uma linha por conta e mês; caixa e conta sem movimento ficam de fora

@@ -296,6 +296,26 @@ async def _receber(req):
     return raw, ext, filename, planilha
 
 
+def gravar_contas(db, cid, lido, raw, ext, filename, sha, avisar=None):
+    """Grava o Razão já lido e conferido (uma conta por código) e guarda o original. Usado pela tela do Razão e, desde a
+    v3.0.155, pela importação do Razão por centro de custo feita na Controladoria (o mesmo arquivo serve às duas)."""
+    avisar = avisar or (lambda **k: None)
+    _schema(db)
+    pasta = hub_api.STORE / 'razao_files' / cid; pasta.mkdir(parents=True, exist_ok=True)
+    (pasta / f'{sha}.{ext}').write_bytes(raw)                 # original guardado como veio
+    contas = []
+    for n, c in enumerate(lido['contas'], 1):
+        itens = chaves(c['lancamentos'])
+        db.execute('INSERT OR REPLACE INTO razao_v14_contas VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
+            cid, c['codigo'], c['classificacao'], c['nome'], lido['metadata']['inicio'], lido['metadata']['fim'], sha, filename,
+            str(c['saldo_anterior']), str(c['total_debito']), str(c['total_credito']), str(c['saldo_final']), json.dumps(itens, ensure_ascii=False), agora()))
+        _trilha(db, cid, c['codigo'], 'importacao', {'arquivo': filename, 'sha256': sha, 'lancamentos': len(itens), 'periodo': [lido['metadata']['inicio'], lido['metadata']['fim']]})
+        auto = _auto(db, cid, c['codigo'], itens)
+        contas.append({'conta': c['codigo'], 'classificacao': c['classificacao'], 'nome': c['nome'], 'lancamentos': len(itens), 'automaticas': auto})
+        if n % 25 == 0: avisar(etapa='gravando', contas=len(lido['contas']), contas_gravadas=n)
+    return contas
+
+
 def _processar(cid, raw, ext, filename, planilha, progresso=None):
     """Leitura, conferência e gravação (bloqueante: roda fora do laço de eventos)."""
     avisar = progresso or (lambda **k: None)
@@ -322,20 +342,8 @@ def _processar(cid, raw, ext, filename, planilha, progresso=None):
             raise HTTPException(409, 'O Razão é de outro CNPJ. Confira a empresa antes de importar.')
         if not lido['conferido']:
             raise HTTPException(422, {'mensagem': 'A leitura não fechou com os saldos do relatório; nada foi gravado.', 'avisos': lido['avisos'][:20]})
-        _schema(db)
         sha = hashlib.sha256(raw).hexdigest()
-        pasta = hub_api.STORE / 'razao_files' / cid; pasta.mkdir(parents=True, exist_ok=True)
-        (pasta / f'{sha}.{ext}').write_bytes(raw)                 # original guardado como veio
-        contas = []
-        for n, c in enumerate(lido['contas'], 1):
-            itens = chaves(c['lancamentos'])
-            db.execute('INSERT OR REPLACE INTO razao_v14_contas VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
-                cid, c['codigo'], c['classificacao'], c['nome'], lido['metadata']['inicio'], lido['metadata']['fim'], sha, filename,
-                str(c['saldo_anterior']), str(c['total_debito']), str(c['total_credito']), str(c['saldo_final']), json.dumps(itens, ensure_ascii=False), agora()))
-            _trilha(db, cid, c['codigo'], 'importacao', {'arquivo': filename, 'sha256': sha, 'lancamentos': len(itens), 'periodo': [lido['metadata']['inicio'], lido['metadata']['fim']]})
-            auto = _auto(db, cid, c['codigo'], itens)
-            contas.append({'conta': c['codigo'], 'classificacao': c['classificacao'], 'nome': c['nome'], 'lancamentos': len(itens), 'automaticas': auto})
-            if n % 25 == 0: avisar(etapa='gravando', contas=len(lido['contas']), contas_gravadas=n)
+        contas = gravar_contas(db, cid, lido, raw, ext, filename, sha, avisar)
         cc = None
         if lido['metadata'].get('por_centro'):
             import dre_cc_v3114 as DCC

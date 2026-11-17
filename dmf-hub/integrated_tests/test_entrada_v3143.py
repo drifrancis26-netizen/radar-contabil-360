@@ -76,3 +76,22 @@ def test_recusa_empresa_desconhecida_e_relatorio_estranho(ambiente):
     motivos = {p.name: p.read_text(encoding='utf-8') for p in (pasta / 'recusados').glob('*.motivo.txt')}
     assert any('nenhuma empresa cadastrada no Saldovera com o CNPJ 11222333000181' in m for m in motivos.values())
     assert any('Relatório não reconhecido' in m for m in motivos.values())
+
+
+def test_comparativo_de_movimento_entra_pela_pasta_v3157(ambiente, monkeypatch):
+    """v3.0.157: o Comparativo de Movimento também entra pela pasta, pela mesma gravação da tela."""
+    assert E.tipo_do_relatorio('EMPRESA X\nC.N.P.J.: 1\nCOMPARATIVO DE MOVIMENTO\nCódigo Classificação') == 'comparativo'
+    pasta, db, vistos = ambiente
+    import io
+    import hub_v08
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO(); c = canvas.Canvas(buf); c.drawString(50, 800, 'EMPRESA TESTE LTDA')
+    c.drawString(50, 790, 'C.N.P.J.: 11.222.333/0001-81'); c.drawString(200, 770, 'COMPARATIVO DE MOVIMENTO'); c.save()
+    chamadas = []
+    monkeypatch.setattr(hub_v08, 'gravar_comparativo', lambda cid, raw, nome: chamadas.append((cid, nome)) or
+                        {'start': '2026-08', 'end': '2026-10', 'account_count': 3})
+    (pasta / 'cmp.pdf').write_bytes(buf.getvalue()); (pasta / 'raz.pdf').write_bytes(_razao_cc())
+    tam = {}; E.varrer(tam); ev = E.varrer(tam)
+    assert [(e['tipo'], e['ok']) for e in ev] == [('razao', True), ('comparativo', True)]
+    assert chamadas == [('c1', 'cmp.pdf')]
+    assert 'Comparativo de Movimento 2026-08 a 2026-10: 3 contas' in ev[1]['mensagem']

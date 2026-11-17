@@ -881,7 +881,7 @@
       const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return;
       const envia = f => { const fd = new FormData(); fd.append('file', f); return api('/api/v13/company/' + enc(S.cid) + '/dre-cc/importar', { method: 'POST', body: fd }); };
       const msg = r => r.tipo === 'cadastro' ? `Cadastro de centros de custos: ${r.centros} centros.`
-        : r.tipo === 'razao' ? `Razão por centro de custo: ${r.linhas.toLocaleString('pt-BR')} lançamentos de resultado em ${r.centros} centros (${dataBr(r.inicio)} a ${dataBr(r.fim)})${r.resultado_sem_cc ? ` · ${r.resultado_sem_cc} sem centro de custo` : ''}.`
+        : r.tipo === 'razao' ? `Razão por centro de custo: ${r.linhas.toLocaleString('pt-BR')} lançamentos de resultado em ${r.centros} centros (${dataBr(r.inicio)} a ${dataBr(r.fim)})${r.resultado_sem_cc ? ` · ${r.resultado_sem_cc} sem centro de custo` : ''}.${r.razao_contas ? ` O Razão do período também ficou guardado (${r.razao_contas} contas).` : ''}`
         : `Lançamentos com centro de custo importados: ${r.linhas.toLocaleString('pt-BR')} linhas.`;
       toast(fs.some(f => /\.pdf$/i.test(f.name)) ? 'Lendo o PDF…' : 'Importando…');
       const ok = [], erros = [];

@@ -188,6 +188,10 @@ def _accounting(doc,name,digest):
         if first_header!=periods:
             raise ValidationError(f'Página {index+1}: competências inconsistentes no cabeçalho')
         rights=[w['x1'] for w in header]
+        # v3.0.154: com poucos meses a Domínio acrescenta a coluna "Saldo acumulado" depois do último mês (Rede Longevus,
+        # ago–out/26: 3 meses + acumulado). Ela não é movimento de mês: é lida só para conferir a linha (soma dos meses).
+        acum=next((w for w in words if abs(w['top']-header[-1]['top'])<4 and w['x0']>header[-1]['x1']
+                   and w['text'].lower().startswith('acumulado')),None)
         codes=[w for w in words if 12<=w['x0']<=27 and w['text'].isdigit() and header[0]['top']+8<=w['top']<=582]
         for word in codes:
             code=word['text'];y=word['top']
@@ -212,8 +216,18 @@ def _accounting(doc,name,digest):
                            if inicio<=c['x0'] and c['text'] in '0123456789,CD'),key=lambda c:c['x0'])
             texto=''.join(c['text'] for c in glifos)
             achados=list(re.finditer(r'(\d+,\d{2})([CD]?)',texto))
-            if len(achados)!=len(periods) or achados and (achados[0].start()!=0 or any(a.end()!=b.start() for a,b in zip(achados,achados[1:])) or achados[-1].end()!=len(texto)):
+            extra=None
+            if acum is not None and len(achados)==len(periods)+1:
+                extra=achados[-1]
+                if abs(glifos[extra.end()-1]['x1']-acum['x1'])>3:
+                    raise ValidationError(f'Página {index+1}, conta {code}: saldo acumulado fora da coluna')
+            if len(achados)!=len(periods)+(1 if extra else 0) or achados and (achados[0].start()!=0 or any(a.end()!=b.start() for a,b in zip(achados,achados[1:])) or achados[-1].end()!=len(texto)):
                 raise ValidationError(f'Página {index+1}, conta {code}: {len(achados)} valores lidos para {len(periods)} meses')
+            if extra:
+                achados=achados[:-1]
+                sinal=lambda m:_currency(m.group(1))*(-1 if m.group(2)=='C' else 1)
+                if sum(sinal(m) for m in achados)!=sinal(extra):
+                    raise ValidationError(f'Página {index+1}, conta {code}: a soma dos meses não bate com o saldo acumulado da linha')
             row=[]
             for j,(period,m) in enumerate(zip(periods,achados)):
                 fim=glifos[m.end()-1]['x1']

@@ -277,7 +277,10 @@ body.present .hint-present{display:block}
 /* v1.9.4: erro de importação legível */
 .imp-drop em.imp-err{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding:10px 12px;border-radius:var(--r-md);background:var(--neg-soft);border:1px solid color-mix(in srgb,var(--neg) 30%,transparent);font-style:normal;font-size:var(--fs-sm);color:var(--ink-2);line-height:1.45}
 .imp-drop em.imp-err b{color:var(--neg);font-weight:600}
-.imp-drop em.imp-err .tip{color:var(--muted)}
+.imp-drop em.imp-err .imp-dica i{font-style:normal;font-weight:600;color:var(--ink)}
+.imp-drop em.imp-err .imp-ped{margin-top:4px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--neg) 22%,transparent);color:var(--muted)}
+.imp-drop em.imp-err .imp-tec{margin-top:2px;font-size:var(--fs-xs);color:var(--muted);overflow-wrap:anywhere}
+.imp-drop em.imp-err .imp-tec summary{cursor:pointer;width:max-content}
 
 /* v1.9.9 — índices em três tons da marca (sem verde-limão) e contas viradas em vermelho */
 .ind.q.t-r{--ic:var(--neg);--ic-soft:var(--neg-soft)}

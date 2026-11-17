@@ -341,3 +341,11 @@ def test_lancamento_da_nota_xml_fecha_debito_e_credito():
     assert deb == cred == Decimal('10000.00')
     assert {l['conta']: l['valor'] for l in ls if l['lado'] == 'C'} == {'109': Decimal('9185.00'), '24': Decimal('200.00'),
                                                                      '25': Decimal('150.00'), '138': Decimal('465.00')}
+
+
+def test_mesma_nfse_com_valor_escrito_diferente_entra_uma_vez_v3156(db):
+    # o Nacional traz "18400" e o municipal "18400.00": é a mesma nota
+    _guardar(db, X.ler_xml(nfse_nacional(numero='483', serv='18400', liq='18400')))
+    _guardar(db, X.ler_xml(nfse_abrasf(numero='483', serv='18400.00', liq='18400.00', iss='0', pis='0', cofins='0', csll='0')))
+    ns = X._notas(db, CID)
+    assert len(ns) == 2 and sum(1 for n in ns if not n.get('ignorada')) == 1

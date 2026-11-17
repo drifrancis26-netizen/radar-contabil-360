@@ -4,7 +4,7 @@ Uso: na Domínio (inclusive pela Área de Trabalho Remota, com o disco do comput
 relatório na pasta de entrada (padrão: a pasta "entrada" ao lado da instalação; ou a variável DMF_PASTA_ENTRADA).
 A cada 15 segundos o Saldovera olha a pasta e, quando o arquivo terminou de ser gravado:
   - reconhece o relatório pelo conteúdo (não pelo nome): "Centros de Custos", "Razão" (com ou sem quebra por centro de
-    custo) ou "Balancete" da Domínio;
+    custo), "Balancete" ou "Comparativo de Movimento" (v3.0.157) da Domínio;
   - acha a empresa pelo CNPJ impresso (empresa já cadastrada no Saldovera);
   - importa pelo MESMO caminho da importação manual, com as mesmas conferências (Razão só entra se cada conta fechar com
     o saldo impresso; Balancete só se o CNPJ bater; cadastro só se a contagem bater);
@@ -29,7 +29,7 @@ from fastapi import APIRouter, Request
 ROOT = Path(__file__).resolve().parent
 INTERVALO = 15
 EXTS = {'.pdf', '.xlsx', '.xls'}
-ORDEM = {'cadastro': 0, 'balancete': 1, 'razao': 2}      # o cadastro de centros entra antes do Razão do mesmo lote
+ORDEM = {'cadastro': 0, 'balancete': 1, 'razao': 2, 'comparativo': 3}      # o cadastro de centros entra antes do Razão do mesmo lote
 router = APIRouter(prefix='/api/v21')
 _EVENTOS: deque = deque(maxlen=60)
 _LOCK = threading.Lock()
@@ -78,6 +78,8 @@ def tipo_do_relatorio(texto: str) -> str:
     linhas = [re.sub(r'\s+', ' ', l).strip().upper() for l in (texto or '').splitlines()]
     if any(l == 'CENTROS DE CUSTOS' for l in linhas) and any('DEPARTAMENTO' in l for l in linhas):
         return 'cadastro'
+    if any(l == 'COMPARATIVO DE MOVIMENTO' for l in linhas):          # v3.0.157
+        return 'comparativo'
     if any(re.fullmatch(r'RAZ[ÃA]O( ANAL[ÍI]TICO)?', l) for l in linhas):
         return 'razao'
     if any(re.match(r'^BALANCETE\b', l) or re.search(r'\bBALANCETE (DE VERIFICA|MENSAL|ANAL)', l) for l in linhas):
@@ -181,7 +183,18 @@ def importar_balancete(cid, raw, nome):
     return f"Balancete {m.get('start', '')} a {m.get('end', '')}: {len(data['rows'])} contas" + ('' if completo else ' (incompleto: revisar no Radar 360)')
 
 
-IMPORTADORES = {'cadastro': importar_cadastro, 'razao': importar_razao, 'balancete': importar_balancete}
+def importar_comparativo(cid, raw, nome):
+    """v3.0.157: Comparativo de Movimento da Domínio (PDF): mesma leitura e conferências da tela de importação."""
+    if raw[:5] != b'%PDF-':
+        raise ValueError('o Comparativo de Movimento entra em PDF nativo da Domínio')
+    from hub_v08 import gravar_comparativo
+    r = gravar_comparativo(cid, raw, Path(nome).name)
+    ini, fim = r.get('start', ''), r.get('end', '')
+    return f"Comparativo de Movimento {ini} a {fim}: {r.get('account_count', 0)} contas"
+
+
+IMPORTADORES = {'cadastro': importar_cadastro, 'razao': importar_razao, 'balancete': importar_balancete,
+                'comparativo': importar_comparativo}
 
 
 # ---------------------------------------------------------------- varredura
@@ -211,7 +224,7 @@ def processar_arquivo(p: Path):
     tipo = tipo_do_relatorio(texto)
     if not tipo:
         _mover(p, 'recusados', 'Relatório não reconhecido. A pasta de entrada aceita da Domínio: Razão (com ou sem quebra por '
-                               'centro de custo), Balancete e Centros de Custos, em PDF.')
+                               'centro de custo), Balancete, Comparativo de Movimento e Centros de Custos, em PDF.')
         return _evento(nome, False, 'relatório não reconhecido')
     with _db() as db:
         cid, erro = empresa_do_cnpj(db, cnpj_do_texto(texto))

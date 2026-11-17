@@ -1,0 +1,4 @@
+# v3.0.155 — Razão da Controladoria no período inteiro e extrato consolidado do Banco do Nordeste
+- Controladoria › Mais › importar (Razão com quebra por centro de custo): o mesmo arquivo passa a ser guardado também como o Razão do período. Antes ele só alimentava o filtro de centro de custo; o mês novo não aparecia na Controladoria e a Conferência comparava o balancete novo com o Razão antigo (dava centenas de contas "diferentes").
+- Extratos: Banco do Nordeste "Extrato Consolidado" do mês (Internet Banking BNB). Lê o demonstrativo de cada conta corrente, com o saldo conferido linha a linha e no "SALDO CONTA CORRENTE" do resumo; a linha sem dia fica no dia da linha de cima. As cotas dos fundos não entram. Arquivo com várias contas com movimento é separado por conta na importação em lote (Importar arquivos do mês), uma linha por conta.
+- Testes: test_razao_cc_controladoria_v3155.py e test_bnb_consolidado_v3155.py (dados fictícios).

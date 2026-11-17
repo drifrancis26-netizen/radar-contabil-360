@@ -110,6 +110,15 @@ async def rota(company_id: str, req: Request):
     only(company_id)
     form, up, data = await multipart(req)
     try:
+        if data.lstrip().startswith(b'%PDF-'):
+            # v3.0.155: extrato em PDF com várias contas (BNB Extrato Consolidado) → uma cópia por conta com movimento
+            import asyncio
+            import bnb_consolidado_v3155 as BNBC
+            partes = await asyncio.to_thread(BNBC.dividir, getattr(up, 'filename', '') or 'extrato.pdf', data)
+            if not partes:
+                raise HTTPException(422, 'Este PDF não é um extrato com várias contas para separar')
+            return {'arquivos': [{'nome': n, 'b64': base64.b64encode(d).decode(), 'grupo': '', 'bytes': len(d)} for n, d in partes],
+                    'avisos': [f'O extrato traz {len(partes)} contas com movimento: cada uma virou uma linha.']}
         if not data.startswith(b'PK\x03\x04'):
             raise HTTPException(422, 'Não é um arquivo zip')
         try:

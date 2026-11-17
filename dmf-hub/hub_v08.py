@@ -685,10 +685,51 @@ def comparative_movement(parsed,plan_accounts):
          'months':months,'accounts':[{'code':code,'description':plans[code]['description'],'classification':plans[code]['class_code'],'values':{k:str(v) for k,v in series.items()}} for code,series in values.items()], 'alerts':alerts,'alert_total':len(alerts),
          'warning':'Comparação de MOVIMENTAÇÃO mensal, não de saldos mensais. Apenas contas analíticas presentes no Comparativo e no plano aprovado; totais da escrituração não são certificados.'}
 
+def gravar_comparativo(id,raw,filename):
+    """Lê, confere (CNPJ, plano) e guarda o Comparativo de Movimento da Domínio. Usado pela tela e pela pasta de entrada
+    (v3.0.157). Só leitura de relatório: nenhum lançamento. ValueError com mensagem clara quando não dá."""
+    from dominio_pdf import parse_dominio_pdf
+    ensure_plan(id)
+    try:parsed=parse_dominio_pdf(raw,filename,'contabil')
+    except Exception as ex:raise ValueError('Não consegui ler este Comparativo de Movimento. '+str(ex).rstrip('.')+'.') from ex
+    with _db() as db:
+        cnpj=company_record(db,id)[0]
+        if re.sub(r'\D','',parsed.cnpj)!=cnpj:raise ValueError('CNPJ do Comparativo diferente da empresa selecionada')
+        plan=db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1',(id,)).fetchone()
+        accounts=[{'code':code,'class_code':cls,'description':desc,'analytical':bool(analytical)}
+           for code,cls,desc,analytical in db.execute('SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=?',(id,plan[0]))]
+    r=comparative_movement(parsed,accounts)
+    record={'company_id':id,'scope':parsed.scope,'cnpj':parsed.cnpj,
+            'sha256':parsed.hash,'filename':str(filename)[:160],**r}
+    # Durable company-scoped analysis; no ledger postings.
+    with _db() as db:
+        _movement_table(db)
+        version=db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1',(id,)).fetchone()[0]
+        db.execute('''INSERT INTO v082_movement_results
+           (company_id,sha256,plan_version,filename,result_json,created_at)
+           VALUES (?,?,?,?,?,?)
+           ON CONFLICT(company_id,sha256,plan_version) DO UPDATE SET
+           result_json=excluded.result_json,created_at=excluded.created_at''',
+           (id,parsed.hash,version,str(filename)[:160],json.dumps(record,ensure_ascii=False),datetime.now(timezone.utc).isoformat()))
+    from hub_api import STORE
+    import os
+    folder=STORE/'movement_files'/id
+    folder.mkdir(parents=True,exist_ok=True)
+    saved=folder/(parsed.hash+'.pdf')
+    if not saved.exists():
+        tmp=folder/('.'+secrets.token_hex(8)+'.tmp')
+        with tmp.open('xb') as h:h.write(raw)
+        os.replace(tmp,saved)
+    try:   # v3.0.1: a leitura já feita fica guardada: o Radar não relê o PDF (63 páginas = 10–20 s)
+        from radar_v2 import guardar_leitura
+        guardar_leitura(saved,parsed)
+    except Exception:pass
+    return record
+
+
 @router.post('/company/{company_id}/audit/movement')
 async def audit_movement(company_id:str,req:Request):
     _local(req);id=only(company_id);ensure_plan(id)
-    from dominio_pdf import parse_dominio_pdf
     from hub_imports import MAX_BYTES
     form=await req.form(max_files=1,max_fields=3)
     try:
@@ -697,45 +738,10 @@ async def audit_movement(company_id:str,req:Request):
             raise HTTPException(422,'Envie Comparativo de Movimento nativo do Domínio em PDF')
         raw=await f.read(MAX_BYTES+1)
         if len(raw)>MAX_BYTES:raise HTTPException(413,'Arquivo acima de 15 MB')
-        try:
-            from starlette.concurrency import run_in_threadpool      # 60+ páginas levam ~20 s: não trava as outras telas
-            parsed=await run_in_threadpool(parse_dominio_pdf,raw,f.filename,'contabil')
-        except Exception as ex:raise HTTPException(422,'Não consegui ler este Comparativo de Movimento. '+str(ex).rstrip('.')+'.') from ex
-        with _db() as db:
-            cnpj=company_record(db,id)[0]
-            if re.sub(r'\D','',parsed.cnpj)!=cnpj:raise HTTPException(409,'CNPJ do Comparativo diferente da empresa selecionada')
-            plan=db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1',(id,)).fetchone()
-            accounts=[{'code':code,'class_code':cls,'description':desc,'analytical':bool(analytical)}
-               for code,cls,desc,analytical in db.execute('SELECT code,class_code,description,analytical FROM plan_accounts WHERE company_id=? AND version_id=?',(id,plan[0]))]
-        try:r=comparative_movement(parsed,accounts)
-        except ValueError as ex:raise HTTPException(422,str(ex)) from ex
-        record={'company_id':id,'scope':parsed.scope,'cnpj':parsed.cnpj,
-                'sha256':parsed.hash,'filename':f.filename[:160],**r}
-        # Durable company-scoped analysis; no ledger postings.
-        with _db() as db:
-            _movement_table(db)
-            version=db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1',(id,)).fetchone()[0]
-            db.execute('''INSERT INTO v082_movement_results
-               (company_id,sha256,plan_version,filename,result_json,created_at)
-               VALUES (?,?,?,?,?,?)
-               ON CONFLICT(company_id,sha256,plan_version) DO UPDATE SET
-               result_json=excluded.result_json,created_at=excluded.created_at''',
-               (id,parsed.hash,version,f.filename[:160],json.dumps(record,ensure_ascii=False),datetime.now(timezone.utc).isoformat()))
-        from hub_api import STORE
-        from pathlib import Path
-        import os
-        folder=STORE/'movement_files'/id
-        folder.mkdir(parents=True,exist_ok=True)
-        saved=folder/(parsed.hash+'.pdf')
-        if not saved.exists():
-            tmp=folder/('.'+secrets.token_hex(8)+'.tmp')
-            with tmp.open('xb') as h:h.write(raw)
-            os.replace(tmp,saved)
-        try:   # v3.0.1: a leitura já feita fica guardada: o Radar não relê o PDF (63 páginas = 10–20 s)
-            from radar_v2 import guardar_leitura
-            guardar_leitura(saved,parsed)
-        except Exception:pass
-        return record
+        from starlette.concurrency import run_in_threadpool      # 60+ páginas levam ~20 s: não trava as outras telas
+        try:return await run_in_threadpool(gravar_comparativo,id,raw,f.filename)
+        except ValueError as ex:
+            raise HTTPException(409 if 'CNPJ' in str(ex) else 422,str(ex)) from ex
     finally:await form.close()
 
 
