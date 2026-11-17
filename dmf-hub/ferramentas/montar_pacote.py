@@ -27,7 +27,7 @@ def _entra(n: str) -> bool:
     p = Path(n)
     if p.parts[0] in FORA_DIR:
         return False
-    if p.parts[0] in ('assets', 'exemplos'):
+    if p.parts[0] in ('assets', 'exemplos', 'dados_publicos'):   # v3.0.154: dados_publicos = tabelas oficiais (sem dado de cliente)
         return True
     if len(p.parts) > 1:
         return False
