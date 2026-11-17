@@ -91,5 +91,11 @@ def test_portal_renderiza():
             if aba == 'centros': page.click('[data-centro="10"]')
             if os.getenv('SALDOVERA_UI_SHOT') and aba in ('resultado', 'centros'): page.screenshot(path=f'/tmp/portal_{aba}.png', full_page=True)
             t = page.inner_text('#ptMain'); assert 'NaN' not in t and 'undefined' not in t and 'Infinity' not in t
+        # v3.0.152: Book de Resultados a partir do portal (só meses publicados)
+        assert page.is_visible('#ptBook')
+        with page.expect_popup() as pop:
+            page.click('#ptBook')
+        bk = pop.value; bk.wait_for_load_state()
+        h = bk.content(); assert bk.locator('section.s').count() >= 6 and 'HOSPITAL EXEMPLO' in h and 'UTI' in h and 'NaN' not in h and 'undefined' not in h
         assert not erros, erros
         b.close()

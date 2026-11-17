@@ -482,13 +482,24 @@ AJUDA = {
 }
 
 
+def c_normas(d, q='', em='', **_):
+    """v3.0.152: procura na base interna de normas (tela Normas). Só textos oficiais importados; sem resultado = lacuna."""
+    import normas_v3150 as N
+    em = em if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(em or '')) else ''
+    r = N.buscar(d.db, str(q or '')[:300], em, 5)
+    docs = d.db.execute('SELECT COUNT(DISTINCT chave) FROM normas_doc_v3150').fetchone()[0]
+    return {'consulta': 'normas', 'q': q, 'vigente_em': r.get('vigente_em', em), 'documentos_na_base': docs, 'correcoes': r.get('correcoes') or {},
+            'lacuna': r.get('lacuna', ''), 'itens': [{'id': x['id'], 'ref': x['ref'], 'situacao': x['situacao'], 'trecho': x['trecho'],
+            'documento': x['doc']['titulo'], 'versao': x['doc']['versao'], 'vigencia_inicio': x['doc']['vigencia_inicio'], 'fonte': x['doc']['fonte']} for x in r['resultados']]}
+
+
 def c_ajuda(d, tema='capacidades', **_):
     t = tema if tema in AJUDA else 'capacidades'
     return {'consulta': 'ajuda', 'tema': t, 'titulo': AJUDA[t][0], 'texto': AJUDA[t][1]}
 
 
 CONSULTAS = {'lancamentos': c_lancamentos, 'maiores': c_maiores, 'pendencias': c_pendencias, 'saldos': c_saldos, 'resumo': c_resumo,
-             'comparar': c_comparar, 'contas': c_contas, 'notas': c_notas, 'indicadores': c_indicadores, 'buscar': c_buscar, 'ajuda': c_ajuda}
+             'comparar': c_comparar, 'contas': c_contas, 'notas': c_notas, 'indicadores': c_indicadores, 'buscar': c_buscar, 'ajuda': c_ajuda, 'normas': c_normas}
 DESCRICAO = """Consultas disponíveis (use só estas; mes sempre "AAAA-MM"):
 - lancamentos {texto?, tema?, mes?, sentido?: "entrada"|"saida", conta_bancaria?, valor_min?, valor_max?} → total, maiores lançamentos e total do mês anterior. tema é um destes: """ + ', '.join(TEMAS) + """
 - maiores {mes?, sentido: "entrada"|"saida", agrupar: "pessoa"|"conta"|"conta_bancaria"|"historico", n?, conta_bancaria?, tema?} → ranking do mês
@@ -500,6 +511,7 @@ DESCRICAO = """Consultas disponíveis (use só estas; mes sempre "AAAA-MM"):
 - notas {pessoa?, tipo?: "entradas"|"saidas", mes?} → notas fiscais da Domínio (entradas = compras, saídas = vendas)
 - indicadores {} → liquidez, endividamento, margens, DRE acumulada e pontos de atenção (Balancete)
 - buscar {q} → procura um valor (ex.: 4.725,00) ou texto em extratos, financeiros, notas, razão e balancete
+- normas {q, em?: "AAAA-MM-DD"} → trechos de normas (leis, LC 214/2025 da Reforma Tributária, CPC, convenções) importados na base interna, na versão vigente na data; use para perguntas sobre o que a norma diz, crédito, alíquota, incidência, vigência
 - ajuda {tema: """ + '|'.join(AJUDA) + """} → como usar o Saldovera"""
 
 
@@ -719,6 +731,13 @@ def interpretar(p, meses, contas=(), anterior=None):
                     a['pessoa'] = livre
             return [{'ferramenta': prev['ferramenta'], 'args': a}]
 
+    # 1b) v3.0.152: pergunta sobre o que a norma diz → base interna de normas
+    if re.search(r'\b(reforma tributaria|ibs|cbs|imposto seletivo|lc 214|lei complementar|lei|artigo|art|norma|normas|legislacao|cpc|nbc|convencao coletiva|'
+                 r'da credito|dar credito|gera credito|direito a credito|creditar|creditamento|aliquota|aliquotas|incide|incidencia|isencao|isento|imunidade|'
+                 r'split payment|cashback|transicao|vigencia|fato gerador|base de calculo|nao cumulatividade|regime especifico|reducao de aliquota)\b', n) \
+            and not re.search(r'\b(pagamos|pagou|lancamento|lancamentos|extrato|quanto (foi|deu|pagamos)|saldo)\b', n):
+        dt = re.search(r'\b(\d{2})/(\d{2})/(\d{4})\b', p)
+        return [{'ferramenta': 'normas', 'args': {'q': p[:300], 'em': f'{dt.group(3)}-{dt.group(2)}-{dt.group(1)}' if dt else ''}}]
     # 2) como usar o Saldovera
     t = _ajuda_tema(n)
     if t:
@@ -925,6 +944,17 @@ def responder_sem_ia(resultados):
                 frases.append(f'Não achei "{r["q"]}" em extratos, financeiros, notas, razão nem balancete.')
         elif c == 'ajuda':
             frases.append(r['texto'])
+        elif c == 'normas':
+            if not r.get('documentos_na_base'):
+                frases.append('A base de normas ainda está vazia. Importe o texto oficial na tela Normas (por exemplo, a LC 214/2025 salva da página do Planalto) e pergunte de novo.')
+            elif r['itens']:
+                frases.append('Na base de normas (versão vigente em ' + _ddmm(r['vigente_em']) + '/' + r['vigente_em'][:4] + '), os trechos mais próximos da pergunta são:')
+                for x in r['itens'][:3]:
+                    frases.append(f'- {x["ref"]} — {x["documento"]}' + (' (revogado)' if x['situacao'] == 'revogado' else ' (com trecho alterado)' if x['situacao'] == 'alterado' else '') +
+                                  f': {x["trecho"][:260]}')
+                frases.append('Leia o artigo inteiro antes de concluir: sem IA ligada, eu só localizo o texto, não interpreto o caso.')
+            else:
+                frases.append(r.get('lacuna') or 'Não achei esse assunto na base de normas.')
     return '\n'.join(x for x in frases if x)
 
 
@@ -953,6 +983,8 @@ def sugestoes_para(plano, resultados, meses):
         return ([f'Pendências do {cb[0].lower()}'] if cb else []) + ['Quais contas não fecham com o banco?', 'Resumo do mês', f'E em {ant}?' if ant else 'Saldo das contas']
     if f in ('resumo', 'saldos', 'contas'):
         return [f'E em {ant}?' if ant else 'O que falta conciliar?', 'Compare com o mês anterior', 'O que falta conciliar?', 'Maiores fornecedores do mês']
+    if f == 'normas':
+        return ['Essa nota dá crédito de IBS?', 'Quando começa a CBS?', 'Serviços de saúde têm redução?', 'O que falta conciliar?']
     if f == 'ajuda':
         return ['O que você sabe fazer?', 'Como ligo a IA?', 'Como exporto para a Domínio?', 'O que falta conciliar?']
     return padrao
@@ -966,7 +998,10 @@ SISTEMA_PLANO = ('Você é Vero, o assistente do Saldovera (software de contabil
 SISTEMA_RESPOSTA = ('Você é Vero, o assistente do Saldovera. Responda à pergunta do contador em português, de forma curta e direta '
                     '(até 6 frases), usando SOMENTE os números dos resultados das consultas (cite valores em R$ e meses). '
                     'Comece pela resposta direta. Não invente dados. Se os resultados não bastarem, diga o que falta importar ou perguntar. '
-                    'Lembre que sugestões não são prova: o contador aprova. Não use markdown pesado: no máximo listas com "-".')
+                    'Lembre que sugestões não são prova: o contador aprova. Não use markdown pesado: no máximo listas com "-". '
+                    'Para normas: fundamente SOMENTE nos trechos da consulta normas, citando artigo, documento e versão (ex.: "Art. 47 da LC 214/2025, v1"); '
+                    'nunca cite artigo, alíquota ou prazo que não esteja nos trechos; se faltar, diga que a base não cobre e o que importar; '
+                    'separe o que o texto diz da aplicação ao caso e termine com o que falta saber para concluir.')
 
 
 def _plano_anterior(txt):

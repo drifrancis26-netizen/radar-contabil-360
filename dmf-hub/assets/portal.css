@@ -37,3 +37,4 @@
 .pt-foot{text-align:center;color:var(--muted);font-size:12px;padding:18px}
 @media(max-width:860px){.pt-grid{grid-template-columns:minmax(0,1fr)}.pt-main{padding:16px}.pt-top,.pt-tabs{padding-left:16px;padding-right:16px}.pt-row{grid-template-columns:1fr 1.6fr auto}.pt-p{display:none}}
 @media print{.pt-top .pt-ctl,.pt-tabs,.pt-foot{display:none}.pt-card,.pt-kpi{break-inside:avoid}.pt{background:#fff}}
+.pt-btn.pt-prim{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.pt-btn.pt-prim:hover{filter:brightness(1.08)}

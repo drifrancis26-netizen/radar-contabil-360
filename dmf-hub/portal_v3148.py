@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter()
-SECOES = [('geral', 'Visão geral'), ('resultado', 'Resultado'), ('centros', 'Centros de custo'), ('evolucao', 'Evolução'), ('posicao', 'Posição patrimonial')]
+SECOES = [('geral', 'Visão geral'), ('resultado', 'Resultado'), ('centros', 'Centros de custo'), ('evolucao', 'Evolução'), ('posicao', 'Posição patrimonial'), ('book', 'Book de Resultados (PDF)')]
 SECOES_PADRAO = [k for k, _ in SECOES]
 MES = re.compile(r'^\d{4}-(0[1-9]|1[0-2])$')
 SEM_NOME = 'Não alocado'
@@ -188,10 +188,16 @@ def dados(req: Request, c: str = ''):
         if cid not in {e['id'] for e in _empresas_do(db, u)}:
             raise HTTPException(403, 'Você não tem acesso a esta empresa.')
         nome = (db.execute('SELECT name FROM companies WHERE company_id=?', (cid,)).fetchone() or [cid])[0]
+        try:
+            cnpj = (db.execute('SELECT cnpj FROM companies WHERE company_id=?', (cid,)).fetchone() or [''])[0] or ''
+        except Exception:
+            cnpj = ''
         pub = _publicados(db, cid)
         if not pub:
             return {'vazio': True, 'empresa': nome, 'meses': [], 'secoes': _secoes(db, cid)}
-        return dados_do_cliente(DOM.base(db, cid), list(pub), pub, _secoes(db, cid), nome)
+        out = dados_do_cliente(DOM.base(db, cid), list(pub), pub, _secoes(db, cid), nome)
+        out['cnpj'] = re.sub(r'\D', '', str(cnpj))
+        return out
 
 
 # ------------------------------------------------------------------ rotas do administrador

@@ -128,13 +128,24 @@
 
   /* ---------- aplicação ---------- */
   const VIEWS = { geral, resultado, centros, evolucao, posicao };
+  /* v3.0.152: Book de Resultados no portal — mesma apresentação da Controladoria, montada só com os meses publicados */
+  function dadosBook(P, mes) {
+    const ms = P.meses.filter(m => m <= mes).slice(-12), bal = {};
+    for (const m of ms) { const o = P.mov[m] || {}; if (Object.values(o).some(r => r[3] != null)) bal[m] = { id: m, nome: '', linhas: Object.entries(o).map(([k, r]) => [k, r[0] || 0, r[1] || 0, r[2] || 0, r[3] || 0]) }; }
+    let cc = null;
+    if (P.cc && P.cc.meses && P.cc.meses.length) { const lanc = [];
+      for (const m of P.cc.meses) for (const k in (P.cc.dados[m] || {})) for (const conta in P.cc.dados[m][k]) { const v = P.cc.dados[m][k][conta]; if (v) lanc.push([m + '-01', conta, v >= 0 ? 0 : 1, Math.abs(v), '', k]); }
+      cc = { meses: P.cc.meses, lanc, centros: Object.entries(P.cc.nomes || {}).filter(([k]) => k !== 'sem').map(([k, nome]) => ({ cc: k, nome })) }; }
+    return { base: { contas: P.contas, meses: ms, balancetes: bal, razao: { arquivos: [] }, cc }, mov: P.mov, de: ms[0], ate: mes, cc: null, ccRot: '' };
+  }
   const NOMES = { geral: 'Visão geral', resultado: 'Resultado', centros: 'Centros de custo', evolucao: 'Evolução', posicao: 'Posição patrimonial' };
   function iniciar() {
     const $ = id => document.getElementById(id), S = { mes: '', aba: 'geral', aberto: new Set(['3', '4']), foco: '', ccModo: 'mes', centro: '', ev: 'RES' }; let M = null, csrf = '';
     const get = async u => { const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' }); if (r.status === 401) { location.replace('/entrar?volta=' + encodeURIComponent('/portal')); throw new Error('login'); } const j = await r.json(); if (!r.ok) throw new Error(j.detail || 'Erro'); return j; };
     function desenha() {
       $('ptTabs').innerHTML = M.P.secoes.filter(k => VIEWS[k]).map(k => `<button type="button" data-aba="${k}" class="${k === S.aba ? 'on' : ''}">${NOMES[k]}</button>`).join('');
-      $('ptMain').innerHTML = VIEWS[S.aba](M, S); liga();
+      $('ptMain').innerHTML = S.aba ? VIEWS[S.aba](M, S) : '<p class="pt-vazio">Use o botão Book de Resultados para ver a apresentação do mês.</p>'; liga();
+      $('ptBook').hidden = !(window.CTBook && M.P.secoes.includes('book'));
     }
     function liga() {
       const q = (s, f) => document.querySelectorAll(s).forEach(f);
@@ -151,7 +162,7 @@
       $('ptMain').innerHTML = '<p class="pt-load">Carregando…</p>';
       const P = await get('/api/portal/dados?c=' + encodeURIComponent(c)); $('ptEmp').textContent = P.empresa || 'Portal do gestor';
       if (P.vazio) { $('ptTabs').innerHTML = ''; $('ptMes').innerHTML = ''; $('ptMain').innerHTML = '<p class="pt-vazio">Seu escritório ainda não publicou os resultados desta empresa. Assim que publicar, eles aparecem aqui.</p>'; return; }
-      M = modelo(P); S.mes = P.meses[P.meses.length - 1]; S.aba = P.secoes.includes(S.aba) ? S.aba : P.secoes[0]; S.centro = ''; S.ev = 'RES';
+      M = modelo(P); S.mes = P.meses[P.meses.length - 1]; const vis = P.secoes.filter(k => VIEWS[k]); S.aba = vis.includes(S.aba) ? S.aba : (vis[0] || ''); S.centro = ''; S.ev = 'RES';
       $('ptMes').innerHTML = P.meses.slice().reverse().map(m => `<option value="${m}">${nomeMes(m)}</option>`).join(''); $('ptMes').value = S.mes; desenha();
     }
     (async () => {
@@ -159,6 +170,8 @@
         const url = new URLSearchParams(location.search).get('c'), c = e.empresas.some(x => x.id === url) ? url : e.empresas[0].id, sel = $('ptEmpSel');
         if (e.empresas.length > 1) { sel.hidden = false; sel.innerHTML = e.empresas.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join(''); sel.value = c; sel.onchange = () => carregar(sel.value); }
         $('ptMes').onchange = () => { S.mes = $('ptMes').value; desenha(); }; $('ptPrint').onclick = () => print();
+        $('ptBook').onclick = () => { try { window.CTBook.abrir({ D: dadosBook(M.P, S.mes), esc, nomeMes, empresa: M.P.empresa, cnpj: M.P.cnpj || '',
+          money: c => (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }); } catch (err) { alert(err.message); } };
         $('ptSair').onclick = async () => { try { await fetch('/api/auth/sair', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': csrf } }); } catch (_) {} location.replace('/entrar'); };
         await carregar(c);
       } catch (e) { if (e.message !== 'login') $('ptMain').innerHTML = '<p class="pt-vazio">' + esc(e.message) + '</p>'; }
