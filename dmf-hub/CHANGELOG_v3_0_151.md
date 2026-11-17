@@ -1,0 +1,4 @@
+# v3.0.151 — Book de Resultados: composição ao clicar e DRE configurável
+- Clicar num número do Book (indicadores, barras da ponte e da evolução, células da DRE, linhas dos centros de custo) abre a composição pelas contas do Balancete/Razão daquele valor: conta, classificação, valor, participação e total. Só na tela; não sai no PDF.
+- DRE do Book: escolha do detalhe (Sintético por grupos → níveis → Analítico com todas as contas), ocultar linhas (×) e restaurar, mostrar ou não linhas zeradas. Escolhas lembradas por empresa neste navegador. DRE longa continua automaticamente em páginas seguintes, com numeração refeita.
+- Valores pequenos com centavos (R$ 1,50 não aparece mais como "2"); título "Resultado negativo de R$ 2,19 mi" sem sinal duplicado; CNPJ formatado e não vira link de telefone no iPhone; páginas cabem na largura do celular (o PDF sai no tamanho real).

@@ -32,4 +32,12 @@ def test_book_gera_paginas():
             p2 = b.new_page(viewport={"width": 1300, "height": 760}); p2.route("http://saldovera.test/**", route)
             p2.route("http://saldovera.test/__book", lambda r: r.fulfill(status=200, body=html, content_type="text/html")); p2.goto("http://saldovera.test/__book"); p2.wait_for_timeout(400)
             for i in range(7): p2.locator("section.s").nth(i).screenshot(path=f"/tmp/book_{i+1}.png")
+        # v3.0.151: CNPJ formatado, composição ao clicar, DRE configurável
+        assert "00.000.000/0001-00" in bk.inner_text("section.capa")
+        bk.click(".kpi b[data-c]"); assert bk.is_visible("#cp") and "Receitas" in bk.inner_text("#cpL") and "Total" in bk.inner_text("#cpL")
+        bk.keyboard.press("Escape"); assert not bk.is_visible("#cp")
+        assert bk.locator("#dreNv option").count() >= 1 and bk.locator("#dreBody tr").count() >= 4
+        bk.hover("#dreBody tr >> nth=0"); bk.click("#dreBody tr >> nth=0 >> .hx"); assert "Ocultas" in bk.inner_text("#dreCtl")
+        bk.click("#dreCtl [data-r]"); assert "Ocultas" not in bk.inner_text("#dreCtl")
+        bk.click("#dreBody td.foco >> nth=0"); assert bk.is_visible("#cp")
         b.close()
