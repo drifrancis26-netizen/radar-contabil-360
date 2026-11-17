@@ -163,7 +163,7 @@ def rota_apagar(company_id: str, code: str, req: Request):
 @router.get('/company/{company_id}/contas-novas/dominio.txt')
 def rota_txt(company_id: str, req: Request, todas: int = 0):
     """Contas ainda não exportadas (ou todas, com todas=1), em ordem de classificação: o grupo vem antes das contas dele."""
-    cid, _db = _ctx(req, company_id)
+    cid, _db = _ctx(req, company_id, True)      # v3.0.158: marca as contas como enviadas: exige o token da tela (CSRF)
     with _db() as db:
         cs = [c for c in novas(db, cid) if todas or not c['exportada_em']]
         if not cs:

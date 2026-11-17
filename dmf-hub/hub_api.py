@@ -15,6 +15,8 @@ SAFE_ID=re.compile(r'^[a-zA-Z0-9_-]{1,100}$')
 
 _WAL=False
 
+_BASE_PRONTA=set()
+
 @contextmanager
 def _db():
  STORE.mkdir(parents=True,exist_ok=True)
@@ -33,6 +35,18 @@ def _db():
   db.execute('''CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, company_id TEXT NOT NULL, kind TEXT NOT NULL,
  sha256 TEXT NOT NULL, filename TEXT NOT NULL, bytes INTEGER NOT NULL, imported_at TEXT NOT NULL,
  metadata_json TEXT NOT NULL, UNIQUE(company_id,kind,sha256))''')
+  if str(DB) not in _BASE_PRONTA:
+   # v3.0.158: as tabelas do plano de contas existem desde o início (25 consultas leem plan_versions; numa base nova, sem
+   # plano importado, a tela de Provisões dava erro 500). Mesma definição de hub_setup.make_tables.
+   db.execute('''CREATE TABLE IF NOT EXISTS plan_versions (
+      id TEXT PRIMARY KEY, company_id TEXT NOT NULL, hash TEXT NOT NULL,
+      filename TEXT NOT NULL, created_at TEXT NOT NULL, count INTEGER NOT NULL,
+      scope TEXT NOT NULL, UNIQUE(company_id,hash))''')
+   db.execute('''CREATE TABLE IF NOT EXISTS plan_accounts (
+      version_id TEXT NOT NULL, company_id TEXT NOT NULL, code TEXT NOT NULL,
+      class_code TEXT NOT NULL, description TEXT NOT NULL, analytical INTEGER NOT NULL,
+      PRIMARY KEY(version_id,code))''')
+   _BASE_PRONTA.add(str(DB))
   db.commit()
   yield db
   db.commit()

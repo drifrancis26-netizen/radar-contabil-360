@@ -784,7 +784,7 @@ def rota_csv(company_id: str, sha: str, req: Request, inicio: str = '', fim: str
 
 @router.get('/company/{company_id}/notas-mv/{sha}/dominio.xlsx')
 def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, formato: str = 'xlsx', so_nfe: int = 0, cc: str = '', sem_cc: str | None = None):
-    cid, _db = _ctx(req, company_id)
+    cid, _db = _ctx(req, company_id, True)      # v3.0.158: marca as notas como exportadas: exige o token da tela (CSRF)
     if not (re.fullmatch(r'\d{4}-\d{2}-\d{2}', inicio) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim)) or fim < inicio:
         raise HTTPException(422, 'Informe o período (data inicial e final)')
     with _db() as db:

@@ -2158,7 +2158,7 @@ ${DARF_ATIVO ? `
       const url = fmt === 'pendencias' ? M() + '/pendencias.xlsx?' + S.q
         : todas ? M() + `/export-consolidado?usuario=${enc(usuario)}&inicio=${S.expPer.inicio}&fim=${S.expPer.fim}&repetir=${S.expPer.repetir}`
         : M() + '/export?' + S.q + (fmt === 'csv' ? '&formato=csv' : '&usuario=' + enc(usuario) + (S.expPer ? `&inicio=${S.expPer.inicio}&fim=${S.expPer.fim}&repetir=${S.expPer.repetir}` : ''));
-      const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+      const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { 'x-dmf-csrf': S.csrf } });
       if (!r.ok) {
         const b = await r.json().catch(() => ({})); const msg = typeof b.detail === 'string' ? b.detail : 'Não foi possível gerar o arquivo';
         if (/código da empresa/i.test(msg)) { S.setupOpen = true; renderSetup(); const st = document.querySelector('[data-step=empresa]'); if (st) st.scrollIntoView({ behavior: 'smooth' }); const i = $('eCode'); if (i) i.focus(); }

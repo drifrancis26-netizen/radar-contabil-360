@@ -116,7 +116,8 @@
       } catch (e) { erro(e.message); }
     });
     $('cnTxt').addEventListener('click', async () => {
-      const r = await fetch(A() + '/dominio.txt?todas=' + ($('cnTodas').checked ? 1 : 0), { credentials: 'same-origin', cache: 'no-store' });
+      if (!S.csrf) S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(x => x.json())).csrf;
+      const r = await fetch(A() + '/dominio.txt?todas=' + ($('cnTodas').checked ? 1 : 0), { credentials: 'same-origin', cache: 'no-store', headers: { 'x-dmf-csrf': S.csrf } });
       if (!r.ok) { const b = await r.json().catch(() => ({})); return erro(b.detail || 'Não foi possível gerar'); }
       const blob = await r.blob(), n = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'contas_novas.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = n; document.body.appendChild(a); a.click(); a.remove();

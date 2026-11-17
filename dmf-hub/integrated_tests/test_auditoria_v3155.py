@@ -70,3 +70,14 @@ def test_auditor_conceder_no_modo_local_sem_tabela_de_usuarios(cli):
     c, h = cli
     r = c.post('/api/auditor/acessos/inexistente', json={'conceder': True}, headers=h)
     assert r.status_code == 404
+
+
+@pytest.mark.parametrize('rota', [f'/api/v22/company/{CID}/notas-xml/dominio.txt?inicio=2026-10-01&fim=2026-10-31',
+                                  f'/api/v22/company/{CID}/contas-novas/dominio.txt',
+                                  f'/api/v22/company/{CID}/notas-mv/{"a" * 64}/dominio.xlsx?inicio=2026-10-01&fim=2026-10-31',
+                                  f'/api/v11/company/{CID}/motor/export', f'/api/v11/company/{CID}/motor/export-consolidado'])
+def test_arquivo_que_marca_exportado_exige_csrf(cli, rota):
+    """v3.0.158: gerar o arquivo da Domínio marca o que foi exportado; sem o token da tela, nada é marcado."""
+    c, h = cli
+    assert c.get(rota).status_code == 403
+    assert c.get(rota, headers=h).status_code != 403

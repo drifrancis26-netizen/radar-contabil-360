@@ -75,6 +75,8 @@ def _schema(db):
 
 
 def _plan(db, cid):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='plan_versions'").fetchone():
+        return {}      # v3.0.158: base nova, sem plano importado ainda (a tela de Provisões dava erro 500)
     v = db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1', (cid,)).fetchone()
     if not v:
         return {}
@@ -1322,7 +1324,7 @@ def _periodo_export(out, inicio, fim):
 def export(company_id: str, req: Request, bank_upload_id: str = '', finance_source_id: str = '',
            formato: str = 'dominio', valor: str = 'virgula', usuario: str = '', inicio: str = '', fim: str = '',
            repetir: int = 0):
-    _local(req, False); cid = only(company_id); ensure_plan(cid)
+    _local(req, True); cid = only(company_id); ensure_plan(cid)      # v3.0.158: grava "exportado": exige o token da tela (CSRF)
     with _db() as db:
         out, plan = _compute(db, cid, bank_upload_id, finance_source_id)
         _schema_exportados(db)

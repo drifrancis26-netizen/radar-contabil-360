@@ -1244,7 +1244,7 @@ def rota_apagar(company_id: str, chave: str, req: Request):
 
 @router.get('/company/{company_id}/notas-xml/dominio.txt')
 def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', repetir: int = 0, cc: str = '', tipo: str = '', sem_cc: str | None = None):
-    cid, _db = _ctx(req, company_id)
+    cid, _db = _ctx(req, company_id, True)      # v3.0.158: marca as notas como exportadas: exige o token da tela (CSRF)
     if not (re.fullmatch(r'\d{4}-\d{2}-\d{2}', inicio) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', fim)) or fim < inicio:
         raise HTTPException(422, 'Informe o período (data inicial e final)')
     with _db() as db:

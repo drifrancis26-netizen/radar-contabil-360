@@ -88,7 +88,7 @@ def montar(db, cid, ini, fim, repetir=False):
 
 @router.get('/company/{company_id}/motor/export-consolidado')
 def export_consolidado(company_id: str, req: Request, inicio: str = '', fim: str = '', usuario: str = '', repetir: int = 0):
-    _local(req, False); cid = only(company_id); ensure_plan(cid)
+    _local(req, True); cid = only(company_id); ensure_plan(cid)      # v3.0.158: grava "exportado": exige o token da tela (CSRF)
     from hub_motor_v109 import (_br, _chave_usuario, _export_settings, _now, _plan, _schema, _schema_exportados,
                                 _usuario_dominio, nome_arquivo)
     from hub_setup import company_record

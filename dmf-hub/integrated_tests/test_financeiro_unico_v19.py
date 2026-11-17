@@ -122,10 +122,10 @@ def test_movimentos_vem_do_financeiro_com_a_pessoa_e_so_o_operador_aprova(client
     assert [x['party'].split()[0] for x in L['items']] == ['ALFA', 'BETA', 'BANCO']
     assert [x['layer'] for x in L['items']] == ['CLIENTE', 'PENDENTE', 'PENDENTE']
     assert all(x['decision']['status'] == 'PENDENTE' for x in L['items'])
-    assert t.get(f'/api/v11/company/a/motor/export?bank_upload_id={uid}&finance_source_id=fn').status_code == 409
+    assert t.get(f'/api/v11/company/a/motor/export?bank_upload_id={uid}&finance_source_id=fn', headers=h).status_code == 409
     ok = {'bank_upload_id': uid, 'finance_source_id': 'fn', 'action': 'APROVAR', 'items': [{'bank_row': 0}, {'bank_row': 2, 'contra': '880'}]}
     assert t.post('/api/v11/company/a/motor/decision', json=ok, headers=h).status_code == 200
-    csv = t.get(f'/api/v11/company/a/motor/export?bank_upload_id={uid}&finance_source_id=fn&formato=csv').text
+    csv = t.get(f'/api/v11/company/a/motor/export?bank_upload_id={uid}&finance_source_id=fn&formato=csv', headers=h).text
     assert 'CLIENTES DIVERSOS' in csv and 'DESPESAS BANCARIAS' in csv and 'BETA' not in csv
 
 

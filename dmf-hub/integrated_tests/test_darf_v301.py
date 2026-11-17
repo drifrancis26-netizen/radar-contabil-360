@@ -71,9 +71,9 @@ def test_desmembrar_a_mao_soma_tem_de_fechar(client):
     assert s['decision']['status'] == 'APROVADO' and 'alerta' not in s
     assert [(l['debit'], l['credit'], l['value'], l['history']) for l in s['lines']] == [
         ('506', '9', '50.00', 'INSS 07/2026'), ('880', '9', '27.00', 'IRRF 07/2026')]
-    csv = t.get('/api/v11/company/a/motor/export?formato=csv&' + Q).content.decode('utf-8-sig')
+    csv = t.get('/api/v11/company/a/motor/export?formato=csv&' + Q, headers=h).content.decode('utf-8-sig')
     assert csv.count('12/07/2026') == 2 and '50,00' in csv and '27,00' in csv
-    txt = t.get('/api/v11/company/a/motor/export?' + Q)
+    txt = t.get('/api/v11/company/a/motor/export?' + Q, headers=h)
     assert txt.status_code in (200, 422)        # TXT da Domínio exige o código da empresa; o CSV já prova as 2 linhas
 
 

@@ -138,14 +138,14 @@ def test_fluxo_completo_sugere_aprova_e_exporta_somente_aprovados(client):
     lay = [x['layer'] for x in L['items']]
     assert lay == ['CLIENTE', 'REGRA', 'PENDENTE']
     assert all(x['decision']['status'] == 'PENDENTE' for x in L['items'])     # nada aprovado sozinho
-    assert t.get(f'/api/v11/company/a/motor/export?{Q}').status_code == 409   # sem aprovados, sem arquivo
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}', headers=h).status_code == 409   # sem aprovados, sem arquivo
     base = {'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR'}
     ok = dict(base, items=[{'bank_row': 0}, {'bank_row': 2, 'contra': '880'}])          # sem justificativa
     assert t.post('/api/v11/company/a/motor/decision', json=ok, headers=h).status_code == 200
-    r = t.get(f'/api/v11/company/a/motor/export?{Q}')
+    r = t.get(f'/api/v11/company/a/motor/export?{Q}', headers=h)
     assert r.status_code == 422 and 'código da empresa' in r.json()['detail']       # sem código Domínio, sem arquivo
     assert t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h).status_code == 200
-    raw = t.get(f'/api/v11/company/a/motor/export?{Q}&repetir=1').content
+    raw = t.get(f'/api/v11/company/a/motor/export?{Q}&repetir=1', headers=h).content
     assert raw[:2] == b'01'                                                   # sem BOM, como o modelo validado
     linhas = raw.decode('ascii').split('\r\n')
     assert linhas[-1] == '' and all(linhas[:-1])
@@ -159,7 +159,7 @@ def test_fluxo_completo_sugere_aprova_e_exporta_somente_aprovados(client):
     assert linhas[4][:38] == '03' + '0000004' + '0000880' + '0000009' + '000000000007700'
     assert linhas[2][557:564] == '0000000' and linhas[2][564:] == ' ' * 100
     assert 'TARIFA' not in raw.decode('ascii')                              # sugestão não aprovada fica fora
-    csv = t.get(f'/api/v11/company/a/motor/export?{Q}&formato=csv').text
+    csv = t.get(f'/api/v11/company/a/motor/export?{Q}&formato=csv', headers=h).text
     assert 'CLIENTES DIVERSOS' in csv and csv.count('\n') == 3
     from hub_api import _db
     with _db() as db:
@@ -303,7 +303,7 @@ def test_planilha_de_pendencias_ida_e_volta_do_cliente(client):
     t.post('/api/v11/company/a/motor/decision', json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR',
            'items': [{'bank_row': 2, 'contra': '880'}]}, headers=h)
     t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '1'}, headers=h)
-    assert 'CONSERTO DO CAMINHAO - DOC 553' in t.get(f'/api/v11/company/a/motor/export?{Q}').text
+    assert 'CONSERTO DO CAMINHAO - DOC 553' in t.get(f'/api/v11/company/a/motor/export?{Q}', headers=h).text
     # planilha de outro tipo é recusada
     assert t.post('/api/v11/company/a/motor/pendencias/import', files={'file': ('x.xlsx', b'nada')}, headers=h).status_code == 422
 
@@ -383,14 +383,14 @@ def test_usuario_da_dominio_no_arquivo(client):
     t.post('/api/v11/company/a/motor/decision', json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR',
                                                       'items': [{'bank_row': 0}]}, headers=h)
     t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h)
-    padrao = t.get(f'/api/v11/company/a/motor/export?{Q}').content.decode('ascii').split('\r\n')[1]
+    padrao = t.get(f'/api/v11/company/a/motor/export?{Q}', headers=h).content.decode('ascii').split('\r\n')[1]
     assert padrao[20:50] == 'GERENTE'.ljust(30) and len(padrao) == 150
-    r = t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=adriana.souza&repetir=1')
+    r = t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=adriana.souza&repetir=1', headers=h)
     l02 = r.content.decode('ascii').split('\r\n')[1]
     assert r.headers['x-dmf-usuario-dominio'] == 'ADRIANA.SOUZA'
     assert l02[20:50] == 'ADRIANA.SOUZA'.ljust(30) and len(l02) == 150 and l02[:20] == padrao[:20]
-    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=' + 'X' * 31 + '&repetir=1').status_code == 422
-    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=a%3Bb&repetir=1').status_code == 422
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=' + 'X' * 31 + '&repetir=1', headers=h).status_code == 422
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}&usuario=a%3Bb&repetir=1', headers=h).status_code == 422
     # cada pessoa guarda o próprio usuário da Domínio
     assert t.get('/api/v11/meu-usuario-dominio').json() == {'usuario': ''}
     assert t.post('/api/v11/meu-usuario-dominio', json={'usuario': 'adriana'}, headers=h).json() == {'usuario': 'ADRIANA'}
@@ -409,7 +409,7 @@ def test_exportar_duas_vezes_nao_duplica(client):
     t.post('/api/v11/company/a/motor/decision', json={'bank_upload_id': 'up', 'finance_source_id': 'fn', 'action': 'APROVAR',
                                                       'items': [{'bank_row': 0}]}, headers=h)
     t.post('/api/v11/company/a/motor/export-settings', json={'dominio_company_code': '546'}, headers=h)
-    assert t.get(f'/api/v11/company/a/motor/export?{Q}').status_code == 200
-    r = t.get(f'/api/v11/company/a/motor/export?{Q}')
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}', headers=h).status_code == 200
+    r = t.get(f'/api/v11/company/a/motor/export?{Q}', headers=h)
     assert r.status_code == 409 and 'já foram' in r.json()['detail']
-    assert t.get(f'/api/v11/company/a/motor/export?{Q}&repetir=1').status_code == 200
+    assert t.get(f'/api/v11/company/a/motor/export?{Q}&repetir=1', headers=h).status_code == 200
