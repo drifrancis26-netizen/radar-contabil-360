@@ -150,6 +150,7 @@ def para_json(r):
 
 
 # ------------------------------------------------------------------ consulta às tabelas
+@lru_cache(maxsize=8192)
 def cclass(cd: str, data: str = '', cst: str = ''):
     lst = [c for c in tabelas()['cclass'].get(cd or '', []) if _vale(c['vig'], data)]
     if cst:
@@ -162,8 +163,14 @@ def reducao(c, trib, data=''):
     return Decimal(str(v)) if v is not None else None
 
 
+@lru_cache(maxsize=512)
+def _aliq_ref(data: str):
+    return tuple((a['t'], Decimal(str(a['p']))) for a in tabelas()['aliq_ref'] if _vale(a['vig'], data))
+
+
 def aliquota_ref(data: str) -> dict:
-    return {a['t']: Decimal(str(a['p'])) for a in tabelas()['aliq_ref'] if _vale(a['vig'], data)}
+    return dict(_aliq_ref(data))
+
 
 
 def _casa_prefixo(cod, pref, excecoes):
@@ -186,11 +193,13 @@ def por_codigo(cod: str, data: str = '', tipo: str = 'NCM') -> list:
     return out
 
 
+@lru_cache(maxsize=4096)
 def _exige_lista(cd, data):
-    """cClassTrib cuja tabela oficial amarra NCMs (anexo): devolve os prefixos; vazio quando não amarra."""
+    """cClassTrib cuja tabela oficial amarra NCMs (anexo): devolve os prefixos; vazio quando não amarra.
+    v3.0.155: em cache por (cClassTrib, data) — a conferência do mês chama isto para cada item."""
     t = tabelas()
     ids = {c['id'] for c in t['cclass'].get(cd, [])}
-    return [(p, exc) for p, cl, _a, exc, i, f in t['ncm_ap'] if cl in ids and _vale([i, f], data)]
+    return tuple((p, tuple(exc)) for p, cl, _a, exc, i, f in t['ncm_ap'] if cl in ids and _vale([i, f], data))
 
 
 # ------------------------------------------------------------------ conferência

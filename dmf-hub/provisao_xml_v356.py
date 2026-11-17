@@ -786,6 +786,7 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
         cnpj = _dig(company_record(db, cid)[0])
         novas = repetidas = fora = atualizadas = 0
         ignoradas = []
+        _ja = {}
         for n in notas:
             _sem_tomador(n)
             if n['tomador'] and n['tomador'][:8] != cnpj[:8]:
@@ -800,11 +801,14 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
                 db.execute('UPDATE notas_xml_v356 SET dados=? WHERE company_id=? AND chave=?', (json.dumps(MV._ser(n), ensure_ascii=False), cid, n['chave']))
                 atualizadas += 1; continue
             if not existe:   # v3.0.59: mesma nota em outro padrão (municipal × Nacional) não entra duas vezes
-                ja = {_mesma(MV._des(json.loads(b))) for (b,) in db.execute(
-                    'SELECT dados FROM notas_xml_v356 WHERE company_id=? AND fornecedor_cod=?', (cid, n['fornecedor_cod']))}
+                ja = _ja.get(n['fornecedor_cod'])
+                if ja is None:   # v3.0.155: lido uma vez por fornecedor no pacote (antes, uma leitura por nota: importação ficava lenta com o histórico)
+                    ja = _ja[n['fornecedor_cod']] = {_mesma(MV._des(json.loads(b))) for (b,) in db.execute(
+                        'SELECT dados FROM notas_xml_v356 WHERE company_id=? AND fornecedor_cod=?', (cid, n['fornecedor_cod']))}
                 existe = _mesma(n) in ja
             if existe:
                 repetidas += 1; continue
+            _ja.setdefault(n['fornecedor_cod'], set()).add(_mesma(n))      # duas cópias da mesma nota no MESMO pacote também não duplicam
             db.execute('INSERT INTO notas_xml_v356 VALUES (?,?,?,?,?,?,?,?)', (cid, n['chave'], n['modelo'], n['emissao'], n['fornecedor_cod'],
                        json.dumps(MV._ser(n), ensure_ascii=False), (file.filename or '')[:200], datetime.now(timezone.utc).isoformat(timespec='seconds')))
             novas += 1
@@ -1193,6 +1197,8 @@ async def rota_ajuste(company_id: str, req: Request):
         raise HTTPException(422, 'Ajuste inválido')
     with _db() as db:
         _tabelas(db)
+        if aj and not db.execute('SELECT 1 FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, ch)).fetchone():
+            raise HTTPException(404, 'Nota não encontrada nesta empresa')      # v3.0.155: antes gravava ajuste de chave inexistente
         if aj:
             db.execute('INSERT OR REPLACE INTO notas_xml_ajuste_v356 VALUES (?,?,?,?)', (cid, ch, aj, datetime.now(timezone.utc).isoformat(timespec='seconds')))
         else:
