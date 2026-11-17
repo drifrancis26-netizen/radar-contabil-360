@@ -771,6 +771,8 @@ app.include_router(_PORTAL.router)
 @app.get('/portal')
 def portal_page():
     return FileResponse(ROOT/'portal.html',media_type='text/html')
+import reforma_v3153 as _REFORMA   # v3.0.153: simulador IBS/CBS (parâmetros do usuário, memória de cálculo)
+app.include_router(_REFORMA.router)
 import normas_v3150 as _NORMAS   # v3.0.150: base interna de normas (textos oficiais importados, por versão e vigência)
 app.include_router(_NORMAS.router)
 @app.get('/normas')

@@ -27,3 +27,18 @@
 .nm-g input,.nm-g select{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 8px;font:inherit;background:var(--surface);color:var(--ink)}
 .nm-dlg footer{display:flex;justify-content:flex-end;gap:8px}
 @media (max-width:900px){.nm-main{grid-template-columns:minmax(0,1fr);padding:14px 16px 80px}.nm-lado{position:static;max-height:none}.nm-g{grid-template-columns:1fr}}
+/* v3.0.153 — simulador IBS/CBS */
+.nm-modo{flex:none}.nm-modo button[aria-selected=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.nm-sim{padding:18px 40px 80px;max-width:1100px}.nm-sim[hidden],.nm-main[hidden],.nm-busca[hidden]{display:none!important}
+.nm-aviso{background:var(--warn-soft);color:var(--accent-ink);border-radius:var(--r-md);padding:10px 14px;font-size:13px;line-height:1.5}
+.nm-simg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0}
+.nm-simg fieldset{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);padding:12px 14px;display:grid;gap:8px;align-content:start;min-width:0}
+.nm-simg legend{font-weight:600;padding:0 6px}.nm-simg label{display:grid;gap:4px;font-size:12.5px;color:var(--muted)}
+.nm-simg input{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 8px;font:inherit;background:var(--surface);color:var(--ink);min-width:0}
+.nm-trib{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}.nm-simac{grid-column:1/-1;display:flex;justify-content:flex-end}
+.nm-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:8px 0 12px}.nm-kpis>div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 16px}
+.nm-kpis small{color:var(--muted)}.nm-kpis b{display:block;font:500 26px/1.2 var(--display);margin:6px 0 2px;font-variant-numeric:tabular-nums}.nm-kpis span{font-size:12px;color:var(--muted)}
+.nm-kpis .pior b{color:var(--down)}.nm-kpis .melhor b{color:var(--up)}
+.nm-prem{margin:0 0 12px;padding-left:18px;font-size:13px;line-height:1.6}.nm-mem{width:100%;border-collapse:collapse;font-size:13px;background:var(--surface);border-radius:var(--r-lg)}
+.nm-mem td{padding:7px 10px;border-bottom:1px solid var(--line)}.nm-mem td.v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.nm-mem td:first-child{color:var(--muted);width:80px}
+@media (max-width:900px){.nm-sim{padding:14px 16px 80px}.nm-simg,.nm-kpis{grid-template-columns:1fr}}

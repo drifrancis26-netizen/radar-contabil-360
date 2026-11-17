@@ -288,3 +288,46 @@ async def rota_importar(req: Request, file: UploadFile = File(...), chave: str =
                             vigencia_fim=vigencia_fim, orgao=orgao, fonte=fonte, abrangencia=abrangencia, nota=nota, por=u.get('email', ''))
     except ValueError as e:
         raise HTTPException(422, str(e))
+
+
+# ------------------------------------------------------------------ v3.0.153: importar pelo endereço oficial
+OFICIAIS = ('planalto.gov.br', 'in.gov.br', 'receita.fazenda.gov.br', 'gov.br', 'leg.br', 'jus.br')
+
+
+def baixar_oficial(url: str) -> tuple[str, bytes]:
+    """Baixa a página oficial (só domínios de governo). O servidor do escritório faz o download; nada vai para terceiros."""
+    from urllib.parse import urlparse
+    from urllib.request import Request as R, urlopen
+    u = urlparse(url.strip())
+    host = (u.hostname or '').lower()
+    if u.scheme not in ('http', 'https') or not any(host == d or host.endswith('.' + d) for d in OFICIAIS):
+        raise ValueError('Use o endereço oficial (planalto.gov.br, gov.br, leg.br, jus.br).')
+    with urlopen(R(u.geturl(), headers={'User-Agent': 'Mozilla/5.0 (Saldovera; base de normas)'}), timeout=90) as r:
+        data = r.read(40 * 1024 * 1024 + 1)
+    if len(data) > 40 * 1024 * 1024:
+        raise ValueError('Página grande demais.')
+    nome = u.path.rsplit('/', 1)[-1] or 'pagina.html'
+    return (nome if '.' in nome else nome + '.html'), data
+
+
+@router.post(API + '/importar-url')
+async def rota_importar_url(req: Request):
+    u = _quem(req, admin=True)
+    o = await req.json()
+    for d in (o.get('publicacao'), o.get('vigencia_inicio'), o.get('vigencia_fim')):
+        if d and not re.match(r'^\d{4}-\d{2}-\d{2}$', str(d)):
+            raise HTTPException(422, 'Datas no formato AAAA-MM-DD.')
+    try:
+        nome, data = baixar_oficial(str(o.get('url') or ''))
+        texto = texto_do_arquivo(nome, data)
+        with _db() as db:
+            r = importar(db, chave=o.get('chave') or o.get('titulo') or '', titulo=str(o.get('titulo') or ''), esfera=str(o.get('esfera') or 'federal'),
+                         texto=texto, publicacao=str(o.get('publicacao') or ''), vigencia_inicio=str(o.get('vigencia_inicio') or ''),
+                         vigencia_fim=str(o.get('vigencia_fim') or ''), orgao=str(o.get('orgao') or ''), fonte=str(o.get('url')),
+                         abrangencia=str(o.get('abrangencia') or ''), nota=str(o.get('nota') or ''), por=u.get('email', ''))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except OSError as e:
+        raise HTTPException(502, f'Não consegui baixar a página oficial: {e}')
+    return r
+

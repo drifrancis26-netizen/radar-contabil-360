@@ -43,10 +43,35 @@
     } catch (err) { $('res').innerHTML = `<div class="nm-vazio">${esc(err.message)}</div>`; } finally { $('res').removeAttribute('aria-busy'); }
   }
   $('fBusca').onsubmit = busca;
+  /* v3.0.153: simulador IBS/CBS (cálculo no servidor, com memória) */
+  const fmtR = v => v == null ? '—' : (Number(v) < 0 ? '−' : '') + 'R$ ' + Math.abs(Number(v)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const linhaTrib = (n, a) => `<div class="nm-trib"><input placeholder="Tributo (ex.: PIS)" value="${esc(n || '')}" data-tn><input placeholder="% sobre a receita" inputmode="decimal" value="${esc(a || '')}" data-ta><button type="button" class="btn link small" data-tx aria-label="Remover">×</button></div>`;
+  $('simAtuais').innerHTML = [['PIS', ''], ['COFINS', ''], ['ISS ou ICMS', '']].map(x => linhaTrib(...x)).join('');
+  $('simMais').onclick = () => $('simAtuais').insertAdjacentHTML('beforeend', linhaTrib());
+  $('simAtuais').onclick = e => { const b = e.target.closest('[data-tx]'); if (b) b.parentElement.remove(); };
+  document.querySelectorAll('.nm-modo [data-m]').forEach(b => b.onclick = () => { const sim = b.dataset.m === 'sim';
+    document.querySelectorAll('.nm-modo [data-m]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    $('sim').hidden = !sim; $('consulta').hidden = sim; $('fBusca').hidden = sim; });
+  $('fSim').onsubmit = async e => { e.preventDefault(); const o = Object.fromEntries(new FormData(e.target));
+    o.tributos_atuais = [...document.querySelectorAll('.nm-trib')].map(d => ({ nome: d.querySelector('[data-tn]').value, aliq: d.querySelector('[data-ta]').value })).filter(t => t.aliq);
+    $('simRes').innerHTML = '<p class="nm-info">Calculando…</p>';
+    try { const r = await fetch('/api/v3153/reforma/simular', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': csrf, 'content-type': 'application/json' }, body: JSON.stringify(o) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.detail || 'Erro'); const d = Number(j.diferenca);
+      $('simRes').innerHTML = `<div class="nm-kpis"><div><small>Hoje</small><b>${fmtR(j.atual.liquido)}</b><span>${j.atual.carga_pct != null ? j.atual.carga_pct.replace('.', ',') + '% da receita' : ''}</span></div>
+        <div><small>Cenário IBS/CBS</small><b>${fmtR(j.cenario.liquido)}</b><span>${j.cenario.carga_pct != null ? j.cenario.carga_pct.replace('.', ',') + '% da receita' : ''} · efetiva ${j.cenario.aliquota_efetiva.replace('.', ',')}%</span></div>
+        <div class="${d > 0 ? 'pior' : 'melhor'}"><small>Diferença</small><b>${d > 0 ? '+' : ''}${fmtR(j.diferenca)}</b><span>${d > 0 ? 'carga maior no cenário' : d < 0 ? 'carga menor no cenário' : 'igual'}</span></div></div>
+        <p class="nm-aviso">${esc(j.aviso)}</p><h3 class="nm-info"><b>Premissas</b></h3><ul class="nm-prem">${j.premissas.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        <h3 class="nm-info"><b>Memória de cálculo</b></h3><table class="nm-mem"><tbody>${j.memoria.map(m => `<tr><td>${esc(m[0])}</td><td>${esc(m[1])}</td><td class="v">${fmtR(m[2])}</td></tr>`).join('')}</tbody></table>
+        <p class="nm-info">Para fundamentar alíquotas, reduções e créditos, pesquise na aba Consulta (ex.: “redução saúde”, “crédito”).</p>`;
+    } catch (err) { $('simRes').innerHTML = `<div class="nm-vazio">${esc(err.message)}</div>`; } };
   $('bImp').onclick = () => { $('impMsg').textContent = ''; $('dImp').showModal(); };
   $('impX').onclick = () => $('dImp').close();
-  $('fImp').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target); $('impMsg').textContent = 'Lendo o texto oficial…';
-    try { const r = await fetch(API + '/importar', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'x-dmf-csrf': csrf } }); const j = await r.json(); if (!r.ok) throw new Error(j.detail || 'Erro');
+  $('fImp').onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target), url = (fd.get('url_oficial') || '').trim(), arq = fd.get('file');
+    if (!url && !(arq && arq.size)) { $('impMsg').textContent = 'Informe o endereço oficial ou escolha o arquivo.'; return; }
+    $('impMsg').textContent = url ? 'Baixando a página oficial e dividindo por artigo… (pode levar 1 minuto)' : 'Lendo o texto oficial…';
+    try { const corpo = {}; fd.forEach((v, k) => { if (k !== 'file' && k !== 'url_oficial') corpo[k] = v; });
+      const r = url ? await fetch(API + '/importar-url', { method: 'POST', body: JSON.stringify({ ...corpo, url }), credentials: 'same-origin', headers: { 'x-dmf-csrf': csrf, 'content-type': 'application/json' } })
+        : await fetch(API + '/importar', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'x-dmf-csrf': csrf } }); const j = await r.json(); if (!r.ok) throw new Error(j.detail || 'Erro');
       $('impMsg').textContent = j.repetido ? 'Este texto já estava na base (mesma versão).' : `Importado: versão ${j.versao}, ${j.trechos} trechos (${j.revogados} revogados, ${j.alterados} com trecho alterado).`; documentos();
     } catch (err) { $('impMsg').textContent = err.message; } };
   (async () => {

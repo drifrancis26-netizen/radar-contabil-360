@@ -17,6 +17,7 @@
 <div class="page">
   <header class="topline tl-2">
     <h1 class="tl">Normas</h1>
+    <div class="seg nm-modo" role="tablist" aria-label="Visão"><button type="button" role="tab" data-m="consulta" aria-selected="true">Consulta</button><button type="button" role="tab" data-m="sim" aria-selected="false">Simulador IBS/CBS</button></div>
     <span class="tl-quebra" aria-hidden="true"></span>
     <form class="nm-busca" id="fBusca" role="search">
       <input type="search" id="q" autocomplete="off" placeholder="Pergunte do seu jeito: “essa nota dá crédito?”, “alíquota reduzida saúde”" aria-label="Buscar nas normas">
@@ -25,7 +26,24 @@
     </form>
     <div class="top-actions"><button type="button" class="btn ghost" id="bImp" hidden>Importar norma</button></div>
   </header>
-  <main class="nm-main" aria-live="polite">
+  <main class="nm-sim" id="sim" hidden>
+    <p class="nm-aviso">Simulação com parâmetros que <b>você</b> informa. O simulador não traz alíquota oficial embutida; confira as alíquotas e reduções aplicáveis na aba Consulta antes de usar o resultado. Não é apuração nem valor devido.</p>
+    <form id="fSim" class="nm-simg">
+      <fieldset><legend>Mês analisado</legend>
+        <label>Receita do mês (R$)<input name="receita" inputmode="decimal" placeholder="100.000,00" required></label>
+        <label>Compras e serviços com direito a crédito (R$)<input name="compras_credito" inputmode="decimal" placeholder="40.000,00"></label></fieldset>
+      <fieldset><legend>Hoje</legend><div id="simAtuais"></div><button type="button" class="btn link small" id="simMais">+ tributo</button>
+        <label>Crédito atual sobre as compras (%)<input name="credito_atual_pct" inputmode="decimal" placeholder="ex.: 9,25 no não cumulativo; 0 se não houver"></label></fieldset>
+      <fieldset><legend>Cenário IBS/CBS (hipótese)</legend>
+        <label>Alíquota CBS (%)<input name="aliq_cbs" inputmode="decimal" required></label>
+        <label>Alíquota IBS (%)<input name="aliq_ibs" inputmode="decimal" required></label>
+        <label>Redução de alíquota da atividade (%)<input name="reducao_pct" inputmode="decimal" placeholder="0"></label>
+        <label>Alíquota nas compras (%)<input name="aliq_compras" inputmode="decimal" placeholder="em branco = CBS + IBS"></label></fieldset>
+      <div class="nm-simac"><button class="btn primary">Simular</button></div>
+    </form>
+    <section id="simRes" aria-live="polite"></section>
+  </main>
+  <main class="nm-main" id="consulta" aria-live="polite">
     <section class="nm-res" id="res"></section>
     <aside class="nm-lado" id="lado"></aside>
   </main>
@@ -34,7 +52,8 @@
   <h2 id="impT">Importar texto oficial</h2>
   <p class="muted small">Salve a página oficial da norma (Planalto, Receita, Sefaz, prefeitura) como .html, ou envie o .txt/.pdf com texto. O Saldovera divide por artigo e marca o que vier riscado como revogado. Reimportar a mesma identificação cria uma nova versão e mantém a anterior.</p>
   <div class="nm-g">
-    <label>Arquivo<input type="file" name="file" accept=".html,.htm,.txt,.pdf" required></label>
+    <label class="w">Endereço oficial (o Saldovera baixa a página)<input name="url_oficial" type="url" placeholder="https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm"></label>
+    <label class="w">ou arquivo salvo<input type="file" name="file" accept=".html,.htm,.txt,.pdf"></label>
     <label>Identificação<input name="chave" placeholder="lc-214-2025" required></label>
     <label class="w">Título<input name="titulo" placeholder="Lei Complementar nº 214, de 16 de janeiro de 2025" required></label>
     <label>Esfera<select name="esfera"><option value="federal">Federal</option><option value="estadual">Estadual</option><option value="municipal">Municipal</option><option value="coletiva">Convenção coletiva</option></select></label>

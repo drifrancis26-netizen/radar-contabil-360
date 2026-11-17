@@ -79,6 +79,8 @@ def test_tela_normas():
                         j = {'ref': r[0], 'texto': r[1], 'situacao': r[2], 'anotacao': r[3], 'anterior': None, 'proximo': None,
                              'doc': {'chave': 'lc-exemplo', 'versao': 1, 'titulo': 'Lei Complementar Exemplo', 'esfera': 'federal', 'publicacao': '', 'vigencia_inicio': '2026-01-01', 'vigencia_fim': '', 'fonte': 'https://example.gov.br/lei', 'importado_em': '2026-11-16T00:00:00'}}
                     elif path == '/api/auth/eu': j = {'modo': 'local'}
+                    elif path == '/api/v3153/reforma/simular':
+                        import reforma_v3153 as R; j = R.simular(json.loads(req.request.post_data))
                     elif path == '/api/v4/companies': j = {'companies': [{'id': 'c1', 'name': 'EMPRESA EXEMPLO'}]}
                     else: j = {'csrf': 'x'} if path == '/api/bootstrap' else {}
                     return req.fulfill(status=200, body=json.dumps(j), content_type='application/json')
@@ -89,4 +91,10 @@ def test_tela_normas():
             if w > 900: assert 'sessenta por cento' in page.inner_text('#lado')
             assert 'entendi' in page.inner_text('#res') and page.is_visible('#bImp')
             if os.getenv('SALDOVERA_UI_SHOT'): page.screenshot(path=f'/tmp/normas_{w}.png')
+            page.click('.nm-modo [data-m=sim]'); assert page.is_visible('#fSim') and not page.is_visible('#consulta')
+            page.fill('[name=receita]', '100.000,00'); page.fill('[name=compras_credito]', '40000'); page.fill('[name=aliq_cbs]', '8,8'); page.fill('[name=aliq_ibs]', '17,7'); page.fill('[name=reducao_pct]', '60')
+            page.fill('.nm-trib >> nth=0 >> [data-ta]', '0,65'); page.fill('.nm-trib >> nth=1 >> [data-ta]', '3'); page.fill('.nm-trib >> nth=2 >> [data-ta]', '5')
+            page.click('#fSim button.primary'); page.wait_for_selector('.nm-kpis')
+            t = page.inner_text('#simRes'); assert 'R$ 8.650,00' in t and 'Memória de cálculo' in t and 'Não é alíquota oficial' in t
+            if os.getenv('SALDOVERA_UI_SHOT'): page.screenshot(path=f'/tmp/sim_{w}.png', full_page=True)
             assert not erros, erros; b.close()
