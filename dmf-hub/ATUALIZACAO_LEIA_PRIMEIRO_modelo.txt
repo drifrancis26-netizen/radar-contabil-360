@@ -1,5 +1,5 @@
-SALDOVERA v3.0.159 — ATUALIZAÇÃO
-17/11/2026 · inclui tudo da v3.0.20 até a v3.0.159 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.160 — ATUALIZAÇÃO
+18/11/2026 · inclui tudo da v3.0.20 até a v3.0.160 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.160) Book: você escolhe o mês analisado e o de comparação; tabelas longas continuam na página seguinte; gráfico de evolução com resultado negativo abaixo do zero. Portal do gestor: filtro por centro de custo, composição dos saldos até a conta (imobilizado) e lançamentos ao clicar (o escritório libera por empresa).
 0. (v3.0.159) Segurança dos arquivos da Domínio (só a tela do Saldovera marca o que foi exportado) e Provisões sem erro numa empresa ainda sem plano de contas
 0. (v3.0.158) Junta tudo da tarde (Book completo, Comparativo na pasta de entrada, NFS-e única, BNB consolidado) com IBS/CBS pelas tabelas oficiais da Receita e a auditoria (rotas sem erro 500, CSRF, confirmação ao excluir o Razão, importação de XML mais rápida, acessibilidade)
 0. (v3.0.157) Book: DRE analítica completa (não para mais na 13ª página) e % por linha. Pasta de entrada aceita o Comparativo de Movimento.
