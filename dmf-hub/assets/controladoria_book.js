@@ -5,12 +5,17 @@
 (function () {
   'use strict';
   const integer = Number.isSafeInteger;
+  let ult = null;
+  function refazer(w, mes, comparar) { if (!ult) throw new Error('Abra o Book de novo pela Controladoria.'); return abrir(Object.assign({}, ult, { mes, comparar, janela: w })); }
   function abrir(o) {
     const { D, esc, money, nomeMes, empresa, cnpj } = o;
     const contas = D.base.contas, C = c => contas[c] || { c: '', n: '', a: 1 };
-    const ms = D.base.meses.filter(m => m >= D.de && m <= D.ate);
-    if (!ms.length) throw new Error('Selecione um período com dados.');
-    const M = ms[ms.length - 1], P = ms.length > 1 ? ms[ms.length - 2] : '';
+    const msTodos = D.base.meses.filter(m => m >= D.de && m <= D.ate);
+    if (!msTodos.length) throw new Error('Selecione um período com dados.');
+    // v3.0.158: o usuário escolhe o mês analisado e o mês de comparação (padrão: último mês do período e o anterior a ele)
+    const M = msTodos.includes(o.mes) ? o.mes : msTodos[msTodos.length - 1];
+    const ms = msTodos.filter(m => m <= M), antes = ms.slice(0, -1);
+    const P = o.comparar === '' ? '' : antes.includes(o.comparar) ? o.comparar : (antes[antes.length - 1] || '');
     const R = v => integer(v) ? money(v) : '—';
     const fmtCnpj = c => { const d = String(c || '').replace(/\D/g, ''); return d.length === 14 ? d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : c; };
     const Rs = v => integer(v) ? (v < 0 ? '(' + money(-v) + ')' : money(v)) : '—';
@@ -48,15 +53,22 @@
 
     // evolução mensal: barras de receita × custos e despesas, linha do resultado
     const serie = ms.slice(-12).map(m => ({ m, r: rec(m), g: (cus(m) || 0) + (des(m) || 0), s: res(m) }));
-    const evo = (() => { const W = 1120, H = 330, L = 64, B = 44, T = 26, y0 = H - B, alt = y0 - T;
-      const mx = Math.max(1, ...serie.flatMap(x => [Math.abs(x.r || 0), Math.abs(x.g || 0)])), sc = v => Math.abs(v || 0) / mx * alt, passo = (W - L - 10) / serie.length, bw = Math.min(30, passo / 2.8);
-      const cx = i => L + (i + .5) * passo, grade = [0, .25, .5, .75, 1].map(t => `<line class="gr" x1="${L}" x2="${W - 10}" y1="${y0 - t * alt}" y2="${y0 - t * alt}"/><text class="ey" x="${L - 8}" y="${y0 - t * alt + 4}">${t ? esc(curto(Math.round(mx * t))) : '0'}</text>`).join('');
-      const pts = serie.map((x, i) => x.s === null ? null : [cx(i), y0 - Math.max(-0.12, Math.min(1, x.s / mx)) * alt]).filter(Boolean);
-      return `<svg viewBox="0 0 ${W} ${H}" class="ch">${grade}${serie.map((x, i) => `<rect x="${cx(i) - bw - 2}" y="${y0 - sc(x.r)}" width="${bw}" height="${sc(x.r)}" rx="2.5" class="b1${x.m === M ? ' on' : ''}" data-c="g:3:${x.m}" data-t="Receitas · ${esc(nomeMes(x.m))}"/><rect x="${cx(i) + 2}" y="${y0 - sc(x.g)}" width="${bw}" height="${sc(x.g)}" rx="2.5" class="b2${x.m === M ? ' on' : ''}" data-c="g:4:${x.m}" data-t="Custos e despesas · ${esc(nomeMes(x.m))}"/>
-        <text x="${cx(i)}" y="${H - 20}" class="ax${x.m === M ? ' on' : ''}">${esc(nomeMes(x.m))}</text><text x="${cx(i)}" y="${H - 5}" class="vl ${(x.s || 0) < 0 ? 'neg' : ''}">${x.s === null ? '' : esc(curto(x.s))}</text>`).join('')}
-        <polyline class="ln" points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/>${pts.map(p => `<circle class="pt" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.4"/>`).join('')}</svg>`; })();
+    const evo = (() => { const W = 1120, H = 330, L = 70, B = 30, T = 22, y0 = H - B, alt = y0 - T;
+      // v3.0.158: eixo com zero real — o resultado negativo fica abaixo da linha zero, sem achatar nem cruzar os meses
+      const vals = serie.flatMap(x => [x.r || 0, x.g || 0, x.s || 0]);
+      let lo = Math.min(0, ...vals), hi = Math.max(1, ...vals);
+      const bruto = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(bruto || 1))), passoY = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= bruto) || bruto;
+      lo = Math.floor(lo / passoY) * passoY; hi = Math.ceil(hi / passoY) * passoY;
+      const y = v => T + (hi - v) / (hi - lo || 1) * alt, z = y(0), passo = (W - L - 10) / serie.length, bw = Math.min(30, passo / 2.8);
+      const cx = i => L + (i + .5) * passo, tk = []; for (let v = lo; v <= hi + passoY / 2; v += passoY) tk.push(Math.round(v));
+      const grade = tk.map(v => `<line class="${v === 0 ? 'base' : 'gr'}" x1="${L}" x2="${W - 10}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ey" x="${L - 8}" y="${(y(v) + 4).toFixed(1)}">${v ? esc(curto(v)) : '0'}</text>`).join('');
+      const barra = (v, x, cls, dc, t) => { const h = Math.abs(y(v || 0) - z); return `<rect x="${x.toFixed(1)}" y="${((v || 0) >= 0 ? z - h : z).toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="2.5" class="${cls}" data-c="${dc}" data-t="${t}"/>`; };
+      const pts = serie.map((x, i) => x.s === null ? null : [cx(i), y(x.s), x.s]).filter(Boolean);
+      return `<svg viewBox="0 0 ${W} ${H}" class="ch">${grade}${serie.map((x, i) => barra(x.r, cx(i) - bw - 2, 'b1' + (x.m === M ? ' on' : ''), 'g:3:' + x.m, 'Receitas · ' + esc(nomeMes(x.m))) + barra(x.g, cx(i) + 2, 'b2' + (x.m === M ? ' on' : ''), 'g:4:' + x.m, 'Custos e despesas · ' + esc(nomeMes(x.m))) +
+        `<text x="${cx(i)}" y="${H - 8}" class="ax${x.m === M ? ' on' : ''}">${esc(nomeMes(x.m))}</text>`).join('')}
+        <polyline class="ln" points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/>${pts.map(p => `<circle class="pt" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.4"/><text class="vl${p[2] < 0 ? ' neg' : ''}" x="${p[0].toFixed(1)}" y="${(p[2] < 0 ? Math.min(p[1] + 17, y0 - 4) : p[1] - 9).toFixed(1)}">${esc(curto(p[2]))}</text>`).join('')}</svg>`; })();
 
-    // ponte do resultado: mês anterior → efeito de receita, custos e despesas → mês atual
+    // ponte do resultado: mês de comparação → efeito de receita, custos e despesas → mês atual
     const rM = res(M), rP = P ? res(P) : null;
     const ponte = (() => { if (!P || rM === null || rP === null) return '';
       const et = [['Resultado ' + nomeMes(P), rP, 't', 'g:*:' + P], ['Receita', dl(rec(M) || 0, rec(P) || 0), 'd', 'g:3:D'], ['Custos', -dl(cus(M) || 0, cus(P) || 0), 'd', 'g:4.1:D'], ['Despesas', -dl(des(M) || 0, des(P) || 0), 'd', 'g:4,!4.1:D'], ['Resultado ' + nomeMes(M), rM, 't', 'g:*:' + M]];
@@ -74,19 +86,22 @@
       for (const l of cc.lanc) { const m = l[0].slice(0, 7); if (m < ms[0] || m > M || (C(l[1]).c || '')[0] !== '4') continue;
         const x = t[l[5]] = t[l[5]] || { m: 0, p: 0, a: 0, c: {} }, v = l[2] === 0 ? l[3] : -l[3]; x.a += v; if (m === M) { x.m += v; x.c[l[1]] = (x.c[l[1]] || 0) + v; } if (m === P) x.p += v; }
       const sem = k => k === 'sem' || k === '';
-      const ls = Object.entries(t).sort((a, b) => sem(a[0]) - sem(b[0]) || b[1].a - a[1].a), tot = ls.reduce((s, [, x]) => s + x.a, 0), mxc = Math.max(1, ...ls.map(([, x]) => Math.abs(x.a)));
-      const nm = k => sem(k) ? 'Sem centro de custo' : (nomesCC[k] ? nomesCC[k] : 'Centro ' + k);
+      const ls = Object.entries(t).sort((a, b) => sem(a[0]) - sem(b[0]) || b[1].a - a[1].a), tot = ls.reduce((s, [, x]) => s + x.a, 0);
+      const nm = k => k === 'demais' ? 'Demais centros' : sem(k) ? 'Sem centro de custo' : (nomesCC[k] ? nomesCC[k] : 'Centro ' + k);
       if (ls.length && !sem(ls[0][0])) maiorCC = nm(ls[0][0]);
+      // v3.0.158: até 24 centros (a tabela continua na página seguinte); o restante soma numa linha, para o Total fechar
+      const LIM = 24, lsQ = ls.length > LIM ? ls.slice(0, LIM - 1).concat([['demais', ls.slice(LIM - 1).reduce((s, [, x]) => { s.m += x.m; s.p += x.p; s.a += x.a; for (const c in x.c) s.c[c] = (s.c[c] || 0) + x.c[c]; return s; }, { m: 0, p: 0, a: 0, c: {}, n: ls.length - LIM + 1 })]]) : ls;
+      const mxc = Math.max(1, ...lsQ.map(([, x]) => Math.abs(x.a)));
       ccHtml = `<table class="t cc"><thead><tr><th>Centro de custo</th><th class="bar"></th><th>${esc(P ? nomeMes(P) : 'Anterior')}</th><th>${esc(nomeMes(M))}</th><th>Var.</th><th>Período</th><th>Part.</th></tr></thead><tbody>
-        ${ls.slice(0, 12).map(([k, x], i) => { X['cc' + i] = { t: nm(k) + ' · ' + nomeMes(M), l: Object.entries(x.c).filter(e => e[1]).map(([c, v]) => [C(c).c, C(c).n, v]) }; return `<tr class="${sem(k) ? 'sem' : ''}" data-c="x:cc${i}" data-t="${esc(nm(k) + ' · ' + nomeMes(M))}"><th>${esc(nm(k))}${!sem(k) && nomesCC[k] ? `<small>${esc(k)}</small>` : ''}</th><td class="bar"><i style="width:${(Math.abs(x.a) / mxc * 100).toFixed(1)}%"></i></td><td>${R(x.p)}</td><td class="foco">${R(x.m)}</td><td>${P ? pc(x.m, x.p) : '—'}</td><td>${R(x.a)}</td><td>${tot ? (x.a / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'}</td></tr>`; }).join('')}
-        <tr class="tot fim"><th>Total${ls.length > 12 ? ` <small>inclui ${ls.length - 12} centros menores fora do quadro</small>` : ''}</th><td></td><td>${R(ls.reduce((s, [, x]) => s + x.p, 0))}</td><td class="foco">${R(ls.reduce((s, [, x]) => s + x.m, 0))}</td><td></td><td>${R(tot)}</td><td>100%</td></tr></tbody></table>`;
+        ${lsQ.map(([k, x], i) => { X['cc' + i] = { t: nm(k) + ' · ' + nomeMes(M), l: Object.entries(x.c).filter(e => e[1]).map(([c, v]) => [C(c).c, C(c).n, v]) }; return `<tr class="${sem(k) ? 'sem' : ''}" data-c="x:cc${i}" data-t="${esc(nm(k) + ' · ' + nomeMes(M))}"><th>${esc(nm(k))}${!sem(k) && nomesCC[k] ? `<small>${esc(k)}</small>` : ''}</th><td class="bar"><i style="width:${(Math.abs(x.a) / mxc * 100).toFixed(1)}%"></i></td><td>${R(x.p)}</td><td class="foco">${R(x.m)}</td><td>${P ? pc(x.m, x.p) : '—'}</td><td>${R(x.a)}</td><td>${tot ? (x.a / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'}</td></tr>`; }).join('')}
+        <tr class="tot fim"><th>Total</th><td></td><td>${R(ls.reduce((s, [, x]) => s + x.p, 0))}</td><td class="foco">${R(ls.reduce((s, [, x]) => s + x.m, 0))}</td><td></td><td>${R(tot)}</td><td>100%</td></tr></tbody></table>`;
     }
 
     // variações significativas (mesma regra da aba Variações)
     let varRows = [], tops = [];
     if (window.CTEvolucao) {
-      const md = window.CTEvolucao.model({ base: D.base, mov: D.mov, de: ms[0], ate: M, cc: D.cc, ccRot: D.ccRot }, { group: 'resultado', focus: M });
-      const sig = md.rows.filter(r => r.change.delta !== null && Math.abs(r.change.delta) >= (o.mat || 1000000) && (r.change.state !== 'change' || Math.abs(r.change.pct) >= (o.pct || 10)));
+      const md = window.CTEvolucao.model({ base: D.base, mov: D.mov, de: ms[0], ate: M, cc: D.cc, ccRot: D.ccRot }, { group: 'resultado', focus: M, compare: P });
+      const sig = !P ? [] : md.rows.filter(r => r.change.delta !== null && Math.abs(r.change.delta) >= (o.mat || 1000000) && (r.change.state !== 'change' || Math.abs(r.change.pct) >= (o.pct || 10)));
       tops = sig.slice(0, 3); varRows = sig.slice(0, 9);
     }
     const varHtml = varRows.length ? `<table class="t var"><thead><tr><th>Conta</th><th>${esc(P ? nomeMes(P) : 'Anterior')}</th><th>${esc(nomeMes(M))}</th><th>Variação</th><th>%</th><th class="com">Comentário da controladoria</th></tr></thead><tbody>
@@ -102,18 +117,18 @@
     const base = location.origin, secs = [];
     const rod = n => `<footer><span><b>${esc(empresa)}</b> · Book de Resultados · ${esc(per)}${filtro ? ' · ' + esc(filtro) : ''}</span><span>Fonte: Balancete e Razão da Domínio · ${hoje}</span><span class="pg">${String(n).padStart(2, '0')}</span></footer>`;
     const slide = (rot, titulo, sub, corpo, coment) => { const n = secs.push(rot) + 1;
-      return `<section class="s"><aside><b>${String(n).padStart(2, '0')}</b><span>${esc(rot)}</span></aside><div class="pg-c"><header><h2>${titulo}</h2>${sub ? `<p>${sub}</p>` : ''}</header><div class="c">${corpo}</div>${coment ? '<div class="obs" contenteditable="true" data-ph="Comentário da controladoria (opcional — clique para escrever)"></div>' : ''}</div>${rod(n)}</section>`; };
+      return `<section class="s" data-k="${rot === 'Demonstração do resultado' ? 'dre' : 's' + n}"><aside><b>${String(n).padStart(2, '0')}</b><span>${esc(rot)}</span></aside><div class="pg-c"><header><h2>${titulo}</h2>${sub ? `<p>${sub}</p>` : ''}</header><div class="c">${corpo}</div>${coment ? '<div class="obs" contenteditable="true" data-ph="Comentário da controladoria (opcional — clique para escrever)"></div>' : ''}</div>${rod(n)}</section>`; };
     const tituloSum = rM === null ? 'Resumo do mês' : `${rM < 0 ? 'Resultado negativo' : 'Resultado'} de R$ ${esc(curto(Math.abs(rM)))} em ${esc(nomeMes(M))}` + (rP !== null && rP !== 0 ? `, ${rM >= rP ? 'acima' : 'abaixo'} de ${esc(nomeMes(P))}` : '');
     const corpo = [
       slide('Sumário executivo', tituloSum, `Receita líquida, resultado, margem e caixa de ${esc(nomeMes(M))}${P ? ', comparados a ' + esc(nomeMes(P)) : ''}.`,
         `<div class="kpis">${kp('Receita líquida', rec(M), P ? rec(P) : null, true, rec, '#0F4C5C', 'g:3:' + M)}${kp('Resultado', rM, rP, true, res, '#0F4C5C', 'g:*:' + M)}${kpMargem}${kp('Caixa e equivalentes', caixa(M), P ? caixa(P) : null, true, caixa, '#0F4C5C', X.caixa ? 'x:caixa' : '')}</div>
          <div class="dest"><h3>O que mais mudou no resultado</h3>${frases ? `<ol>${frases}</ol>` : '<p class="vazio sm">Nenhuma variação acima da materialidade.</p>'}</div>`, true),
-      ponte ? slide('Ponte do resultado', `De ${esc(nomeMes(P))} para ${esc(nomeMes(M))}: o que moveu o resultado`, 'Efeito da variação de receitas, custos e despesas sobre o resultado do mês anterior.', ponte + '<p class="nota">Barras verdes aumentam o resultado; vermelhas reduzem. Custos = grupo 4.1; despesas = demais contas do grupo 4.</p>', true) : '',
-      slide('Demonstração do resultado', 'DRE gerencial · ' + esc(nomeMes(M)), 'Mês anterior, mês analisado, variação e acumulado do período. Clique num valor para ver as contas.',
+      ponte ? slide('Ponte do resultado', `De ${esc(nomeMes(P))} para ${esc(nomeMes(M))}: o que moveu o resultado`, 'Efeito da variação de receitas, custos e despesas sobre o resultado do mês de comparação.', ponte + '<p class="nota">Barras verdes aumentam o resultado; vermelhas reduzem. Custos = grupo 4.1; despesas = demais contas do grupo 4.</p>', true) : '',
+      slide('Demonstração do resultado', 'DRE gerencial · ' + esc(nomeMes(M)), `${P ? 'Mês de comparação, mês analisado, variação e' : 'Mês analisado e'} acumulado de ${esc(nomeMes(ms[0]))} a ${esc(nomeMes(M))}. Clique num valor para ver as contas.`,
         `<div class="so-tela dre-ctl" id="dreCtl"></div><table class="t dre" id="dreT"><thead><tr><th>R$</th><th>${esc(P ? nomeMes(P) : '')}</th><th>${esc(nomeMes(M))}</th><th>Variação</th><th>%</th><th>Acumulado</th></tr></thead><tbody id="dreBody"></tbody></table><p class="nota">Valores entre parênteses são negativos. Custos = grupo 4.1; despesas = demais contas do grupo 4.</p>`, true),
-      slide('Evolução mensal', 'Receitas, custos e despesas · ' + esc(per), 'A linha mostra o resultado de cada mês.', evo + '<div class="leg"><i class="q1"></i>Receita líquida<i class="q2"></i>Custos e despesas<i class="q3"></i>Resultado (valor sob o mês)</div>', true),
+      slide('Evolução mensal', 'Receitas, custos e despesas · ' + esc(per), 'A linha mostra o resultado de cada mês.', evo + '<div class="leg"><i class="q1"></i>Receita líquida<i class="q2"></i>Custos e despesas<i class="q3"></i>Resultado do mês (valor junto ao ponto)</div>', true),
       slide('Centros de custo', 'Custos e despesas por centro de custo' + (maiorCC ? ' — maior: ' + esc(maiorCC) : ''), 'Contas do grupo 4, pelo Razão por centro de custo, com os ajustes feitos na Controladoria.', ccHtml, false),
-      slide('Variações significativas', 'O que explicar em ' + esc(nomeMes(M)), `Variação contra ${esc(P ? nomeMes(P) : 'o mês anterior')} igual ou acima de R$ ${money(o.mat || 1000000)} e de ${o.pct || 10}%. A direção da variação não indica erro.`, varHtml, false)].join('');
+      slide('Variações significativas', 'O que explicar em ' + esc(nomeMes(M)), `Variação contra ${esc(P ? nomeMes(P) : 'o mês de comparação')} igual ou acima de R$ ${money(o.mat || 1000000)} e de ${o.pct || 10}%. A direção da variação não indica erro.`, varHtml, false)].join('');
     const F = n => `${base}/assets/fonts/${n}.woff`;
     const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="format-detection" content="telephone=no,date=no,address=no,email=no"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Book de Resultados · ${esc(empresa)} · ${esc(per)}</title><style>
 @font-face{font-family:"Inter";font-weight:400;src:url(${F('Inter-Regular')}) format("woff")}@font-face{font-family:"Inter";font-weight:600;src:url(${F('Inter-SemiBold')}) format("woff")}@font-face{font-family:"Inter";font-weight:700;src:url(${F('Inter-Bold')}) format("woff")}
@@ -122,6 +137,7 @@
 :root{--pet:#0A3440;--pet2:#0F4C5C;--amb:#F2A541;--ink:#12242B;--mut:#6B777D;--ln:#E6E1D7;--pap:#FBFAF7;--neg:#A63A2E;--pos:#1E7A52;--ser:"BkD","Source Serif 4",Georgia,serif}
 *{box-sizing:border-box}body{margin:0;background:#DEDAD2;font:12.5px/1.45 "Inter","Segoe UI",Arial,sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar-top{position:sticky;top:0;z-index:5;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:10px 24px;background:var(--pet);color:#fff}
+.bar-top .esc{flex:none;display:flex;gap:14px;white-space:nowrap;font-size:12px;font-weight:600}.bar-top .esc label{display:inline-flex;gap:6px;align-items:center}.bar-top select{font:600 12.5px Inter,sans-serif;padding:6px 8px;border-radius:7px;border:0;background:#fff;color:var(--pet)}
 .bar-top button{flex:none;background:var(--amb);border:0;color:var(--pet);font:700 13px Inter,sans-serif;padding:10px 18px;border-radius:8px;cursor:pointer}.bar-top span{font-size:12px;opacity:.85}@media (max-width:760px){.bar-top span{display:none}.bar-top{justify-content:flex-end}}
 .s{zoom:var(--z,1);position:relative;display:flex;width:338.67mm;height:190.5mm;margin:20px auto;background:#fff;overflow:hidden;page-break-after:always;break-after:page;box-shadow:0 10px 40px -12px rgba(10,52,64,.35)}
 .s aside{flex:none;width:30mm;padding:13mm 0 0 9mm;background:var(--pap);border-right:1px solid var(--ln)}
@@ -171,7 +187,7 @@ footer b{color:var(--ink);font-weight:600}footer .pg{font:500 13px var(--ser);co
 .ch .b1{fill:#9DB8BF}.ch .b1.on{fill:var(--pet2)}.ch .b2{fill:#E2DCD0}.ch .b2.on{fill:#BFB6A4}
 .ch .gr{stroke:#EFEBE3}.ch .ey{font-size:10px;fill:#9AA3A8;text-anchor:end}
 .ch .ax{font-size:11.5px;fill:var(--mut);text-anchor:middle}.ch .ax.on{fill:var(--pet);font-weight:700}
-.ch .vl{font-size:10.5px;fill:var(--pet);text-anchor:middle;font-weight:600}.ch .vl.neg,.ch .wv.neg{fill:var(--neg)}
+.ch .vl{font-size:10.5px;fill:var(--pet);text-anchor:middle;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}.ch .vl.neg,.ch .wv.neg{fill:var(--neg)}
 .ch .ln{fill:none;stroke:var(--amb);stroke-width:2.4;stroke-linejoin:round}.ch .pt{fill:#fff;stroke:var(--amb);stroke-width:2.2}.ch .base{stroke:var(--pet)}
 .wf .tt{fill:var(--pet)}.wf .up{fill:#4E9E7A}.wf .dn{fill:#C9685C}.wf .lig{stroke:#B9C0C3;stroke-dasharray:3 4}.wf .wv{font:500 17px var(--ser);fill:var(--pet);text-anchor:middle}
 .leg{font-size:10.5px;color:var(--mut);margin-top:8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 6px 0 16px;vertical-align:-1px}.leg i:first-child{margin-left:0}
@@ -192,7 +208,7 @@ footer b{color:var(--ink);font-weight:600}footer .pg{font:500 13px var(--ser);co
 @media print{.so-tela,.cp,.hx{display:none!important}}
 @media print{.s{zoom:1!important}body{background:#fff}.bar-top{display:none}.s{margin:0;box-shadow:none}.obs:empty{display:none}.t td.com:empty{background:none;border-left-color:var(--ln)}}
 </style></head><body>
-<div class="bar-top"><span>Escreva os comentários direto nas páginas e clique em Salvar PDF. Na janela de impressão, escolha “Salvar como PDF”. Os comentários saem no PDF, mas não ficam salvos no Saldovera.</span><button onclick="print()">Salvar PDF</button></div>
+<div class="bar-top"><div class="esc"><label>Mês analisado <select id="bkM">${msTodos.map(m => `<option value="${m}"${m === M ? ' selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select></label><label>Comparar com <select id="bkP"><option value=""${P ? '' : ' selected'}>Sem comparação</option>${antes.slice().reverse().map(m => `<option value="${m}"${m === P ? ' selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select></label></div><span>Trocar os meses refaz o Book: escolha antes de escrever os comentários (eles saem no PDF e não ficam salvos).</span><button onclick="print()">Salvar PDF</button></div>
 <section class="s capa"><svg class="arte" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="g" cx="82%" cy="18%" r="75%"><stop offset="0" stop-color="#17647A"/><stop offset=".55" stop-color="#0A3440"/><stop offset="1" stop-color="#072730"/></radialGradient></defs><rect width="1280" height="720" fill="url(#g)"/>
 ${Array.from({ length: 9 }, (_, i) => `<circle cx="1090" cy="150" r="${90 + i * 62}" fill="none" stroke="#fff" stroke-opacity="${(0.11 - i * 0.01).toFixed(3)}"/>`).join('')}<circle cx="1090" cy="150" r="90" fill="none" stroke="#F2A541" stroke-opacity=".9" stroke-width="2" stroke-dasharray="141 424" transform="rotate(-90 1090 150)"/><circle cx="1090" cy="150" r="5" fill="#F2A541"/></svg>
 <div class="in"><div class="selo">Book de Resultados</div><h1>${esc(empresa)}</h1><p class="mes">${esc(per)}</p>
@@ -201,7 +217,9 @@ ${corpo}
 <div class="cp" id="cp" hidden role="dialog" aria-modal="true" aria-labelledby="cpT"><div class="cp-c"><header><div><small>Composição pelas contas</small><h3 id="cpT"></h3></div><button type="button" id="cpX" aria-label="Fechar">×</button></header><div id="cpL"></div></div></div>
 <script>(${runtime.toString()})(${JSON.stringify({ ct: CT, nm: NM, x: X, ms, M, P, chave: 'svbook:' + (String(cnpj || '').replace(/\D/g, '') || empresa) }).replace(/</g, '\\u003c')});</script>
 </body></html>`;
-    const w = window.open('', '_blank'); if (!w) throw new Error('O navegador bloqueou a nova janela. Permita pop-ups para o Saldovera.');
+    const w = o.janela && !o.janela.closed ? o.janela : window.open('', '_blank'); if (!w) throw new Error('O navegador bloqueou a nova janela. Permita pop-ups para o Saldovera.');
+    // v3.0.158: a prévia pede para refazer o Book com outros meses (mesmos dados, mesma janela)
+    ult = Object.assign({}, o, { janela: null });
     w.document.open(); w.document.write(html); w.document.close();
     return html;
   }
@@ -267,6 +285,7 @@ ${corpo}
       var h = inicio('3').map(function (p) { return ramo(p, 0); }).join('') + tr('Receita líquida', ['3'], 'tot') +
         inicio('4', '').filter(function (p) { return p === '4.1' || p.indexOf('4.1.') === 0; }).map(function (p) { return ramo(p, 0); }).join('') + tr('Lucro bruto', ['3', '4.1'], 'tot') +
         inicio('4', '4.1').map(function (p) { return ramo(p, 0); }).join('') + tr('Resultado do período', ['*'], 'tot fim');
+      d.querySelectorAll('section.s.cont[data-de="dre"]').forEach(function (x) { x.remove(); });   // as linhas antigas saem com a continuação
       $('dreBody').innerHTML = h;
       var op = ''; for (var i = 3; i <= maxD; i++) op += '<option value="' + i + '"' + (i === CF.nivel ? ' selected' : '') + '>' + (i === 3 ? 'Sintético (grupos)' : i === maxD ? 'Analítico (todas as contas)' : 'Nível ' + i) + '</option>';
       $('dreCtl').innerHTML = '<label>Detalhe da DRE <select id="dreNv">' + op + '</select></label><label><input type="checkbox" id="dreZ"' + (CF.zeradas ? ' checked' : '') + '> Mostrar linhas zeradas</label>' +
@@ -276,25 +295,37 @@ ${corpo}
       $('dreZ').onchange = function () { CF.zeradas = this.checked; salva(); dre(); };
       d.querySelectorAll('[data-h]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); CF.ocultas.push(b.getAttribute('data-h')); salva(); dre(); }; });
       d.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { CF.ocultas = CF.ocultas.filter(function (x) { return x !== b.getAttribute('data-r'); }); salva(); dre(); }; });
-      pagina(); }
-    // DRE longa continua em páginas seguintes (a página tem altura fixa de slide)
-    function pagina() {
-      d.querySelectorAll('section.s.cont').forEach(function (x) { x.querySelectorAll('#dreBody tr, tbody.cont tr').forEach(function (r) { $('dreBody').appendChild(r); }); x.remove(); });
-      var sec = $('dreT').closest('section'), n = 0;
+      pagina('dre'); }
+    // v3.0.158: qualquer tabela longa (DRE, centros de custo, variações) continua na página seguinte, com o cabeçalho repetido;
+    // a página tem altura fixa de slide e o rodapé nunca cobre linhas
+    function quebra(sec) {
+      var tit = sec.querySelector('h2').textContent.replace(/ \(continuação\)$/, ''), n = 0;
       while (n++ < 80) { var ob0 = sec.querySelector('.obs'), lim = (ob0 ? ob0.getBoundingClientRect().top : sec.querySelector('footer').getBoundingClientRect().top) - (sec.querySelector('.nota') ? 30 : 10);
-        var rows = [].slice.call(sec.querySelectorAll('tbody tr')); var corte = rows.findIndex(function (r) { return r.getBoundingClientRect().bottom > lim; });
+        var rows = [].slice.call(sec.querySelectorAll('table.t > tbody > tr')); var corte = rows.findIndex(function (r) { return r.getBoundingClientRect().bottom > lim; });
         if (corte < 1) break;
         if (rows.length - corte < 3 && corte > 3) corte = rows.length - 3;   // não deixa o total sozinho na última página
-        var nova = sec.cloneNode(true); nova.classList.add('cont'); nova.querySelector('h2').textContent = 'DRE gerencial (continuação)'; var hp = nova.querySelector('header p'); if (hp) hp.remove();
-        var ct = nova.querySelector('.so-tela'); if (ct) ct.remove(); var ob = nova.querySelector('.obs'); if (ob) ob.remove(); nova.querySelector('.nota') && nova.querySelector('.nota').remove();
-        nova.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); }); var tb = nova.querySelector('tbody'); tb.className = 'cont'; tb.innerHTML = '';
-        rows.slice(corte).forEach(function (r) { tb.appendChild(r); }); sec.after(nova); sec = nova; }
-      var i = 1; d.querySelectorAll('section.s:not(.capa)').forEach(function (x) { i++; var t = String(i).padStart(2, '0'); x.querySelector('aside b').textContent = t; x.querySelector('footer .pg').textContent = t; }); }
+        var nova = sec.cloneNode(true); nova.classList.add('cont'); nova.setAttribute('data-de', sec.getAttribute('data-k') || sec.getAttribute('data-de'));
+        nova.querySelector('h2').textContent = tit + ' (continuação)'; var hp = nova.querySelector('header p'); if (hp) hp.remove();
+        ['.so-tela', '.obs', '.nota', '.leg'].forEach(function (q) { nova.querySelectorAll(q).forEach(function (x) { x.remove(); }); });
+        nova.querySelectorAll('[id]').forEach(function (x) { x.removeAttribute('id'); }); var tb = nova.querySelector('table.t > tbody'); tb.className = 'cont'; tb.innerHTML = '';
+        rows.slice(corte).forEach(function (r) { tb.appendChild(r); }); sec.after(nova); sec = nova; } }
+    function numera() { var i = 1; d.querySelectorAll('section.s:not(.capa)').forEach(function (x) { i++; var t = String(i).padStart(2, '0'); x.querySelector('aside b').textContent = t; x.querySelector('footer .pg').textContent = t; }); }
+    function pagina(k) {
+      d.querySelectorAll('section.s.cont' + (k ? '[data-de="' + k + '"]' : '')).forEach(function (x) { var o = d.querySelector('section.s[data-k="' + x.getAttribute('data-de') + '"] table.t > tbody');
+        if (o) x.querySelectorAll('table.t > tbody > tr').forEach(function (r) { o.appendChild(r); }); x.remove(); });
+      d.querySelectorAll('section.s[data-k]').forEach(function (sec) { if ((!k || sec.getAttribute('data-k') === k) && sec.querySelector('table.t > tbody')) quebra(sec); });
+      numera(); }
+    // troca dos meses: refaz o Book na mesma janela com os dados que a Controladoria já carregou
+    var troca = function (mes, comp) { try { if (!opener || opener.closed || !opener.CTBook || !opener.CTBook.refazer) throw new Error('A tela da Controladoria foi fechada. Abra o Book de novo por ela.'); opener.CTBook.refazer(window, mes, comp); }
+      catch (er) { var bt = d.querySelector('.bar-top span'); if (bt) bt.textContent = er.message; } };
+    if ($('bkM')) $('bkM').onchange = function () { troca(this.value); };
+    if ($('bkP')) $('bkP').onchange = function () { troca(B.M, this.value); };
     // páginas de slide cabem na largura da tela (celular); o PDF sai no tamanho real
     function ajusta() { var w = innerWidth - 16, pg = 1280; d.documentElement.style.setProperty('--z', Math.min(1, w / pg)); }
     addEventListener('resize', ajusta); ajusta();
-    if (d.fonts && d.fonts.ready) d.fonts.ready.then(dre); else dre();
-    if (!d.getElementById('dreBody').children.length) dre();
+    var tudo = function () { dre(); pagina(); };
+    if (d.fonts && d.fonts.ready) d.fonts.ready.then(tudo); else tudo();
+    if (!d.getElementById('dreBody').children.length) tudo();
   }
-  window.CTBook = { abrir };
+  window.CTBook = { abrir, refazer };
 })();
