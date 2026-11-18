@@ -26,9 +26,11 @@ from pathlib import Path
 
 from fastapi import APIRouter, Request
 
+from texto_pt import plur
+
 ROOT = Path(__file__).resolve().parent
 INTERVALO = 15
-EXTS = {'.pdf', '.xlsx', '.xls'}
+EXTS = {'.pdf', '.xlsx', '.xls', '.xml', '.zip'}   # v3.0.162: XML de notas (avulso ou em zip)
 ORDEM = {'cadastro': 0, 'balancete': 1, 'razao': 2, 'comparativo': 3}      # o cadastro de centros entra antes do Razão do mesmo lote
 router = APIRouter(prefix='/api/v21')
 _EVENTOS: deque = deque(maxlen=60)
@@ -209,6 +211,64 @@ def _mover(p: Path, sub: str, motivo: str = '') -> Path:
     return alvo
 
 
+def importar_xmls(raw: bytes, nome: str):
+    """v3.0.162: XML de notas (NF-e, NFS-e, CT-e), avulso ou em zip, vai para as Provisões (XML) da empresa TOMADORA.
+    A empresa sai do CNPJ do tomador de cada nota (completo; se não houver, a raiz de 8 dígitos, desde que só uma empresa
+    tenha essa raiz). Um zip com notas de várias empresas é dividido. Mesmo caminho e mesmas conferências da tela
+    (provisao_xml_v356.gravar_pacote). Devolve (ok, mensagem, empresas)."""
+    from hub_api import _db
+    import provisao_xml_v356 as PX
+    notas, erros = PX.ler_pacote(raw, nome)
+    eventos = list(PX.ler_pacote.eventos)
+    if not notas and not eventos:
+        return False, 'nenhum XML de nota fiscal no arquivo' + (f' ({str(erros[0].get("erro", ""))[:120]})' if erros else ''), []
+    with _db() as db:
+        completo, raiz = {}, {}
+        for cid, c in db.execute('SELECT company_id,cnpj FROM companies'):
+            c = re.sub(r'\D', '', c or '')
+            if len(c) == 14:
+                completo.setdefault(c, []).append(cid)
+                raiz.setdefault(c[:8], []).append(cid)
+
+        def dona(n):
+            t = re.sub(r'\D', '', n.get('tomador') or '')
+            if not t:
+                return None
+            if len(completo.get(t, [])) == 1:
+                return completo[t][0]
+            r = raiz.get(t[:8], [])
+            return r[0] if len(r) == 1 else ''
+        grupos, sem_empresa, sem_tomador = {}, [], []
+        for n in notas:
+            d = dona(n)
+            (sem_tomador if d is None else sem_empresa if d == '' else grupos.setdefault(d, [])).append(n)
+        if sem_tomador and len(grupos) == 1:      # nota sem tomador (MEI) num pacote de uma empresa só: entra a revisar nela
+            next(iter(grupos.values())).extend(sem_tomador)
+            sem_tomador = []
+        if not grupos:
+            t = sorted({re.sub(r'\D', '', n.get('tomador') or '') for n in sem_empresa} - {''})
+            return False, ('nenhuma empresa cadastrada no Saldovera é tomadora destas notas'
+                           + (f' (tomador {", ".join(t[:3])})' if t else ' (os XML não trazem o tomador)')), []
+        partes, nomes = [], []
+        for cid, ns in grupos.items():
+            chaves = {n['chave'] for n in ns}
+            evs = eventos if len(grupos) == 1 else [e for e in eventos if e.get('chave_nota') in chaves]
+            r = PX.gravar_pacote(db, cid, ns, evs, [], nome)
+            nm = _nome_empresa(db, cid)
+            nomes.append(nm)
+            partes.append(f'{nm}: {plur(r["novas"], "nota nova", "notas novas")}'
+                          + (f', {r["repetidas"]} já existiam' if r['repetidas'] else '')
+                          + (f', {r["atualizadas"]} atualizadas' if r['atualizadas'] else '')
+                          + (f', {r["nao_tomadora"]} de outra empresa' if r['nao_tomadora'] else ''))
+    if sem_empresa:
+        partes.append(f'{plur(len(sem_empresa), "nota ficou", "notas ficaram")} de fora: tomador sem empresa cadastrada')
+    if sem_tomador:
+        partes.append(f'{plur(len(sem_tomador), "nota sem tomador ficou", "notas sem tomador ficaram")} de fora (pacote com várias empresas)')
+    if erros:
+        partes.append(plur(len(erros), 'arquivo não lido', 'arquivos não lidos'))
+    return True, '; '.join(partes) + '. Classifique em Provisões › XML.', nomes
+
+
 def processar_arquivo(p: Path):
     """Reconhece, acha a empresa, importa e move. Devolve o evento."""
     from hub_api import _db
@@ -217,6 +277,19 @@ def processar_arquivo(p: Path):
         raw = p.read_bytes()
     except OSError as e:
         return _evento(nome, False, f'não deu para ler o arquivo ({e})')
+    if p.suffix.lower() in ('.xml', '.zip'):           # v3.0.162: notas fiscais em XML
+        _ESTADO['processando'] = nome
+        try:
+            ok, msg, nomes = importar_xmls(raw, nome)
+        except Exception as e:
+            ok, msg, nomes = False, _detalhe(e), []
+        finally:
+            _ESTADO['processando'] = ''
+        if not ok:
+            _mover(p, 'recusados', f'XML recusado: {msg}. Nada foi gravado.')
+            return _evento(nome, False, msg, tipo='xml')
+        _mover(p, f'importados/{datetime.now():%Y-%m-%d}')
+        return _evento(nome, True, msg, ', '.join(nomes), 'xml')
     try:
         texto = _texto_inicio(raw)
     except Exception:
@@ -224,7 +297,8 @@ def processar_arquivo(p: Path):
     tipo = tipo_do_relatorio(texto)
     if not tipo:
         _mover(p, 'recusados', 'Relatório não reconhecido. A pasta de entrada aceita da Domínio: Razão (com ou sem quebra por '
-                               'centro de custo), Balancete, Comparativo de Movimento e Centros de Custos, em PDF.')
+                               'centro de custo), Balancete, Comparativo de Movimento e Centros de Custos, em PDF; e XML de '
+                               'notas fiscais (avulso ou em .zip).')
         return _evento(nome, False, 'relatório não reconhecido')
     with _db() as db:
         cid, erro = empresa_do_cnpj(db, cnpj_do_texto(texto))
@@ -270,6 +344,8 @@ def varrer(tamanhos: dict | None = None):
         return []
 
     def ordem(p):
+        if p.suffix.lower() in ('.xml', '.zip'):
+            return 8
         try:
             return ORDEM.get(tipo_do_relatorio(_texto_inicio(p.read_bytes())), 9)
         except Exception:

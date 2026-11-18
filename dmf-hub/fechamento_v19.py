@@ -34,8 +34,12 @@ ITENS = [
     ('financeiro', 'Financeiro do mês importado', 'auto'),
     ('notas', 'Notas de entrada e saída da Domínio', 'auto'),
     ('conciliacao', 'Movimentos do extrato com decisão', 'auto'),
+    ('provisoes', 'Notas do mês (XML) classificadas e exportadas', 'auto'),       # v3.0.162
+    ('contas_novas', 'Contas novas enviadas à Domínio antes dos lançamentos', 'auto'),  # v3.0.162
     ('balancete', 'Balancete do mês importado', 'auto'),
+    ('plano', 'Balancete sem conta fora do plano do Saldovera', 'auto'),            # v3.0.162
     ('saldo_banco', 'Saldo do banco confere com o Balancete', 'auto'),
+    ('transitorias', 'Contas transitórias e de pendências zeradas', 'auto'),        # v3.0.162
     ('razao', 'Razão de clientes e fornecedores revisado', 'auto'),
     ('txt', 'Arquivo importado na Domínio', 'manual'),
     ('apuracao', 'Apuração dos impostos conferida', 'manual'),   # v3.0.106: entra no critério de fechado da Carteira da equipe
@@ -231,7 +235,65 @@ def _auto(db, cid, comp):
     st['conciliacao'] = ('ok' if total and decid >= total else 'pendente',
                          f'{decid} de {plur(total, "movimento aprovado ou rejeitado", "movimentos aprovados ou rejeitados")}' if total else 'Sem extrato do mês.')
 
+    # v3.0.162: notas XML do mês (provisões): classificadas e exportadas. Empresa que não usa XML: não se aplica.
+    try:
+        from provisao_xml_v356 import situacao_mes
+        px = situacao_mes(db, cid, comp)
+    except Exception as ex:
+        px = {'erro': str(ex)[:120]}
+    if px is None:
+        st['provisoes'] = ('na', 'A empresa não usa provisão por XML.')
+    elif px.get('erro'):
+        st['provisoes'] = ('pendente', f'Não foi possível ler as notas: {px["erro"]}')
+    elif not px['notas']:
+        st['provisoes'] = ('pendente', f'Nenhuma nota XML de {nome_mes(comp)} importada. Se não houve compra, marque "não se aplica".')
+    else:
+        falta_exp = px['prontas'] - px['exportadas'] if px['prontas'] > px['exportadas'] else 0
+        ok = not px['revisar'] and px['exportadas'] >= px['notas']
+        partes = [plur(px['notas'], 'nota', 'notas')]
+        if px['revisar']:
+            partes.append(f'{px["revisar"]} a classificar')
+        if falta_exp:
+            partes.append(f'{falta_exp} prontas sem exportar')
+        partes.append(f'{px["exportadas"]} exportadas')
+        st['provisoes'] = ('ok' if ok else 'pendente', ' · '.join(partes) + '.')
+
+    # v3.0.162: conta criada no Saldovera precisa entrar na Domínio ANTES do arquivo de lançamentos
+    try:
+        from contas_novas_v358 import novas
+        cn = [c for c in novas(db, cid) if not c['exportada_em']]
+        todas_cn = len(novas(db, cid))
+    except Exception:
+        cn, todas_cn = [], 0
+    if cn:
+        st['contas_novas'] = ('pendente', f'{plur(len(cn), "conta nova ainda não enviada", "contas novas ainda não enviadas")} à Domínio: '
+                              + ', '.join(f'{c["code"]} {c["descricao"]}' for c in cn[:5]) + ('…' if len(cn) > 5 else '')
+                              + '. Gere o TXT de contas novas e importe antes dos lançamentos.')
+    else:
+        st['contas_novas'] = ('ok' if todas_cn else 'na', 'Todas as contas novas já foram enviadas.' if todas_cn else 'Nenhuma conta criada no Saldovera.')
+
     bm = [b for b in bals if b['end'][:7] == comp]
+    # v3.0.162: Balancete do mês com conta que o Saldovera não conhece (criada direto na Domínio) e contas de passagem com saldo
+    if bm:
+        fora = [r for r in bm[0]['rows'] if r.get('plan_match') is False]
+        st['plano'] = ('divergente' if fora else 'ok',
+                       (f'{plur(len(fora), "conta do Balancete não está", "contas do Balancete não estão")} no plano do Saldovera: '
+                        + ', '.join(f'{r.get("codigo")} {r.get("descricao", "")[:40]}' for r in fora[:5]) + ('…' if len(fora) > 5 else '')
+                        + '. Importe o plano atualizado da Domínio e o Balancete de novo.') if fora else 'Todas as contas do Balancete estão no plano.')
+        trans = []
+        for r in bm[0]['rows']:
+            nome = unicodedata.normalize('NFD', str(r.get('descricao') or '')).encode('ascii', 'ignore').decode().upper()
+            if re.search(r'TRANSITORI|PENDENCIA|A CLASSIFICAR|A IDENTIFICAR|NAO IDENTIFICAD', nome) and r.get('analitica') != 'NAO':
+                v = D(r.get('saldo_atual'))
+                if v is not None and abs(v) >= TOL:
+                    trans.append((r.get('codigo'), r.get('descricao'), v))
+        st['transitorias'] = ('divergente' if trans else 'ok',
+                              ('Contas de passagem com saldo no fim do mês: ' + '; '.join(f'{c} {n[:40]} {_m(v)}' for c, n, v in trans[:6])
+                               + ('…' if len(trans) > 6 else '') + '. Ponto para revisão: explique ou reclassifique.') if trans
+                              else 'Nenhuma conta transitória ou de pendências com saldo.')
+    else:
+        st['plano'] = ('pendente', f'Sem Balancete de {nome_mes(comp)}.')
+        st['transitorias'] = ('pendente', f'Sem Balancete de {nome_mes(comp)}.')
     st['balancete'] = ('ok' if bm else 'pendente', f'Balancete de {_br(bm[0]["start"])} a {_br(bm[0]["end"])}' if bm else f'Nenhum Balancete termina em {nome_mes(comp)}.')
 
     confs = [conferencia_saldo(db, cid, e, bals, bancos) for e in ext]

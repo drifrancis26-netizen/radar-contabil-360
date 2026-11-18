@@ -59,7 +59,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
 
   /* ---------- v1.9: fechamento do mês (checklist) ---------- */
   const IR = { extrato: 'conciliar', financeiro: 'conciliar', notas: 'conciliar', conciliacao: 'conciliar', saldo_banco: 'conciliar', txt: 'conciliar',
-               balancete: 'demonstrativos', entrega: 'demonstrativos', razao: 'razao' };
+               balancete: 'demonstrativos', entrega: 'demonstrativos', razao: 'razao',
+               // v3.0.162: itens novos do roteiro (apuração não tinha destino e o link ia para "/undefined")
+               provisoes: 'provisao', contas_novas: 'conciliar', plano: 'empresa', transitorias: 'razao', apuracao: 'apuracao' };
   const ICO = { ok: '✓', feito: '✓', na: '–', divergente: '!', pendente: '' };
   const NOME = { ok: 'Conferido pelo Saldovera', feito: 'Marcado como feito', na: 'Não se aplica', divergente: 'Diferença', pendente: 'Pendente' };
   let FX = null, FCID = '';

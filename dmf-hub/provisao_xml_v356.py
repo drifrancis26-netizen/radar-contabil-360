@@ -786,43 +786,49 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
         eventos = list(ler_pacote.eventos)
     except (ValueError, zipfile.BadZipFile) as e:
         raise HTTPException(422, str(e))
-    from hub_setup import company_record
     with _db() as db:
-        _tabelas(db)
-        cnpj = _dig(company_record(db, cid)[0])
-        novas = repetidas = fora = atualizadas = 0
-        ignoradas = []
-        _ja = {}
-        for n in notas:
-            _sem_tomador(n)
-            if n['tomador'] and n['tomador'][:8] != cnpj[:8]:
-                fora += 1
-                ignoradas.append({'arquivo': n.get('arquivo', ''), 'erro': f'{n["modelo"]} {n["numero"]} de {n["fornecedor"][:40]}: a empresa não é a tomadora'
-                                  + (f' (tomador {n["tomador"]})' if n['tomador'] else ' (sem tomador no XML)')})
-                continue
-            if n['tomador'] and n['tomador'] != cnpj:
-                n['avisos'].append(f'Tomador é a filial {n["tomador"]}.')
-            existe = db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, n['chave'])).fetchone()
-            if existe and json.loads(existe[0]).get('v', 0) < VERSAO_LEITURA:     # v3.0.63: atualiza com CFOP, NCM e serviço
-                db.execute('UPDATE notas_xml_v356 SET dados=? WHERE company_id=? AND chave=?', (json.dumps(MV._ser(n), ensure_ascii=False), cid, n['chave']))
-                atualizadas += 1; continue
-            if not existe:   # v3.0.59: mesma nota em outro padrão (municipal × Nacional) não entra duas vezes
-                ja = _ja.get(n['fornecedor_cod'])
-                if ja is None:   # v3.0.155: lido uma vez por fornecedor no pacote (antes, uma leitura por nota: importação ficava lenta com o histórico)
-                    ja = _ja[n['fornecedor_cod']] = {_mesma(MV._des(json.loads(b))) for (b,) in db.execute(
-                        'SELECT dados FROM notas_xml_v356 WHERE company_id=? AND fornecedor_cod=?', (cid, n['fornecedor_cod']))}
-                existe = _mesma(n) in ja
-            if existe:
-                repetidas += 1; continue
-            _ja.setdefault(n['fornecedor_cod'], set()).add(_mesma(n))      # duas cópias da mesma nota no MESMO pacote também não duplicam
-            db.execute('INSERT INTO notas_xml_v356 VALUES (?,?,?,?,?,?,?,?)', (cid, n['chave'], n['modelo'], n['emissao'], n['fornecedor_cod'],
-                       json.dumps(MV._ser(n), ensure_ascii=False), (file.filename or '')[:200], datetime.now(timezone.utc).isoformat(timespec='seconds')))
-            novas += 1
-        for e in eventos:
-            db.execute('INSERT OR REPLACE INTO notas_xml_cancel_v359 VALUES (?,?,?,?,?,?,?)', (cid, e['chave_nota'], e['tipo'], e['motivo'][:200],
-                       e['substituta'], e['data'], datetime.now(timezone.utc).isoformat(timespec='seconds')))
+        return gravar_pacote(db, cid, notas, eventos, erros, file.filename or '')
+
+
+def gravar_pacote(db, cid, notas, eventos, erros, nome_arquivo=''):
+    """Grava as notas lidas de um pacote na empresa (mesmas conferências de sempre: tomador, repetidas, outra versão de
+    leitura). v3.0.162: separado da rota para a pasta de entrada usar o MESMO caminho."""
+    from hub_setup import company_record
+    _tabelas(db)
+    cnpj = _dig(company_record(db, cid)[0])
+    novas = repetidas = fora = atualizadas = 0
+    ignoradas = []
+    _ja = {}
+    for n in notas:
+        _sem_tomador(n)
+        if n['tomador'] and n['tomador'][:8] != cnpj[:8]:
+            fora += 1
+            ignoradas.append({'arquivo': n.get('arquivo', ''), 'erro': f'{n["modelo"]} {n["numero"]} de {n["fornecedor"][:40]}: a empresa não é a tomadora'
+                              + (f' (tomador {n["tomador"]})' if n['tomador'] else ' (sem tomador no XML)')})
+            continue
+        if n['tomador'] and n['tomador'] != cnpj:
+            n['avisos'].append(f'Tomador é a filial {n["tomador"]}.')
+        existe = db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=? AND chave=?', (cid, n['chave'])).fetchone()
+        if existe and json.loads(existe[0]).get('v', 0) < VERSAO_LEITURA:     # v3.0.63: atualiza com CFOP, NCM e serviço
+            db.execute('UPDATE notas_xml_v356 SET dados=? WHERE company_id=? AND chave=?', (json.dumps(MV._ser(n), ensure_ascii=False), cid, n['chave']))
+            atualizadas += 1; continue
+        if not existe:   # v3.0.59: mesma nota em outro padrão (municipal × Nacional) não entra duas vezes
+            ja = _ja.get(n['fornecedor_cod'])
+            if ja is None:   # v3.0.155: lido uma vez por fornecedor no pacote (antes, uma leitura por nota: importação ficava lenta com o histórico)
+                ja = _ja[n['fornecedor_cod']] = {_mesma(MV._des(json.loads(b))) for (b,) in db.execute(
+                    'SELECT dados FROM notas_xml_v356 WHERE company_id=? AND fornecedor_cod=?', (cid, n['fornecedor_cod']))}
+            existe = _mesma(n) in ja
+        if existe:
+            repetidas += 1; continue
+        _ja.setdefault(n['fornecedor_cod'], set()).add(_mesma(n))      # duas cópias da mesma nota no MESMO pacote também não duplicam
+        db.execute('INSERT INTO notas_xml_v356 VALUES (?,?,?,?,?,?,?,?)', (cid, n['chave'], n['modelo'], n['emissao'], n['fornecedor_cod'],
+                   json.dumps(MV._ser(n), ensure_ascii=False), (nome_arquivo or '')[:200], datetime.now(timezone.utc).isoformat(timespec='seconds')))
+        novas += 1
+    for e in eventos:
+        db.execute('INSERT OR REPLACE INTO notas_xml_cancel_v359 VALUES (?,?,?,?,?,?,?)', (cid, e['chave_nota'], e['tipo'], e['motivo'][:200],
+                   e['substituta'], e['data'], datetime.now(timezone.utc).isoformat(timespec='seconds')))
     return {'lidas': len(notas), 'novas': novas, 'repetidas': repetidas, 'atualizadas': atualizadas, 'nao_tomadora': fora, 'erros': erros + ignoradas,
-            'cancelamentos': len(eventos)}
+        'cancelamentos': len(eventos)}
 
 
 TIPOS = {'mercadoria': 'NF-e', 'servico': 'NFS-e', 'frete': 'CT-e'}
@@ -859,6 +865,19 @@ def _motivos(ns):
         g[m] = (q + 1, v + n['total'])
     return [{'motivo': m, 'notas': q, 'valor': MV._br(v)} for m, (q, v) in sorted(g.items(), key=lambda x: -x[1][1])]
 
+
+
+def situacao_mes(db, cid, mes):
+    """v3.0.162: andamento das notas XML do mês para o roteiro de fechamento (só leitura). None = a empresa não usa XML."""
+    _tabelas(db)
+    if not db.execute('SELECT 1 FROM notas_xml_v356 WHERE company_id=? LIMIT 1', (cid,)).fetchone():
+        return None
+    lido, todas, regras, exc, imp, exp = _estado(db, cid)
+    notas = _filtrar(todas, mes, '')
+    if not notas:
+        return {'notas': 0, 'prontas': 0, 'revisar': 0, 'exportadas': 0}
+    r = MV.resumo({**lido, 'inicio': mes + '-01', 'fim': max(n['emissao'] for n in notas)}, notas, regras, exc, imp, exp, MV._plano(db, cid))
+    return {'notas': len(notas), 'prontas': r['prontas'], 'revisar': r['revisar'], 'exportadas': r['exportadas']}
 
 @router.get('/company/{company_id}/notas-xml')
 def rota_resumo(company_id: str, req: Request, mes: str = '', tipo: str = ''):
