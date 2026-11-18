@@ -1,5 +1,5 @@
-SALDOVERA v3.0.157 — ATUALIZAÇÃO
-17/11/2026 · inclui tudo da v3.0.20 até a v3.0.157 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.158 — ATUALIZAÇÃO
+18/11/2026 · inclui tudo da v3.0.20 até a v3.0.158 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.158) Book: você escolhe o mês analisado e o mês de comparação; tabelas longas (centros de custo, variações) continuam na página seguinte; gráfico de evolução com resultado negativo abaixo do zero.
 0. (v3.0.157) Book: DRE analítica completa (não para mais na 13ª página) e % por linha. Pasta de entrada aceita o Comparativo de Movimento.
 0. (v3.0.156) Provisões: a mesma NFS-e nos padrões Nacional e municipal entra uma vez só. Inclui a v3.0.155 (Razão na Controladoria e extrato consolidado do BNB).
 0. (v3.0.155) Controladoria: Razão por centro de custo vale também como Razão do período. Extratos: Banco do Nordeste Extrato Consolidado (várias contas).

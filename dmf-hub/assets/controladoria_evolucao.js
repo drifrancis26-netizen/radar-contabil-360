@@ -50,13 +50,14 @@
     const opts = options || {}, base = context.base || {};
     const ms = months(context.de, context.ate), metric = opts.metric === 'saldo' ? 'saldo' : 'movimento';
     const focus = ms.includes(opts.focus) ? opts.focus : ms[ms.length - 1] || '';
-    const pos = ms.indexOf(focus), previous = pos > 0 ? ms[pos - 1] : '';
+    // v3.0.158: opts.compare escolhe o mês de comparação (anterior ao analisado); sem ele, o mês imediatamente anterior
+    const pos = ms.indexOf(focus), cp = ms.indexOf(opts.compare), pp = cp >= 0 && cp < pos ? cp : pos - 1, previous = pp >= 0 ? ms[pp] : '';
     const q = normalize(opts.query), group = opts.group === undefined ? 'resultado' : opts.group;
     const rows = Object.entries(base.contas || {}).filter(([, a]) => a.a).filter(([c, a]) =>
       (!group || (group === 'resultado' ? /^[34]/.test(a.c || '') : (a.c || '')[0] === group)) &&
       (!q || normalize(c + ' ' + a.c + ' ' + a.n).includes(q))).map(([code, account]) => {
       const values = ms.map(m => value(context, code, m, metric));
-      const current = pos < 0 ? null : values[pos], prev = pos > 0 ? values[pos - 1] : null;
+      const current = pos < 0 ? null : values[pos], prev = pos >= 0 && pp >= 0 ? values[pp] : null;
       return { code, name: account.n || code, classification: account.c || '', values, current,
         previous: prev, change: change(current, prev), available: values.filter(integer).length };
     }).filter(r => r.available);
