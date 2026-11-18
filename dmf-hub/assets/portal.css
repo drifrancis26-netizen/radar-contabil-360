@@ -38,3 +38,18 @@
 @media(max-width:860px){.pt-grid{grid-template-columns:minmax(0,1fr)}.pt-main{padding:16px}.pt-top,.pt-tabs{padding-left:16px;padding-right:16px}.pt-row{grid-template-columns:1fr 1.6fr auto}.pt-p{display:none}}
 @media print{.pt-top .pt-ctl,.pt-tabs,.pt-foot{display:none}.pt-card,.pt-kpi{break-inside:avoid}.pt{background:#fff}}
 .pt-btn.pt-prim{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.pt-btn.pt-prim:hover{filter:brightness(1.08)}
+
+/* v3.0.159: filtro por centro de custo, composição dos saldos e lançamentos */
+.pt-filtro{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--brand) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--brand) 30%,var(--line));font-size:13px;color:var(--muted)}.pt-filtro b{color:var(--ink)}
+.pt-acts{white-space:nowrap;text-align:right}.pt-acts .pt-chip+.pt-chip{margin-left:6px}
+.pt-cl{display:inline;margin-left:8px;color:var(--muted);font-size:11px;font-weight:400}
+.pt-dica{margin:8px 0 0;color:var(--muted);font-size:12px}
+.pt-ck{display:inline-flex;gap:6px;align-items:center;color:var(--muted);font-size:12px}
+button.pt-row{width:100%;text-align:left;cursor:pointer}
+.pt-dlg{width:min(980px,96vw);max-height:90vh;border:1px solid var(--line-strong);border-radius:14px;padding:18px 20px;background:var(--surface);color:var(--ink)}
+.pt-dlg::backdrop{background:rgba(10,30,40,.35)}
+.pt-dh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:10px}.pt-dh small{color:var(--muted);font-size:11px;letter-spacing:.04em}.pt-dh h3{margin:2px 0;font:500 21px var(--display)}.pt-dh p{margin:0;color:var(--muted);font-size:13px}
+.pt-x{border:0;background:none;font-size:26px;line-height:1;cursor:pointer;color:var(--muted)}
+.pt-dlg .pt-chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.pt-dlg input[type=search]{flex:1;min-width:180px;min-height:34px;border:1px solid var(--line-strong);border-radius:8px;padding:4px 10px;background:var(--surface);color:var(--ink);font:inherit}
+.pt-lc{max-height:52vh;overflow:auto}.pt-lc th{font-weight:400;text-align:left;white-space:normal}.pt-lc td.pt-dt{white-space:nowrap;text-align:left}.pt-cp{text-align:left;color:var(--muted);font-size:12px}
+@media print{.pt-acts,.pt-filtro button{display:none}}
