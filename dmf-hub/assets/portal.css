@@ -39,7 +39,7 @@
 @media print{.pt-top .pt-ctl,.pt-tabs,.pt-foot{display:none}.pt-card,.pt-kpi{break-inside:avoid}.pt{background:#fff}}
 .pt-btn.pt-prim{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.pt-btn.pt-prim:hover{filter:brightness(1.08)}
 
-/* v3.0.159: filtro por centro de custo, composição dos saldos e lançamentos */
+/* v3.0.160: filtro por centro de custo, composição dos saldos e lançamentos */
 .pt-filtro{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--brand) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--brand) 30%,var(--line));font-size:13px;color:var(--muted)}.pt-filtro b{color:var(--ink)}
 .pt-acts{white-space:nowrap;text-align:right}.pt-acts .pt-chip+.pt-chip{margin-left:6px}
 .pt-cl{display:inline;margin-left:8px;color:var(--muted);font-size:11px;font-weight:400}

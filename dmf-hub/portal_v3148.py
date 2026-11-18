@@ -20,7 +20,7 @@ router = APIRouter()
 SECOES = [('geral', 'Visão geral'), ('resultado', 'Resultado'), ('centros', 'Centros de custo'), ('evolucao', 'Evolução'), ('posicao', 'Posição patrimonial'), ('book', 'Book de Resultados (PDF)'),
           ('lancamentos', 'Lançamentos ao clicar numa conta (histórico do Razão)')]
 SECOES_VALIDAS = [k for k, _ in SECOES]
-# v3.0.159: 'lancamentos' mostra histórico do Razão (fornecedor, nota, às vezes nome de funcionário): só entra se o escritório marcar
+# v3.0.160: 'lancamentos' mostra histórico do Razão (fornecedor, nota, às vezes nome de funcionário): só entra se o escritório marcar
 SECOES_PADRAO = [k for k in SECOES_VALIDAS if k != 'lancamentos']
 LIMITE_LANC = 3000
 MES = re.compile(r'^\d{4}-(0[1-9]|1[0-2])$')
@@ -111,7 +111,7 @@ def dados_do_cliente(base: dict, publicados: list[str], mensagens: dict, secoes:
 
 
 def lancamentos_do_cliente(base: dict, publicados: list[str], conta: str, mes: str, acumulado: bool = False, cc: str = '') -> dict:
-    """v3.0.159: composição de uma conta para o gestor — lançamentos do Razão (ou do Razão por centro de custo, com `cc`)
+    """v3.0.160: composição de uma conta para o gestor — lançamentos do Razão (ou do Razão por centro de custo, com `cc`)
     só dos meses publicados: o mês escolhido ou, com `acumulado`, todos os publicados até ele. Saldos vêm do Balancete.
     Função pura (testável). Não devolve nome de arquivo, conferência nem lançamento de mês não publicado."""
     pub = sorted(m for m in publicados if MES.match(m or '') and m in (base.get('meses') or []))
@@ -237,7 +237,7 @@ def dados(req: Request, c: str = ''):
 
 @router.get('/api/portal/lancamentos')
 def lancamentos(req: Request, c: str = '', conta: str = '', mes: str = '', acumulado: int = 0, cc: str = ''):
-    """v3.0.159: lançamentos de uma conta (só leitura), se o escritório liberou a seção 'lancamentos' e publicou o mês."""
+    """v3.0.160: lançamentos de uma conta (só leitura), se o escritório liberou a seção 'lancamentos' e publicou o mês."""
     from hub_setup import only
     u = _usuario(req)
     if u['papel'] not in ('cliente', 'admin'):

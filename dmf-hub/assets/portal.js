@@ -1,5 +1,5 @@
 /* Saldovera v3.0.148 — Portal do gestor. Só leitura; valores em centavos inteiros.
-   v3.0.159: filtro por centro de custo, composição dos saldos até a conta e lançamentos ao clicar (se liberados). */
+   v3.0.160: filtro por centro de custo, composição dos saldos até a conta e lançamentos ao clicar (se liberados). */
 (function (root, factory) {
   const lib = factory();
   if (typeof module === 'object' && module.exports) module.exports = lib;
@@ -41,11 +41,11 @@
     const gastosCC = (m) => { const o = {}; const d = cc.dados[m] || {};
       for (const k in d) for (const conta in d[k]) if (contas[conta] && contas[conta].c[0] === '4') o[k] = (o[k] || 0) + d[k][conta]; return o; };
     const contasCC = (m, k) => { const d = ((cc.dados[m] || {})[k]) || {}; return Object.entries(d).filter(([c]) => contas[c] && contas[c].c[0] === '4'); };
-    const chave = {}; for (const k of analit) chave[contas[k].c] = k;   // v3.0.159: classificação analítica -> conta (para abrir lançamentos)
+    const chave = {}; for (const k of analit) chave[contas[k].c] = k;   // v3.0.160: classificação analítica -> conta (para abrir lançamentos)
     return { P, contas, meses, nome, agg, filhosDe, soma, receita, gasto, resultado, saldo, anterior, cc, gastosCC, contasCC, val, nomeCl, chave };
   }
 
-  /* v3.0.159: recorte por centro de custo — receitas e custos passam a ser os lançados no centro (Razão por centro de custo);
+  /* v3.0.160: recorte por centro de custo — receitas e custos passam a ser os lançados no centro (Razão por centro de custo);
      contas patrimoniais (caixa, posição) continuam as da empresa toda. Meses sem Razão por centro ficam sem resultado ("—"). */
   function filtrado(P, k) {
     if (!k || !P.cc || !P.cc.meses) return P;
@@ -149,7 +149,7 @@
     const m = S.mes, g = [['Ativo circulante', '1.1', 1], ['Ativo não circulante', '1.2', 1], ['Passivo circulante', '2.1', -1], ['Passivo não circulante', '2.2', -1], ['Patrimônio líquido', '2.3', -1]].map(([n, p, s]) => [n, M.saldo(m, p), s]);
     if (g.every(x => x[1] == null)) return '<h2>Posição patrimonial</h2><p class="pt-vazio">A posição patrimonial deste mês ainda não está disponível.</p>';
     const ac = g[0][1], pc = g[2][1] == null ? null : -g[2][1], cx = M.saldo(m, '1.1.1');
-    // v3.0.159: composição dos saldos — árvore completa até a conta analítica (ex.: cada conta do imobilizado e da depreciação)
+    // v3.0.160: composição dos saldos — árvore completa até a conta analítica (ex.: cada conta do imobilizado e da depreciação)
     const T = arvoreSaldos(M), a = M.anterior(m), sg = p => p.charAt(0) === '2' ? -1 : 1;
     const nomeP = p => M.nomeCl[p] || (T.folha[p] ? M.contas[T.folha[p]].n : p);
     const td = v => `<td class="${v < 0 ? 'neg' : ''}">${v == null ? '—' : brl(v)}</td>`;
@@ -165,7 +165,7 @@
       <p class="pt-dica">Passivo e patrimônio líquido aparecem positivos; contas redutoras (ex.: depreciação acumulada) aparecem negativas.</p></section>`;
   }
 
-  /* v3.0.159: composição de uma conta — lançamentos do Razão dos meses publicados (só se o escritório liberou) */
+  /* v3.0.160: composição de uma conta — lançamentos do Razão dos meses publicados (só se o escritório liberou) */
   function dialogoLanc(r, S, acum) {
     const q = (S.lcBusca || '').trim().toUpperCase(), ls = q ? r.lanc.filter(l => (l[3] + ' ' + l[4] + ' ' + l[0]).toUpperCase().includes(q)) : r.lanc;
     const dt = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '', md = r.meses.length > 1 ? nomeMes(r.meses[0]) + ' a ' + nomeMes(r.meses[r.meses.length - 1]) : nomeMes(r.meses[0]);

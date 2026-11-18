@@ -1,4 +1,4 @@
-"""v3.0.159: Portal do gestor — filtro por centro de custo, composição dos saldos e lançamentos ao clicar (opt-in)."""
+"""v3.0.160: Portal do gestor — filtro por centro de custo, composição dos saldos e lançamentos ao clicar (opt-in)."""
 import json, mimetypes, os
 from urllib.parse import urlparse, parse_qs
 import pytest

@@ -12,7 +12,7 @@
     const contas = D.base.contas, C = c => contas[c] || { c: '', n: '', a: 1 };
     const msTodos = D.base.meses.filter(m => m >= D.de && m <= D.ate);
     if (!msTodos.length) throw new Error('Selecione um período com dados.');
-    // v3.0.158: o usuário escolhe o mês analisado e o mês de comparação (padrão: último mês do período e o anterior a ele)
+    // v3.0.160: o usuário escolhe o mês analisado e o mês de comparação (padrão: último mês do período e o anterior a ele)
     const M = msTodos.includes(o.mes) ? o.mes : msTodos[msTodos.length - 1];
     const ms = msTodos.filter(m => m <= M), antes = ms.slice(0, -1);
     const P = o.comparar === '' ? '' : antes.includes(o.comparar) ? o.comparar : (antes[antes.length - 1] || '');
@@ -54,7 +54,7 @@
     // evolução mensal: barras de receita × custos e despesas, linha do resultado
     const serie = ms.slice(-12).map(m => ({ m, r: rec(m), g: (cus(m) || 0) + (des(m) || 0), s: res(m) }));
     const evo = (() => { const W = 1120, H = 330, L = 70, B = 30, T = 22, y0 = H - B, alt = y0 - T;
-      // v3.0.158: eixo com zero real — o resultado negativo fica abaixo da linha zero, sem achatar nem cruzar os meses
+      // v3.0.160: eixo com zero real — o resultado negativo fica abaixo da linha zero, sem achatar nem cruzar os meses
       const vals = serie.flatMap(x => [x.r || 0, x.g || 0, x.s || 0]);
       let lo = Math.min(0, ...vals), hi = Math.max(1, ...vals);
       const bruto = (hi - lo) / 4, mag = Math.pow(10, Math.floor(Math.log10(bruto || 1))), passoY = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= bruto) || bruto;
@@ -89,7 +89,7 @@
       const ls = Object.entries(t).sort((a, b) => sem(a[0]) - sem(b[0]) || b[1].a - a[1].a), tot = ls.reduce((s, [, x]) => s + x.a, 0);
       const nm = k => k === 'demais' ? 'Demais centros' : sem(k) ? 'Sem centro de custo' : (nomesCC[k] ? nomesCC[k] : 'Centro ' + k);
       if (ls.length && !sem(ls[0][0])) maiorCC = nm(ls[0][0]);
-      // v3.0.158: até 24 centros (a tabela continua na página seguinte); o restante soma numa linha, para o Total fechar
+      // v3.0.160: até 24 centros (a tabela continua na página seguinte); o restante soma numa linha, para o Total fechar
       const LIM = 24, lsQ = ls.length > LIM ? ls.slice(0, LIM - 1).concat([['demais', ls.slice(LIM - 1).reduce((s, [, x]) => { s.m += x.m; s.p += x.p; s.a += x.a; for (const c in x.c) s.c[c] = (s.c[c] || 0) + x.c[c]; return s; }, { m: 0, p: 0, a: 0, c: {}, n: ls.length - LIM + 1 })]]) : ls;
       const mxc = Math.max(1, ...lsQ.map(([, x]) => Math.abs(x.a)));
       ccHtml = `<table class="t cc"><thead><tr><th>Centro de custo</th><th class="bar"></th><th>${esc(P ? nomeMes(P) : 'Anterior')}</th><th>${esc(nomeMes(M))}</th><th>Var.</th><th>Período</th><th>Part.</th></tr></thead><tbody>
@@ -218,7 +218,7 @@ ${corpo}
 <script>(${runtime.toString()})(${JSON.stringify({ ct: CT, nm: NM, x: X, ms, M, P, chave: 'svbook:' + (String(cnpj || '').replace(/\D/g, '') || empresa) }).replace(/</g, '\\u003c')});</script>
 </body></html>`;
     const w = o.janela && !o.janela.closed ? o.janela : window.open('', '_blank'); if (!w) throw new Error('O navegador bloqueou a nova janela. Permita pop-ups para o Saldovera.');
-    // v3.0.158: a prévia pede para refazer o Book com outros meses (mesmos dados, mesma janela)
+    // v3.0.160: a prévia pede para refazer o Book com outros meses (mesmos dados, mesma janela)
     ult = Object.assign({}, o, { janela: null });
     w.document.open(); w.document.write(html); w.document.close();
     return html;
@@ -296,7 +296,7 @@ ${corpo}
       d.querySelectorAll('[data-h]').forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); CF.ocultas.push(b.getAttribute('data-h')); salva(); dre(); }; });
       d.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { CF.ocultas = CF.ocultas.filter(function (x) { return x !== b.getAttribute('data-r'); }); salva(); dre(); }; });
       pagina('dre'); }
-    // v3.0.158: qualquer tabela longa (DRE, centros de custo, variações) continua na página seguinte, com o cabeçalho repetido;
+    // v3.0.160: qualquer tabela longa (DRE, centros de custo, variações) continua na página seguinte, com o cabeçalho repetido;
     // a página tem altura fixa de slide e o rodapé nunca cobre linhas
     function quebra(sec) {
       var tit = sec.querySelector('h2').textContent.replace(/ \(continuação\)$/, ''), n = 0;

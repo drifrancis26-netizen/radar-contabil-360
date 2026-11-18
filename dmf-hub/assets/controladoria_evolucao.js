@@ -50,7 +50,7 @@
     const opts = options || {}, base = context.base || {};
     const ms = months(context.de, context.ate), metric = opts.metric === 'saldo' ? 'saldo' : 'movimento';
     const focus = ms.includes(opts.focus) ? opts.focus : ms[ms.length - 1] || '';
-    // v3.0.158: opts.compare escolhe o mês de comparação (anterior ao analisado); sem ele, o mês imediatamente anterior
+    // v3.0.160: opts.compare escolhe o mês de comparação (anterior ao analisado); sem ele, o mês imediatamente anterior
     const pos = ms.indexOf(focus), cp = ms.indexOf(opts.compare), pp = cp >= 0 && cp < pos ? cp : pos - 1, previous = pp >= 0 ? ms[pp] : '';
     const q = normalize(opts.query), group = opts.group === undefined ? 'resultado' : opts.group;
     const rows = Object.entries(base.contas || {}).filter(([, a]) => a.a).filter(([c, a]) =>

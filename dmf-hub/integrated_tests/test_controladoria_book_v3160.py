@@ -1,4 +1,4 @@
-"""v3.0.158: Book — escolha dos meses de comparação, tabelas longas continuam na página seguinte e gráfico de evolução
+"""v3.0.160: Book — escolha dos meses de comparação, tabelas longas continuam na página seguinte e gráfico de evolução
 com resultado negativo abaixo do zero (sem cruzar os rótulos dos meses). Dados sintéticos."""
 import os, mimetypes
 from urllib.parse import urlparse
