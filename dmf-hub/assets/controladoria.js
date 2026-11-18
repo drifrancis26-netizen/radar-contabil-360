@@ -480,7 +480,8 @@
       ${ls.map(l => `<tr data-cls="${esc(l.classe)}" class="${l.analitica ? '' : 'sint'}" tabindex="0"><td style="padding-left:${8 + (l.nivel - min) * 14}px"><span class="num muted">${esc(l.classe)}</span> ${esc(l.nome)}${l.analitica ? `<small class="muted"> · ${esc(l.conta)}</small>` : ''}</td>
         <td class="v num">${money(D(l.anterior))}</td><td class="v num">${D(l.debito) ? money(D(l.debito)) : '<span class="z">—</span>'}</td><td class="v num">${D(l.credito) ? money(D(l.credito)) : '<span class="z">—</span>'}</td>
         <td class="v num tot${D(l.atual) < 0 ? ' neg' : ''}">${money(D(l.atual))}</td><td class="v small">${l.analitica ? (l.razao ? 'ver bens →' : '<span class="muted">sem Razão</span>') : ''}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted small ct-info">Clique numa conta para ver os lançamentos do Razão; em cada lançamento com nota fiscal, "produtos" abre os itens do XML (descrição, NCM, quantidade e valor).</p>`;
+      <p class="muted small ct-info">Clique numa conta para ver os lançamentos do Razão; em cada lançamento com nota fiscal, "produtos" abre os itens da nota: do XML (descrição, NCM, quantidade e valor) ou, sem o XML, do relatório <b>Entradas de Produtos</b> do MV.</p>
+      <p class="small bd-mvent"><label class="btn ghost small">Importar Entradas de Produtos do MV (PDF)<input type="file" id="bdMvEnt" accept=".pdf,.txt" multiple hidden></label> <span id="bdMvEntMsg" class="muted"></span></p>`;
   }
   function bdPlano(bd, q, cc) {
     const ab = S.bdAbertos = S.bdAbertos || new Set(bd.linhas.filter(l => l.nivel <= 1).map(l => l.classe));
@@ -559,8 +560,8 @@
       const x = rz.lancamentos[+b.dataset.nf], nova = document.createElement('tr'); nova.className = 'bd-nfrow'; nova.innerHTML = `<td colspan="${temCc ? 8 : 7}" class="small muted">buscando a nota…</td>`; tr.after(nova); b.setAttribute('aria-expanded', 'true');
       try {
         const n = await api(A() + '/nota-do-lancamento?historico=' + enc(x.historico) + '&valor=' + enc(x.valor) + '&data=' + enc(x.data));
-        nova.firstElementChild.innerHTML = !n.achada ? `Nota ${esc(n.numero)} não encontrada nos XML importados${n.ambigua ? ` (${n.ambigua} notas com esse número; o histórico não diz o fornecedor)` : ''}. Importe o XML em Provisões › XML para ver os produtos.`
-          : `<div class="bd-nf"><b>${esc(n.modelo)} ${esc(n.numero)}</b> · ${esc(n.fornecedor)} · ${dataBr(n.emissao)} · total ${money(D(n.total))}
+        nova.firstElementChild.innerHTML = !n.achada ? `Nota ${esc(n.numero)} não encontrada nos XML nem nas Entradas de Produtos do MV importadas${n.ambigua ? ` (${n.ambigua} notas com esse número; o histórico não diz o fornecedor)` : ''}. Importe o XML em Provisões › XML ou o relatório Entradas de Produtos do MV (aba Imobilizado).`
+          : `<div class="bd-nf"><b>${esc(n.modelo)} ${esc(n.numero)}</b> · ${esc(n.fornecedor)} · ${dataBr(n.emissao)}${n.origem === 'mv' ? ` (entrada no MV${n.entradas_mv > 1 ? `, ${n.entradas_mv} entradas` : ''})` : ''} · total ${money(D(n.total))}${n.origem === 'mv' ? ' <span class="ct-selo">itens do MV</span>' : ''}
             ${n.itens.length ? `<table class="ct-t ct-det"><thead><tr><th>Produto</th><th>NCM</th><th>CFOP</th><th class="v">Qtd.</th><th class="v">Unitário</th><th class="v">Valor</th></tr></thead><tbody>${n.itens.map(i => `<tr><td>${esc(i.produto)}</td><td>${esc(i.ncm)}</td><td>${esc(i.cfop)}</td><td class="v num">${Number(i.quantidade || 0).toLocaleString('pt-BR')} ${esc(i.unidade)}</td><td class="v num">${money(D(i.unitario || 0))}</td><td class="v num">${money(D(i.valor || 0))}</td></tr>`).join('')}</tbody></table>`
               : `<p>${esc(n.descricao || 'Nota de serviço: sem itens de produto.')}</p>`}</div>`;
         nova.firstElementChild.classList.remove('muted');
@@ -657,6 +658,18 @@
     if ($('bdFonte')) $('bdFonte').onchange = async e => { try { await api(A() + '/natureza', { method: 'POST', json: { saldovera: e.target.checked } }); S.bd = null; desenhar(); } catch (err) { toast(err.message, true); } };
     if ($('bdCc')) $('bdCc').onchange = e => { S.bdCc = e.target.checked; desenhar(); };
     let tb; $('bdBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(() => { S.bdBusca = e.target.value; desenhar().then(() => { const b = $('bdBusca'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }); }, 250); };
+    if ($('bdMvEnt')) {     // v3.0.161: produtos das notas sem XML, pelo relatório Entradas de Produtos do MV
+      const msg = $('bdMvEntMsg');
+      api(A() + '/mv-entradas').then(r => { if (r.documentos && msg) msg.textContent = `${r.documentos} documentos do MV guardados (entradas de ${dataBr(r.de)} a ${dataBr(r.ate)}).`; }).catch(() => {});
+      $('bdMvEnt').onchange = async ev => {
+        for (const f of ev.target.files) {
+          const fd = new FormData(); fd.append('file', f); msg.textContent = `lendo ${f.name}…`;
+          try { const r = await api(A() + '/mv-entradas', { method: 'POST', body: fd }); msg.textContent = `✓ ${f.name}: ${r.lidos} documentos, ${r.itens} produtos. Guardados: ${r.documentos} documentos (entradas de ${dataBr(r.de)} a ${dataBr(r.ate)}).`; }
+          catch (e) { msg.textContent = `✕ ${f.name}: ${e.message}`; }
+        }
+        ev.target.value = '';
+      };
+    }
     $('bdCsv').onclick = () => { const cs = bd.centros; baixar(`balancete_${bd.balancete.fim}${ccKey() ? '_cc_' + ccKey().replace(/[^\w]+/g, '-') : ''}.csv`, [['Classificação', 'Código', 'Conta', 'Analítica', 'Saldo anterior', 'Débitos', 'Créditos', 'Saldo atual', 'Explicado pelo Saldovera', ...cs],
       ...bd.linhas.map(l => [l.classe, l.conta, l.nome, l.analitica ? 'S' : 'N', ...['anterior', 'debito', 'credito', 'atual', 'explicado'].map(k => l[k].replace('.', ',')), ...cs.map(c => ((l.cc || {})[c] || '').replace('.', ','))])]); };
     const linhaDe = cls => bd.linhas.find(l => l.classe === cls) || bd.linhas.find(l => l.conta === cls);

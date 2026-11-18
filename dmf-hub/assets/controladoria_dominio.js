@@ -110,8 +110,8 @@
       try {
         const n = await api(A() + '/nota-do-lancamento?historico=' + encodeURIComponent(l[4]) + '&valor=' + (l[3] / 100).toFixed(2) + '&data=' + l[0]);
         const td = nova.firstElementChild; td.classList.remove('muted');
-        td.innerHTML = !n.achada ? `Nota ${esc(n.numero)} não encontrada nos XML importados${n.ambigua ? ` (${n.ambigua} notas com esse número)` : ''}.`
-          : `<div class="bd-nf"><b>${esc(n.modelo)} ${esc(n.numero)}</b> · ${esc(n.fornecedor)} · ${dataBr(n.emissao)} · total ${money(Math.round(Number(n.total) * 100))}
+        td.innerHTML = !n.achada ? `Nota ${esc(n.numero)} não encontrada nos XML nem nas Entradas de Produtos do MV importadas${n.ambigua ? ` (${n.ambigua} notas com esse número)` : ''}.`
+          : `<div class="bd-nf"><b>${esc(n.modelo)} ${esc(n.numero)}</b> · ${esc(n.fornecedor)} · ${dataBr(n.emissao)}${n.origem === 'mv' ? ' (entrada no MV)' : ''} · total ${money(Math.round(Number(n.total) * 100))}${n.origem === 'mv' ? ' <span class="ct-selo">itens do MV</span>' : ''}
             ${n.itens.length ? `<table class="ct-t ct-det"><thead><tr><th>Produto</th><th>NCM</th><th class="v">Qtd.</th><th class="v">Unitário</th><th class="v">Valor</th></tr></thead><tbody>${n.itens.map(i => `<tr><td>${esc(i.produto)}</td><td>${esc(i.ncm)}</td><td class="v num">${Number(i.quantidade || 0).toLocaleString('pt-BR')} ${esc(i.unidade)}</td><td class="v num">${money(Math.round(Number(i.unitario || 0) * 100))}</td><td class="v num">${money(Math.round(Number(i.valor || 0) * 100))}</td></tr>`).join('')}</tbody></table>` : `<p>${esc(n.descricao || 'Nota de serviço: sem itens de produto.')}</p>`}</div>`;
       } catch (e) { nova.firstElementChild.textContent = e.message; }
     }

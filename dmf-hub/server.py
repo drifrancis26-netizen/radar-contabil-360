@@ -815,6 +815,8 @@ def normas_page():
     return FileResponse(ROOT/'normas.html',media_type='text/html')
 import entrada_v3143 as _ENT   # v3.0.143: pasta de entrada (importa sozinho os relatórios da Domínio salvos nela)
 app.include_router(_ENT.router)
+import mv_entradas_v3161 as _MVENT   # v3.0.161: produtos das notas pelo relatório Entradas de Produtos do MV (sem XML)
+app.include_router(_MVENT.router)
 
 @app.get("/revisao")
 async def revisao_page():

@@ -144,16 +144,18 @@ def _palavras(t):
 
 
 def nota_do_lancamento(db, cid, historico, valor='', data=''):
-    """Nota fiscal (XML importado) citada no histórico de um lançamento do Razão: número + fornecedor; devolve os itens.
-    Usa só os XML (documento fiscal), nunca os relatórios do MV."""
+    """Nota fiscal citada no histórico de um lançamento do Razão: número + fornecedor; devolve os itens.
+    O XML importado (documento fiscal) vence; v3.0.161: sem XML da nota, os itens vêm do relatório "Entradas de Produtos"
+    do MV, se importado (origem 'mv' na resposta)."""
     m = NF.search(historico or '')
-    if not m or not C._existe(db, 'notas_xml_v356'):
+    if not m:
         return None
     num = m[2].lstrip('0')
     resto = (historico or '')[m.end():]
     alvo = _palavras(resto)
     cands = []
-    for blob, in db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=?', (cid,)):
+    xml = C._existe(db, 'notas_xml_v356')
+    for blob, in (db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=?', (cid,)) if xml else []):
         try:
             n = json.loads(blob)
         except Exception:
@@ -168,15 +170,24 @@ def nota_do_lancamento(db, cid, historico, valor='', data=''):
         pts += 1 if data and str(n.get('emissao') or '')[:7] == str(data)[:7] else 0
         cands.append((pts, n))
     if not cands:
-        return {'numero': num, 'achada': False}
+        import mv_entradas_v3161 as MV
+        mv = MV.buscar(db, cid, num, alvo, _palavras, valor, data)
+        if mv and mv.get('achada'):
+            return {'numero': num, **mv}
+        return {'numero': num, 'achada': False, **({'ambigua': mv['ambigua']} if mv else {})}
     cands.sort(key=lambda x: -x[0])
     pts, n = cands[0]
+    if pts < 10:                       # v3.0.161: XML com o número mas de outro fornecedor; o MV com o fornecedor certo vence
+        import mv_entradas_v3161 as MV
+        mv = MV.buscar(db, cid, num, alvo, _palavras, valor, data)
+        if mv and mv.get('achada') and mv.get('pontos', 0) >= 10:
+            return {'numero': num, **mv}
     if pts < 10 and len(cands) > 1:
         return {'numero': num, 'achada': False, 'ambigua': len(cands)}
     itens = [{'n': i.get('n'), 'produto': i.get('produto') or '', 'ncm': i.get('ncm') or '', 'cfop': i.get('cfop') or '',
               'quantidade': str(i.get('quantidade') or ''), 'unidade': i.get('unidade') or '', 'unitario': str(i.get('unitario') or ''),
               'valor': str(i.get('valor') or '')} for i in (n.get('itens') or [])]
-    return {'numero': num, 'achada': True, 'modelo': n.get('modelo') or '', 'fornecedor': n.get('fornecedor') or '',
+    return {'numero': num, 'achada': True, 'origem': 'xml', 'modelo': n.get('modelo') or '', 'fornecedor': n.get('fornecedor') or '',
             'cnpj': n.get('fornecedor_cod') or '', 'emissao': n.get('emissao') or '', 'total': str(n.get('total') or ''),
             'chave': n.get('chave') or '', 'descricao': n.get('descricao') or '', 'itens': itens}
 
