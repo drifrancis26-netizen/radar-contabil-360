@@ -17,8 +17,12 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter()
-SECOES = [('geral', 'Visão geral'), ('resultado', 'Resultado'), ('centros', 'Centros de custo'), ('evolucao', 'Evolução'), ('posicao', 'Posição patrimonial'), ('book', 'Book de Resultados (PDF)')]
-SECOES_PADRAO = [k for k, _ in SECOES]
+SECOES = [('geral', 'Visão geral'), ('resultado', 'Resultado'), ('centros', 'Centros de custo'), ('evolucao', 'Evolução'), ('posicao', 'Posição patrimonial'), ('book', 'Book de Resultados (PDF)'),
+          ('lancamentos', 'Lançamentos ao clicar numa conta (histórico do Razão)')]
+SECOES_VALIDAS = [k for k, _ in SECOES]
+# v3.0.159: 'lancamentos' mostra histórico do Razão (fornecedor, nota, às vezes nome de funcionário): só entra se o escritório marcar
+SECOES_PADRAO = [k for k in SECOES_VALIDAS if k != 'lancamentos']
+LIMITE_LANC = 3000
 MES = re.compile(r'^\d{4}-(0[1-9]|1[0-2])$')
 SEM_NOME = 'Não alocado'
 
@@ -106,6 +110,37 @@ def dados_do_cliente(base: dict, publicados: list[str], mensagens: dict, secoes:
     return out
 
 
+def lancamentos_do_cliente(base: dict, publicados: list[str], conta: str, mes: str, acumulado: bool = False, cc: str = '') -> dict:
+    """v3.0.159: composição de uma conta para o gestor — lançamentos do Razão (ou do Razão por centro de custo, com `cc`)
+    só dos meses publicados: o mês escolhido ou, com `acumulado`, todos os publicados até ele. Saldos vêm do Balancete.
+    Função pura (testável). Não devolve nome de arquivo, conferência nem lançamento de mês não publicado."""
+    pub = sorted(m for m in publicados if MES.match(m or '') and m in (base.get('meses') or []))
+    contas = base.get('contas') or {}
+    if mes not in pub or conta not in contas or not contas[conta].get('a'):
+        raise ValueError('Conta ou mês não disponível.')
+    ms = [m for m in pub if m <= mes] if acumulado else [mes]
+    c = contas[conta]
+    if cc:
+        if (c.get('c') or '')[:1] not in ('3', '4'):
+            raise ValueError('Centro de custo só vale para contas de resultado.')
+        ccb = base.get('cc') or {}
+        fonte = [l for l in (ccb.get('lanc') or []) if l[1] == conta and l[0][:7] in ms and (l[5] or 'sem') == cc]
+        origem = 'Razão por centro de custo'
+    else:
+        fonte = [l for l in ((base.get('razao') or {}).get('lanc') or []) if l[1] == conta and l[0][:7] in ms]
+        origem = 'Razão'
+    nome = lambda k: (contas.get(str(k)) or {}).get('n', '') if k else ''
+    ls = [[l[0], 'D' if l[2] == 0 else 'C', l[3], l[4] or '', '' if cc else nome(l[5])] for l in sorted(fonte, key=lambda x: x[0])]
+    bals = base.get('balancetes') or {}
+    linha = lambda m: next((x for x in (bals.get(m) or {}).get('linhas', []) if x[0] == conta), None)
+    li, lf = linha(ms[0]), linha(ms[-1])
+    out = {'conta': conta, 'nome': c.get('n', ''), 'classificacao': c.get('c', ''), 'meses': ms, 'origem': origem,
+           'saldo_anterior': None if cc or not li else li[1], 'saldo_final': None if cc or not lf else lf[4],
+           'debitos': sum(x[2] for x in ls if x[1] == 'D'), 'creditos': sum(x[2] for x in ls if x[1] == 'C'),
+           'total': len(ls), 'truncado': len(ls) > LIMITE_LANC, 'lanc': ls[-LIMITE_LANC:]}
+    return out
+
+
 # ------------------------------------------------------------------ helpers de banco
 
 def _db():
@@ -119,7 +154,7 @@ def _secoes(db, cid):
         s = json.loads(r[0]) if r else SECOES_PADRAO
     except ValueError:
         s = SECOES_PADRAO
-    return [x for x in s if x in SECOES_PADRAO]
+    return [x for x in s if x in SECOES_VALIDAS]
 
 
 def _publicados(db, cid):
@@ -200,6 +235,27 @@ def dados(req: Request, c: str = ''):
         return out
 
 
+@router.get('/api/portal/lancamentos')
+def lancamentos(req: Request, c: str = '', conta: str = '', mes: str = '', acumulado: int = 0, cc: str = ''):
+    """v3.0.159: lançamentos de uma conta (só leitura), se o escritório liberou a seção 'lancamentos' e publicou o mês."""
+    from hub_setup import only
+    u = _usuario(req)
+    if u['papel'] not in ('cliente', 'admin'):
+        raise HTTPException(403, 'Esta área é do portal do cliente.')
+    cid = only(c)
+    import controladoria_dominio_v3105 as DOM
+    with _db() as db:
+        schema(db)
+        if cid not in {e['id'] for e in _empresas_do(db, u)}:
+            raise HTTPException(403, 'Você não tem acesso a esta empresa.')
+        if 'lancamentos' not in _secoes(db, cid):
+            raise HTTPException(403, 'O escritório não liberou os lançamentos desta empresa.')
+        try:
+            return lancamentos_do_cliente(DOM.base(db, cid), list(_publicados(db, cid)), str(conta), mes, bool(acumulado), str(cc or ''))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
+
 # ------------------------------------------------------------------ rotas do administrador
 
 @router.get('/api/v21/portal/{company_id}')
@@ -247,7 +303,7 @@ async def secoes(company_id: str, req: Request):
     from hub_setup import only
     _admin(req); cid = only(company_id)
     o = await req.json()
-    s = [x for x in (o.get('secoes') or []) if x in SECOES_PADRAO]
+    s = [x for x in (o.get('secoes') or []) if x in SECOES_VALIDAS]
     if not s:
         raise HTTPException(422, 'Deixe ao menos uma seção.')
     with _db() as db:

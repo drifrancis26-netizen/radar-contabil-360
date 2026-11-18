@@ -1,0 +1,6 @@
+# v3.0.159 — Portal do gestor: centro de custo, composição dos saldos e lançamentos
+- Filtro "Centro de custo" no topo do portal (aparece quando há Razão por centro de custo publicado). Visão geral, Resultado, Evolução, Centros e o Book passam a mostrar as receitas e os custos lançados no centro escolhido. Caixa e posição patrimonial seguem sendo da empresa toda (aviso na faixa do filtro). Meses sem Razão por centro ficam "—".
+- Posição patrimonial › "Composição dos saldos": árvore do Ativo e do Passivo/PL até a conta analítica (ex.: Equipamentos hospitalares, (-) Depreciação acumulada), com mês de comparação, variação, Abrir tudo/Recolher e contas zeradas opcionais.
+- Lançamentos ao clicar (Resultado, Centros de custo e Composição dos saldos): data, histórico, contrapartida (pelo nome), débito e crédito; saldo anterior e final do Balancete; "Só o mês" ou "Acumulado até o mês"; busca no histórico. Só meses publicados.
+- Segurança: a nova seção "Lançamentos ao clicar numa conta" vem DESMARCADA (o histórico do Razão traz nome de fornecedor e, na folha, de funcionário). O escritório marca por empresa no painel Portal do cliente. Rota nova só de leitura: GET /api/portal/lancamentos (checa acesso à empresa, seção liberada e mês publicado; até 3.000 lançamentos por consulta).
+- Teste: integrated_tests/test_portal_v3159.py.
