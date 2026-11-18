@@ -1,5 +1,5 @@
-SALDOVERA v3.0.161 — ATUALIZAÇÃO
-18/11/2026 · inclui tudo da v3.0.20 até a v3.0.161 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.162 — ATUALIZAÇÃO
+18/11/2026 · inclui tudo da v3.0.20 até a v3.0.162 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.162) Automação do mês: XML de notas pela pasta de entrada (a empresa sai do tomador) e roteiro de fechamento conferindo sozinho provisões XML, contas novas, conta fora do plano e contas de passagem com saldo
 0. (v3.0.161) Produtos das notas pelo relatório Entradas de Produtos do MV (aba Imobilizado da Controladoria): sem o XML da nota, o botão produtos mostra os itens do MV
 0. (v3.0.160) Book: você escolhe o mês analisado e o de comparação; tabelas longas continuam na página seguinte; gráfico de evolução com resultado negativo abaixo do zero. Portal do gestor: filtro por centro de custo, composição dos saldos até a conta (imobilizado) e lançamentos ao clicar (o escritório libera por empresa).
 0. (v3.0.159) Segurança dos arquivos da Domínio (só a tela do Saldovera marca o que foi exportado) e Provisões sem erro numa empresa ainda sem plano de contas
