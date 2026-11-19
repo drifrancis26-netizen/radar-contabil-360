@@ -108,15 +108,15 @@
         <div><label for="bnProx">Próximo código do bem</label><input id="bnProx" inputmode="numeric" autocomplete="off"></div></div>
       <p class="small muted">Contas do imobilizado e a conta patrimonial de cada uma no Patrimônio da Domínio. Só os itens nessas contas viram bens.</p>
       <div id="bnContas"></div>
-      <div class="row-actions"><button type="button" class="btn link" id="bnMais">+ Incluir conta</button><button type="button" class="btn" id="bnSalvar">Salvar configuração</button></div>
+      <div class="row-actions"><button type="button" class="btn link small" id="bnMais">+ Incluir conta</button><button type="button" class="btn ghost small" id="bnSalvar">Salvar configuração</button></div>
     </details>
     <div id="bnRes" class="small" aria-live="polite"></div>
     <label class="sg-emi"><input type="checkbox" id="bnRep"> Gerar de novo os bens que já saíram num arquivo anterior (mantém os mesmos códigos)</label>
     <div class="row-actions">
       <button type="button" class="btn ghost" id="bnVer">Ver bens do período</button>
-      <button type="button" class="btn ghost" id="bnXlsx">Planilha de conferência</button>
-      <button type="button" class="btn" id="bnTxt">Gerar TXT da Domínio (PMBEM)</button>
-      <button type="button" class="btn link" id="bnFechar">Fechar</button></div>
+      <button type="button" class="btn ghost" id="bnXlsx">Planilha de conferência</button></div>
+    <div class="dialog-actions"><button type="button" class="btn ghost" id="bnFechar">Fechar</button>
+      <button type="button" class="btn primary" id="bnTxt">Gerar TXT da Domínio (PMBEM)</button></div>
   </form>
 </dialog>
 <dialog id="sgDlg" class="dialog" aria-labelledby="sgT">
@@ -130,7 +130,7 @@
       <label for="sgChave">Chave API do SIEG</label>
       <input type="password" id="sgChave" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui">
       <p class="small muted" id="sgEstado"></p>
-      <div class="row-actions"><button type="button" class="btn" id="sgSalvar">Salvar e testar</button>
+      <div class="row-actions"><button type="button" class="btn primary" id="sgSalvar">Salvar e testar</button>
         <button type="button" class="btn link" id="sgApagar" hidden>Apagar a chave</button></div>
     </div>
     <div id="sgBusca" hidden>
@@ -144,6 +144,16 @@
       <p class="small" id="sgAnd" role="status" aria-live="polite"></p>
       <div class="row-actions"><button type="button" class="btn primary" id="sgIr">Buscar</button>
         <button type="button" class="btn link" id="sgTrocar">Trocar a chave</button></div>
+      <section class="sg-auto" id="sgAuto" aria-labelledby="sgAutoT">
+        <h3 id="sgAutoT">Busca automática diária</h3>
+        <p class="small muted">O Saldovera busca sozinho o que falta desde a data escolhida (um mês por vez) e depois todo dia, repetindo os 3 últimos dias para pegar nota que chegou atrasada ao SIEG. Nada é lançado. Só funciona com o Saldovera aberto.</p>
+        <div class="sg-per"><div><label for="sgAutoDesde">Buscar desde</label><input type="date" id="sgAutoDesde"></div>
+          <div class="sg-auto-emi"><label class="sg-emi"><input type="checkbox" id="sgAutoEmi"> Incluir as emitidas</label></div></div>
+        <p class="small" id="sgAutoEst" role="status" aria-live="polite"></p>
+        <div class="row-actions"><button type="button" class="btn ghost" id="sgAutoLigar">Ligar nesta empresa</button>
+          <button type="button" class="btn link" id="sgAutoDesl" hidden>Desligar</button>
+          <button type="button" class="btn link" id="sgAutoEsc" hidden>Ligar em todas as empresas do escritório</button></div>
+      </section>
     </div>
     <div class="row-actions"><button type="button" class="btn ghost" id="sgFechar">Fechar</button></div>
   </form>

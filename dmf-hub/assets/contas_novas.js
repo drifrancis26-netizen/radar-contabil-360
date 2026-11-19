@@ -33,7 +33,7 @@
     <div class="cn-bar"><button value="ok" class="btn primary" id="cnOk">Criar conta</button></div>
     <h3 style="margin-top:18px">Contas novas <span class="muted" id="cnQt"></span></h3>
     <div class="cn-l" id="cnLista"></div>
-    <div class="cn-bar"><button type="button" class="btn" id="cnTxt">Baixar TXT para a Domínio</button>
+    <div class="cn-bar"><button type="button" class="btn primary" id="cnTxt">Baixar TXT para a Domínio</button>
       <label style="flex-direction:row;align-items:center"><input type="checkbox" id="cnTodas"> incluir as que já foram</label>
       <span class="small muted">Leiaute do plano da Domínio: reduzido;classificação;S/A;descrição</span></div>
     <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Fechar</button></div></form>`;

@@ -32,6 +32,31 @@ def pasta() -> Path:
     return p
 
 
+DIAS_COPIA = 30          # v3.0.180: cópia de arquivo recusado (extrato, SPED, Razão) é apagada depois de 30 dias
+LIMITE_JSONL = 2 * 1024 * 1024
+
+
+def limpar_antigos(p=None):
+    """Apaga as cópias de envios recusados com mais de 30 dias (trazem dados de cliente) e limita o registro a 2 MB."""
+    n = 0
+    try:
+        p = p or pasta()
+        corte = time.time() - DIAS_COPIA * 86400
+        for f in (p / 'arquivos').glob('*.multipart'):
+            try:
+                if f.stat().st_mtime < corte:
+                    f.unlink(); n += 1
+            except OSError:
+                pass
+        j = p / 'erros_importacao.jsonl'
+        if j.exists() and j.stat().st_size > LIMITE_JSONL:
+            linhas = j.read_text(encoding='utf-8', errors='replace').splitlines()
+            j.write_text('\n'.join(linhas[-2000:]) + '\n', encoding='utf-8')
+    except Exception:
+        pass
+    return n
+
+
 def ligar_falhas_graves():
     """faulthandler grava o rastro de todas as threads se o processo cair (ex.: código 3221226356 / 0xC0000374)."""
     global _FALHAS
@@ -39,6 +64,7 @@ def ligar_falhas_graves():
         _FALHAS = open(pasta() / 'falhas_graves.log', 'a', encoding='utf-8')
         _FALHAS.write(f'\n=== servidor iniciado {datetime.now():%Y-%m-%d %H:%M:%S} ===\n'); _FALHAS.flush()
         faulthandler.enable(file=_FALHAS, all_threads=True)
+        limpar_antigos()
     except Exception:
         pass
 
@@ -69,6 +95,7 @@ def _registrar(info: dict, spool, copiar: bool):
             info['copia'] = alvo.name
             for velho in sorted((p / 'arquivos').glob('*.multipart'))[:-MANTER]:
                 velho.unlink(missing_ok=True)
+            limpar_antigos(p)
         pid = ''
         try:
             import layouts_fila_v374 as LF          # v3.0.74: erro de layout vira pedido de adaptação

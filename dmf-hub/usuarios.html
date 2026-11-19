@@ -91,6 +91,14 @@
     <div class="us-tab"><table><thead><tr><th scope="col">Tela</th><th scope="col" class="num">Aberturas</th><th scope="col" class="num">Abre em</th><th scope="col" class="num">Próximo passo</th><th scope="col" class="num">Erros</th></tr></thead><tbody id="usoLista"></tbody></table></div>
     <details class="small" id="usoErrosBox" hidden><summary>Erros de tela mais frequentes</summary><ul id="usoErros"></ul></details>
   </section>
+  <section class="us-card" id="cardRec" hidden aria-labelledby="tRec">
+    <h2 id="tRec">Importações recusadas <small class="muted">últimos 30 dias</small></h2>
+    <p class="small muted" id="recTxt"></p>
+    <div class="us-tab"><table><thead><tr><th scope="col">Causa</th><th scope="col" class="num">Vezes</th><th scope="col">O que fazer</th></tr></thead><tbody id="recCausas"></tbody></table></div>
+    <details class="small"><summary>Por empresa e por pessoa</summary><div class="us-tab"><table><thead><tr><th scope="col">Empresa</th><th scope="col" class="num">Vezes</th><th scope="col">Causa principal</th></tr></thead><tbody id="recEmp"></tbody></table></div>
+      <div class="us-tab"><table><thead><tr><th scope="col">Pessoa</th><th scope="col" class="num">Vezes</th></tr></thead><tbody id="recUsu"></tbody></table></div></details>
+    <details class="small"><summary>Últimas recusas</summary><div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">Empresa</th><th scope="col">Arquivo</th><th scope="col">Mensagem</th></tr></thead><tbody id="recUlt"></tbody></table></div></details>
+  </section>
   <section class="us-card" id="cardAcessos" hidden aria-labelledby="tAc">
     <h2 id="tAc">Últimos acessos</h2>
     <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
@@ -191,6 +199,18 @@
     try { await api('/api/v21/email', { method: 'POST', json: { apagar: true } }); S_email = false; await carregarEmail(); msg($('mEmail'), 'Removido.', true); }
     catch (e) { msg($('mEmail'), e.message, false); }
   });
+    // v3.0.180: importações recusadas (registro do diagnóstico), agrupadas por causa
+  async function recusas() {
+    let r; try { r = await api('/api/v3180/recusas?dias=30'); } catch (_) { return; }
+    $('cardRec').hidden = false;
+    $('recTxt').textContent = r.total ? `${r.total} ${r.total === 1 ? 'envio recusado' : 'envios recusados'} nos últimos 30 dias. A cópia de cada arquivo recusado é apagada sozinha depois de ${r.copias_dias} dias.`
+      : 'Nenhum envio recusado nos últimos 30 dias.';
+    const td = (t, c) => `<td${c ? ` class="${c}"` : ''}>${esc(t)}</td>`;
+    $('recCausas').innerHTML = r.causas.map(c => `<tr title="${esc(c.exemplo)}">${td(c.causa)}${td(c.vezes, 'num')}${td(c.dica)}</tr>`).join('');
+    $('recEmp').innerHTML = r.empresas.map(e => `<tr>${td(e.empresa)}${td(e.vezes, 'num')}${td(e.principal)}</tr>`).join('');
+    $('recUsu').innerHTML = r.usuarios.map(u => `<tr>${td(u.usuario)}${td(u.vezes, 'num')}</tr>`).join('');
+    $('recUlt').innerHTML = r.ultimas.map(u => `<tr>${td(String(u.quando || '').replace('T', ' ').slice(0, 16))}${td(u.empresa)}${td(u.arquivo)}${td(u.mensagem)}</tr>`).join('');
+  }
   async function carregarUso() {
     let u; try { u = await api('/api/v387/uso?dias=30'); } catch (e) { return; }
     $('cardUso').hidden = false;
@@ -262,7 +282,7 @@
     let d;
     try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
-    carregarAtualizacao(); carregarBackup(); carregarUso(); carregarEmail();
+    carregarAtualizacao(); carregarBackup(); carregarUso(); carregarEmail(); recusas();
     S_email = d.email_configurado;
     $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)} <span class="us-on" data-on="${esc(u.id)}"></span>${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
       <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>

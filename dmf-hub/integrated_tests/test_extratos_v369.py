@@ -157,3 +157,19 @@ def test_titular_abreviado_do_bb_e_banco_do_nordeste_no_cadastro():
     assert validate_identity(m, ('BANCO DO BRASIL', '001', '1234-5', '99887-6'), '', 'EMPRESA TESTE COMERCIO DE TORTAS LTDA')
     n = H.process(bnb(), 'bnb.pdf', 'bank')['metadata']
     assert validate_identity(n, ('BNB', '', '187', '000012345-6'), '', 'EMPRESA TESTE LTDA')
+
+
+def test_so_o_saldo_bloqueia_v3180():
+    """v3.0.180: linha que o leitor não entende fica de fora com ATENÇÃO quando o saldo fecha sem ela."""
+    import hub_imports as H2
+    s = _pdf([['Extrato de Conta Corrente - no período', 'Titular:', 'EMPRESA TESTE LTDA', 'Agência/Conta Corrente:',
+               '187 - SALVADOR CENTRO/000012345-6', 'Saldo Anterior: Período: até', 'R$ 100,00 01/03/2026 31/03/2026',
+               'Detalhamento do Extrato', 'Data Histórico Documento Valor R$ Saldo R$',
+               'RECEBIVEIS CARTAO', '02/03/2026 10866 50,00 150,00', 'CREDITO',
+               '02/03/2026 TEXTO ESTRANHO 0,00 RS',
+               'PGTO TITULO INTERNET', 'BANK', '03/03/2026 5301 - 120,00 30,00', 'FORNECEDOR XIS', 'LTDA',
+               '04/03/2026 APLICACAO FUNDO BN 52639 - 30,00 0,00',
+               'Detalhamento do Saldo', 'Saldo Disponível R$ 9.999,00']])
+    r = H2.process(s, 'bnb.pdf', 'bank')
+    assert r['metadata']['count'] == 3 and r['metadata']['warnings'][0].startswith('Saldo conferido')
+    assert any(w.startswith('ATENÇÃO') and 'não entendida' in w for w in r['metadata']['warnings'])

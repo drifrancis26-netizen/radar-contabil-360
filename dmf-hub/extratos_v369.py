@@ -137,9 +137,13 @@ def bb_consulta(pages: list[str]) -> dict:
         if r.get('complemento'):
             r['favorecido'] = re.sub(r'^(\d{2}/\d{2} \d{2}:\d{2} )?[\d./-]{11,18} ', '', r['complemento']).strip()
             r['descricao'] = f'{r["descricao"]} {r["complemento"]}'
+    # v3.0.180: só a prova de saldo bloqueia; o resto vira ATENÇÃO na prévia (quem decide é o usuário)
+    atencao = []
     if recusadas:
-        raise LeituraBloqueada(f'Banco do Brasil: {_plur(len(recusadas), "linha", "linhas")} com valor fora do layout '
-                               f'(página {recusadas[0][0]}: "{recusadas[0][1][:80]}"); leitura bloqueada')
+        if not conferidas:
+            raise LeituraBloqueada(f'Banco do Brasil: {_plur(len(recusadas), "linha", "linhas")} com valor fora do layout '
+                                   f'(página {recusadas[0][0]}: "{recusadas[0][1][:80]}") e sem saldo impresso para conferir; leitura bloqueada')
+        atencao.append(f'{_plur(len(recusadas), "linha não entendida ficou", "linhas não entendidas ficaram")} fora (página {recusadas[0][0]}: "{recusadas[0][1][:60]}")')
     if not fim_lido:
         raise LeituraBloqueada('Banco do Brasil: o extrato não chega à linha final de saldo ("S A L D O"): arquivo incompleto')
     if falhas:
@@ -148,9 +152,11 @@ def bb_consulta(pages: list[str]) -> dict:
         raise LeituraBloqueada('Banco do Brasil: nenhum lançamento no período')
     fora = [r for r in rows if not ini <= r['data'] <= fim]
     if fora:
-        raise LeituraBloqueada(f'Banco do Brasil: {len(fora)} lançamento(s) fora do mês do extrato; leitura bloqueada')
+        atencao.append(f'{_plur(len(fora), "lançamento tem data fora", "lançamentos têm data fora")} do período do extrato')
     avisos = ['Aplicações e resgates automáticos (BB Rende Fácil) são lançamentos do extrato: entram como estão.'] \
         if any('Rende F' in r['descricao'] for r in rows) else []
+    if atencao:
+        avisos.insert(0, 'ATENÇÃO: ' + '; '.join(atencao) + '. O saldo fecha linha a linha, então nenhum lançamento ficou de fora: confira a prévia e siga se estiver certo.')
     avisos.append('O BB abrevia o nome do titular ("COM DE T L"): a agência e a conta com dígito identificam a empresa.')
     res = _resultado('BANCO DO BRASIL', '001', ag.group(1), conta, '', ini, fim, rows, saldo_ini, saldo,
                      conferidas, avisos, 'bb_consulta_conta_corrente_v1', diarios)
@@ -168,6 +174,7 @@ _BNB = re.compile(rf'^({DT})(?: (.*?))? (\d+) (- )?({VAL}) (-\s?)?({VAL})$')
 
 
 def bnb(pages: list[str]) -> dict:
+    recusadas_bnb = []
     txt = '\n'.join(pages)
     cab = re.search(r'Agência/Conta Corrente:\s*\n?\s*(\d+)\s*-\s*(.*?)/(\d[\d-]*)', txt)
     per = re.search(rf'Saldo Anterior:.*?\n\s*R\$\s*(-?\s?{VAL})\s+({DT})\s+({DT})', txt)
@@ -196,7 +203,7 @@ def bnb(pages: list[str]) -> dict:
             if m:
                 linhas.append(('mov', m, pi))
             elif re.match(rf'^{DT}\b', ln) and re.search(VAL, ln):
-                raise LeituraBloqueada(f'Banco do Nordeste: linha com data e valor fora do layout (página {pi}: "{ln[:80]}"); leitura bloqueada')
+                recusadas_bnb.append((pi, ln[:80]))          # v3.0.180: decide depois da prova de saldo
             else:
                 linhas.append(('txt', ln, pi))
     if not acabou:
@@ -232,10 +239,15 @@ def bnb(pages: list[str]) -> dict:
         raise LeituraBloqueada(f'Banco do Nordeste: o saldo não fecha ({falhas[0]}); leitura bloqueada')
     if not rows:
         raise LeituraBloqueada('Banco do Nordeste: nenhum lançamento no período')
+    atencao = []
+    if recusadas_bnb:
+        atencao.append(f'{_plur(len(recusadas_bnb), "linha não entendida ficou", "linhas não entendidas ficaram")} fora (página {recusadas_bnb[0][0]}: "{recusadas_bnb[0][1][:60]}")')
     fora = [r for r in rows if not ini <= r['data'] <= fim]
     if fora:
-        raise LeituraBloqueada(f'Banco do Nordeste: {len(fora)} lançamento(s) fora do período do extrato; leitura bloqueada')
+        atencao.append(f'{_plur(len(fora), "lançamento tem data fora", "lançamentos têm data fora")} do período do extrato')
     avisos = ['O "Detalhamento do Saldo" no fim do PDF é o saldo do dia da emissão, não do período: não entra.']
+    if atencao:
+        avisos.insert(0, 'ATENÇÃO: ' + '; '.join(atencao) + '. O saldo fecha linha a linha, então nenhum lançamento ficou de fora: confira a prévia e siga se estiver certo.')
     if any('FUNDO BN' in r['descricao'] or 'RESGATE FUNDOS' in r['descricao'] for r in rows):
         avisos.append('Aplicações e resgates automáticos (Fundo BN) são lançamentos do extrato: entram como estão.')
     return _resultado('BANCO DO NORDESTE', '004', cab.group(1), conta, tit.group(1).strip() if tit else '', ini, fim, rows,
@@ -268,7 +280,7 @@ def santander_doc(pages: list[str], permitir_incompleto: bool = False) -> dict:
     if not cab:
         raise LeituraBloqueada('Santander: cabeçalho sem agência e conta; leitura bloqueada')
     pini, pfim = _periodo_santander(txt)
-    rows, falhas, recusadas = [], [], []
+    rows, falhas, recusadas, pix_sinal = [], [], [], []
     saldo_ini = saldo = None
     conferidas, diarios = 0, []
     for pi, pg in enumerate(pages, 1):
@@ -296,13 +308,17 @@ def santander_doc(pages: list[str], permitir_incompleto: bool = False) -> dict:
                 conferidas += 1
                 diarios.append({'data': _iso(dt), 'valor': sal})
             if (hist.upper().startswith('PIX ENVIADO') and v > 0) or (hist.upper().startswith('PIX RECEBIDO') and v < 0):
-                falhas.append(f'{dt}: sinal do Pix incoerente em "{hist[:40]}"')
+                pix_sinal.append(f'{dt}: sinal do Pix diferente do esperado em "{hist[:40]}"')
             rows.append(_linha(_iso(dt), hist, v, 'SANTANDER', cab.group(3), pi, doc))
-    if recusadas:
-        raise LeituraBloqueada(f'Santander: {_plur(len(recusadas), "linha", "linhas")} com valor fora do layout '
-                               f'(página {recusadas[0][0]}: "{recusadas[0][1][:80]}"); leitura bloqueada')
     if falhas:
         raise LeituraBloqueada(f'Santander: o saldo não fecha ({falhas[0]}); leitura bloqueada')
+    atencao_st = []
+    if recusadas:
+        if not conferidas:
+            raise LeituraBloqueada(f'Santander: {_plur(len(recusadas), "linha", "linhas")} com valor fora do layout '
+                                   f'(página {recusadas[0][0]}: "{recusadas[0][1][:80]}") e sem saldo para conferir; leitura bloqueada')
+        atencao_st.append(f'{_plur(len(recusadas), "linha não entendida ficou", "linhas não entendidas ficaram")} fora (página {recusadas[0][0]}: "{recusadas[0][1][:60]}")')
+    atencao_st += pix_sinal[:3]
     if not rows:
         raise LeituraBloqueada('Santander: nenhum lançamento no período')
     ultimo = max(r['data'] for r in rows)
@@ -319,6 +335,8 @@ def santander_doc(pages: list[str], permitir_incompleto: bool = False) -> dict:
     if diarios and diarios[-1]['valor'] != _br(saldo):
         avisos.append('O último lançamento não traz saldo impresso: o fim do arquivo foi conferido pela soma.')
     avisos.append('O quadro "Saldo / Posição em" no fim do PDF é o saldo do dia da emissão, não do período: não entra.')
+    if atencao_st:
+        avisos.insert(0, 'ATENÇÃO: ' + '; '.join(atencao_st) + '. O saldo fecha linha a linha, então nenhum lançamento ficou de fora: confira a prévia e siga se estiver certo.')
     res = _resultado('SANTANDER', '033', cab.group(2), cab.group(3), cab.group(1).strip(), ini, fim if not incompleto else ultimo,
                      rows, saldo_ini, saldo, conferidas, avisos, 'santander_ibpj_documento_v1', diarios)
     if incompleto:

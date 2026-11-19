@@ -123,14 +123,94 @@ def coletar(db, cid, inicio, fim):
                 avisos.append(f'NF {nf}, item {num}: quantidade {qtd} não é um número inteiro de unidades (ou passa de {MAX_UNIDADES}); saiu como um bem só.')
             for k, v in enumerate(vals, 1):
                 ident = f'{nf}-{num}-{k}'
-                bens.append({'ident': ident, 'descricao': _ascii(prod) or 'BEM SEM DESCRICAO', 'data': n['emissao'], 'nf': nf,
+                gid = f'X:{n["chave"]}:{num}:{k}'        # v3.0.180: chave interna (NF igual de fornecedores diferentes não colide)
+                cod = ja.get(gid) or ja.get(ident)
+                bens.append({'ident': ident, 'gid': gid, 'descricao': _ascii(prod) or 'BEM SEM DESCRICAO', 'data': n['emissao'], 'nf': nf,
                              'fornecedor': n.get('fornecedor') or '', 'conta': conta, 'conta_nome': (plano.get(conta) or {}).get('description', ''),
-                             'patrimonial': contas[conta], 'setor': str(setor or ''), 'valor': v, 'chave': n['chave'],
-                             'codigo': ja.get(ident), 'gerado': ident in ja})
+                             'patrimonial': contas[conta], 'setor': str(setor or ''), 'valor': v, 'chave': n['chave'], 'origem': 'XML',
+                             'codigo': cod, 'gerado': cod is not None})
+    bens += _bens_mv(db, cid, inicio, fim, contas, ja, plano, notas, avisos)
     sem_cc = sum(1 for b in bens if not b['setor'])
     if sem_cc:
         avisos.append(f'{sem_cc} {"bem está" if sem_cc == 1 else "bens estão"} sem centro de custo: defina o setor da nota nas Provisões antes de gerar.')
     return {'bens': bens, 'avisos': avisos, 'config': cfg}
+
+
+def _bens_mv(db, cid, inicio, fim, contas, ja, plano, notas_xml, avisos):
+    """v3.0.180: notas que só existem no relatório de notas do MV (sem XML) também viram bens. A conta vem da classificação
+    das Provisões › Relatório do MV; os produtos vêm do relatório "Entradas de Produtos" do MV, quando importado. Nota que
+    também tem XML fica só pelo XML."""
+    import notas_mv_v353 as MV
+    import provisao_xml_v356 as PX
+    try:
+        shas = [r[0] for r in db.execute('SELECT sha FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,))]
+    except Exception:
+        return []
+    if not shas:
+        return []
+    try:
+        import mv_entradas_v3161 as ME
+        from controladoria_natureza_v3099 import _palavras
+    except Exception:
+        ME = None
+    do_xml = {(re.sub(r'\D', '', str(n.get('numero') or '')).lstrip('0'), PX._palavra(n.get('fornecedor'))) for n in notas_xml}
+    out, vistas = [], set()
+    for sha in shas:
+        try:
+            lido, notas, regras, exc, imp, exp, _nome = MV._estado(db, cid, sha)
+        except Exception:
+            continue
+        for n in notas:
+            if not (inicio <= (n.get('emissao') or '') <= fim) or n.get('devolucao'):
+                continue
+            nf = re.sub(r'\D', '', str(n.get('numero') or '')).lstrip('0') or '0'
+            if (nf, PX._palavra(n.get('fornecedor'))) in do_xml or (nf, n.get('fornecedor_cod')) in vistas:
+                continue
+            vistas.add((nf, n.get('fornecedor_cod')))
+            regra = MV._regra_da_nota(n, regras, exc)
+            if n.get('debitos_mv') and not regra.get('_excecao'):
+                linhas = [(str(l['conta'] or regra.get('debito') or ''), Decimal(str(l['valor'])), l.get('cc') or '') for l in n['debitos_mv']]
+            else:
+                linhas = [(str(regra.get('debito') or ''), Decimal(str(r['valor'])), r.get('setor') or '') for r in (n.get('rateio') or [])] \
+                    or [(str(regra.get('debito') or ''), Decimal(str(n['total'])), '')]
+            imob = [(c, v, cc) for c, v, cc in linhas if c in contas and v > 0]
+            if not imob:
+                continue
+            itens = []
+            if ME:
+                try:
+                    d = ME.buscar(db, cid, nf, _palavras(n.get('fornecedor')), _palavras, str(n['total']), n['emissao'])
+                    itens = (d or {}).get('itens') or []
+                except Exception:
+                    itens = []
+            setor_nota = regra.get('setor') or ''
+            total_imob = sum((v for _, v, _ in imob), Z)
+            soma_itens = sum((Decimal(str(i.get('total') or 0)) for i in itens), Z)
+            # um só destino no imobilizado e itens do MV que fecham com ele: um bem por unidade de cada produto
+            if len({c for c, _, _ in imob}) == 1 and itens and abs(soma_itens - total_imob) <= Decimal('0.05'):
+                conta, cc = imob[0][0], setor_nota or imob[0][2]
+                fonte = [(str(k), i.get('descricao') or '', Decimal(str(i.get('total') or 0)), i.get('quantidade'), conta, cc)
+                         for k, i in enumerate(itens, 1)]
+            else:
+                desc = (itens[0].get('descricao') if len(itens) == 1 else '') or n.get('fornecedor') or ''
+                fonte = [(str(k), desc, v, 1, c, setor_nota or cc) for k, (c, v, cc) in enumerate(imob, 1)]
+                if len(itens) > 1:
+                    avisos.append(f'NF {nf} ({n.get("fornecedor", "")}, só no MV): os produtos do MV não fecham com a parte do imobilizado; '
+                                  'saiu um bem por linha de classificação. Confira a descrição.')
+                elif not itens:
+                    avisos.append(f'NF {nf} ({n.get("fornecedor", "")}, só no MV): sem o relatório "Entradas de Produtos", a descrição do bem '
+                                  'é o nome do fornecedor. Importe o relatório para ter o produto.')
+            for num, prod, valor, qtd, conta, cc in fonte:
+                if valor <= 0:
+                    continue
+                for k, v in enumerate(_unidades(valor, qtd), 1):
+                    ident, gid = f'{nf}-{num}-{k}', f'M:{n["chave"]}:{num}:{k}'
+                    cod = ja.get(gid)
+                    out.append({'ident': ident, 'gid': gid, 'descricao': _ascii(prod) or 'BEM SEM DESCRICAO', 'data': n['emissao'], 'nf': nf,
+                                'fornecedor': n.get('fornecedor') or '', 'conta': conta, 'conta_nome': (plano.get(conta) or {}).get('description', ''),
+                                'patrimonial': contas[conta], 'setor': str(cc or ''), 'valor': v, 'chave': n['chave'], 'origem': 'MV',
+                                'codigo': cod, 'gerado': cod is not None})
+    return out
 
 
 def linha_pmbem(empresa, codigo, b, hoje):
@@ -169,7 +249,7 @@ def gerar_txt(db, cid, inicio, fim, repetir=False):
             prox += 1
         linhas.append(linha_pmbem(cfg['empresa'], cod, b, hoje))
         db.execute('INSERT INTO bens_gerados_v3176 VALUES (?,?,?,?) ON CONFLICT(company_id, ident) DO UPDATE SET gerado_em=excluded.gerado_em',
-                   (cid, b['ident'], cod, agora))
+                   (cid, b['gid'], cod, agora))
     cfg['proximo'] = prox
     db.execute('UPDATE bens_cfg_v3176 SET dados=? WHERE company_id=?', (json.dumps(cfg, ensure_ascii=False), cid))
     return ('\r\n'.join(linhas) + '\r\n').encode('cp1252', 'replace'), len(novos), ja
@@ -182,7 +262,7 @@ def planilha(r, inicio, fim, empresa_nome=''):
     ws = wb.active
     ws.title = 'Bens'
     cab = ['Código do bem', 'Identificação', 'Descrição', 'Aquisição', 'NF', 'Fornecedor', 'Conta contábil', 'Nome da conta',
-           'Conta patrimonial', 'Centro de custo', 'Valor', 'Situação']
+           'Conta patrimonial', 'Centro de custo', 'Valor', 'Situação', 'Origem']
     ws.append([f'Bens do imobilizado · {empresa_nome} · {_dmy(inicio)} a {_dmy(fim)}'])
     ws['A1'].font = Font(name='Arial', bold=True, size=12)
     ws.append(cab)
@@ -194,17 +274,17 @@ def planilha(r, inicio, fim, empresa_nome=''):
         ws.append([b['codigo'] or '', b['ident'], b['descricao'], date.fromisoformat(b['data']), int(b['nf']) if b['nf'].isdigit() else b['nf'],
                    b['fornecedor'], int(b['conta']) if b['conta'].isdigit() else b['conta'], b['conta_nome'],
                    int(b['patrimonial']) if b['patrimonial'].isdigit() else b['patrimonial'], b['setor'], float(b['valor']),
-                   'Já gerado' if b['gerado'] else 'Novo'])
+                   'Já gerado' if b['gerado'] else 'Novo', b.get('origem', 'XML')])
         lin = ws.max_row
         ws.cell(lin, 4).number_format = 'DD/MM/YYYY'; ws.cell(lin, 11).number_format = '#,##0.00'
         if not b['setor']:
             ws.cell(lin, 10).fill = amarelo
     fim_l = ws.max_row
     if r['bens']:
-        ws.append(['', '', 'Total', '', '', '', '', '', '', '', f'=SUM(K3:K{fim_l})', ''])
+        ws.append(['', '', 'Total', '', '', '', '', '', '', '', f'=SUM(K3:K{fim_l})', '', ''])
         ws.cell(ws.max_row, 3).font = ws.cell(ws.max_row, 11).font = Font(name='Arial', bold=True)
         ws.cell(ws.max_row, 11).number_format = '#,##0.00'
-    for col, w in zip('ABCDEFGHIJKL', (12, 16, 48, 12, 10, 34, 12, 30, 12, 12, 14, 11)):
+    for col, w in zip('ABCDEFGHIJKLM', (12, 16, 48, 12, 10, 34, 12, 30, 12, 12, 14, 11, 8)):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = 'A3'
     w2 = wb.create_sheet('Por conta')

@@ -106,7 +106,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (falta('financeiro')) ls.push(`Relatório financeiro de ${d.mes}: contas pagas e recebidas no mês`);
       if (!falta('extrato') && falta('conciliacao')) ls.push('Identificar os pagamentos e recebimentos da planilha de pendências que enviamos (do que se trata cada um)');
       let b = $('closePedir');
-      if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'closePedir'; b.className = 'lnk'; b.style.marginTop = '6px'; $('closeSub').insertAdjacentElement('afterend', b); }
+      if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'closePedir'; b.className = 'btn ghost small'; b.style.marginTop = '10px'; $('closeSub').insertAdjacentElement('afterend', b); }
       b.hidden = !ls.length; b.textContent = 'Copiar pedido de documentos para o cliente';
       b.title = 'Copia um texto pronto com o que falta do cliente neste mês, para você colar no WhatsApp ou no e-mail';
       b.onclick = async () => { const txt = `Olá! Para fecharmos a contabilidade de ${d.mes}, precisamos de:\n\n` + ls.map(x => '• ' + x).join('\n') + '\n\nAssim que recebermos, concluímos o fechamento. Obrigado!';

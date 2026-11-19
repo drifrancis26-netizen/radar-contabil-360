@@ -353,10 +353,8 @@ def montar(tipo, itens, meta, ctrl, avisos, formato):
 # ------------------------------------------------------------------ tabelas (CSV, TXT, XLSX)
 
 def decodificar(raw):
-    try:
-        return raw.decode('utf-8-sig')
-    except UnicodeDecodeError:
-        return raw.decode('cp1252')
+    from texto_v3180 import decodificar as _dec   # v3.0.180: aceita também o DOS (cp850)
+    return _dec(raw)
 
 
 _DATA_TXT = re.compile(r'(?<![\d/])(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{4}-\d{2}-\d{2})(?![\d/])')

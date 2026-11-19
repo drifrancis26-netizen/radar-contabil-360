@@ -63,3 +63,27 @@ def test_nota_sem_itens_pela_conta_do_fornecedor_e_aviso_sem_cc(cli):
     j = c.get(f'/api/v3176/company/{CID}/bens?inicio=2026-08-01&fim=2026-08-31').json()
     assert j['total'] == 1 and j['bens'][0]['ident'] == '55-1-1' and j['bens'][0]['descricao'] == 'EQUIPAMENTO DE RAIO X'
     assert any('sem centro de custo' in a for a in j['avisos'])
+
+
+def test_nota_so_do_mv_vira_bem_com_produtos_do_mv_v3180(cli):
+    c, h, mp = cli
+    import hub_api
+    import notas_mv_v353 as MV
+    import mv_entradas_v3161 as ME
+    with hub_api._db() as db:
+        MV._tabelas(db)
+        db.execute("INSERT INTO notas_mv_arquivos_v353 (company_id,sha,nome,dados,em) VALUES (?,?,?,?,?)", (CID, 'abc', 'mv.pdf', '{"notas":[]}', 'x'))
+    so_mv = {'chave': 'MV1', 'numero': '000777', 'emissao': '2026-08-10', 'fornecedor': 'MOVEIS SA', 'fornecedor_cod': '55',
+             'total': D('900.00'), 'rateio': [{'setor': '31', 'valor': D('900.00')}], 'devolucao': False}
+    tambem_xml = dict(so_mv, chave='MV2', numero='8006', fornecedor='FORNECEDOR X')
+    mp.setattr(MV, '_estado', lambda db, cid, sha: (None, [so_mv, tambem_xml], {'55': {'debito': '75'}, '111': {'debito': '79'}}, {}, {}, {}, 'mv.pdf'))
+    mp.setattr(ME, 'buscar', lambda *a, **k: {'itens': [{'descricao': 'CADEIRA FIXA', 'quantidade': D('3'), 'total': '900.00'}]})
+    notas = [_n('8006', [{'n': '1', 'produto': 'AP', 'quantidade': D('1'), 'parte': D('100.00'), 'conta': '79'}])]
+    mp.setattr(PX, '_estado', _estado(notas))
+    c.post(f'/api/v3176/company/{CID}/bens/config', json={'empresa': '1845', 'proximo': 1, 'contas': {'75': '1', '79': '3'}}, headers=h)
+    j = c.get(f'/api/v3176/company/{CID}/bens?inicio=2026-08-01&fim=2026-08-31').json()
+    mv = [b for b in j['bens'] if b['origem'] == 'MV']
+    assert len(mv) == 3 and {b['descricao'] for b in mv} == {'CADEIRA FIXA'} and all(b['valor'] == '300,00' and b['setor'] == '31' for b in mv)
+    assert sum(b['origem'] == 'XML' for b in j['bens']) == 1          # a nota 8006 tem XML: não repete pelo MV
+    r = c.get(f'/api/v3176/company/{CID}/bens/pmbem.txt?inicio=2026-08-01&fim=2026-08-31', headers=h)
+    assert r.headers['x-dmf-bens'] == '4' and c.get(f'/api/v3176/company/{CID}/bens/pmbem.txt?inicio=2026-08-01&fim=2026-08-31', headers=h).status_code == 422

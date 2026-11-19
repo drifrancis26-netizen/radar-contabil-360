@@ -118,7 +118,7 @@ def periods_between(first: str, last: str) -> list[str]:
 
 
 def _decode_csv(data: bytes) -> str:
-    for encoding in ("utf-8-sig", "cp1252"):
+    for encoding in ("utf-8-sig", "cp1252", "cp850"):   # v3.0.180: DOS (cp850) das exportações antigas
         try:
             s = data.decode(encoding)
             if "\x00" in s:

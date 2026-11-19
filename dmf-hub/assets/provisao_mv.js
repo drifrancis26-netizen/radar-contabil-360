@@ -564,7 +564,7 @@
     $('sgEscI').hidden = !sgEsc; $('sgEscI').innerHTML = sgEsc ? `Escritório desta empresa: <b>${esc(c.escritorio_nome || '')}</b>. A chave salva aqui vale para todas as empresas dele.` : '';
     $('sgEstado').textContent = c.configurada ? `Chave guardada (termina em ${c.final}).` : (sgEsc ? 'Este escritório ainda não tem chave do SIEG. Só as empresas dele usam a chave salva aqui.' : 'Nenhuma chave guardada.');
     $('sgGeral').hidden = !c.geral_disponivel; $('sgCfg').querySelector('#sgMover')?.remove();
-    if (c.geral_disponivel) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.id = 'sgMover';
+    if (c.geral_disponivel) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.id = 'sgMover';
       b.textContent = `Usar a chave já salva (…${(c.final_geral || '').slice(-4)}) só neste escritório`; $('sgCfg').querySelector('.row-actions').prepend(b);
       b.onclick = async () => { try { await api(SG + '/mover-geral', { method: 'POST', json: { escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); toast('A chave agora vale só para as empresas deste escritório.'); } catch (e) { toast(e.message, true); } }; } };
   const sgData = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
@@ -618,7 +618,30 @@
   $('mvSieg').addEventListener('click', async () => { $('sgChave').value = ''; { const m = S.mes || new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 7); const hoje = new Date().toISOString().slice(0, 10);
       const ult = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate(); $('sgIni').value = m + '-01'; $('sgFim').value = [m + '-' + String(ult).padStart(2, '0'), hoje].sort()[0]; }
     try { const c = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`); sgEsc = c.escritorio || ''; sgTela(c); } catch (e) { toast(e.message, true); return; }
-    $('sgDlg').showModal(); sgAcompanha.visto = true; sgAcompanha(); });
+    $('sgDlg').showModal(); sgAcompanha.visto = true; sgAcompanha(); saCarrega(); });
+  // v3.0.180: busca automática diária no SIEG
+  const SA = () => '/api/v3180/sieg-auto/company/' + enc(S.cid || window.DMF.cid);
+  const dBr = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
+  function saTela(o) {
+    const est = $('sgAutoEst'); est.className = 'small';
+    if (!o.ativo) { est.textContent = 'Desligada nesta empresa.'; }
+    else { const r = o.resumo || {};
+      const pos = o.coberto_ate ? `Notas buscadas até ${dBr(o.coberto_ate)}` : `Começa por ${dBr(o.desde)}`;
+      const falta = o.falta_dias > 3 ? ` · faltam ${o.falta_dias} dias para chegar a hoje (um mês a cada poucos minutos)` : '';
+      const ult = o.ultima_em ? ` · última busca ${dBr(o.ultima_em.slice(0, 10))} ${o.ultima_em.slice(11, 16)}` + (r.novas != null ? `, ${plur(r.novas, 'nota nova', 'notas novas')}` : '') : '';
+      est.textContent = (o.situacao === 'erro' ? 'Atenção: ' + o.mensagem + '. ' : o.situacao === 'buscando' ? o.mensagem + '… ' : '') + pos + falta + ult + '.';
+      est.className = 'small ' + (o.situacao === 'erro' ? 'aviso' : 'ok'); }
+    $('sgAutoDesde').value = o.desde || new Date().getFullYear() + '-01-01'; $('sgAutoEmi').checked = !!o.emitidas;
+    $('sgAutoLigar').textContent = o.ativo ? 'Salvar' : 'Ligar nesta empresa'; $('sgAutoDesl').hidden = !o.ativo; $('sgAutoEsc').hidden = !sgEsc;
+  }
+  async function saCarrega() { try { saTela(await api(SA())); } catch (e) { $('sgAutoEst').textContent = e.message; } }
+  $('sgAutoLigar').addEventListener('click', async () => { if (!$('sgAutoDesde').value) { $('sgAutoDesde').focus(); return; }
+    try { saTela(await api(SA(), { method: 'POST', json: { desde: $('sgAutoDesde').value, emitidas: $('sgAutoEmi').checked } })); toast('Busca automática ligada: começa em até 1 minuto.'); } catch (e) { toast(e.message, true); } });
+  $('sgAutoDesl').addEventListener('click', async () => { try { saTela(await api(SA(), { method: 'POST', json: { ativo: false } })); toast('Busca automática desligada nesta empresa.'); } catch (e) { toast(e.message, true); } });
+  $('sgAutoEsc').addEventListener('click', async () => { if (!$('sgAutoDesde').value) { $('sgAutoDesde').focus(); return; }
+    if (!confirm('Ligar a busca automática em todas as empresas deste escritório, desde ' + dBr($('sgAutoDesde').value) + '?')) return;
+    try { const r = await api('/api/v3180/sieg-auto/escritorio', { method: 'POST', json: { escritorio: sgEsc, desde: $('sgAutoDesde').value, emitidas: $('sgAutoEmi').checked } });
+      toast(`Busca automática ligada em ${plur(r.empresas, 'empresa', 'empresas')}.`); saCarrega(); } catch (e) { toast(e.message, true); } });
   $('sgFechar').addEventListener('click', () => { clearTimeout(sgT); $('sgDlg').close(); });
   $('sgTrocar').addEventListener('click', () => { $('sgCfg').hidden = false; $('sgBusca').hidden = true; $('sgChave').focus(); });
   $('sgSalvar').addEventListener('click', async () => { const k = $('sgChave').value.trim(); if (!k) { $('sgChave').focus(); return; }

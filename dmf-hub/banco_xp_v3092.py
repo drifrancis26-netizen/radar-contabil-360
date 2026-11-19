@@ -96,8 +96,6 @@ def ler(raw: bytes):
             recusadas.append((pi, l))
     for m in movs:
         m.pop('_completa', None)
-    if recusadas:
-        raise LeituraBloqueada(f'Banco XP: {len(recusadas)} linha(s) fora do layout; leitura bloqueada. Exemplo: página {recusadas[0][0]}, "{recusadas[0][1][:80]}"')
     if not movs:
         raise LeituraBloqueada('Banco XP: nenhum movimento no extrato')
     # o arquivo vem do mais recente para o mais antigo: prova linha a linha na ordem do arquivo
@@ -105,6 +103,8 @@ def ler(raw: bytes):
               if movs[k + 1]['saldo'] + movs[k]['valor'] != movs[k]['saldo']]
     if falhas:
         raise LeituraBloqueada(f'Banco XP: o saldo impresso não fecha em {len(falhas)} linha(s) ({falhas[0]}); leitura bloqueada')
+    if recusadas and len(movs) < 2:
+        raise LeituraBloqueada(f'Banco XP: {len(recusadas)} linha(s) fora do layout e saldo insuficiente para conferir; leitura bloqueada. Exemplo: página {recusadas[0][0]}, "{recusadas[0][1][:80]}"')
     final = re.search(r'Saldo disponível no final do período filtrado:\s*(-?)R\$\s*([\d.]+,\d{2})', ini)
     if final and (-_d(final.group(2)) if final.group(1) else _d(final.group(2))) != movs[0]['saldo']:
         raise LeituraBloqueada('Banco XP: o saldo final do cabeçalho não confere com o saldo do último movimento')
@@ -127,5 +127,5 @@ def ler(raw: bytes):
         'daily_balances': [{'data': d, 'valor': v} for d, v in sorted(dias.items())],
         'saldo_anterior': {'data': inicio, 'valor': _br(saldo_ini)}, 'saldo_final': {'data': rows[-1]['data'], 'valor': rows[-1]['saldo']},
         'netMovement': _br(sum((m['valor'] for m in movs), Decimal(0))), 'reversals': 0, 'adapter': 'banco_xp_extrato_v1',
-        'warnings': [f'Saldo conferido linha a linha: {len(rows)} lançamentos fecham com o saldo impresso pelo banco.',
+        'warnings': ([f'ATENÇÃO: {len(recusadas)} linha(s) não entendida(s) ficaram fora (página {recusadas[0][0]}: "{recusadas[0][1][:60]}"). O saldo fecha linha a linha, então nenhum lançamento ficou de fora: confira a prévia e siga se estiver certo.'] if recusadas else []) + [f'Saldo conferido linha a linha: {len(rows)} lançamentos fecham com o saldo impresso pelo banco.',
                      'O banco imprime do mais recente para o mais antigo; os movimentos foram postos em ordem de data.']}}

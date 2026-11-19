@@ -177,10 +177,8 @@ def _data(txt, fmt, ano):
 
 
 def _texto_csv(raw):
-    try:
-        return raw.decode('utf-8-sig')
-    except UnicodeError:
-        return raw.decode('cp1252')
+    from texto_v3180 import decodificar as _dec   # v3.0.180
+    return _dec(raw)
 
 
 def _linhas_pdf(raw):

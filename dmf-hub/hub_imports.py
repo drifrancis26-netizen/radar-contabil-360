@@ -73,8 +73,7 @@ def xlsx_rows(data:bytes):
         raise ArquivoIlegivel('Arquivo XLSX corrompido ou incompleto: exporte a planilha de novo.','corrompido') from e
 
 def csv_rows(data:bytes):
-    try:txt=data.decode('utf-8-sig')
-    except UnicodeError:txt=data.decode('cp1252')
+    from texto_v3180 import decodificar as _dec;txt=_dec(data)   # v3.0.180
     first=next((ln for ln in txt.splitlines() if ln.strip()),'')
     sep=max([';',',','\t'], key=lambda s:first.count(s))
     return list(csv.reader(io.StringIO(txt),delimiter=sep))
@@ -554,8 +553,7 @@ def _aviso_meses(rows):
 
 def parse_bank_ofx(raw:bytes):
     """Leitor OFX 1.x/2.x de extrato bancário. Não cria lançamentos contábeis."""
-    try:txt=raw.decode('utf-8-sig')
-    except UnicodeError:txt=raw.decode('cp1252')
+    from texto_v3180 import decodificar as _dec;txt=_dec(raw)   # v3.0.180
     if '<OFX' not in txt.upper():
         raise ValueError('OFX não reconhecido como extrato com transações')
     up=txt.upper()

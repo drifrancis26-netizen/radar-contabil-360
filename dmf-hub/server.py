@@ -73,6 +73,10 @@ def _copia_diaria():
         import entrada_v3143 as _E; _E.iniciar()   # v3.0.143: pasta de entrada
     except Exception:
         pass
+    try:
+        import sieg_auto_v3180 as _SA; _SA.iniciar()   # v3.0.180: busca diária no SIEG das empresas habilitadas
+    except Exception:
+        pass
     if _SV.servidor():
         # v2.1.0: no servidor o Saldovera fica aberto dias seguidos: confere a cópia do dia a cada hora
         async def _todo_dia():
@@ -810,6 +814,10 @@ import sieg_v3164 as _SIEG   # v3.0.164: buscar no SIEG os XML das notas (API pa
 app.include_router(_SIEG.router)
 import bens_patrimonio_v3176 as _BENS   # v3.0.176: bens do imobilizado no leiaute PMBEM do Patrimônio da Domínio
 app.include_router(_BENS.router)
+import sieg_auto_v3180 as _SIEGA   # v3.0.180: busca automática diária no SIEG por empresa habilitada
+app.include_router(_SIEGA.router)
+import recusas_v3180 as _RECUSAS   # v3.0.180: importações recusadas para o administrador
+app.include_router(_RECUSAS.router)
 import rtc_v3154 as _RTC   # v3.0.154: tabelas oficiais IBS/CBS da Receita (consulta; conferência nas notas XML)
 app.include_router(_RTC.router)
 import reforma_v3153 as _REFORMA   # v3.0.153: simulador IBS/CBS (parâmetros do usuário, memória de cálculo)

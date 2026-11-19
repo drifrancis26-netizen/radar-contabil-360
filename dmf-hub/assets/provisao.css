@@ -231,3 +231,7 @@ body.modo-mv .pv-busca{display:none!important}
 
 /* v3.0.176: bens do imobilizado */
 #bnF .sg-per{display:flex;gap:12px}#bnF .sg-per>div{flex:1}#bnF details{margin:12px 0;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:8px}#bnF summary{cursor:pointer;font-weight:600}#bnContas .bn-l{display:flex;gap:8px;margin:6px 0;align-items:center}#bnContas input{flex:1}#bnRes table{width:100%;border-collapse:collapse;margin:8px 0}#bnRes th,#bnRes td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line,#eee)}#bnRes td.n,#bnRes th.n{text-align:right}#bnRes ul{margin:6px 0;padding-left:18px}#bnF .sg-emi{display:flex;gap:8px;align-items:flex-start;margin:10px 0;font-weight:400}
+
+/* v3.0.180: busca automática no SIEG */
+#sgF .sg-auto{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}#sgF .sg-auto h3{margin:0 0 4px;font-size:var(--fs-md);font-weight:600}#sgF .sg-auto-emi{display:flex;align-items:flex-end}#sgF .sg-auto .sg-emi{margin:0 0 8px}
+#sgAutoEst.ok{color:var(--pos)}#sgAutoEst.aviso{color:var(--warn)}

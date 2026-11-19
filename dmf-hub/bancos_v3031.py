@@ -152,7 +152,7 @@ def caixa(raw: bytes) -> dict:
                 fora.append(r)
             else:
                 rows.append(r)
-    if recusadas:
+    if recusadas and (falhas or not conferidas):
         raise LeituraBloqueada(f'CAIXA: {plur(len(recusadas), "linha", "linhas")} com data e valor fora do layout; leitura bloqueada. '
                                f'Exemplo: página {recusadas[0][0]}, "{recusadas[0][1]}"')
     if falhas:
@@ -167,6 +167,8 @@ def caixa(raw: bytes) -> dict:
     if fora:
         avisos.append(f'{plur(len(fora), "lançamento", "lançamentos")} fora do período do extrato ({", ".join(sorted({x["data"][8:10] + "/" + x["data"][5:7] for x in fora}))}) '
                       'não foram importados: entram com o extrato do mês deles.')
+    if recusadas:          # v3.0.180: o saldo fecha sem elas
+        avisos.insert(0, f'ATENÇÃO: {plur(len(recusadas), "linha não entendida ficou", "linhas não entendidas ficaram")} fora (página {recusadas[0][0]}: "{recusadas[0][1]}"). O saldo fecha linha a linha, então nenhum lançamento ficou de fora: confira a prévia e siga se estiver certo.')
     if 'não estão disponíveis' in txt:
         avisos.append('O banco avisa no extrato: "Os lançamentos de extrato não estão disponíveis" (mensagem 661). Confira se o período está completo.')
     avisos.append('O banco abrevia o nome do titular; a conta (agência, operação e número com dígito) identifica a empresa.')
@@ -211,7 +213,7 @@ def safra(raw: bytes) -> dict:
         return a1 if (a1 == a2 or int(mes) >= int(m1)) else a2
 
     registros = []                        # (data, texto, página)
-    aberto = None; soltas = 0; quebrados = []
+    aberto = None; soltas = 0; quebrados = []; soltos_sf = []; zeros_sf = []
     for pi, pg in enumerate(pags, 1):
         linhas = [l.strip() for l in pg.split('\n')]
         try:
@@ -237,7 +239,8 @@ def safra(raw: bytes) -> dict:
                 registros[-1][3] += ' ' + l; soltas += 1
                 continue
             else:
-                raise LeituraBloqueada(f'SAFRA: página {pi}, texto com valor fora de um lançamento ("{l[:60]}"); leitura bloqueada')
+                soltos_sf.append((pi, l[:60]))          # v3.0.180: decide depois da prova dos saldos do dia
+                continue
             if _SF_VAL.search(aberto[1]):
                 registros.append(aberto); aberto = None
     if aberto:
@@ -254,7 +257,8 @@ def safra(raw: bytes) -> dict:
         if ms:
             saldos[data][ms.group(1)] = v; continue
         if v == 0:
-            raise LeituraBloqueada(f'SAFRA: lançamento de valor zero em {data[8:10]}/{data[5:7]} ("{desc[:50]}"); leitura bloqueada')
+            zeros_sf.append(f'{data[8:10]}/{data[5:7]} "{desc[:40]}"')     # v3.0.180: não movimenta o saldo
+            continue
         movs.append((data, desc, v, pi))
     # prova: saldos de cada dia
     falhas = []; dias = sorted(saldos)
@@ -294,12 +298,23 @@ def safra(raw: bytes) -> dict:
                      'valor': _br(v), 'referencia': _ref(conta, d, desc, v, seen), 'natureza': 'C' if v > 0 else 'D', 'banco': 'SAFRA',
                      'conta_bancaria': conta, 'estorno': 'SIM' if 'ESTORNO' in desc.upper() else 'NAO', 'pagina': pi})
     fora = [r for r in rows if r['data'] < ini or r['data'] > fim]
-    if fora:
-        raise LeituraBloqueada(f'SAFRA: {plur(len(fora), "lançamento", "lançamentos")} com data fora do período {d1}/{m1}/{a1}–{d2}/{m2}/{a2}; leitura bloqueada')
+    atencao_sf = []
+    if soltos_sf or zeros_sf or fora:
+        if not conferidos:
+            raise LeituraBloqueada('SAFRA: há texto fora de lançamento, lançamento zerado ou data fora do período, e o extrato não traz '
+                                   'saldos do dia para provar que nada faltou; leitura bloqueada')
+        if soltos_sf:
+            atencao_sf.append(f'{plur(len(soltos_sf), "trecho com valor ficou", "trechos com valor ficaram")} fora (página {soltos_sf[0][0]}: "{soltos_sf[0][1]}")')
+        if zeros_sf:
+            atencao_sf.append(f'{plur(len(zeros_sf), "lançamento de valor zero ficou", "lançamentos de valor zero ficaram")} fora ({zeros_sf[0]})')
+        if fora:
+            atencao_sf.append(f'{plur(len(fora), "lançamento tem data fora", "lançamentos têm data fora")} do período {d1}/{m1}/{a1}–{d2}/{m2}/{a2}')
     diarios = [{'data': d, 'valor': _br(saldos[d]['CONTA CORRENTE'])} for d in dias if 'CONTA CORRENTE' in saldos[d]]
     avisos = [f'Saldos diários conferidos: {conferidos} de {max(len(diarios) - 1, 0)} dias fecham com o saldo do dia anterior + lançamentos '
               '(o 1º dia não tem saldo anterior impresso).',
               'Saldo total = conta corrente + aplicação automática conferido em todos os dias com saldo.']
+    if atencao_sf:
+        avisos.insert(0, 'ATENÇÃO: ' + '; '.join(atencao_sf) + '. Os saldos do dia fecham, então nenhum lançamento ficou de fora: confira a prévia e siga se estiver certo.')
     if sem_saldo:
         avisos.append(f'{plur(len(sem_saldo), "dia", "dias")} com lançamento sem saldo impresso: conferidos junto com o dia seguinte.')
     if soltas:

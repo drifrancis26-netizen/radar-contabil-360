@@ -293,6 +293,39 @@ def pendentes(proc):
     return None
 
 
+def _chave_versao(v):
+    try:
+        return tuple(int(x) for x in str(v).split('.'))
+    except ValueError:
+        return ()
+
+
+def so_a_mais_nova(zips):
+    """v3.0.180: com vários pacotes na pasta, instala só o de versão mais alta (cada pacote traz o sistema inteiro).
+    Os outros vão para aplicados/ como SUBSTITUIDO_, sem reiniciar o Saldovera uma vez por pacote. Um zip ainda sendo
+    copiado ou ilegível fica na pasta para a próxima volta."""
+    lidos = []
+    for z in zips:
+        try:
+            with zipfile.ZipFile(z) as f:
+                v = versao_do_zip(f.namelist())
+        except Exception:
+            v = None
+        if v and v != '?' and _chave_versao(v):
+            lidos.append((_chave_versao(v), z.stat().st_mtime, z, v))
+    if len(lidos) < 2:
+        return zips
+    lidos.sort()
+    _, _, alvo, va = lidos[-1]
+    for _, _, z, v in lidos[:-1]:
+        try:
+            shutil.move(str(z), APLICADOS / f'SUBSTITUIDO_{datetime.now():%Y%m%d_%H%M%S}_{z.name}')
+            log(f'Pacote {z.name} (versão {v}) não será instalado: a versão {va} já está na fila e traz tudo dele.')
+        except Exception as e:
+            log(f'Não consegui arquivar {z.name}: {e!r}')
+    return [alvo]
+
+
 def main():
     PASTA.mkdir(exist_ok=True)
     APLICADOS.mkdir(exist_ok=True)
@@ -313,6 +346,8 @@ def main():
                 proc = novo
                 continue
             zips = sorted(PASTA.glob('*.zip'), key=lambda p: p.stat().st_mtime)
+            if len(zips) > 1:
+                zips = so_a_mais_nova(zips)          # v3.0.180: vários pacotes na fila: instala só o de versão mais alta
             if not zips and AGORA.exists():
                 AGORA.unlink(missing_ok=True)      # pedido de "atualizar agora" sem atualização na fila: não fica guardado
             if zips:
