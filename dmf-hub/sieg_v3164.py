@@ -31,7 +31,7 @@ router = APIRouter(prefix='/api/v3164/sieg')
 BASE = 'https://api.sieg.com/api/v1'
 INTERVALO = 31.0            # 2 requisições por minuto por chave
 TAKE = 50
-MAX_REQ = 120               # trava de segurança por busca (6.000 XML)
+MAX_REQ = 200               # trava de segurança por busca (6.000 XML)
 TIPOS = ((1, 'NF-e', 'CnpjDest'), (3, 'NFS-e', 'CnpjTom'), (3, 'NFS-e', 'CnpjDest'), (2, 'CT-e', 'CnpjTom'))
 # v3.0.169: NFS-e recebida é buscada pelo TOMADOR e pelo DESTINATÁRIO (o SIEG usa um ou outro conforme o padrão da
 #   prefeitura); arquivo repetido entre as duas buscas é descartado
@@ -219,13 +219,13 @@ def xmls_da_resposta(corpo: bytes, ct: str = ''):
     return out
 
 
-def baixar(cnpj: str, tipo: int, campo: str, inicio: str, fim: str, skip: int, eid: str = ''):
+def baixar(cnpj: str, tipo: int, campo: str, inicio: str, fim: str, skip: int, eid: str = '', eventos: bool = True):
     """Uma página (até 50 XML + eventos). Respeita o limite de 2/min e tenta de novo uma vez se vier 429."""
     chave = _chave(eid)
     if not chave:
         raise SiegErro('A Chave API do SIEG ainda não foi informada.')
     corpo = {'TipoXml': tipo, 'Take': TAKE, 'Skip': skip, 'DataEmissaoInicio': inicio, 'DataEmissaoFim': fim, campo: cnpj,
-             'BaixarEventos': True}
+             'BaixarEventos': bool(eventos)}
     for tentativa in (1, 2, 3):
         with _TRAVA:
             _esperar()
@@ -284,19 +284,20 @@ def _classe(raw):
     return 'outro'
 
 
-def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, vistos=None):
+def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, vistos=None, eventos=False):
     """Baixa todas as páginas de um tipo; devolve quantos arquivos NOVOS vieram (repetidos entre buscas saem)."""
     skip, antes, pags, rep = 0, len(acum), 0, 0
-    d = {'busca': rotulo, 'filtro': campo, 'paginas': 0, 'arquivos': 0, 'notas': 0, 'eventos': 0, 'outros': 0, 'repetidos': 0, 'sieg': ''}
+    d = {'busca': rotulo, 'filtro': campo, 'paginas': 0, 'arquivos': 0, 'notas': 0, 'eventos': 0, 'outros': 0, 'repetidos': 0, 'sieg': '', 'com_eventos': eventos}
     while reqs[0] < MAX_REQ:
         job.update(etapa=f'{rotulo}: baixando do SIEG ({job.get("base", 0) + len(acum)} arquivos até agora)')
         _VAZIO[0] = ''
-        pag = baixar(cnpj, tipo, campo, inicio, fim, skip, eid)
+        pag = baixar(cnpj, tipo, campo, inicio, fim, skip, eid, eventos)
         reqs[0] += 1
         d['paginas'] += 1
         d['sieg'] = _VAZIO[0]
         notas_pag = 0
         for x in pag:
+            notas_pag += _classe(x) != 'evento'          # o Skip conta as notas da página, repetidas ou não
             h = hashlib.sha1(x).digest()
             if vistos is not None and h in vistos:
                 d['repetidos'] += 1
@@ -306,7 +307,6 @@ def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, visto
             acum.append(x)
             k = _classe(x)
             d[{'nota': 'notas', 'evento': 'eventos'}.get(k, 'outros')] += 1
-            notas_pag += k != 'evento'
         d.setdefault('por_pagina', []).append(notas_pag)
         job['baixados'] = job.get('base', 0) + len(acum)
         # v3.0.170: o SIEG pode devolver MENOS que 50 notas numa página sem ser a última (NFS-e veio com 13 e a busca
@@ -321,6 +321,15 @@ def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, visto
     return d['arquivos']
 
 
+def _tudo(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, vistos):
+    """v3.0.171: com BaixarEventos ligado o SIEG só devolve as notas QUE TÊM evento (conferido com o portal: 114 de 140
+    NF-e, 13 de 99 NFS-e). Por isso são duas passadas: as notas (sem eventos) e depois os eventos (cancelamentos)."""
+    n = _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, vistos, False)
+    if n:
+        n += _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo + ' (eventos)', acum, reqs, vistos, True)
+    return n
+
+
 def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: bool = False):
     import provisao_xml_v356 as PX
     inicio, fim = mes if isinstance(mes, tuple) else _mes_limites(mes)
@@ -329,7 +338,7 @@ def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: boo
     contagem, vistos = {}, set()
     job['diag'] = []
     for tipo, nome, campo in TIPOS:
-        n = _paginar(cnpj, tipo, campo, inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs, vistos)
+        n = _tudo(cnpj, tipo, campo, inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs, vistos)
         contagem[f'Recebidas {nome}'] = contagem.get(f'Recebidas {nome}', 0) + n
     res = {'baixados': len(xmls), 'novas': 0, 'repetidas': 0, 'atualizadas': 0, 'nao_tomadora': 0, 'erros': 0,
            'periodo': [inicio, fim], 'contagem': contagem}
@@ -351,7 +360,7 @@ def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: boo
         job['base'] = len(xmls)
         emi = []
         for tipo, nome in EMITIDAS:
-            contagem[f'Emitidas {nome}'] = _paginar(cnpj, tipo, 'CnpjEmit', inicio, fim, eid, job, f'Emitidas {nome}', emi, reqs, vistos)
+            contagem[f'Emitidas {nome}'] = _tudo(cnpj, tipo, 'CnpjEmit', inicio, fim, eid, job, f'Emitidas {nome}', emi, reqs, vistos)
         res['baixados'] += len(emi)
         job.update(etapa='Guardando as notas emitidas')
         import notas_emitidas_v3168 as NE

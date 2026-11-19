@@ -90,7 +90,7 @@ def test_busca_pagina_grava_e_nao_duplica(cli, formato):
     job = {}
     r = SG.buscar_mes(CID, CNPJ, '2026-10', job)
     assert r['baixados'] == 60 and r['novas'] == 60 and r['repetidas'] == 0
-    nfe = [x for x in falso.chamadas if x[0].endswith('/baixar-xmls') and x[2]['TipoXml'] == 1]
+    nfe = [x for x in falso.chamadas if x[0].endswith('/baixar-xmls') and x[2]['TipoXml'] == 1 and not x[2]['BaixarEventos']]
     assert [x[2]['Skip'] for x in nfe] == [0, 50, 60]          # v3.0.170: só para na página vazia
     assert sum(1 for x in falso.chamadas if x[0].endswith('/create-jwt')) == 1          # token reaproveitado
     r2 = SG.buscar_mes(CID, CNPJ, '2026-10', {})
@@ -125,4 +125,4 @@ def test_limite_429_espera_e_tenta_de_novo(cli):
         return falso(url, headers, corpo)
     mp.setattr(SG, '_http', com429)
     c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DE-TESTE-1234567890'}, headers=h)
-    assert SG.buscar_mes(CID, CNPJ, '2026-10', {})['novas'] == 1 and vez['n'] == 3          # 429, a página e a página vazia que encerra
+    assert SG.buscar_mes(CID, CNPJ, '2026-10', {})['novas'] == 1 and vez['n'] == 5          # 429, a página e a página vazia que encerra

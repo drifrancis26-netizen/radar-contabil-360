@@ -132,4 +132,26 @@ def test_pagina_menor_que_50_nao_encerra_a_busca(cli):
     mp.setattr(SG, '_http', falso)
     c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DE-TESTE-1234567890'}, headers=h)
     r = SG.buscar_mes(CID, CNPJ, ('2026-10-01', '2026-10-31'), {}, '', False)
-    assert r['novas'] == 40 and [x['Skip'] for x in chamadas if x['TipoXml'] == 1] == [0, 13, 26, 39, 40]
+    assert r['novas'] == 40 and [x['Skip'] for x in chamadas if x['TipoXml'] == 1 and not x['BaixarEventos']] == [0, 13, 26, 39, 40]
+
+
+def test_notas_sem_evento_tambem_vem(cli):
+    """v3.0.171: com BaixarEventos o SIEG só devolve nota que tem evento; a busca pede as notas sem eventos e depois os eventos."""
+    c, h, mp = cli
+    notas = [_nota(k) for k in range(1, 8)]
+    evento = b'<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe"><evento><infEvento><tpEvento>210210</tpEvento></infEvento></evento></procEventoNFe>'
+
+    def falso(url, headers, corpo=None):
+        if url.endswith('/create-jwt'):
+            return 200, json.dumps({'token': JWT}).encode(), 'application/json'
+        if corpo['TipoXml'] != 1 or 'CnpjDest' not in corpo:
+            return 404, b'', ''
+        pag = (notas[:2] + [evento, evento]) if corpo['BaixarEventos'] else notas       # só 2 notas têm evento
+        pag = pag if corpo['Skip'] == 0 else []
+        return 200, json.dumps([base64.b64encode(x).decode() for x in pag]).encode(), 'application/json'
+    mp.setattr(SG, '_http', falso)
+    c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DE-TESTE-1234567890'}, headers=h)
+    r = SG.buscar_mes(CID, CNPJ, ('2026-10-01', '2026-10-31'), {}, '', False)
+    assert r['novas'] == 7 and r['lidas'] == 7 and r['eventos'] == 1          # evento repetido sai
+    d = {x['busca']: x for x in r['diagnostico']}
+    assert d['Recebidas NF-e']['notas'] == 7 and d['Recebidas NF-e (eventos)']['repetidos'] == 3
