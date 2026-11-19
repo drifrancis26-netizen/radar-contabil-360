@@ -87,7 +87,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   async function load(cid) {
     S.cid = cid; remember('cid', cid); closeDrawer();
     try { S.data = await api('/api/v12/company/' + enc(cid) + '/radar'); }
-    catch (e) { showState('Não foi possível abrir o Radar', esc(e.message), '<a class="btn ghost" href="/">Voltar ao início</a>'); return; }
+    catch (e) {   // v3.0.183: falta de plano é passo a fazer, não erro
+      if (/plano de contas/i.test(e.message)) { showState('Falta o plano de contas', 'O Radar usa o plano de contas da empresa para ler o Balancete. Importe o plano em Conciliação › Configuração e volte aqui.', '<a class="btn primary" href="/conciliar">Importar o plano de contas</a>'); return; }
+      showState('Não foi possível abrir o Radar', esc(e.message), '<a class="btn ghost" href="/">Voltar ao início</a>'); return; }
     S.idx = Math.max(0, periods().length - 1);
     if (!dreLine(S.metric)) S.metric = dreLine('receita_liquida') ? 'receita_liquida' : (C() && C().dre[0] ? C().dre[0].key : 'receita_liquida');
     render();

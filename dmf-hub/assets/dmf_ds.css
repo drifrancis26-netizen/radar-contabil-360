@@ -84,3 +84,6 @@
 h1[id],h2[id],h3[id],section[id],[data-anchor]{scroll-margin-top:96px}
 /* marca-texto: traço de caneta atrás do texto, não fundo de bloco */
 .mark{background:linear-gradient(transparent 58%,var(--mark) 58%,var(--mark) 92%,transparent 92%);padding:0 .08em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+
+/* v3.0.183: o atributo hidden sempre esconde (antes, regras com display:grid/flex mostravam seções vazias, como no Radar sem plano) */
+[hidden]{display:none!important}

@@ -160,8 +160,8 @@ async def dados(company_id: str, req: Request):
     with _db() as db:
         sha, versao, novo = sincronizar(db, cid)
         if not sha:
-            raise HTTPException(404, 'Pacote do hospital não encontrado. Coloque saldovera_hospital_pacote.json na pasta do hospital: '
-                                + ' ou '.join(str(p) for p in pastas()[:2]))
+            raise HTTPException(404, 'Esta empresa não tem a controladoria hospitalar ligada. Ela aparece quando o pacote do hospital '
+                                '(saldovera_hospital_pacote.json) está na pasta do hospital deste computador.')
         conteudo = db.execute('SELECT conteudo, nome, carregado_em FROM hosp_pacotes_v330 WHERE company_id=? AND sha=?', (cid, sha)).fetchone()
         estado = {k: {'valor': json.loads(v), 'em': em, 'por': por} for k, v, em, por in
                   db.execute('SELECT chave, valor, em, por FROM hosp_estado_v330 WHERE company_id=?', (cid,))}
