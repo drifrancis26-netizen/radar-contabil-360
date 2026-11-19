@@ -1,5 +1,5 @@
-SALDOVERA v3.0.178 — ATUALIZAÇÃO
-19/11/2026 · inclui tudo da v3.0.20 até a v3.0.178 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.179 — ATUALIZAÇÃO
+19/11/2026 · inclui tudo da v3.0.20 até a v3.0.179 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.179) Extrato: só o saldo que não fecha bloqueia (o resto vira atenção na prévia); transições e acabamento visual em todas as telas
 0. (v3.0.178) Importação: aviso claro para Comparativo sem código e para extrato de outra conta da mesma empresa
 0. (v3.0.177) Book de Resultados mais legível e botão para copiar o pedido de documentos ao cliente
 0. (v3.0.176) Provisões (XML): botão Bens do imobilizado gera o arquivo de bens (PMBEM) do Patrimônio da Domínio e a planilha de conferência
