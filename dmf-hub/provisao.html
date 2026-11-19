@@ -110,9 +110,12 @@
         <button type="button" class="btn link" id="sgApagar" hidden>Apagar a chave</button></div>
     </div>
     <div id="sgBusca" hidden>
-      <p class="small">Baixa do SIEG as NF-e, NFS-e e CT-e emitidas no mês contra o CNPJ desta empresa. Entram só as notas em que ela é a tomadora; nota repetida não duplica. Nada é lançado: as notas ficam aqui para você classificar.</p>
-      <label for="sgMes">Mês de emissão</label>
-      <input type="month" id="sgMes" required>
+      <p class="small">Baixa do SIEG as NF-e, NFS-e e CT-e <b>recebidas</b> (em que esta empresa é a destinatária ou tomadora). Nota repetida não duplica. Nada é lançado: as notas ficam aqui para você classificar.</p>
+      <div class="sg-per"><div><label for="sgIni">De</label><input type="date" id="sgIni" required></div>
+        <div><label for="sgFim">Até</label><input type="date" id="sgFim" required></div></div>
+      <label class="sg-emi"><input type="checkbox" id="sgEmi"> Baixar também as notas <b>emitidas</b> pela empresa (NF-e, NFS-e, NFC-e)</label>
+      <p class="small muted">As emitidas não entram nas Provisões: servem à Conciliação para reconhecer o cliente de cada recebimento no extrato, como o relatório de Saídas da Domínio.</p>
+      <p class="small" id="sgGeral" hidden></p>
       <p class="small muted">O SIEG libera 2 pedidos por minuto, 50 notas por pedido: um mês com 500 notas leva uns 6 minutos. Pode continuar trabalhando.</p>
       <p class="small" id="sgAnd" role="status" aria-live="polite"></p>
       <div class="row-actions"><button type="button" class="btn primary" id="sgIr">Buscar</button>

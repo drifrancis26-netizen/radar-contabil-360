@@ -31,7 +31,10 @@ BASE = 'https://api.sieg.com/api/v1'
 INTERVALO = 31.0            # 2 requisições por minuto por chave
 TAKE = 50
 MAX_REQ = 120               # trava de segurança por busca (6.000 XML)
-TIPOS = ((1, 'NF-e', 'CnpjDest'), (3, 'NFS-e', 'CnpjDest'), (2, 'CT-e', 'CnpjTom'))
+TIPOS = ((1, 'NF-e', 'CnpjDest'), (3, 'NFS-e', 'CnpjTom'), (2, 'CT-e', 'CnpjTom'))
+# v3.0.168: NFS-e recebida é filtrada pelo TOMADOR (CnpjTom); se o SIEG não devolver nada assim, tenta CnpjDest
+ALTERNATIVO = {3: 'CnpjDest'}
+EMITIDAS = ((1, 'NF-e'), (3, 'NFS-e'), (4, 'NFC-e'))
 _JWT = {'token': '', 'ate': 0.0}
 _JOBS = {}                  # company_id → andamento
 _TRAVA = threading.Lock()   # uma chamada ao SIEG por vez (o limite é por chave)
@@ -65,10 +68,10 @@ def _ler(a):
 
 
 def _chave(eid=''):
+    """v3.0.168: empresa de um escritório usa SÓ a chave daquele escritório (a conta SIEG de um escritório não serve às
+    empresas de outro). A chave geral vale só para empresa sem escritório."""
     if eid:
-        k = _ler(_arq(eid))
-        if k:
-            return k
+        return _ler(_arq(eid))
     if os.environ.get('DMF_SIEG_API_KEY'):
         return os.environ['DMF_SIEG_API_KEY'].strip()
     return _ler(_arq())
@@ -76,10 +79,22 @@ def _chave(eid=''):
 
 def config_publica(eid=''):
     k = _chave(eid)
-    propria = bool(eid and _ler(_arq(eid)))
+    propria = bool(eid and k)
+    geral = _ler(_arq()) or os.environ.get('DMF_SIEG_API_KEY', '')
     return {'configurada': bool(k), 'final': ('…' + k[-4:]) if len(k) >= 8 else '',
-            'do_ambiente': bool(os.environ.get('DMF_SIEG_API_KEY')) and not propria and not _ler(_arq()),
-            'escritorio': eid, 'propria_do_escritorio': propria}
+            'do_ambiente': not eid and bool(os.environ.get('DMF_SIEG_API_KEY')) and not _ler(_arq()),
+            'escritorio': eid, 'propria_do_escritorio': propria,
+            'geral_disponivel': bool(eid and not k and _ler(_arq())), 'final_geral': ('…' + geral[-4:]) if eid and len(geral) >= 8 else ''}
+
+
+def mover_geral_para(eid):
+    """A chave geral (salva antes de existir o escritório) passa a ser a deste escritório, e deixa de ser geral."""
+    k = _ler(_arq())
+    if not eid or not k:
+        raise HTTPException(422, 'Não há chave geral para mover.')
+    salvar_chave(k, eid)
+    _arq().unlink(missing_ok=True)
+    return config_publica(eid)
 
 
 def salvar_chave(chave: str, eid=''):
@@ -239,40 +254,82 @@ def _mes_limites(mes):
     return f'{mes}-01', f'{mes}-{ult:02d}'
 
 
-def buscar_mes(cid: str, cnpj: str, mes: str, job: dict, eid: str = ''):
+def _periodo(o):
+    """v3.0.168: período livre (de/até, por dia); 'mes' continua aceito. Até 1 ano por busca."""
+    ini, fim = str(o.get('inicio') or ''), str(o.get('fim') or '')
+    if not ini and not fim:
+        return _mes_limites(str(o.get('mes') or ''))
+    try:
+        a, b = date.fromisoformat(ini), date.fromisoformat(fim)
+    except ValueError:
+        raise HTTPException(422, 'Informe as datas de início e fim (AAAA-MM-DD).')
+    if a > b:
+        raise HTTPException(422, 'A data inicial é depois da final.')
+    if (b - a).days > 366:
+        raise HTTPException(422, 'Busque no máximo 1 ano por vez.')
+    return a.isoformat(), b.isoformat()
+
+
+def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs):
+    """Baixa todas as páginas de um tipo; devolve quantos arquivos vieram."""
+    skip, antes = 0, len(acum)
+    while reqs[0] < MAX_REQ:
+        job.update(etapa=f'{rotulo}: baixando do SIEG ({job.get("base", 0) + len(acum)} arquivos até agora)')
+        pag = baixar(cnpj, tipo, campo, inicio, fim, skip, eid)
+        reqs[0] += 1
+        acum.extend(pag)
+        job['baixados'] = job.get('base', 0) + len(acum)
+        if len(pag) < TAKE:
+            return len(acum) - antes
+        skip += TAKE
+    job['aviso'] = f'Parou em {MAX_REQ * TAKE} arquivos por segurança: divida o período e busque de novo.'
+    return len(acum) - antes
+
+
+def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: bool = False):
     import provisao_xml_v356 as PX
-    inicio, fim = _mes_limites(mes)
-    xmls, reqs = [], 0
+    inicio, fim = mes if isinstance(mes, tuple) else _mes_limites(mes)
+    rot = f'{inicio[8:]}/{inicio[5:7]}/{inicio[:4]} a {fim[8:]}/{fim[5:7]}/{fim[:4]}'
+    xmls, reqs = [], [0]
+    contagem = {}
     for tipo, nome, campo in TIPOS:
-        skip = 0
-        while reqs < MAX_REQ:
-            job.update(etapa=f'{nome}: baixando do SIEG ({len(xmls)} arquivos até agora)')
-            pag = baixar(cnpj, tipo, campo, inicio, fim, skip, eid)
-            reqs += 1
-            xmls.extend(pag)
-            job['baixados'] = len(xmls)
-            if len(pag) < TAKE:
-                break
-            skip += TAKE
-    if not xmls:
-        return {'baixados': 0, 'novas': 0, 'repetidas': 0, 'atualizadas': 0, 'nao_tomadora': 0, 'erros': 0}
-    job.update(etapa='Lendo e conferindo as notas')
-    b = io.BytesIO()
-    with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
-        for k, x in enumerate(xmls):
-            z.writestr(f'sieg_{k:05d}.xml', x)
-    notas, erros = PX.ler_pacote(b.getvalue(), f'SIEG {mes}.zip')
-    eventos = list(PX.ler_pacote.eventos)
-    with hub_api._db() as db:
-        r = PX.gravar_pacote(db, cid, notas, eventos, erros, f'SIEG {mes} (API)')
-    return {'baixados': len(xmls), 'novas': r['novas'], 'repetidas': r['repetidas'], 'atualizadas': r.get('atualizadas', 0),
-            'nao_tomadora': r['nao_tomadora'], 'erros': len(r.get('erros') or [])}
+        n = _paginar(cnpj, tipo, campo, inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs)
+        if not n and tipo in ALTERNATIVO:
+            n = _paginar(cnpj, tipo, ALTERNATIVO[tipo], inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs)
+        contagem[f'Recebidas {nome}'] = n
+    res = {'baixados': len(xmls), 'novas': 0, 'repetidas': 0, 'atualizadas': 0, 'nao_tomadora': 0, 'erros': 0,
+           'periodo': [inicio, fim], 'contagem': contagem}
+    if xmls:
+        job.update(etapa='Lendo e conferindo as notas recebidas')
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
+            for k, x in enumerate(xmls):
+                z.writestr(f'sieg_{k:05d}.xml', x)
+        notas, erros = PX.ler_pacote(b.getvalue(), f'SIEG {rot}.zip')
+        eventos = list(PX.ler_pacote.eventos)
+        with hub_api._db() as db:
+            r = PX.gravar_pacote(db, cid, notas, eventos, erros, f'SIEG {rot} (API)')
+        res.update(novas=r['novas'], repetidas=r['repetidas'], atualizadas=r.get('atualizadas', 0),
+                   nao_tomadora=r['nao_tomadora'], erros=len(r.get('erros') or []))
+    if emitidas:
+        job['base'] = len(xmls)
+        emi = []
+        for tipo, nome in EMITIDAS:
+            contagem[f'Emitidas {nome}'] = _paginar(cnpj, tipo, 'CnpjEmit', inicio, fim, eid, job, f'Emitidas {nome}', emi, reqs)
+        res['baixados'] += len(emi)
+        job.update(etapa='Guardando as notas emitidas')
+        import notas_emitidas_v3168 as NE
+        with hub_api._db() as db:
+            res['emitidas'] = NE.gravar(db, cid, cnpj, emi)
+    if job.get('aviso'):
+        res['aviso'] = job['aviso']
+    return res
 
 
-def _rodar(cid, cnpj, mes, eid=''):
+def _rodar(cid, cnpj, mes, eid='', emitidas=False):
     job = _JOBS[cid]
     try:
-        job['resultado'] = buscar_mes(cid, cnpj, mes, job, eid)
+        job['resultado'] = buscar_mes(cid, cnpj, mes, job, eid, emitidas)
         job.update(situacao='pronto', etapa='')
     except SiegErro as e:
         job.update(situacao='erro', erro=str(e), etapa='')
@@ -337,6 +394,13 @@ async def r_testar(req: Request):
     return {'ok': True, 'mensagem': 'O SIEG aceitou a chave.'}
 
 
+@router.post('/mover-geral')
+async def r_mover(req: Request):
+    _admin(req)
+    o = await req.json()
+    return mover_geral_para(_eid(o.get('escritorio')))
+
+
 @router.get('/company/{company_id}/config')
 def r_config_empresa(company_id: str, req: Request):
     """Qual chave vale para esta empresa (a do escritório dela ou a geral). Só leitura; não devolve a chave."""
@@ -355,8 +419,8 @@ async def r_buscar(company_id: str, req: Request):
     from hub_setup import company_record
     cid, _db = _ctx(req, company_id, True)
     o = await req.json()
-    mes = str(o.get('mes') or '')
-    _mes_limites(mes)
+    per = _periodo(o)
+    emitidas = bool(o.get('emitidas'))
     import escritorios_v3165 as ES
     with _db() as db:
         cnpj = re.sub(r'\D', '', company_record(db, cid)[0] or '')
@@ -367,9 +431,9 @@ async def r_buscar(company_id: str, req: Request):
         raise HTTPException(422, 'A Chave API do SIEG ainda não foi informada para o escritório desta empresa (Provisões › XML › Buscar no SIEG).')
     if (_JOBS.get(cid) or {}).get('situacao') == 'rodando':
         raise HTTPException(409, 'Já há uma busca no SIEG em andamento para esta empresa.')
-    _JOBS[cid] = {'situacao': 'rodando', 'mes': mes, 'etapa': 'Começando', 'baixados': 0,
+    _JOBS[cid] = {'situacao': 'rodando', 'mes': per[0][:7], 'inicio_per': per[0], 'fim_per': per[1], 'emitidas': emitidas, 'etapa': 'Começando', 'baixados': 0,
                   'inicio': datetime.now().isoformat(timespec='seconds')}
-    threading.Thread(target=_rodar, args=(cid, cnpj, mes, eid), daemon=True).start()
+    threading.Thread(target=_rodar, args=(cid, cnpj, per, eid, emitidas), daemon=True).start()
     return _JOBS[cid]
 
 

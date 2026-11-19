@@ -225,3 +225,6 @@ body.modo-mv .pv-busca{display:none!important}
 #sgF label{display:block;margin:10px 0 4px;font-weight:600;font-size:13px}
 #sgF input{width:100%;max-width:340px;height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
 #sgF .row-actions{margin-top:12px;display:flex;gap:10px;align-items:center}
+
+/* v3.0.168: período por dia no SIEG */
+#sgF .sg-per{display:flex;gap:12px}#sgF .sg-per>div{flex:1}#sgF .sg-emi{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-weight:400}#sgF .sg-conta{margin:6px 0 0;padding-left:18px}

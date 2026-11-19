@@ -561,19 +561,28 @@
   // v3.0.165: a chave vale por escritório (cada escritório tem a sua conta no SIEG); empresa sem escritório usa a chave geral
   const sgTela = c => { $('sgCfg').hidden = c.configurada; $('sgBusca').hidden = !c.configurada; $('sgApagar').hidden = !c.configurada || c.do_ambiente || (sgEsc && !c.propria_do_escritorio);
     $('sgEscI').hidden = !sgEsc; $('sgEscI').innerHTML = sgEsc ? `Escritório desta empresa: <b>${esc(c.escritorio_nome || '')}</b>. A chave salva aqui vale para todas as empresas dele.` : '';
-    $('sgEstado').textContent = c.configurada ? `Chave guardada (termina em ${c.final})${sgEsc && !c.propria_do_escritorio ? ', a chave geral; salve outra para usar a deste escritório' : ''}.` : 'Nenhuma chave guardada.'; };
-  const sgMostra = j => { const r = j.resultado;
-    $('sgAnd').textContent = j.situacao === 'rodando' ? `Buscando ${nomeMes(j.mes)}: ${j.etapa}…`
+    $('sgEstado').textContent = c.configurada ? `Chave guardada (termina em ${c.final}).` : (sgEsc ? 'Este escritório ainda não tem chave do SIEG. Só as empresas dele usam a chave salva aqui.' : 'Nenhuma chave guardada.');
+    $('sgGeral').hidden = !c.geral_disponivel; $('sgCfg').querySelector('#sgMover')?.remove();
+    if (c.geral_disponivel) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.id = 'sgMover';
+      b.textContent = `Usar a chave já salva (…${(c.final_geral || '').slice(-4)}) só neste escritório`; $('sgCfg').querySelector('.row-actions').prepend(b);
+      b.onclick = async () => { try { await api(SG + '/mover-geral', { method: 'POST', json: { escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); toast('A chave agora vale só para as empresas deste escritório.'); } catch (e) { toast(e.message, true); } }; } };
+  const sgData = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
+  const sgPer = j => j.inicio_per ? `${sgData(j.inicio_per)} a ${sgData(j.fim_per)}` : nomeMes(j.mes);
+  const sgMostra = j => { const r = j.resultado || {}; const e = r.emitidas;
+    const conta = r.contagem ? '<ul class="small sg-conta">' + Object.entries(r.contagem).map(([k, v]) => `<li>${esc(k)}: ${v}</li>`).join('') + '</ul>' : '';
+    const txt = j.situacao === 'rodando' ? `Buscando ${sgPer(j)}: ${j.etapa}…`
       : j.situacao === 'erro' ? j.erro
-      : j.situacao === 'pronto' ? (r.baixados ? `${nomeMes(j.mes)}: ${plur(r.baixados, 'arquivo baixado', 'arquivos baixados')}; ${plur(r.novas, 'nota nova', 'notas novas')}${r.repetidas ? `, ${r.repetidas} já estavam aqui` : ''}${r.atualizadas ? `, ${r.atualizadas} atualizadas` : ''}${r.nao_tomadora ? `, ${r.nao_tomadora} de outra tomadora` : ''}${r.erros ? `, ${r.erros} não lidos` : ''}.` : `O SIEG não tem notas de ${nomeMes(j.mes)} para o CNPJ desta empresa.`)
+      : j.situacao === 'pronto' ? (r.baixados ? `${sgPer(j)}: ${plur(r.baixados, 'arquivo baixado', 'arquivos baixados')}; recebidas: ${plur(r.novas, 'nota nova', 'notas novas')}${r.repetidas ? `, ${r.repetidas} já estavam aqui` : ''}${r.atualizadas ? `, ${r.atualizadas} atualizadas` : ''}${r.nao_tomadora ? `, ${r.nao_tomadora} de outra tomadora` : ''}${r.erros ? `, ${r.erros} não lidos` : ''}${e ? `; emitidas: ${e.novas} novas${e.repetidas ? `, ${e.repetidas} já estavam aqui` : ''}${e.canceladas ? `, ${e.canceladas} canceladas` : ''} (vão para a Conciliação)` : ''}.${r.aviso ? ' ' + r.aviso : ''}` : `O SIEG não tem notas de ${sgPer(j)} para o CNPJ desta empresa.`)
       : '';
+    $('sgAnd').innerHTML = esc(txt) + (j.situacao === 'pronto' ? conta : '');
     $('sgAnd').className = 'small' + (j.situacao === 'erro' ? ' aviso' : ''); $('sgIr').disabled = j.situacao === 'rodando'; };
   async function sgAcompanha() { clearTimeout(sgT);
     try { const j = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/status`); sgMostra(j);
       if (j.situacao === 'rodando') sgT = setTimeout(sgAcompanha, 4000);
       else if (j.situacao === 'pronto' && j.resultado.novas + (j.resultado.atualizadas || 0) && !sgAcompanha.visto) { sgAcompanha.visto = true; S.cid = S.cid || window.DMF.cid; await abrir('', true); }
     } catch (e) { $('sgAnd').textContent = e.message; } }
-  $('mvSieg').addEventListener('click', async () => { $('sgChave').value = ''; $('sgMes').value = S.mes || new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 7);
+  $('mvSieg').addEventListener('click', async () => { $('sgChave').value = ''; { const m = S.mes || new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 7); const hoje = new Date().toISOString().slice(0, 10);
+      const ult = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate(); $('sgIni').value = m + '-01'; $('sgFim').value = [m + '-' + String(ult).padStart(2, '0'), hoje].sort()[0]; }
     try { const c = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`); sgEsc = c.escritorio || ''; sgTela(c); } catch (e) { toast(e.message, true); return; }
     $('sgDlg').showModal(); sgAcompanha.visto = true; sgAcompanha(); });
   $('sgFechar').addEventListener('click', () => { clearTimeout(sgT); $('sgDlg').close(); });
@@ -587,8 +596,8 @@
     catch (e) { $('sgEstado').textContent = e.message; } });
   $('sgApagar').addEventListener('click', async () => { if (!confirm('Apagar a chave do SIEG deste computador?')) return;
     try { await api(SG + '/config', { method: 'POST', json: { chave: 'APAGAR', escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); } catch (e) { toast(e.message, true); } });
-  $('sgIr').addEventListener('click', async () => { if (!$('sgMes').value) { $('sgMes').focus(); return; }
-    try { sgAcompanha.visto = false; sgMostra(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/buscar`, { method: 'POST', json: { mes: $('sgMes').value } })); sgT = setTimeout(sgAcompanha, 4000); }
+  $('sgIr').addEventListener('click', async () => { for (const k of ['sgIni', 'sgFim']) if (!$(k).value) { $(k).focus(); return; }
+    try { sgAcompanha.visto = false; sgMostra(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/buscar`, { method: 'POST', json: { inicio: $('sgIni').value, fim: $('sgFim').value, emitidas: $('sgEmi').checked } })); sgT = setTimeout(sgAcompanha, 4000); }
     catch (e) { $('sgAnd').textContent = e.message; $('sgAnd').className = 'small aviso'; } });
   $('mvArq').addEventListener('change', () => abrir($('mvArq').value));
   $('mvMes').addEventListener('change', () => { S.mes = $('mvMes').value; try { localStorage.setItem(chaveMes(), S.mes); } catch (_) {} if (XML || S.sha) abrir(S.sha, true); });

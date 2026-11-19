@@ -50,8 +50,8 @@ def test_chave_do_sieg_por_escritorio(cli):
     dmf = c.post('/api/v3165/escritorios', json={'nome': 'DMF'}, headers=h).json()['id']
     c.post('/api/v3165/company/emp_a/escritorio', json={'escritorio_id': dmf}, headers=h)
     c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-GERAL-000000001111'}, headers=h)
-    a = c.get('/api/v3164/sieg/company/emp_a/config').json()
-    assert a['configurada'] and a['final'] == '…1111' and not a['propria_do_escritorio'] and a['escritorio_nome'] == 'DMF'
+    a = c.get('/api/v3164/sieg/company/emp_a/config').json()           # v3.0.168: a geral NÃO vale para empresa de escritório
+    assert not a['configurada'] and a['geral_disponivel'] and a['final_geral'] == '…1111' and a['escritorio_nome'] == 'DMF'
     c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DA-DMF-0000002222', 'escritorio': dmf}, headers=h)
     assert c.get('/api/v3164/sieg/company/emp_a/config').json()['final'] == '…2222'
     assert c.get('/api/v3164/sieg/company/emp_b/config').json()['final'] == '…1111'           # sem escritório: geral
@@ -59,4 +59,4 @@ def test_chave_do_sieg_por_escritorio(cli):
     assert 'CHAVE-DA-DMF' not in c.get('/api/v3164/sieg/company/emp_a/config').text
     assert c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-X-00000000003333', 'escritorio': '../x'}, headers=h).status_code == 422
     c.post(f'/api/v3165/escritorios/{dmf}/excluir', json={}, headers=h)
-    assert c.get('/api/v3164/sieg/company/emp_a/config').json()['final'] == '…1111'           # chave do escritório apagada junto
+    assert c.get('/api/v3164/sieg/company/emp_a/config').json()['final'] == '…1111'           # sem escritório de novo: geral

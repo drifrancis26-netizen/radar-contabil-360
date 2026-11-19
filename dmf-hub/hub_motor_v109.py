@@ -884,6 +884,12 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         clientes.extend(_sc); fornecedores.extend(_sf)
     except Exception:
         _sc, _sf, _sped_arqs = [], [], 0
+    # v3.0.168: notas EMITIDAS baixadas do SIEG identificam o cliente de um recebimento (como o Acompanhamento de Saídas)
+    try:
+        import notas_emitidas_v3168 as NE
+        clientes.extend(NE.partes_motor(db, cid, bmeta.get('start'), bmeta.get('end')))
+    except Exception:
+        pass
     # v3.0.64: notas provisionadas no Saldovera (XML e relatório de entradas do MV) também identificam fornecedores
     try:
         import fornecedores_pagos_v364 as FP
