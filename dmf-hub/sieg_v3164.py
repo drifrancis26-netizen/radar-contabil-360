@@ -295,6 +295,7 @@ def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, visto
         reqs[0] += 1
         d['paginas'] += 1
         d['sieg'] = _VAZIO[0]
+        notas_pag = 0
         for x in pag:
             h = hashlib.sha1(x).digest()
             if vistos is not None and h in vistos:
@@ -303,11 +304,16 @@ def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, visto
             if vistos is not None:
                 vistos.add(h)
             acum.append(x)
-            d[{'nota': 'notas', 'evento': 'eventos'}.get(_classe(x), 'outros')] += 1
+            k = _classe(x)
+            d[{'nota': 'notas', 'evento': 'eventos'}.get(k, 'outros')] += 1
+            notas_pag += k != 'evento'
+        d.setdefault('por_pagina', []).append(notas_pag)
         job['baixados'] = job.get('base', 0) + len(acum)
-        if len(pag) < TAKE:
+        # v3.0.170: o SIEG pode devolver MENOS que 50 notas numa página sem ser a última (NFS-e veio com 13 e a busca
+        #   parava). Agora o Skip anda pelo número de notas recebidas e a busca só para quando vier uma página vazia.
+        if not pag or not notas_pag:
             break
-        skip += TAKE
+        skip += notas_pag
     else:
         job['aviso'] = f'Parou em {MAX_REQ * TAKE} arquivos por segurança: divida o período e busque de novo.'
     d['arquivos'] = len(acum) - antes

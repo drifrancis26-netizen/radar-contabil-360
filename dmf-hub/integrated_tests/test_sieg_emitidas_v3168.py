@@ -113,3 +113,23 @@ def test_diagnostico_separa_notas_de_eventos_e_grava_arquivo(cli):
     import hub_api
     arq = hub_api.STORE / 'diagnostico' / 'sieg_ultima_busca.json'
     assert arq.exists() and 'CHAVE-DE-TESTE' not in arq.read_text(encoding='utf-8')
+
+
+def test_pagina_menor_que_50_nao_encerra_a_busca(cli):
+    """v3.0.170: o SIEG devolveu 13 NFS-e numa página com mais notas no período; a busca seguia parada ali."""
+    c, h, mp = cli
+    notas = [_nota(k) for k in range(1, 41)]
+    chamadas = []
+
+    def falso(url, headers, corpo=None):
+        if url.endswith('/create-jwt'):
+            return 200, json.dumps({'token': JWT}).encode(), 'application/json'
+        chamadas.append(corpo)
+        if corpo['TipoXml'] != 1:
+            return 404, b'{"message":"Nenhum arquivo encontrado"}', 'application/json'
+        pag = notas[corpo['Skip']:corpo['Skip'] + 13]            # o SIEG corta a página em 13
+        return 200, json.dumps([base64.b64encode(x).decode() for x in pag]).encode(), 'application/json'
+    mp.setattr(SG, '_http', falso)
+    c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DE-TESTE-1234567890'}, headers=h)
+    r = SG.buscar_mes(CID, CNPJ, ('2026-10-01', '2026-10-31'), {}, '', False)
+    assert r['novas'] == 40 and [x['Skip'] for x in chamadas if x['TipoXml'] == 1] == [0, 13, 26, 39, 40]
