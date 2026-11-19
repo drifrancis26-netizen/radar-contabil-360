@@ -25,7 +25,7 @@ PENDENTES = RAIZ / 'atualizacao' / 'pendentes'
 AUTO_MIN = 30
 
 # erros que NÃO são layout novo (operação, cadastro, arquivo cortado, campo errado)
-_NAO_LAYOUT = re.compile(r'(?i)selecione|escolha|cadastre|j[áa] (existe|importad|foi)|duplicad|acima de \d|limite|confirme|'
+_NAO_LAYOUT = re.compile(r'(?i)outro relat[óo]rio|selecione|escolha|cadastre|j[áa] (existe|importad|foi)|duplicad|acima de \d|limite|confirme|'
                          r'outra conta|campo|importe (como|por)|truncad|incomplet|senha|sess[ãa]o|permiss|n[ãa]o encontrad[oa] nesta|'
                          r'baixe (o|de novo)|vazio|nenhuma movimenta[çc][ãa]o no per[íi]odo|zip (s[óo]|com mais)|s[óo] (um|uma) administrador')
 

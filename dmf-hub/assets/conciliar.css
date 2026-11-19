@@ -814,3 +814,10 @@ table.lanc td.desc{min-width:200px}
 .acct-busca:hover{background:var(--brand-soft)}
 .acct-nova small{display:block;color:var(--muted);font-weight:400;font-size:11.5px;margin-top:2px}
 .acct-nova.forte{background:var(--brand-soft);border-top-color:var(--brand-line,var(--line))}
+
+/* v3.0.163: como emitir o Acompanhamento na Domínio */
+.emitir-dom{margin:8px 0 12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2,var(--surface));padding:0 12px}
+.emitir-dom>summary{cursor:pointer;padding:9px 0;font-weight:600;font-size:13px;color:var(--brand)}
+.emitir-dom>summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}
+.emitir-dom ol{margin:0 0 6px;padding-left:20px;display:grid;gap:4px}
+.emitir-dom[open]>summary{border-bottom:1px solid var(--line);margin-bottom:8px}

@@ -469,6 +469,36 @@ def _parse_fiscal_cache(raw):
     return parsed
 
 
+# v3.0.163: arquivo certo no lugar errado (ex.: Plano de Contas enviado em "Notas da Domínio") não é layout novo:
+# diz o que o arquivo é e onde ele entra, em vez de abrir pedido de adaptação.
+_ONDE = {
+    'plan': ('o Plano de Contas', 'no Painel da empresa › Base da empresa › Plano de contas'),
+    'balancete': ('um Balancete', 'em Demonstrativos (ou no Radar 360)'),
+    'movement': ('o Comparativo de Movimento', 'no Radar 360'),
+    'razao': ('o Razão', 'no Conciliador de Razão'),
+    'bank': ('um extrato bancário', 'na Conciliação, no passo do extrato'),
+    'finance': ('um relatório financeiro', 'na Conciliação, no passo do financeiro'),
+    'payroll': ('os líquidos da folha', 'na Conciliação › Documentos adicionais'),
+    'folha_cc': ('a folha por centro de custo', 'na Controladoria › Fontes'),
+    'sped': ('um SPED', 'em Provisões › SPED'),
+    'lanc_anteriores': ('lançamentos da Domínio de período anterior', 'na Conciliação › Lançamentos anteriores'),
+    'diario_titulos': ('o Diário de Títulos', 'na Conciliação › Documentos adicionais'),
+}
+
+
+def _outro_relatorio(raw, filename):
+    try:
+        from hub_imports import identify_document
+        k = (identify_document(raw, filename or 'arquivo.pdf') or {}).get('kind')
+    except Exception:
+        return ''
+    if k not in _ONDE:
+        return ''
+    o_que, onde = _ONDE[k]
+    return (f'Este arquivo é {o_que}, outro relatório: aqui entra o Acompanhamento de Entradas, Saídas ou Serviços da Domínio. '
+            f'Ele entra {onde}. Nada foi gravado.')
+
+
 async def _read_fiscal(req, cid):
     form = await req.form(max_files=1, max_fields=4)
     try:
@@ -483,7 +513,7 @@ async def _read_fiscal(req, cid):
             from starlette.concurrency import run_in_threadpool
             parsed = await run_in_threadpool(_parse_fiscal_cache, raw)
         except ValueError as e:
-            raise HTTPException(422, str(e))
+            raise HTTPException(422, _outro_relatorio(raw, f.filename) or str(e))
         except Exception as e:   # v3.0.62: nunca devolver erro sem explicação (a tela mostrava "Resposta inválida do servidor")
             import logging
             logging.getLogger('saldovera').exception('Falha ao ler relatório fiscal')
@@ -571,7 +601,7 @@ def _lote_ler(cid, raw, filename):
         try:
             parsed = parse_fiscal_dominio(pdf)
         except ValueError as e:
-            it.update(ok=False, erro=str(e)); itens.append(it); continue
+            it.update(ok=False, erro=_outro_relatorio(pdf, nome) or str(e)); itens.append(it); continue
         except Exception as e:
             it.update(ok=False, erro=f'Não consegui ler ({type(e).__name__})'); itens.append(it); continue
         m = parsed['metadata']; doc = re.sub(r'\D', '', m.get('cnpj', ''))

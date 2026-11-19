@@ -388,6 +388,18 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         ${bankForm(banks.find(b => b.id === S.bankEdit))}`, st.plano ? '' : 'Importe o plano de contas primeiro.'),
       step('notas', 4, 'Notas da Domínio (Entradas, Saídas e Serviços)', st.notas, `
         <p class="small muted">Saídas e serviços prestados trazem os clientes; Entradas e serviços tomados, os fornecedores. Importe antes das contrapartidas: é com elas que o motor reconhece quem é cliente e quem é fornecedor no extrato. Pode ser o ano todo de uma vez.</p>
+        <details class="emitir-dom">
+          <summary>Como emitir na Domínio: confira antes de gerar o PDF</summary>
+          <ol class="small">
+            <li><b>Relatório:</b> Acompanhamento de <b>Entradas</b> (fornecedores), de <b>Saídas</b> (clientes) e de <b>Serviços</b> (prestados e tomados). Um PDF para cada; pode juntar todos num .zip.</li>
+            <li><b>Período:</b> o mês ou o ano inteiro.</li>
+            <li><b>Agrupado por fornecedor ou cliente, com o total de cada um.</b> O Saldovera confere a soma de cada bloco.</li>
+            <li><b>Com o Total Geral no fim:</b> emita todas as páginas, sem cortar o relatório.</li>
+            <li>Se a Domínio oferecer, inclua a <b>coluna CNPJ/CPF</b> do fornecedor (modelo paisagem): ajuda a reconhecer a pessoa no extrato.</li>
+            <li><b>Salve em PDF</b> direto da Domínio (não imprima nem escaneie) e confira o <b>CNPJ</b>: tem de ser o desta empresa ou de uma filial dela.</li>
+          </ol>
+          <p class="small muted">Plano de contas, Balancete, Razão e extratos não entram aqui: cada um tem o seu passo.</p>
+        </details>
         <div data-fiscal-host></div>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
       step('contas', 5, 'Contrapartidas padrão', st.contas, `
         <p class="small muted">Entrada no banco de quem é cliente → conta de clientes. Saída para quem é fornecedor → conta de fornecedores. Valor que sai de uma conta da empresa e entra em outra no mesmo dia → transitória. Com uma conta por cliente ou fornecedor, você define a conta de cada um na aba Lançamentos, uma vez só.</p>
