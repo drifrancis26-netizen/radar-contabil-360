@@ -1632,7 +1632,8 @@ ${DARF_ATIVO ? `
     }).join('');
     const n = gs.filter(g => g.items.length > 1).length, soltos = gs.filter(g => g.items.length === 1).length;
     return `<p class="small muted g-sum">${vis.length} lançamentos em ${plur(n, 'grupo', 'grupos')} de parecidos${soltos ? ` e ${plur(soltos, 'sozinho', 'sozinhos')}` : ''}. Abra um grupo para ver as linhas.</p>
-      <table class="lanc grp"><thead><tr><th></th><th></th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Situação</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`;
+      <table class="lanc grp"><thead><tr><th>${(() => { const ab = gs.flatMap(g => g.abertos);   // v3.0.167: selecionar tudo também no Agrupado
+        return ab.length ? `<input type="checkbox" id="gAll" aria-label="Selecionar todos os ${ab.length} em aberto deste filtro" title="Selecionar todos os ${ab.length} em aberto deste filtro" ${ab.every(x => S.lpicked.has(x.bank_row)) ? 'checked' : ''}>` : ''; })()}</th><th></th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Situação</th><th></th></tr></thead><tbody>${linhas}</tbody></table>`;
   }
   async function aprovarGrupo(i) {
     const g = S._vg[i]; if (!g) return;
@@ -1849,6 +1850,7 @@ ${DARF_ATIVO ? `
     p.querySelectorAll('[data-kf]').forEach(r => r.addEventListener('mousedown', () => { if (S.kf !== r.dataset.kf) { p.querySelectorAll('.kf').forEach(e => e.classList.remove('kf')); r.classList.add('kf'); S.kf = r.dataset.kf; } }));
     p.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => agente(b.dataset.ag));
     p.querySelectorAll('[data-lpick]').forEach(cb => cb.onchange = () => { const k = +cb.dataset.lpick; cb.checked ? S.lpicked.add(k) : S.lpicked.delete(k); syncBtn(); });
+    const ga = $('gAll'); if (ga) ga.onchange = () => { for (const g of S._vg || []) for (const x of g.abertos) ga.checked ? S.lpicked.add(x.bank_row) : S.lpicked.delete(x.bank_row); renderPanel(); };
     const la = $('lpAll'); if (la) la.onchange = () => { p.querySelectorAll('[data-lpick]').forEach(cb => { cb.checked = la.checked; const k = +cb.dataset.lpick; la.checked ? S.lpicked.add(k) : S.lpicked.delete(k); }); syncBtn(); };
     const ar = $('approveReady'); if (ar) ar.onclick = () => {
       approveRows((S._vis || []).filter(x => !isDone(x) && contaEfetiva(x)).map(x => x.bank_row));   // também o que está dentro de grupos fechados
