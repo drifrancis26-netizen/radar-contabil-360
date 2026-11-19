@@ -1,5 +1,5 @@
-SALDOVERA v3.0.182 — ATUALIZAÇÃO
-19/11/2026 · inclui tudo da v3.0.20 até a v3.0.182 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.183 — ATUALIZAÇÃO
+19/11/2026 · inclui tudo da v3.0.20 até a v3.0.183 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.183) Telas sem blocos vazios aparecendo; Radar sem plano orienta a importar
 0. (v3.0.182) Controladoria não pisca ao abrir grupo; texto das caixas de marcar do SIEG corrigido
 0. (v3.0.182) Controladoria: abrir grupo do Balancete não pisca mais
 0. (v3.0.181) Tela de entrada redesenhada: sem a frase antiga, saudação pela hora, mostrar a senha e aviso de Caps Lock
