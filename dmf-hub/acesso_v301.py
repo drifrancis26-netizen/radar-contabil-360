@@ -66,6 +66,7 @@ GLOBAIS_MEMBRO = [(m, re.compile(rx)) for m, rx in (
     (_GP, r'^/api/v31/carteira(/(status|empresa|responsavel|config|trilha|importar|rf|rf/exportar|rf/enviado|exportar))?$'),
     # v3.0.110: a tela avisa que a pessoa está online e pergunta se o Vero deve voar (só o próprio usuário)
     (_G, r'^/api/v31/vero/meu$'),
+    (_G, r'^/api/v3165/escritorios$'),                                              # v3.0.165: filtrado pelas empresas da pessoa
 )]
 
 

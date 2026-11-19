@@ -804,6 +804,8 @@ app.include_router(_PORTAL.router)
 @app.get('/portal')
 def portal_page():
     return FileResponse(ROOT/'portal.html',media_type='text/html')
+import escritorios_v3165 as _ESCR   # v3.0.165: separar as empresas por escritório
+app.include_router(_ESCR.router)
 import sieg_v3164 as _SIEG   # v3.0.164: buscar no SIEG os XML das notas (API para clientes SIEG, modo direto)
 app.include_router(_SIEG.router)
 import rtc_v3154 as _RTC   # v3.0.154: tabelas oficiais IBS/CBS da Receita (consulta; conferência nas notas XML)

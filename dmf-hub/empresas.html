@@ -32,6 +32,7 @@
       <h1>Empresas</h1>
     </div>
     <div class="s-actions">
+      <button type="button" class="btn ghost" id="btnEscs2">Escritórios</button>
       <button type="button" class="btn primary" id="btnNew">Nova empresa</button>
     </div>
   </section>
@@ -44,6 +45,7 @@
       <label class="fld span2">Razão social<input id="nName" required maxlength="250"></label>
       <label class="fld">Regime tributário<select id="nTax"><option>Lucro Real</option><option>Lucro Presumido</option><option>Simples Nacional</option><option>Outro / confirmar</option></select></label>
       <label class="fld">Código na Domínio<span class="opt">opcional</span><input id="nCode" inputmode="numeric" maxlength="7" placeholder="ex.: 546"></label>
+      <label class="fld" id="nEscL" hidden>Escritório<select id="nEsc"><option value="">Sem escritório</option></select></label>
       <p class="err" id="newErr" hidden></p>
       <div class="new-actions"><button type="button" class="btn ghost" id="btnCancel">Cancelar</button><button class="btn primary">Cadastrar e entrar</button></div>
     </form>
@@ -53,12 +55,13 @@
     <label class="search"><span class="sr-only">Buscar empresa</span><input type="search" id="q" placeholder="Buscar por nome ou CNPJ"></label>
     <span class="muted small" id="count"></span>
   </div>
+  <div class="co-esc" id="escBar" role="group" aria-label="Escritório" hidden></div>
   <div class="co-chips" id="chips" role="group" aria-label="Recorte da carteira" hidden></div>
   <ul class="companies" id="list" aria-label="Empresas cadastradas"></ul>
 
   <footer class="s-foot">
     <span id="rodapeOnde">Tudo fica neste computador. Nada é lançado na Domínio pelo Saldovera.</span>
-    <span class="s-foot-links"><button type="button" class="btn link small" id="btnEsc">Dados do escritório</button> · <a href="/api/v5/backup" download>Baixar backup de todas as empresas</a></span>
+    <span class="s-foot-links"><button type="button" class="btn link small" id="btnEsc">Dados do escritório</button> · <button type="button" class="btn link small" id="btnEscs">Separar por escritório</button> · <a href="/api/v5/backup" download>Baixar backup de todas as empresas</a></span>
   </footer>
 </main>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

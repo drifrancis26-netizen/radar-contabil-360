@@ -557,9 +557,11 @@
     catch (e) { toast(e.message, true); }
   });
   // v3.0.164: buscar os XML do mês direto no SIEG (chave guardada só neste computador; a busca só roda quando pedida)
-  const SG = '/api/v3164/sieg'; let sgT = 0;
-  const sgTela = c => { $('sgCfg').hidden = c.configurada; $('sgBusca').hidden = !c.configurada; $('sgApagar').hidden = !c.configurada || c.do_ambiente;
-    $('sgEstado').textContent = c.configurada ? `Chave guardada (termina em ${c.final}).` : 'Nenhuma chave guardada.'; };
+  const SG = '/api/v3164/sieg'; let sgT = 0, sgEsc = '';
+  // v3.0.165: a chave vale por escritório (cada escritório tem a sua conta no SIEG); empresa sem escritório usa a chave geral
+  const sgTela = c => { $('sgCfg').hidden = c.configurada; $('sgBusca').hidden = !c.configurada; $('sgApagar').hidden = !c.configurada || c.do_ambiente || (sgEsc && !c.propria_do_escritorio);
+    $('sgEscI').hidden = !sgEsc; $('sgEscI').innerHTML = sgEsc ? `Escritório desta empresa: <b>${esc(c.escritorio_nome || '')}</b>. A chave salva aqui vale para todas as empresas dele.` : '';
+    $('sgEstado').textContent = c.configurada ? `Chave guardada (termina em ${c.final})${sgEsc && !c.propria_do_escritorio ? ', a chave geral; salve outra para usar a deste escritório' : ''}.` : 'Nenhuma chave guardada.'; };
   const sgMostra = j => { const r = j.resultado;
     $('sgAnd').textContent = j.situacao === 'rodando' ? `Buscando ${nomeMes(j.mes)}: ${j.etapa}…`
       : j.situacao === 'erro' ? j.erro
@@ -572,18 +574,19 @@
       else if (j.situacao === 'pronto' && j.resultado.novas + (j.resultado.atualizadas || 0) && !sgAcompanha.visto) { sgAcompanha.visto = true; S.cid = S.cid || window.DMF.cid; await abrir('', true); }
     } catch (e) { $('sgAnd').textContent = e.message; } }
   $('mvSieg').addEventListener('click', async () => { $('sgChave').value = ''; $('sgMes').value = S.mes || new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 7);
-    try { sgTela(await api(SG + '/config')); } catch (e) { toast(e.message, true); return; }
+    try { const c = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`); sgEsc = c.escritorio || ''; sgTela(c); } catch (e) { toast(e.message, true); return; }
     $('sgDlg').showModal(); sgAcompanha.visto = true; sgAcompanha(); });
   $('sgFechar').addEventListener('click', () => { clearTimeout(sgT); $('sgDlg').close(); });
   $('sgTrocar').addEventListener('click', () => { $('sgCfg').hidden = false; $('sgBusca').hidden = true; $('sgChave').focus(); });
   $('sgSalvar').addEventListener('click', async () => { const k = $('sgChave').value.trim(); if (!k) { $('sgChave').focus(); return; }
     $('sgEstado').textContent = 'Salvando e testando com o SIEG…';
-    try { const c = await api(SG + '/config', { method: 'POST', json: { chave: k } }); $('sgChave').value = '';
-      try { await api(SG + '/testar', { method: 'POST', json: {} }); sgTela(c); toast('Chave do SIEG salva e aceita.'); }
+    try { await api(SG + '/config', { method: 'POST', json: { chave: k, escritorio: sgEsc } }); $('sgChave').value = '';
+      const c = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`);
+      try { await api(SG + '/testar', { method: 'POST', json: { escritorio: sgEsc } }); sgTela(c); toast('Chave do SIEG salva e aceita.'); }
       catch (e) { $('sgEstado').textContent = 'Chave salva, mas o teste falhou: ' + e.message; } }
     catch (e) { $('sgEstado').textContent = e.message; } });
   $('sgApagar').addEventListener('click', async () => { if (!confirm('Apagar a chave do SIEG deste computador?')) return;
-    try { sgTela(await api(SG + '/config', { method: 'POST', json: { chave: 'APAGAR' } })); } catch (e) { toast(e.message, true); } });
+    try { await api(SG + '/config', { method: 'POST', json: { chave: 'APAGAR', escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); } catch (e) { toast(e.message, true); } });
   $('sgIr').addEventListener('click', async () => { if (!$('sgMes').value) { $('sgMes').focus(); return; }
     try { sgAcompanha.visto = false; sgMostra(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/buscar`, { method: 'POST', json: { mes: $('sgMes').value } })); sgT = setTimeout(sgAcompanha, 4000); }
     catch (e) { $('sgAnd').textContent = e.message; $('sgAnd').className = 'small aviso'; } });

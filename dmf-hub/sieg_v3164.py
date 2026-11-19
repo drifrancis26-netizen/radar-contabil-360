@@ -51,28 +51,44 @@ def _pasta():
     return hub_api.STORE / 'sieg'
 
 
-def _chave():
-    if os.environ.get('DMF_SIEG_API_KEY'):
-        return os.environ['DMF_SIEG_API_KEY'].strip()
+def _arq(eid=''):
+    """v3.0.165: cada escritório pode ter a própria chave (cada um tem a sua conta no SIEG); sem ela, vale a chave geral."""
+    eid = re.sub(r'[^A-Za-z0-9_]', '', eid or '')
+    return _pasta() / (f'chave_{eid}' if eid else 'chave')
+
+
+def _ler(a):
     try:
-        return (_pasta() / 'chave').read_text(encoding='utf-8').strip()
+        return a.read_text(encoding='utf-8').strip()
     except Exception:
         return ''
 
 
-def config_publica():
-    k = _chave()
+def _chave(eid=''):
+    if eid:
+        k = _ler(_arq(eid))
+        if k:
+            return k
+    if os.environ.get('DMF_SIEG_API_KEY'):
+        return os.environ['DMF_SIEG_API_KEY'].strip()
+    return _ler(_arq())
+
+
+def config_publica(eid=''):
+    k = _chave(eid)
+    propria = bool(eid and _ler(_arq(eid)))
     return {'configurada': bool(k), 'final': ('…' + k[-4:]) if len(k) >= 8 else '',
-            'do_ambiente': bool(os.environ.get('DMF_SIEG_API_KEY'))}
+            'do_ambiente': bool(os.environ.get('DMF_SIEG_API_KEY')) and not propria and not _ler(_arq()),
+            'escritorio': eid, 'propria_do_escritorio': propria}
 
 
-def salvar_chave(chave: str):
+def salvar_chave(chave: str, eid=''):
     chave = (chave or '').strip()
-    arq = _pasta() / 'chave'
+    arq = _arq(eid)
     if chave == 'APAGAR':
         arq.unlink(missing_ok=True)
         _JWT.update(token='', ate=0.0)
-        return config_publica()
+        return config_publica(eid)
     if len(chave) < 16 or len(chave) > 400 or re.search(r'\s', chave):
         raise HTTPException(422, 'Chave inválida: cole a Chave API do SIEG inteira, sem espaços.')
     _pasta().mkdir(parents=True, exist_ok=True)
@@ -81,7 +97,12 @@ def salvar_chave(chave: str):
         os.chmod(arq, 0o600)
     except Exception:
         pass
-    return config_publica()
+    return config_publica(eid)
+
+
+def apagar_chave_escritorio(eid):
+    if eid:
+        _arq(eid).unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ transporte (trocável nos testes)
@@ -181,9 +202,9 @@ def xmls_da_resposta(corpo: bytes, ct: str = ''):
     return out
 
 
-def baixar(cnpj: str, tipo: int, campo: str, inicio: str, fim: str, skip: int):
+def baixar(cnpj: str, tipo: int, campo: str, inicio: str, fim: str, skip: int, eid: str = ''):
     """Uma página (até 50 XML + eventos). Respeita o limite de 2/min e tenta de novo uma vez se vier 429."""
-    chave = _chave()
+    chave = _chave(eid)
     if not chave:
         raise SiegErro('A Chave API do SIEG ainda não foi informada.')
     corpo = {'TipoXml': tipo, 'Take': TAKE, 'Skip': skip, 'DataEmissaoInicio': inicio, 'DataEmissaoFim': fim, campo: cnpj,
@@ -218,7 +239,7 @@ def _mes_limites(mes):
     return f'{mes}-01', f'{mes}-{ult:02d}'
 
 
-def buscar_mes(cid: str, cnpj: str, mes: str, job: dict):
+def buscar_mes(cid: str, cnpj: str, mes: str, job: dict, eid: str = ''):
     import provisao_xml_v356 as PX
     inicio, fim = _mes_limites(mes)
     xmls, reqs = [], 0
@@ -226,7 +247,7 @@ def buscar_mes(cid: str, cnpj: str, mes: str, job: dict):
         skip = 0
         while reqs < MAX_REQ:
             job.update(etapa=f'{nome}: baixando do SIEG ({len(xmls)} arquivos até agora)')
-            pag = baixar(cnpj, tipo, campo, inicio, fim, skip)
+            pag = baixar(cnpj, tipo, campo, inicio, fim, skip, eid)
             reqs += 1
             xmls.extend(pag)
             job['baixados'] = len(xmls)
@@ -248,10 +269,10 @@ def buscar_mes(cid: str, cnpj: str, mes: str, job: dict):
             'nao_tomadora': r['nao_tomadora'], 'erros': len(r.get('erros') or [])}
 
 
-def _rodar(cid, cnpj, mes):
+def _rodar(cid, cnpj, mes, eid=''):
     job = _JOBS[cid]
     try:
-        job['resultado'] = buscar_mes(cid, cnpj, mes, job)
+        job['resultado'] = buscar_mes(cid, cnpj, mes, job, eid)
         job.update(situacao='pronto', etapa='')
     except SiegErro as e:
         job.update(situacao='erro', erro=str(e), etapa='')
@@ -272,28 +293,41 @@ def _admin(req):
     SV.exige(req, admin=req.method not in ('GET', 'HEAD'))
 
 
+def _eid(e):
+    e = str(e or '')
+    if e and not re.fullmatch(r'esc_[a-f0-9]{10}', e):
+        raise HTTPException(422, 'Escritório inválido.')
+    return e
+
+
 @router.get('/config')
-def r_config(req: Request):
+def r_config(req: Request, escritorio: str = ''):
     _admin(req)
-    return config_publica()
+    return config_publica(_eid(escritorio))
 
 
 @router.post('/config')
 async def r_salvar(req: Request):
     _admin(req)
     o = await req.json()
-    return salvar_chave(str(o.get('chave') or ''))
+    return salvar_chave(str(o.get('chave') or ''), _eid(o.get('escritorio')))
 
 
 @router.post('/testar')
-def r_testar(req: Request):
+async def r_testar(req: Request):
     """Gera o token e pede uma página mínima: confirma que a chave é aceita. Conta como 1 requisição no limite do SIEG."""
     _admin(req)
-    if not _chave():
+    try:
+        o = await req.json()
+    except Exception:
+        o = {}
+    eid = _eid((o or {}).get('escritorio'))
+    if not _chave(eid):
         raise HTTPException(422, 'Informe a Chave API do SIEG primeiro.')
     hoje = date.today().isoformat()
     try:
-        baixar('00000000000000', 1, 'CnpjDest', hoje, hoje, 0)
+        from starlette.concurrency import run_in_threadpool
+        await run_in_threadpool(baixar, '00000000000000', 1, 'CnpjDest', hoje, hoje, 0, eid)
     except SiegAcesso as e:
         raise HTTPException(502, str(e))
     except SiegErro:
@@ -301,6 +335,18 @@ def r_testar(req: Request):
     except Exception as e:
         raise HTTPException(502, f'Não foi possível falar com o SIEG ({type(e).__name__}). Confira a internet desta máquina.')
     return {'ok': True, 'mensagem': 'O SIEG aceitou a chave.'}
+
+
+@router.get('/company/{company_id}/config')
+def r_config_empresa(company_id: str, req: Request):
+    """Qual chave vale para esta empresa (a do escritório dela ou a geral). Só leitura; não devolve a chave."""
+    from provisao_xml_v356 import _ctx
+    import escritorios_v3165 as ES
+    cid, _db = _ctx(req, company_id)
+    with _db() as db:
+        eid = ES.escritorio_da_empresa(db, cid)
+        nome = ES.nome(db, eid) if eid else ''
+    return {**config_publica(eid), 'escritorio_nome': nome}
 
 
 @router.post('/company/{company_id}/buscar')
@@ -311,17 +357,19 @@ async def r_buscar(company_id: str, req: Request):
     o = await req.json()
     mes = str(o.get('mes') or '')
     _mes_limites(mes)
-    if not _chave():
-        raise HTTPException(422, 'A Chave API do SIEG ainda não foi informada (Provisões › XML › Buscar no SIEG › Configurar).')
+    import escritorios_v3165 as ES
     with _db() as db:
         cnpj = re.sub(r'\D', '', company_record(db, cid)[0] or '')
+        eid = ES.escritorio_da_empresa(db, cid)
     if len(cnpj) != 14:
         raise HTTPException(422, 'A empresa precisa ter o CNPJ cadastrado para buscar no SIEG.')
+    if not _chave(eid):
+        raise HTTPException(422, 'A Chave API do SIEG ainda não foi informada para o escritório desta empresa (Provisões › XML › Buscar no SIEG).')
     if (_JOBS.get(cid) or {}).get('situacao') == 'rodando':
         raise HTTPException(409, 'Já há uma busca no SIEG em andamento para esta empresa.')
     _JOBS[cid] = {'situacao': 'rodando', 'mes': mes, 'etapa': 'Começando', 'baixados': 0,
                   'inicio': datetime.now().isoformat(timespec='seconds')}
-    threading.Thread(target=_rodar, args=(cid, cnpj, mes), daemon=True).start()
+    threading.Thread(target=_rodar, args=(cid, cnpj, mes, eid), daemon=True).start()
     return _JOBS[cid]
 
 

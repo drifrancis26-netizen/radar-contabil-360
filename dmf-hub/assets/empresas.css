@@ -110,3 +110,19 @@ main.start{max-width:1080px}
 /* v3.0.138: nome inteiro em até duas linhas (antes cortado com "…" sobrando espaço), fonte um pouco menor */
 @media (min-width:761px){.co-row{grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,.9fr) auto}}
 .co-name b{font-size:17px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis}
+
+/* v3.0.165: escritórios */
+.co-esc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.co-esc-l{font-size:12px;font-weight:600;color:var(--ink-3);margin-right:4px}
+.co-tag-esc{background:var(--surface-3);color:var(--ink-2)}
+.dlg-escs{width:min(640px,calc(100% - 32px))}
+.escs-h{font-size:13px;margin:16px 0 6px}
+.escs-l,.escs-emp ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.escs-l li{display:flex;gap:10px;align-items:center}
+.escs-l input,.escs-novo input{flex:1;height:34px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
+.escs-novo{display:flex;gap:8px;margin-top:8px}
+.escs-emp ul{max-height:320px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:var(--r-md);padding:6px}
+.escs-emp li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:4px 6px}
+.escs-emp li span{display:flex;flex-direction:column;min-width:0}
+.escs-emp li b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.escs-emp select{height:32px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);color:var(--ink);font:inherit;max-width:45%}

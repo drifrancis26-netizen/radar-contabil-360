@@ -7,11 +7,29 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const cnpjFmt = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
   const br = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
   let csrf = '', all = [], cart = {}, pronto = false;
+  // v3.0.165: escritórios (empresas da DMF, de outro escritório…). escSel = '' todas, '_sem' sem escritório, ou o id
+  let ES = { escritorios: [], empresas: {}, sem_escritorio: 0 };
+  let escSel = (() => { try { return localStorage.getItem('sv.escritorio') || ''; } catch (_) { return ''; } })();
+  const escDe = c => ES.empresas[c.id] || '';
+  const escNome = id => (ES.escritorios.find(e => e.id === id) || {}).nome || '';
+  async function carregarEsc() { ES = await fetch('/api/v3165/escritorios', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : ES).catch(() => ES);
+    if (escSel && escSel !== '_sem' && !ES.escritorios.some(e => e.id === escSel)) escSel = ''; }
+  function barraEsc() {
+    const el = $('escBar'); if (!el) return;
+    el.hidden = !ES.escritorios.length;
+    if (el.hidden) return;
+    const n = id => id === '' ? all.length : id === '_sem' ? all.filter(c => !escDe(c)).length : all.filter(c => escDe(c) === id).length;
+    const ops = [['', 'Todos os escritórios'], ...ES.escritorios.map(e => [e.id, e.nome]), ...(n('_sem') ? [['_sem', 'Sem escritório']] : [])];
+    el.innerHTML = '<span class="co-esc-l">Escritório</span>' + ops.map(([k, t]) => `<button type="button" class="co-chip${k === escSel ? ' on' : ''}" data-e="${esc(k)}" aria-pressed="${k === escSel}">${esc(t)}<b>${n(k)}</b></button>`).join('');
+    el.querySelectorAll('[data-e]').forEach(b => { b.onclick = () => { escSel = b.dataset.e; try { localStorage.setItem('sv.escritorio', escSel); } catch (_) {} render(); }; });
+  }
+  const noEsc = c => !escSel || (escSel === '_sem' ? !escDe(c) : escDe(c) === escSel);
   const enter = id => { try { localStorage.setItem('dmf_company_selected', id); localStorage.setItem('dmf.cid', id); } catch (_) {} location.href = '/empresa?c=' + encodeURIComponent(id); };
 
   async function boot() {
     csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
     all = ((await fetch('/api/v13/companies', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).companies) || [];
+    await carregarEsc();
     pronto = true; render();
     resumoControle(); resumoCalendario();
     if (!all.length && !document.getElementById('ctlCard')) openNew();
@@ -41,7 +59,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function chips() {
     const el = $('chips'); if (!el) return;
     const temCart = Object.keys(cart).length > 0;
-    const n = k => k === 'todas' ? all.length : all.filter(c => situacao(c) === k).length;
+    const base = all.filter(noEsc);
+    const n = k => k === 'todas' ? base.length : base.filter(c => situacao(c) === k).length;
     const vis = FILTROS.filter(([k]) => k === 'todas' || (n(k) && (temCart || k === 'plano')));
     if (!vis.some(([k]) => k === filtro)) filtro = 'todas';
     el.hidden = vis.length < 2 || all.length < 2;
@@ -50,9 +69,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
   function render() {
     const q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-    chips();
+    barraEsc(); chips();
     try { sessionStorage.setItem('sv.carteira', JSON.stringify({ q: $('q').value, f: filtro })); } catch (_) {}
-    let list = all.filter(c => (!q || c.name.toLowerCase().includes(q) || (qd && c.cnpj.includes(qd))) && (filtro === 'todas' || situacao(c) === filtro));
+    let list = all.filter(c => noEsc(c) && (!q || c.name.toLowerCase().includes(q) || (qd && c.cnpj.includes(qd))) && (filtro === 'todas' || situacao(c) === filtro));
     // a última empresa aberta neste computador vem primeiro (só sem busca e sem recorte)
     if (!q && filtro === 'todas' && ultima && list.length > 3) list = [...list.filter(c => c.id === ultima), ...list.filter(c => c.id !== ultima)];
     $('count').textContent = !all.length ? '' : list.length === all.length ? `${plur(all.length, 'empresa', 'empresas')}` : `${list.length} de ${plur(all.length, 'empresa', 'empresas')}`;
@@ -62,7 +81,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const u = c.id === ultima && all.length > 1;
       return `<li class="co-row${u ? ' co-ultima' : ''}" data-id="${esc(c.id)}" tabindex="0" role="button" aria-label="Entrar em ${esc(c.name)}">
         <span class="co-ini" aria-hidden="true">${esc(ini)}</span>
-        <span class="co-name"><b title="${esc(c.name)}">${realce(c.name, qd ? '' : q)}</b><span>CNPJ ${esc(cnpjFmt(c.cnpj))}${u ? ' <em class="co-tag">última aberta</em>' : ''}</span></span>
+        <span class="co-name"><b title="${esc(c.name)}">${realce(c.name, qd ? '' : q)}</b><span>CNPJ ${esc(cnpjFmt(c.cnpj))}${u ? ' <em class="co-tag">última aberta</em>' : ''}${!escSel && escDe(c) ? ` <em class="co-tag co-tag-esc">${esc(escNome(escDe(c)))}</em>` : ''}</span></span>
         <span class="co-meta">${esc(c.tax_regime || 'Regime não informado')}<br>${c.plan_count ? `Plano com ${c.plan_count} contas` : '<span class="warn">Plano de contas pendente</span>'}</span>
         ${fech(c)}
         <span class="co-acts"><button type="button" class="co-del" data-del="${esc(c.id)}" title="Excluir empresa" aria-label="Excluir ${esc(c.name)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><span class="btn ghost">Entrar</span></span></li>`;
@@ -153,7 +172,47 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     d.showModal();
   }
   if ($('btnEsc')) $('btnEsc').onclick = escritorio;
-  function openNew() { $('newPanel').hidden = false; $('btnNew').hidden = true; $('nCnpj').focus(); }
+  // v3.0.165 — Separar por escritório: criar, renomear, excluir escritórios e dizer de qual é cada empresa
+  async function escritorios() {
+    let d = $('dEscs');
+    if (!d) { d = document.createElement('dialog'); d.id = 'dEscs'; d.className = 'dialog dlg-escs'; document.body.appendChild(d); }
+    const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': csrf, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then(async r => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : `Erro ${r.status}`); return b; });
+    const desenhar = () => {
+      const op = sel => '<option value="">Sem escritório</option>' + ES.escritorios.map(e => `<option value="${esc(e.id)}"${e.id === sel ? ' selected' : ''}>${esc(e.nome)}</option>`).join('');
+      d.innerHTML = `<form method="dialog" id="fEscs"><h2>Separar por escritório</h2>
+        <p class="muted small">Agrupe as empresas da carteira por escritório (por exemplo, as da DMF e as de um escritório parceiro). A lista de Empresas filtra por escritório, em Usuários você libera todas as empresas de um escritório de uma vez e cada escritório pode ter a própria chave do SIEG. Nada é apagado ao mudar.</p>
+        <h3 class="escs-h">Escritórios</h3>
+        <ul class="escs-l">${ES.escritorios.map(e => `<li><input value="${esc(e.nome)}" data-ren="${esc(e.id)}" aria-label="Nome do escritório" maxlength="80"><span class="muted small">${plur(e.empresas, 'empresa', 'empresas')}</span><button type="button" class="btn link small" data-exc="${esc(e.id)}">Excluir</button></li>`).join('') || '<li class="muted small">Nenhum escritório ainda.</li>'}</ul>
+        <div class="escs-novo"><input id="escNovo" maxlength="80" placeholder="Nome do novo escritório (ex.: DMF)" aria-label="Nome do novo escritório"><button type="button" class="btn ghost" id="escAdd">Criar escritório</button></div>
+        ${ES.escritorios.length ? `<h3 class="escs-h">Empresas</h3>
+        <div class="escs-emp"><label class="search"><input type="search" id="escQ" placeholder="Filtrar empresas" aria-label="Filtrar empresas"></label>
+          <ul id="escEmp">${all.map(c => `<li data-n="${esc((c.name + ' ' + c.cnpj).toLowerCase())}"><span><b>${esc(c.name)}</b><small class="muted">${esc(cnpjFmt(c.cnpj))}</small></span>
+            <select data-emp="${esc(c.id)}" aria-label="Escritório de ${esc(c.name)}">${op(escDe(c))}</select></li>`).join('')}</ul></div>` : ''}
+        <p class="err" id="escsErr" hidden></p>
+        <div class="dialog-actions"><button type="button" class="btn primary" id="escsFim">Concluir</button></div></form>`;
+      const erro = m => { $('escsErr').textContent = m; $('escsErr').hidden = !m; };
+      $('escsFim').onclick = () => { d.close(); render(); };
+      $('escAdd').onclick = async () => { try { await post('/api/v3165/escritorios', { nome: $('escNovo').value }); await carregarEsc(); desenhar(); $('escNovo').focus(); } catch (x) { erro(x.message); } };
+      $('escNovo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('escAdd').click(); } };
+      d.querySelectorAll('[data-ren]').forEach(i => { i.onchange = async () => { try { await post('/api/v3165/escritorios/' + encodeURIComponent(i.dataset.ren), { nome: i.value }); await carregarEsc(); erro(''); } catch (x) { erro(x.message); } }; });
+      d.querySelectorAll('[data-exc]').forEach(b => { b.onclick = async () => { const e = ES.escritorios.find(x => x.id === b.dataset.exc);
+        if (!confirm(`Excluir o escritório "${e.nome}"? As ${plur(e.empresas, 'empresa dele volta', 'empresas dele voltam')} para "Sem escritório"; nada é apagado.`)) return;
+        try { await post('/api/v3165/escritorios/' + encodeURIComponent(e.id) + '/excluir', {}); await carregarEsc(); desenhar(); } catch (x) { erro(x.message); } }; });
+      d.querySelectorAll('[data-emp]').forEach(s => { s.onchange = async () => { try { await post('/api/v3165/company/' + encodeURIComponent(s.dataset.emp) + '/escritorio', { escritorio_id: s.value });
+        if (s.value) ES.empresas[s.dataset.emp] = s.value; else delete ES.empresas[s.dataset.emp]; erro(''); } catch (x) { erro(x.message); } }; });
+      if ($('escQ')) $('escQ').oninput = () => { const q = $('escQ').value.trim().toLowerCase(); $('escEmp').querySelectorAll('li').forEach(li => { li.hidden = q && !li.dataset.n.includes(q); }); };
+    };
+    try { csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf || csrf; } catch (_) {}   // sessão em uso nesta aba
+    await carregarEsc(); desenhar(); d.onclose = () => render(); d.showModal();
+  }
+  if ($('btnEscs')) $('btnEscs').onclick = escritorios;
+  if ($('btnEscs2')) $('btnEscs2').onclick = escritorios;
+  function openNew() { $('newPanel').hidden = false; $('btnNew').hidden = true;
+    $('nEscL').hidden = !ES.escritorios.length;
+    $('nEsc').innerHTML = '<option value="">Sem escritório</option>' + ES.escritorios.map(e => `<option value="${esc(e.id)}">${esc(e.nome)}</option>`).join('');
+    $('nEsc').value = escSel && escSel !== '_sem' ? escSel : '';
+    $('nCnpj').focus(); }
   function closeNew() { $('newPanel').hidden = true; $('btnNew').hidden = false; $('fNew').reset(); $('newErr').hidden = true; }
   $('btnNew').onclick = openNew;
   $('btnCancel').onclick = closeNew;
@@ -186,6 +245,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         body: JSON.stringify({ company_id: id, cnpj, name: $('nName').value.trim(), tax_regime: $('nTax').value, dominio_company_code: $('nCode').value.trim() }) });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível cadastrar');
+      if ($('nEsc').value) await fetch('/api/v3165/company/' + encodeURIComponent(id) + '/escritorio', { method: 'POST', credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', 'x-dmf-csrf': csrf }, body: JSON.stringify({ escritorio_id: $('nEsc').value }) }).catch(() => {});
       enter(id);
     } catch (x) { err.textContent = x.message; err.hidden = false; }
   };

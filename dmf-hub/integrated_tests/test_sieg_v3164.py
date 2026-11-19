@@ -69,7 +69,7 @@ def test_chave_nunca_volta_e_exige_csrf(cli):
     assert c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DE-TESTE-1234567890'}).status_code == 403
     assert c.post('/api/v3164/sieg/config', json={'chave': 'curta'}, headers=h).status_code == 422
     r = c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DE-TESTE-1234567890'}, headers=h)
-    assert r.status_code == 200 and r.json() == {'configurada': True, 'final': '…7890', 'do_ambiente': False}
+    assert r.status_code == 200 and {k: r.json()[k] for k in ('configurada', 'final', 'do_ambiente')} == {'configurada': True, 'final': '…7890', 'do_ambiente': False}
     assert 'CHAVE-DE-TESTE' not in c.get('/api/v3164/sieg/config').text
     assert c.post('/api/v3164/sieg/config', json={'chave': 'APAGAR'}, headers=h).json()['configurada'] is False
 

@@ -106,7 +106,7 @@
 <dialog id="dEmp" class="us-dlg" aria-labelledby="dEmpT">
   <h2 id="dEmpT">Empresas</h2>
   <p class="small muted">Marque as empresas que esta pessoa pode abrir. As que ela mesma cadastrar continuam liberadas até você desmarcar.</p>
-  <div class="us-emp-acoes"><button type="button" class="btn ghost small" id="dEmpTodas">Marcar todas</button><button type="button" class="btn ghost small" id="dEmpNenhuma">Desmarcar todas</button></div>
+  <div class="us-emp-acoes"><button type="button" class="btn ghost small" id="dEmpTodas">Marcar todas</button><button type="button" class="btn ghost small" id="dEmpNenhuma">Desmarcar todas</button><span id="dEmpEsc"></span></div>
   <div id="dEmpL" class="us-emp-lista"></div>
   <p class="us-msg err" id="dEmpM" role="alert"></p>
   <div class="us-emp-acoes fim"><button type="button" class="btn ghost" id="dEmpX">Cancelar</button><button type="button" class="btn primary" id="dEmpOk">Salvar</button></div>
@@ -315,6 +315,11 @@
       <span><b>${esc(e.nome)}</b><small>${esc(e.cnpj)}${e.origem === 'criou' ? ' · cadastrada por esta pessoa' : ''}</small></span></label>`).join('')
       : '<p class="small muted">Nenhuma empresa cadastrada ainda.</p>';
     $('dEmpM').textContent = ''; dlg.dataset.u = uid; dlg.showModal();
+    // v3.0.165: marcar de uma vez as empresas de um escritório
+    try { const E = await api('/api/v3165/escritorios');
+      $('dEmpEsc').innerHTML = E.escritorios.filter(e => e.empresas).map(e => `<button type="button" class="btn ghost small" data-esc="${esc(e.id)}">Marcar as de ${esc(e.nome)}</button>`).join('');
+      $('dEmpEsc').querySelectorAll('[data-esc]').forEach(b => { b.onclick = () => $('dEmpL').querySelectorAll('input').forEach(i => { if (E.empresas[i.value] === b.dataset.esc) i.checked = true; }); });
+    } catch (_) { $('dEmpEsc').innerHTML = ''; }
   }
   $('dEmpTodas').onclick = () => $('dEmpL').querySelectorAll('input').forEach(i => { i.checked = true; });
   $('dEmpNenhuma').onclick = () => $('dEmpL').querySelectorAll('input').forEach(i => { i.checked = false; });
