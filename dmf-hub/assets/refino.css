@@ -113,15 +113,60 @@ html{scrollbar-color:var(--line-strong) transparent}
   :where(td,th){background:transparent!important}
 }
 
-/* ---------- Entrar: painel da marca à esquerda em telas largas (decorativo; o formulário continua igual) ---------- */
+/* ---------- Entrar (v3.0.181): painel da marca em HTML, sem frase de efeito; saudação pela hora ---------- */
+.ent-painel{display:none}
+body.sv-entrar{background:radial-gradient(900px 520px at 78% 18%,rgba(15,76,92,.07),transparent 60%),var(--bg)}
+body.sv-entrar .ent{width:min(420px,calc(100% - 32px))}
+body.sv-entrar .ent-card{padding:32px;gap:16px;border-radius:20px}
+body.sv-entrar .ent-card h1{font-size:30px}
+body.sv-entrar .ent-campo input{height:46px;border-radius:12px;font-size:var(--fs-md);transition:border-color .16s,box-shadow .18s,background-color .16s}
+body.sv-entrar .ent-campo input:hover{border-color:var(--faint)}
+/* o preenchimento automático do navegador não pinta o campo de azul */
+body.sv-entrar .ent-campo input:-webkit-autofill,body.sv-entrar .ent-campo input:-webkit-autofill:focus{-webkit-text-fill-color:var(--ink);
+  box-shadow:0 0 0 1000px var(--surface) inset;caret-color:var(--ink);transition:background-color 9999s}
+body.sv-entrar .ent-campo input:-webkit-autofill:focus{box-shadow:0 0 0 1000px var(--surface) inset,var(--ring)}
+.ent-rot{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.ent-rot .ent-link{align-self:auto;font-weight:400;color:var(--muted)}
+.ent-rot .ent-link:hover{color:var(--ink)}
+.ent-senha{position:relative;display:block}
+.ent-senha input{width:100%;box-sizing:border-box;padding-right:46px}
+.ent-olho{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;height:38px;display:grid;place-items:center;border:0;background:none;
+  border-radius:10px;color:var(--muted);cursor:pointer;transition:color .15s,background-color .15s}
+.ent-olho:hover{color:var(--ink);background:var(--surface-2)}
+.ent-olho:focus-visible{outline:none;box-shadow:var(--ring)}
+.ent-olho svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ent-olho .risco{opacity:0;transition:opacity .15s}.ent-olho[aria-pressed=true] .risco{opacity:1}
+.ent-caps{color:var(--warn);font-weight:500}.ent-caps[hidden]{display:none}
+body.sv-entrar .ent-btn{height:48px;border-radius:12px;font-weight:600;letter-spacing:.01em}
+body.sv-entrar .ent-rodape{display:flex;gap:8px;justify-content:center;align-items:flex-start;text-align:left;max-width:360px;margin:0 auto}
+body.sv-entrar .ent-rodape svg{flex:none;width:16px;height:16px;margin-top:2px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@keyframes entSobe{from{opacity:0;transform:translateY(14px)}}
+@keyframes entVisto{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes entLuz{from{transform:translate3d(-4%,-3%,0)}to{transform:translate3d(5%,4%,0)}}
 @media (min-width:1024px){
-  body.sv-entrar{display:grid;grid-template-columns:minmax(420px,46%) 1fr;place-items:center;padding:0;margin:0}
-  /* v3.0.88: degradê cobre o painel; logo e frase entram inteiras ('contain'), em qualquer proporção de janela */
-  body.sv-entrar::before{content:"";align-self:stretch;justify-self:stretch;min-height:100vh;box-sizing:border-box;
-    padding:clamp(16px,4vh,48px) clamp(12px,2vw,32px);
-    background:url(/assets/brand/saldovera-painel.svg) left center/contain no-repeat,linear-gradient(135deg,#0F4C5C,#0A3440);
-    background-origin:content-box,border-box}
+  body.sv-entrar{display:grid;grid-template-columns:minmax(420px,44%) 1fr;place-items:center;padding:0;margin:0}
   body.sv-entrar .ent-marca{display:none}
-  body.sv-entrar .ent-card{box-shadow:var(--shadow-2)}
+  body.sv-entrar .ent-card{box-shadow:0 1px 2px rgba(10,52,64,.05),0 18px 48px -18px rgba(10,52,64,.22)}
+  .ent-painel{display:flex;flex-direction:column;justify-content:space-between;align-self:stretch;justify-self:stretch;position:relative;overflow:hidden;
+    min-height:100vh;box-sizing:border-box;padding:clamp(32px,6vh,64px) clamp(36px,5vw,76px);color:#fff;
+    background:linear-gradient(150deg,#12586A 0%,#0F4C5C 38%,#0A3440 100%)}
+  .ent-painel::before{content:"";position:absolute;inset:-20%;pointer-events:none;
+    background:radial-gradient(38% 34% at 22% 20%,rgba(255,255,255,.10),transparent 70%),radial-gradient(34% 30% at 82% 88%,rgba(242,165,65,.13),transparent 70%);
+    animation:entLuz 18s ease-in-out infinite alternate}
+  .ent-painel::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+    background-image:radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px);background-size:22px 22px;
+    -webkit-mask-image:linear-gradient(180deg,transparent,#000 35%,transparent 92%);mask-image:linear-gradient(180deg,transparent,#000 35%,transparent 92%)}
+  .ent-painel>*{position:relative;z-index:1}
+  .ent-agua{position:absolute!important;z-index:0!important;right:4%;top:44%;width:min(74%,500px);transform:translateY(-56%);fill:none;stroke-linecap:round;stroke-linejoin:round}
+  .ent-agua .s{stroke:rgba(255,255,255,.05);stroke-width:5}
+  .ent-agua .v{stroke:#F2A541;stroke-width:1.5;opacity:.75;stroke-dasharray:1;animation:entVisto .9s .35s cubic-bezier(.3,.7,.2,1) backwards}
+  .ent-painel-logo{height:44px;align-self:flex-start;animation:entSobe .5s both}
+  .ent-painel-txt{max-width:440px;animation:entSobe .6s .08s both}
+  .ent-ola{margin:0;font:500 clamp(44px,4.6vw,64px)/1.02 var(--display);letter-spacing:-.02em}
+  .ent-sub{margin:14px 0 0;font-size:17px;line-height:1.5;color:rgba(255,255,255,.78)}
+  .ent-pontos{list-style:none;margin:28px 0 0;padding:22px 0 0;border-top:1px solid rgba(255,255,255,.14);display:grid;gap:12px;font-size:15px;color:rgba(255,255,255,.9)}
+  .ent-pontos li{display:flex;align-items:center;gap:12px}
+  .ent-pontos svg{flex:none;width:22px;height:22px;padding:3px;box-sizing:border-box;border-radius:50%;background:rgba(242,165,65,.16);fill:none;stroke:#F2A541;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 }
+@media (prefers-reduced-motion:reduce){.ent-painel::before,.ent-agua .v,.ent-painel-logo,.ent-painel-txt{animation:none}}
 body.sv-entrar .ent-card{animation:svAbre var(--t-lento) var(--ease-saida)}

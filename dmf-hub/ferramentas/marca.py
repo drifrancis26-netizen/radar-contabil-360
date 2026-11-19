@@ -58,13 +58,10 @@ def logo(nome='saldovera-logo.svg', claro=True, mono=False, auditor=False, tagli
         partes.append(f'<rect x="{x2 + 10:.1f}" y="19" width="{x3 - x2 - 2:.1f}" height="21" rx="10.5" fill="none" stroke="{AMBAR if not claro else AMBAR_TXT}" stroke-width="1.6"/>')
         partes.append(f'<path d="{d3}" fill="{AMBAR if not claro else AMBAR_TXT}"/>')
         w = int(x3) + 14
-    elif tagline:
-        d4, x4 = texto('Inter-Medium.woff', 'o saldo que confere', 65, 54, 10.5, 0.35)
-        partes.append(f'<path d="{d4}" fill="{tinta}" opacity=".66"/>')
-        w = max(w, int(x4) + 8)
+    # v3.0.181: a logo não leva mais frase (o Francis aposentou "o saldo que confere" em 19/11/2026)
     fundo = '' if claro else f'<rect width="{w}" height="64" fill="{NOITE}"/>'
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} 64" width="{w}" height="64" role="img" aria-label="Saldovera{" Auditor" if auditor else ""}">'
-           f'<title>Saldovera{" Auditor" if auditor else " — o saldo que confere"}</title>{fundo}{sim}{"".join(partes)}</svg>')
+           f'<title>Saldovera{" Auditor" if auditor else ""}</title>{fundo}{sim}{"".join(partes)}</svg>')
     (SAIDA / nome).write_text(svg, encoding='utf-8')
 
 

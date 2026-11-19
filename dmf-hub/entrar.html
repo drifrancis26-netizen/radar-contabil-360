@@ -12,7 +12,8 @@
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/conta.css">
 <style>
-.ent-link{background:none;border:0;padding:0;color:var(--brand-ink,#2f4bd8);font:inherit;font-size:var(--fs-sm);cursor:pointer;text-decoration:underline;align-self:flex-start}
+.ent-link{background:none;border:0;padding:0;color:var(--brand-ink,#2f4bd8);font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px;align-self:flex-start;transition:text-decoration-color .15s}
+.ent-link:hover,.ent-link:focus-visible{text-decoration-color:currentColor}
 .ent-ok{margin:0;padding:10px 12px;border-radius:var(--r-md);background:var(--pos-soft,#e6f4ec);color:var(--pos,#1e7f55);font-size:var(--fs-sm)}
 .ent-ok[hidden]{display:none}
 .ent-qr{display:flex;justify-content:center;padding:8px;background:#fff;border-radius:var(--r-md);border:1px solid var(--line)}
@@ -27,17 +28,32 @@
 <link rel="stylesheet" href="/assets/refino.css">
 </head>
 <body class="app sv-entrar">
+<aside class="ent-painel">
+  <svg class="ent-agua" viewBox="0 0 48 48" aria-hidden="true"><path class="s" d="M31.6 12H19.4a5.6 5.6 0 0 0 0 11.2h9.2a5.6 5.6 0 0 1 0 11.2H12.4"/><path class="v" pathLength="1" d="M28.2 31.6l4 4 8-8.8"/></svg>
+  <img src="/assets/brand/saldovera-logo-painel.svg" alt="Saldovera" class="ent-painel-logo">
+  <div class="ent-painel-txt">
+    <p class="ent-ola" id="entOla">Olá.</p>
+    <p class="ent-sub">A mesa de trabalho do escritório de contabilidade.</p>
+    <ul class="ent-pontos">
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>Conciliação com prova de saldo</li>
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>Provisões e lançamentos, sempre com aprovação</li>
+      <li><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>Auditoria e demonstrativos, empresa por empresa</li>
+    </ul>
+  </div>
+</aside>
 <main class="ent">
-  <div class="ent-marca"><img src="/assets/brand/saldovera-logo.svg" alt="Saldovera" class="ent-logo claro"><img src="/assets/brand/saldovera-logo-negativo.svg" alt="Saldovera" class="ent-logo escuro"></div>
+  <div class="ent-marca"><img src="/assets/brand/saldovera-logo-limpo.svg" alt="Saldovera" class="ent-logo claro"><img src="/assets/brand/saldovera-logo-painel.svg" alt="Saldovera" class="ent-logo escuro"></div>
 
   <form class="ent-card" id="form" novalidate>
     <h1>Entrar</h1>
     <p class="muted small">Acesso restrito à equipe do escritório.</p>
     <label class="ent-campo">E-mail<input type="email" id="email" autocomplete="username" required autofocus></label>
-    <label class="ent-campo">Senha<input type="password" id="senha" autocomplete="current-password" required></label>
+    <div class="ent-campo"><span class="ent-rot"><label for="senha">Senha</label><button type="button" class="ent-link" id="irEsqueci">Esqueci minha senha</button></span>
+      <span class="ent-senha"><input type="password" id="senha" autocomplete="current-password" required aria-describedby="caps">
+        <button type="button" class="ent-olho" id="verSenha" aria-label="Mostrar a senha" aria-pressed="false" title="Mostrar a senha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/><path class="risco" d="M4 4l16 16"/></svg></button></span>
+      <span class="ent-caps small" id="caps" hidden>A tecla Caps Lock está ligada.</span></div>
     <p class="ent-erro" id="erro" role="alert" hidden></p>
     <button type="submit" class="btn primary ent-btn" id="btn">Entrar</button>
-    <button type="button" class="ent-link" id="irEsqueci">Esqueci minha senha</button>
   </form>
 
   <form class="ent-card" id="fCodigo" hidden novalidate>
@@ -100,7 +116,7 @@
     <button type="button" class="btn primary ent-btn" id="continuar" disabled>Continuar</button>
   </section>
 
-  <p class="ent-rodape small muted">Conexão protegida. O Saldovera nunca pede sua senha ou código por e-mail ou mensagem.</p>
+  <p class="ent-rodape small muted"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="9" width="11" height="8" rx="2"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>Conexão protegida. O Saldovera nunca pede sua senha ou código por e-mail ou mensagem.</p>
 </main>
 <script>
 (function () {
@@ -135,10 +151,18 @@
   document.querySelectorAll('[data-volta-login]').forEach(b => b.onclick = () => mostra('form'));
   $('irEsqueci').onclick = () => { $('emailE').value = $('email').value; erro($('erroE'), ''); $('okE').hidden = true; mostra('fEsqueci'); };
 
+  // v3.0.181: saudação pela hora, mostrar/ocultar a senha e aviso de Caps Lock
+  { const h = new Date().getHours(); $('entOla').textContent = h < 5 ? 'Boa noite.' : h < 12 ? 'Bom dia.' : h < 18 ? 'Boa tarde.' : 'Boa noite.'; }
+  $('verSenha').onclick = () => { const v = $('senha').type === 'password'; $('senha').type = v ? 'text' : 'password';
+    const b = $('verSenha'); b.setAttribute('aria-pressed', String(v)); b.title = v ? 'Ocultar a senha' : 'Mostrar a senha'; b.setAttribute('aria-label', b.title); $('senha').focus(); };
+  ['keydown', 'keyup'].forEach(t => $('senha').addEventListener(t, e => { if (e.getModifierState) $('caps').hidden = !e.getModifierState('CapsLock'); }));
+  $('senha').addEventListener('blur', () => { $('caps').hidden = true; });
+
   $('form').addEventListener('submit', async ev => {
     ev.preventDefault();
     const email = $('email').value.trim(), senha = $('senha').value;
     if (!email || !senha) return erro($('erro'), 'Informe e-mail e senha.');
+    $('senha').type = 'password'; $('verSenha').setAttribute('aria-pressed', 'false');
     $('btn').disabled = true; $('btn').textContent = 'Entrando…'; erro($('erro'), '');
     try { const r = await req('/api/auth/entrar', { email, senha }); senhaAtual = senha; await seguir(r); }
     catch (e) { erro($('erro'), e.message); $('senha').select(); }

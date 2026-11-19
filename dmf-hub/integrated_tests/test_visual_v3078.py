@@ -126,13 +126,16 @@ def test_v3087_toda_tela_tem_area_principal():
         assert '<main' in h or 'role="main"' in h, f.name
 
 
-def test_v3088_entrar_painel_nao_corta_a_logo():
-    """Janela larga e baixa cortava a logo no topo do painel (imagem com 'cover'). Agora: degradê no CSS e desenho com 'contain'."""
+def test_v3181_entrar_painel_em_html_sem_frase():
+    """v3.0.181: o painel da entrada é HTML (logo, saudação pela hora e três pontos), sem a frase aposentada; a logo não leva frase."""
     css = (A / 'refino.css').read_text(encoding='utf-8')
-    regra = css[css.index('body.sv-entrar::before'):]; regra = regra[:regra.index('}')]
-    assert 'saldovera-painel.svg) left center/contain' in regra and 'linear-gradient' in regra and '/cover' not in regra
-    svg = (A / 'brand' / 'saldovera-painel.svg').read_text(encoding='utf-8')
-    assert 'meet' in svg and 'width="720"' not in svg          # sem o retângulo de fundo do painel inteiro
+    assert 'body.sv-entrar::before' not in css and '.ent-painel{display:none}' in css and 'saldovera-painel.svg' not in css
+    h = (RAIZ / 'entrar.html').read_text(encoding='utf-8')
+    assert 'class="ent-painel"' in h and 'id="entOla"' in h and 'id="verSenha"' in h and 'id="caps"' in h
+    assert 'saldovera-logo-painel.svg' in h and 'que confere' not in h
+    for f in ('saldovera-logo.svg', 'saldovera-logo-negativo.svg', 'saldovera-logo-mono.svg', 'saldovera-logo-painel.svg', 'saldovera-logo-limpo.svg'):
+        svg = (A / 'brand' / f).read_text(encoding='utf-8')
+        assert 'que confere' not in svg and 'opacity=".66"' not in svg
 
 
 def test_v3088_cartao_email_para_convites():
