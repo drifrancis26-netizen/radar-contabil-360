@@ -84,16 +84,19 @@
     if (cc && cc.lanc && cc.lanc.length) {
       const t = {};
       for (const l of cc.lanc) { const m = l[0].slice(0, 7); if (m < ms[0] || m > M || (C(l[1]).c || '')[0] !== '4') continue;
-        const x = t[l[5]] = t[l[5]] || { m: 0, p: 0, a: 0, c: {} }, v = l[2] === 0 ? l[3] : -l[3]; x.a += v; if (m === M) { x.m += v; x.c[l[1]] = (x.c[l[1]] || 0) + v; } if (m === P) x.p += v; }
+        const x = t[l[5]] = t[l[5]] || { m: 0, p: 0, a: 0, c: {}, cp: {}, ca: {} }, v = l[2] === 0 ? l[3] : -l[3]; x.a += v; x.ca[l[1]] = (x.ca[l[1]] || 0) + v; if (m === M) { x.m += v; x.c[l[1]] = (x.c[l[1]] || 0) + v; } if (m === P) { x.p += v; x.cp[l[1]] = (x.cp[l[1]] || 0) + v; } }
       const sem = k => k === 'sem' || k === '';
       const ls = Object.entries(t).sort((a, b) => sem(a[0]) - sem(b[0]) || b[1].a - a[1].a), tot = ls.reduce((s, [, x]) => s + x.a, 0);
       const nm = k => k === 'demais' ? 'Demais centros' : sem(k) ? 'Sem centro de custo' : (nomesCC[k] ? nomesCC[k] : 'Centro ' + k);
       if (ls.length && !sem(ls[0][0])) maiorCC = nm(ls[0][0]);
       // v3.0.160: até 24 centros (a tabela continua na página seguinte); o restante soma numa linha, para o Total fechar
-      const LIM = 24, lsQ = ls.length > LIM ? ls.slice(0, LIM - 1).concat([['demais', ls.slice(LIM - 1).reduce((s, [, x]) => { s.m += x.m; s.p += x.p; s.a += x.a; for (const c in x.c) s.c[c] = (s.c[c] || 0) + x.c[c]; return s; }, { m: 0, p: 0, a: 0, c: {}, n: ls.length - LIM + 1 })]]) : ls;
+      const LIM = 24, lsQ = ls.length > LIM ? ls.slice(0, LIM - 1).concat([['demais', ls.slice(LIM - 1).reduce((s, [, x]) => { s.m += x.m; s.p += x.p; s.a += x.a; for (const q of ['c', 'cp', 'ca']) for (const c in x[q]) s[q][c] = (s[q][c] || 0) + x[q][c]; return s; }, { m: 0, p: 0, a: 0, c: {}, cp: {}, ca: {}, n: ls.length - LIM + 1 })]]) : ls;
       const mxc = Math.max(1, ...lsQ.map(([, x]) => Math.abs(x.a)));
       ccHtml = `<table class="t cc"><thead><tr><th>Centro de custo</th><th class="bar"></th><th>${esc(P ? nomeMes(P) : 'Anterior')}</th><th>${esc(nomeMes(M))}</th><th>Var.</th><th>Período</th><th>Part.</th></tr></thead><tbody>
-        ${lsQ.map(([k, x], i) => { X['cc' + i] = { t: nm(k) + ' · ' + nomeMes(M), l: Object.entries(x.c).filter(e => e[1]).map(([c, v]) => [C(c).c, C(c).n, v]) }; return `<tr class="${sem(k) ? 'sem' : ''}" data-c="x:cc${i}" data-t="${esc(nm(k) + ' · ' + nomeMes(M))}"><th>${esc(nm(k))}${!sem(k) && nomesCC[k] ? `<small>${esc(k)}</small>` : ''}</th><td class="bar"><i style="width:${(Math.abs(x.a) / mxc * 100).toFixed(1)}%"></i></td><td>${R(x.p)}</td><td class="foco">${R(x.m)}</td><td>${P ? pc(x.m, x.p) : '—'}</td><td>${R(x.a)}</td><td>${tot ? (x.a / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'}</td></tr>`; }).join('')}
+        ${lsQ.map(([k, x], i) => { const cl = o => Object.entries(o).filter(e => e[1]).map(([c, v]) => [C(c).c, C(c).n, v]);
+          // v3.0.175: cada coluna abre a composição do SEU mês (antes, qualquer clique abria o mês analisado)
+          X['cc' + i] = { t: nm(k) + ' · ' + nomeMes(M), l: cl(x.c) }; if (P) X['cc' + i + 'p'] = { t: nm(k) + ' · ' + nomeMes(P), l: cl(x.cp) };
+          X['cc' + i + 'a'] = { t: nm(k) + ' · ' + nomeMes(ms[0]) + ' a ' + nomeMes(M), l: cl(x.ca) }; return `<tr class="${sem(k) ? 'sem' : ''}" data-c="x:cc${i}" data-t="${esc(nm(k) + ' · ' + nomeMes(M))}"><th>${esc(nm(k))}${!sem(k) && nomesCC[k] ? `<small>${esc(k)}</small>` : ''}</th><td class="bar"><i style="width:${(Math.abs(x.a) / mxc * 100).toFixed(1)}%"></i></td><td${P ? ` data-c="x:cc${i}p"` : ''}>${R(x.p)}</td><td class="foco">${R(x.m)}</td><td>${P ? pc(x.m, x.p) : '—'}</td><td data-c="x:cc${i}a">${R(x.a)}</td><td>${tot ? (x.a / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'}</td></tr>`; }).join('')}
         <tr class="tot fim"><th>Total</th><td></td><td>${R(ls.reduce((s, [, x]) => s + x.p, 0))}</td><td class="foco">${R(ls.reduce((s, [, x]) => s + x.m, 0))}</td><td></td><td>${R(tot)}</td><td>100%</td></tr></tbody></table>`;
     }
 

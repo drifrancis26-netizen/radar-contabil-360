@@ -82,3 +82,10 @@ def test_book_abre_com_meses_informados():
         b, page, bk, html = _abre(p, ", mes: '2026-09', comparar: '2026-08'")
         assert bk.input_value("#bkM") == "2026-09" and bk.input_value("#bkP") == "2026-08"
         b.close()
+
+
+def test_cc_cada_coluna_abre_o_seu_mes_v3175():
+    """v3.0.175: na tabela de centros de custo, o mês anterior e o período abrem a própria composição."""
+    import pathlib
+    js = (pathlib.Path(__file__).resolve().parent.parent / 'assets' / 'controladoria_book.js').read_text(encoding='utf-8')
+    assert 'data-c="x:cc${i}p"' in js and 'data-c="x:cc${i}a"' in js and "X['cc' + i + 'p']" in js and 'x.cp[l[1]]' in js
