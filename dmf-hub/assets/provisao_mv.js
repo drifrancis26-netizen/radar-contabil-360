@@ -556,6 +556,37 @@
       toast(`${plur(r.notas, 'nota lida', 'notas lidas')}${r.servico_fora ? ` (${plur(r.servico_fora, 'nota de serviço ficou fora', 'notas de serviço ficaram fora')}: vêm pelo XML)` : ''}${r.revisar ? `, ${r.revisar} a revisar` : ''}.`); S.sha = r.sha; S.cid = S.cid || window.DMF.cid; await boot(); await abrir(r.sha); }
     catch (e) { toast(e.message, true); }
   });
+  // v3.0.164: buscar os XML do mês direto no SIEG (chave guardada só neste computador; a busca só roda quando pedida)
+  const SG = '/api/v3164/sieg'; let sgT = 0;
+  const sgTela = c => { $('sgCfg').hidden = c.configurada; $('sgBusca').hidden = !c.configurada; $('sgApagar').hidden = !c.configurada || c.do_ambiente;
+    $('sgEstado').textContent = c.configurada ? `Chave guardada (termina em ${c.final}).` : 'Nenhuma chave guardada.'; };
+  const sgMostra = j => { const r = j.resultado;
+    $('sgAnd').textContent = j.situacao === 'rodando' ? `Buscando ${nomeMes(j.mes)}: ${j.etapa}…`
+      : j.situacao === 'erro' ? j.erro
+      : j.situacao === 'pronto' ? (r.baixados ? `${nomeMes(j.mes)}: ${plur(r.baixados, 'arquivo baixado', 'arquivos baixados')}; ${plur(r.novas, 'nota nova', 'notas novas')}${r.repetidas ? `, ${r.repetidas} já estavam aqui` : ''}${r.atualizadas ? `, ${r.atualizadas} atualizadas` : ''}${r.nao_tomadora ? `, ${r.nao_tomadora} de outra tomadora` : ''}${r.erros ? `, ${r.erros} não lidos` : ''}.` : `O SIEG não tem notas de ${nomeMes(j.mes)} para o CNPJ desta empresa.`)
+      : '';
+    $('sgAnd').className = 'small' + (j.situacao === 'erro' ? ' aviso' : ''); $('sgIr').disabled = j.situacao === 'rodando'; };
+  async function sgAcompanha() { clearTimeout(sgT);
+    try { const j = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/status`); sgMostra(j);
+      if (j.situacao === 'rodando') sgT = setTimeout(sgAcompanha, 4000);
+      else if (j.situacao === 'pronto' && j.resultado.novas + (j.resultado.atualizadas || 0) && !sgAcompanha.visto) { sgAcompanha.visto = true; S.cid = S.cid || window.DMF.cid; await abrir('', true); }
+    } catch (e) { $('sgAnd').textContent = e.message; } }
+  $('mvSieg').addEventListener('click', async () => { $('sgChave').value = ''; $('sgMes').value = S.mes || new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 7);
+    try { sgTela(await api(SG + '/config')); } catch (e) { toast(e.message, true); return; }
+    $('sgDlg').showModal(); sgAcompanha.visto = true; sgAcompanha(); });
+  $('sgFechar').addEventListener('click', () => { clearTimeout(sgT); $('sgDlg').close(); });
+  $('sgTrocar').addEventListener('click', () => { $('sgCfg').hidden = false; $('sgBusca').hidden = true; $('sgChave').focus(); });
+  $('sgSalvar').addEventListener('click', async () => { const k = $('sgChave').value.trim(); if (!k) { $('sgChave').focus(); return; }
+    $('sgEstado').textContent = 'Salvando e testando com o SIEG…';
+    try { const c = await api(SG + '/config', { method: 'POST', json: { chave: k } }); $('sgChave').value = '';
+      try { await api(SG + '/testar', { method: 'POST', json: {} }); sgTela(c); toast('Chave do SIEG salva e aceita.'); }
+      catch (e) { $('sgEstado').textContent = 'Chave salva, mas o teste falhou: ' + e.message; } }
+    catch (e) { $('sgEstado').textContent = e.message; } });
+  $('sgApagar').addEventListener('click', async () => { if (!confirm('Apagar a chave do SIEG deste computador?')) return;
+    try { sgTela(await api(SG + '/config', { method: 'POST', json: { chave: 'APAGAR' } })); } catch (e) { toast(e.message, true); } });
+  $('sgIr').addEventListener('click', async () => { if (!$('sgMes').value) { $('sgMes').focus(); return; }
+    try { sgAcompanha.visto = false; sgMostra(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/buscar`, { method: 'POST', json: { mes: $('sgMes').value } })); sgT = setTimeout(sgAcompanha, 4000); }
+    catch (e) { $('sgAnd').textContent = e.message; $('sgAnd').className = 'small aviso'; } });
   $('mvArq').addEventListener('change', () => abrir($('mvArq').value));
   $('mvMes').addEventListener('change', () => { S.mes = $('mvMes').value; try { localStorage.setItem(chaveMes(), S.mes); } catch (_) {} if (XML || S.sha) abrir(S.sha, true); });
   $('mvTipo').addEventListener('change', () => { S.tipo = $('mvTipo').value; if (XML) abrir('', true); });
@@ -567,6 +598,7 @@
   const vazioMv = $('mvVazio').innerHTML;
   function rotulos() {
     $('mvFile').accept = XML ? '.zip,.xml' : '.pdf'; $('mvFile').multiple = XML;
+    $('mvSieg').hidden = !XML;
     $('mvFileL').firstChild.textContent = XML ? 'Importar XML (.zip ou .xml)' : 'Importar relatório do MV (.pdf)';
     $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvMes').hidden = true; $('mvTipo').hidden = true; S.mes = ''; S.tipo = ''; $('mvArq').hidden = true; $('mvData').hidden = true;
     $('mvGerar').textContent = 'Gerar TXT da Domínio'; $('mvDlgOk').textContent = 'Gerar TXT';

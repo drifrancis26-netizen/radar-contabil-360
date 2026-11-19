@@ -61,6 +61,7 @@
       <select id="mvMes" aria-label="Mês de emissão" title="Mostrar e gerar só as notas deste mês" hidden><option value="">Todos os meses</option></select>
       <select id="mvTipo" aria-label="Tipo de nota" title="Só mercadorias (NF-e), só serviços (NFS-e) ou só fretes (CT-e)" hidden><option value="">Mercadorias, serviços e fretes</option><option value="mercadoria">Só mercadorias (NF-e)</option><option value="servico">Só serviços (NFS-e)</option><option value="frete">Só fretes (CT-e)</option></select>
       <label class="chk" id="mvSoNfeL" title="Mostra, classifica e gera só as notas de mercadoria; as de serviço vêm pelo XML"><input type="checkbox" id="mvSoNfe" checked> Só notas de mercadoria (NF-e)</label>
+      <button type="button" class="btn ghost" id="mvSieg" hidden title="Baixa do SIEG os XML do mês em que esta empresa é tomadora">Buscar no SIEG</button>
       <label class="btn ghost" id="mvFileL">Importar relatório do MV (.pdf)<input type="file" id="mvFile" accept=".pdf" hidden></label>
       <button type="button" class="btn ghost" id="mvDel" hidden>Excluir importação</button>
       <button type="button" class="btn primary" id="mvGerar" hidden>Gerar CSV da Domínio</button>
@@ -94,6 +95,31 @@
     </ul>
     <p class="muted">Cada nota é conferida (bruto = líquido + retenções). Nota que não fecha fica para revisar e não vai para o arquivo até você decidir.</p>
 </template>
+<dialog id="sgDlg" class="dialog" aria-labelledby="sgT">
+  <form method="dialog" id="sgF">
+    <h2 id="sgT">Buscar no SIEG</h2>
+    <div id="sgCfg">
+      <p class="small">Para o Saldovera baixar as notas direto do SIEG, o administrador da conta SIEG cria uma <b>Chave API</b> em
+        <b>Minha Conta › Integrações API SIEG</b> (nível <b>read</b> basta). A chave aparece uma única vez: copie e cole aqui.
+        Ela fica guardada só neste computador e não é mostrada de novo.</p>
+      <label for="sgChave">Chave API do SIEG</label>
+      <input type="password" id="sgChave" autocomplete="off" spellcheck="false" placeholder="Cole a chave aqui">
+      <p class="small muted" id="sgEstado"></p>
+      <div class="row-actions"><button type="button" class="btn" id="sgSalvar">Salvar e testar</button>
+        <button type="button" class="btn link" id="sgApagar" hidden>Apagar a chave</button></div>
+    </div>
+    <div id="sgBusca" hidden>
+      <p class="small">Baixa do SIEG as NF-e, NFS-e e CT-e emitidas no mês contra o CNPJ desta empresa. Entram só as notas em que ela é a tomadora; nota repetida não duplica. Nada é lançado: as notas ficam aqui para você classificar.</p>
+      <label for="sgMes">Mês de emissão</label>
+      <input type="month" id="sgMes" required>
+      <p class="small muted">O SIEG libera 2 pedidos por minuto, 50 notas por pedido: um mês com 500 notas leva uns 6 minutos. Pode continuar trabalhando.</p>
+      <p class="small" id="sgAnd" role="status" aria-live="polite"></p>
+      <div class="row-actions"><button type="button" class="btn primary" id="sgIr">Buscar</button>
+        <button type="button" class="btn link" id="sgTrocar">Trocar a chave</button></div>
+    </div>
+    <div class="row-actions"><button type="button" class="btn ghost" id="sgFechar">Fechar</button></div>
+  </form>
+</dialog>
 <dialog id="mvDlg" class="dialog" aria-labelledby="mvDlgT">
   <form method="dialog" id="mvDlgF">
     <h2 id="mvDlgT">Arquivo TXT da Domínio</h2>

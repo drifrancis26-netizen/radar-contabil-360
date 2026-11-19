@@ -221,3 +221,7 @@ body.modo-mv .pv-busca{display:none!important}
 
 /* v3.0.117: nota escriturada incompleta no SPED */
 .tbl .s.dv{color:var(--warn,#b45309);font-weight:600}
+/* v3.0.164: Buscar no SIEG */
+#sgF label{display:block;margin:10px 0 4px;font-weight:600;font-size:13px}
+#sgF input{width:100%;max-width:340px;height:38px;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
+#sgF .row-actions{margin-top:12px;display:flex;gap:10px;align-items:center}

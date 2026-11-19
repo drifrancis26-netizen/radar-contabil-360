@@ -1,0 +1,332 @@
+"""v3.0.164 — Buscar no SIEG os XML das notas recebidas (API SIEG para Clientes SIEG, modo direto).
+
+Contrato conferido na documentação oficial (integracoes.sieg.com › API SIEG para Clientes SIEG), em 18/11/2026:
+  * POST https://api.sieg.com/api/v1/create-jwt com o cabeçalho X-Access-Mode: direct → JWT que vale 24 h;
+  * POST https://api.sieg.com/api/v1/baixar-xmls com Authorization: Bearer {JWT} e X-API-Key: {chave};
+    corpo: TipoXml (1 NF-e, 2 CT-e, 3 NFS-e), Take (máx. 50), Skip, DataEmissaoInicio/Fim (AAAA-MM-DD), CnpjDest, CnpjTom,
+    BaixarEventos; limite de 2 requisições por minuto por chave (HTTP 429 ao exceder).
+A chave é criada pelo administrador da conta SIEG em Minha Conta › Integrações API SIEG e só aparece uma vez.
+
+Regras:
+  * a chave fica só nesta máquina (pasta de dados, fora do Git), nunca volta para a tela (só os 4 últimos caracteres);
+  * a busca só roda quando o usuário pede, para uma empresa e um mês; as notas entram pelo MESMO caminho da importação
+    de XML (provisao_xml_v356.gravar_pacote): só as em que a empresa é tomadora, sem duplicar. Nada é lançado.
+"""
+import base64
+import io
+import json
+import os
+import re
+import threading
+import time
+import zipfile
+from datetime import date, datetime
+
+from fastapi import APIRouter, HTTPException, Request
+
+import hub_api
+
+router = APIRouter(prefix='/api/v3164/sieg')
+BASE = 'https://api.sieg.com/api/v1'
+INTERVALO = 31.0            # 2 requisições por minuto por chave
+TAKE = 50
+MAX_REQ = 120               # trava de segurança por busca (6.000 XML)
+TIPOS = ((1, 'NF-e', 'CnpjDest'), (3, 'NFS-e', 'CnpjDest'), (2, 'CT-e', 'CnpjTom'))
+_JWT = {'token': '', 'ate': 0.0}
+_JOBS = {}                  # company_id → andamento
+_TRAVA = threading.Lock()   # uma chamada ao SIEG por vez (o limite é por chave)
+_ULTIMA = [0.0]
+
+
+class SiegErro(Exception):
+    pass
+
+
+class SiegAcesso(SiegErro):
+    """Token ou chave recusados."""
+
+
+# ------------------------------------------------------------------ chave (só nesta máquina)
+def _pasta():
+    return hub_api.STORE / 'sieg'
+
+
+def _chave():
+    if os.environ.get('DMF_SIEG_API_KEY'):
+        return os.environ['DMF_SIEG_API_KEY'].strip()
+    try:
+        return (_pasta() / 'chave').read_text(encoding='utf-8').strip()
+    except Exception:
+        return ''
+
+
+def config_publica():
+    k = _chave()
+    return {'configurada': bool(k), 'final': ('…' + k[-4:]) if len(k) >= 8 else '',
+            'do_ambiente': bool(os.environ.get('DMF_SIEG_API_KEY'))}
+
+
+def salvar_chave(chave: str):
+    chave = (chave or '').strip()
+    arq = _pasta() / 'chave'
+    if chave == 'APAGAR':
+        arq.unlink(missing_ok=True)
+        _JWT.update(token='', ate=0.0)
+        return config_publica()
+    if len(chave) < 16 or len(chave) > 400 or re.search(r'\s', chave):
+        raise HTTPException(422, 'Chave inválida: cole a Chave API do SIEG inteira, sem espaços.')
+    _pasta().mkdir(parents=True, exist_ok=True)
+    arq.write_text(chave, encoding='utf-8')
+    try:
+        os.chmod(arq, 0o600)
+    except Exception:
+        pass
+    return config_publica()
+
+
+# ------------------------------------------------------------------ transporte (trocável nos testes)
+def _http(url, headers, corpo=None):
+    """Devolve (status, bytes, content_type)."""
+    import httpx
+    r = httpx.post(url, headers=headers, json=corpo, timeout=120)
+    return r.status_code, r.content, r.headers.get('content-type', '')
+
+
+def _esperar():
+    falta = INTERVALO - (time.monotonic() - _ULTIMA[0])
+    if _ULTIMA[0] and falta > 0:
+        time.sleep(falta)
+    _ULTIMA[0] = time.monotonic()
+
+
+def _msg_erro(status, corpo):
+    try:
+        o = json.loads(corpo.decode('utf-8', 'replace'))
+        t = o if isinstance(o, str) else (o.get('message') or o.get('Message') or o.get('mensagem') or o.get('error') or o.get('detail') or '')
+    except Exception:
+        t = corpo[:200].decode('utf-8', 'replace')
+    return f'SIEG respondeu {status}' + (f': {str(t)[:200]}' if t else '')
+
+
+def _jwt():
+    if _JWT['token'] and time.time() < _JWT['ate']:
+        return _JWT['token']
+    st, corpo, _ct = _http(f'{BASE}/create-jwt', {'X-Access-Mode': 'direct', 'Accept': 'application/json'})
+    if st >= 400:
+        raise SiegAcesso('Não foi possível gerar o token no SIEG. ' + _msg_erro(st, corpo))
+    txt = corpo.decode('utf-8', 'replace').strip()
+    tok = ''
+    try:
+        o = json.loads(txt)
+        if isinstance(o, str):
+            tok = o
+        elif isinstance(o, dict):
+            alvo = o.get('data') if isinstance(o.get('data'), dict) else o
+            tok = next((str(alvo[k]) for k in ('token', 'jwt', 'Token', 'Jwt', 'accessToken', 'access_token', 'jwtToken') if alvo.get(k)), '')
+            if not tok and isinstance(o.get('data'), str):
+                tok = o['data']
+    except ValueError:
+        tok = txt
+    if not re.fullmatch(r'[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+', tok or ''):
+        raise SiegAcesso('O SIEG não devolveu um token no formato esperado.')
+    _JWT.update(token=tok, ate=time.time() + 23 * 3600)
+    return tok
+
+
+def _b64(s):
+    try:
+        return base64.b64decode(s, validate=False)
+    except Exception:
+        return b''
+
+
+def _xmls_do_zip(raw):
+    out = []
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        for i in z.infolist():
+            if not i.is_dir() and i.filename.lower().endswith('.xml') and i.file_size <= 5_000_000:
+                out.append(z.read(i))
+    return out
+
+
+def xmls_da_resposta(corpo: bytes, ct: str = ''):
+    """A documentação descreve 'XML compactado em ZIP (Base64)' e também 'o retorno padrão da API antiga' (lista de XML em
+    Base64). Aceita os dois, e o zip binário."""
+    if corpo[:2] == b'PK':
+        return _xmls_do_zip(corpo)
+    txt = corpo.decode('utf-8', 'replace').strip()
+    if not txt:
+        return []
+    try:
+        o = json.loads(txt)
+    except ValueError:
+        o = txt
+    if isinstance(o, dict):
+        o = next((o[k] for k in ('xmls', 'Xmls', 'data', 'Data', 'zip', 'Zip', 'arquivo', 'file', 'result') if o.get(k)), [])
+    itens = o if isinstance(o, list) else [o]
+    out = []
+    for it in itens:
+        if isinstance(it, dict):
+            it = next((it[k] for k in ('xml', 'Xml', 'XML', 'conteudo', 'content') if it.get(k)), '')
+        if not isinstance(it, str) or not it.strip():
+            continue
+        if it.lstrip().startswith('<'):
+            out.append(it.encode('utf-8'))
+            continue
+        raw = _b64(it)
+        if raw[:2] == b'PK':
+            out.extend(_xmls_do_zip(raw))
+        elif raw.lstrip()[:1] == b'<':
+            out.append(raw)
+    return out
+
+
+def baixar(cnpj: str, tipo: int, campo: str, inicio: str, fim: str, skip: int):
+    """Uma página (até 50 XML + eventos). Respeita o limite de 2/min e tenta de novo uma vez se vier 429."""
+    chave = _chave()
+    if not chave:
+        raise SiegErro('A Chave API do SIEG ainda não foi informada.')
+    corpo = {'TipoXml': tipo, 'Take': TAKE, 'Skip': skip, 'DataEmissaoInicio': inicio, 'DataEmissaoFim': fim, campo: cnpj,
+             'BaixarEventos': True}
+    for tentativa in (1, 2, 3):
+        with _TRAVA:
+            _esperar()
+            st, resp, ct = _http(f'{BASE}/baixar-xmls', {'Authorization': f'Bearer {_jwt()}', 'X-API-Key': chave,
+                                                        'Accept': 'application/json', 'Content-Type': 'application/json'}, corpo)
+        if st == 429 and tentativa < 3:
+            time.sleep(INTERVALO * tentativa)
+            continue
+        if st == 401 and tentativa == 1:
+            _JWT.update(token='', ate=0.0)       # token vencido ou recusado: gera outro uma vez
+            continue
+        if st == 404 or (st == 400 and re.search(r'(?i)nenhum|n[aã]o (foram )?encontrad', (resp or b'').decode('utf-8', 'replace'))):
+            return []
+        if st in (401, 403):
+            raise SiegAcesso('O SIEG recusou a chave (confira se ela está ativa, não venceu e tem nível de leitura). ' + _msg_erro(st, resp))
+        if st >= 400:
+            raise SiegErro(_msg_erro(st, resp))
+        return xmls_da_resposta(resp, ct)
+    raise SiegErro('O SIEG pediu para aguardar (limite de 2 requisições por minuto). Tente de novo em alguns minutos.')
+
+
+# ------------------------------------------------------------------ busca do mês (em segundo plano)
+def _mes_limites(mes):
+    if not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', mes or ''):
+        raise HTTPException(422, 'Informe o mês (AAAA-MM)')
+    a, m = int(mes[:4]), int(mes[5:])
+    ult = (date(a + (m == 12), m % 12 + 1, 1) - date.resolution).day
+    return f'{mes}-01', f'{mes}-{ult:02d}'
+
+
+def buscar_mes(cid: str, cnpj: str, mes: str, job: dict):
+    import provisao_xml_v356 as PX
+    inicio, fim = _mes_limites(mes)
+    xmls, reqs = [], 0
+    for tipo, nome, campo in TIPOS:
+        skip = 0
+        while reqs < MAX_REQ:
+            job.update(etapa=f'{nome}: baixando do SIEG ({len(xmls)} arquivos até agora)')
+            pag = baixar(cnpj, tipo, campo, inicio, fim, skip)
+            reqs += 1
+            xmls.extend(pag)
+            job['baixados'] = len(xmls)
+            if len(pag) < TAKE:
+                break
+            skip += TAKE
+    if not xmls:
+        return {'baixados': 0, 'novas': 0, 'repetidas': 0, 'atualizadas': 0, 'nao_tomadora': 0, 'erros': 0}
+    job.update(etapa='Lendo e conferindo as notas')
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z:
+        for k, x in enumerate(xmls):
+            z.writestr(f'sieg_{k:05d}.xml', x)
+    notas, erros = PX.ler_pacote(b.getvalue(), f'SIEG {mes}.zip')
+    eventos = list(PX.ler_pacote.eventos)
+    with hub_api._db() as db:
+        r = PX.gravar_pacote(db, cid, notas, eventos, erros, f'SIEG {mes} (API)')
+    return {'baixados': len(xmls), 'novas': r['novas'], 'repetidas': r['repetidas'], 'atualizadas': r.get('atualizadas', 0),
+            'nao_tomadora': r['nao_tomadora'], 'erros': len(r.get('erros') or [])}
+
+
+def _rodar(cid, cnpj, mes):
+    job = _JOBS[cid]
+    try:
+        job['resultado'] = buscar_mes(cid, cnpj, mes, job)
+        job.update(situacao='pronto', etapa='')
+    except SiegErro as e:
+        job.update(situacao='erro', erro=str(e), etapa='')
+    except HTTPException as e:
+        job.update(situacao='erro', erro=str(e.detail), etapa='')
+    except Exception as e:
+        job.update(situacao='erro', erro=f'Falha ao buscar no SIEG ({type(e).__name__}: {str(e)[:160]}). Nada foi perdido.', etapa='')
+    job['fim'] = datetime.now().isoformat(timespec='seconds')
+
+
+# ------------------------------------------------------------------ rotas
+def _admin(req):
+    import usuarios_v210 as SV
+    if not SV.servidor():
+        import server
+        server._session(req, req.method not in ('GET', 'HEAD'))
+        return
+    SV.exige(req, admin=req.method not in ('GET', 'HEAD'))
+
+
+@router.get('/config')
+def r_config(req: Request):
+    _admin(req)
+    return config_publica()
+
+
+@router.post('/config')
+async def r_salvar(req: Request):
+    _admin(req)
+    o = await req.json()
+    return salvar_chave(str(o.get('chave') or ''))
+
+
+@router.post('/testar')
+def r_testar(req: Request):
+    """Gera o token e pede uma página mínima: confirma que a chave é aceita. Conta como 1 requisição no limite do SIEG."""
+    _admin(req)
+    if not _chave():
+        raise HTTPException(422, 'Informe a Chave API do SIEG primeiro.')
+    hoje = date.today().isoformat()
+    try:
+        baixar('00000000000000', 1, 'CnpjDest', hoje, hoje, 0)
+    except SiegAcesso as e:
+        raise HTTPException(502, str(e))
+    except SiegErro:
+        pass                    # passou pela autenticação; o filtro de teste (CNPJ zerado) pode ser recusado
+    except Exception as e:
+        raise HTTPException(502, f'Não foi possível falar com o SIEG ({type(e).__name__}). Confira a internet desta máquina.')
+    return {'ok': True, 'mensagem': 'O SIEG aceitou a chave.'}
+
+
+@router.post('/company/{company_id}/buscar')
+async def r_buscar(company_id: str, req: Request):
+    from provisao_xml_v356 import _ctx
+    from hub_setup import company_record
+    cid, _db = _ctx(req, company_id, True)
+    o = await req.json()
+    mes = str(o.get('mes') or '')
+    _mes_limites(mes)
+    if not _chave():
+        raise HTTPException(422, 'A Chave API do SIEG ainda não foi informada (Provisões › XML › Buscar no SIEG › Configurar).')
+    with _db() as db:
+        cnpj = re.sub(r'\D', '', company_record(db, cid)[0] or '')
+    if len(cnpj) != 14:
+        raise HTTPException(422, 'A empresa precisa ter o CNPJ cadastrado para buscar no SIEG.')
+    if (_JOBS.get(cid) or {}).get('situacao') == 'rodando':
+        raise HTTPException(409, 'Já há uma busca no SIEG em andamento para esta empresa.')
+    _JOBS[cid] = {'situacao': 'rodando', 'mes': mes, 'etapa': 'Começando', 'baixados': 0,
+                  'inicio': datetime.now().isoformat(timespec='seconds')}
+    threading.Thread(target=_rodar, args=(cid, cnpj, mes), daemon=True).start()
+    return _JOBS[cid]
+
+
+@router.get('/company/{company_id}/status')
+def r_status(company_id: str, req: Request):
+    from provisao_xml_v356 import _ctx
+    cid, _db = _ctx(req, company_id)
+    return _JOBS.get(cid) or {'situacao': 'parado'}
