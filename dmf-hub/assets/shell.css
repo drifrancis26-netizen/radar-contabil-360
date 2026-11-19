@@ -369,3 +369,44 @@ main:focus{outline:none}
 .topline.tl-2>*:not(h1):not(.top-actions):not(.tl-quebra){order:3}
 .top-actions .btn{transition:background-color .14s,border-color .14s,transform .08s}.top-actions .btn:active{transform:translateY(1px)}
 @media (max-width:760px){.topline{position:static}.topline.tl-2>.top-actions{order:4}}
+
+/* ===== v3.0.179 — camada de movimento e acabamento, igual em todas as telas =====
+   Só opacidade, transform, sombra e cor (nenhuma medida muda, então nenhum leiaute se desloca).
+   Quem pede menos movimento no sistema operacional recebe tudo parado. */
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:svSai .14s var(--ease) both}
+::view-transition-new(root){animation:svEntra .22s var(--ease) both}
+@keyframes svSai{to{opacity:0}}
+@keyframes svEntra{from{opacity:0;transform:translateY(6px)}}
+@keyframes svSobe{from{opacity:0;transform:translateY(10px)}}
+@keyframes svBrilho{to{background-position:-200% 0}}
+@keyframes svToast{from{opacity:0;transform:translateY(14px) scale(.98)}}
+html{scroll-behavior:smooth}
+::selection{background:var(--mark-soft);color:var(--ink)}
+/* sem "forwards": terminada a entrada, nada fica aplicado (um transform preso mudaria a referência de position:fixed) */
+@keyframes svAparece{from{opacity:0}}
+main{animation:svAparece .26s var(--ease)}
+main>section,main>.card,main>.panel,main>article{animation:svSobe .34s var(--ease) backwards}
+main>:nth-child(2){animation-delay:.03s}main>:nth-child(3){animation-delay:.06s}main>:nth-child(4){animation-delay:.09s}main>:nth-child(n+5){animation-delay:.12s}
+.btn{transition:background-color .16s var(--ease),border-color .16s var(--ease),color .16s var(--ease),box-shadow .18s var(--ease),transform .12s var(--ease)}
+.btn:not(:disabled):not(.link):hover{transform:translateY(-1px);box-shadow:var(--shadow-2)}
+.btn:not(:disabled):active{transform:translateY(0) scale(.985);box-shadow:var(--shadow-1)}
+.btn:focus-visible,a:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:none;box-shadow:var(--ring);border-radius:var(--r-sm)}
+input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{transition:border-color .16s var(--ease),box-shadow .18s var(--ease),background-color .16s var(--ease)}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:var(--brand);box-shadow:var(--ring)}
+input[type=checkbox],input[type=radio]{accent-color:var(--brand);transition:transform .1s var(--ease)}input[type=checkbox]:active,input[type=radio]:active{transform:scale(.9)}
+.card,.panel{transition:box-shadow .2s var(--ease),border-color .2s var(--ease),transform .2s var(--ease)}
+a.card:hover,button.card:hover,.card[role=button]:hover,.card[data-href]:hover{box-shadow:var(--shadow-2);transform:translateY(-2px);border-color:var(--brand-line)}
+tbody tr{transition:background-color .12s var(--ease)}
+a{transition:color .14s var(--ease),text-decoration-color .14s var(--ease)}
+.toast:not([hidden]){animation:svToast .26s var(--ease)}
+details>summary{transition:color .14s var(--ease)}details[open]>:not(summary){animation:svSobe .22s var(--ease)}
+[aria-busy=true]{position:relative;color:transparent!important;pointer-events:none;border-radius:var(--r-sm);
+  background:linear-gradient(90deg,var(--surface-3) 25%,var(--surface-2) 37%,var(--surface-3) 63%) 0 0/200% 100%;animation:svBrilho 1.2s linear infinite}
+progress{accent-color:var(--brand)}
+*{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:99px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--faint);background-clip:content-box;border:2px solid transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+  ::view-transition-old(root),::view-transition-new(root){animation:none}}
+@media print{main,main>*{animation:none!important}}

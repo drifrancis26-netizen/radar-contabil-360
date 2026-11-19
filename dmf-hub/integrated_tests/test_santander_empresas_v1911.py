@@ -168,5 +168,7 @@ def test_linha_de_abertura_com_valor_zero_v3166():
     r = parse_bank_pdf(santander_empresas_pdf([('01/09/2026', ['Abertura'], '', '0,00')] + MOVS))
     assert r['metadata']['count'] == len(MOVS) and not any(x['descricao'] == 'Abertura' for x in r['rows'])
     assert any('Abertura' in w and 'não movimenta' in w for w in r['metadata']['warnings'])
-    with pytest.raises(ValueError, match='valor zero'):        # outro lançamento zerado continua bloqueando
-        parse_bank_pdf(santander_empresas_pdf(MOVS[:3] + [('02/09/2026', ['Pix Recebido 05368342535'], '', '0,00')] + MOVS[3:]))
+    # v3.0.179: outra linha zerada não bloqueia mais: fica fora com ATENÇÃO, porque o saldo fecha linha a linha sem ela
+    r2 = parse_bank_pdf(santander_empresas_pdf(MOVS[:3] + [('02/09/2026', ['Pix Recebido 05368342535'], '', '0,00')] + MOVS[3:]))
+    assert r2['metadata']['count'] == len(MOVS) and any(w.startswith('ATENÇÃO') and 'valor zero' in w for w in r2['metadata']['warnings'])
+

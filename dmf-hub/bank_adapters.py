@@ -420,8 +420,11 @@ def itau_lancamentos(raw):
         rows.append({'data': data, 'descricao': desc, 'favorecido': razao or re.sub(r'^(?:PIX (?:RECEBIDO|ENVIADO)|TED(?: RECEBIDA| ENVIADA)?)\s*', '', lanc, flags=re.I),
                      'cnpj_cpf': doc, 'valor': br(valor), 'referencia': f'{fp}:{seen[fp]}', 'natureza': 'C' if valor > 0 else 'D',
                      'banco': 'ITAU', 'conta_bancaria': conta, 'estorno': 'SIM' if 'ESTORNO' in desc.upper() else 'NAO', 'pagina': it['pagina']})
-    if recusadas:
-        raise ValueError(f'Itaú: {plur(len(recusadas), "linha", "linhas")} com colunas ambíguas; leitura bloqueada. Exemplo: página {recusadas[0][0]}, "{recusadas[0][1]}"')
+    # v3.0.179: linha não entendida só bloqueia quando não há prova de saldo (sem saldo anterior) ou quando o saldo não fecha
+    if recusadas and not (abertura and conferidos and not falhas):
+        raise ValueError(f'Itaú: {plur(len(recusadas), "linha", "linhas")} com colunas ambíguas'
+                         + (' e o saldo diário não fecha' if falhas else ' e o extrato não traz saldo anterior para provar que nada faltou')
+                         + f'; leitura bloqueada. Exemplo: página {recusadas[0][0]}, "{recusadas[0][1]}"')
     if not rows:
         raise ValueError('Itaú: nenhuma movimentação reconhecida')
     if falhas:
@@ -436,6 +439,9 @@ def itau_lancamentos(raw):
                       + (f' Saldo em aplicação automática em {ultimo_aplic["data"][8:]}/{ultimo_aplic["data"][5:7]}/{ultimo_aplic["data"][:4]}: '
                          f'{ultimo_aplic["valor"]} (confira com a conta de aplicação no balancete).' if ultimo_aplic else ''))
     avisos += avisos_saldo
+    if recusadas:
+        avisos.append(f'ATENÇÃO: {plur(len(recusadas), "linha não entendida ficou", "linhas não entendidas ficaram")} fora (página {recusadas[0][0]}: '
+                      f'"{recusadas[0][1]}"). Os saldos diários fecham sem ela, então nenhum lançamento ficou de fora: confira a prévia e siga se estiver certo.')
     if soltas:
         avisos.append(f'{plur(soltas, "trecho", "trechos")} de texto fora da tabela foram ignorados (cabeçalho, rodapé ou quebra de página).')
     return {'kind': 'bank', 'rows': rows, 'metadata': {
@@ -549,6 +555,7 @@ def bradesco_extrato(raw):
 
     rows, saldos, falhas, abertura, corrente, data = [], [], [], None, None, None
     seen = Counter()
+    ambiguas = []
     for it in itens:
         ln = it['ln']
         dw = next((w['text'] for w in ln['w'] if w['x0'] < col['desc'] and _BR_DATE.fullmatch(w['text'])), None)
@@ -563,7 +570,9 @@ def bradesco_extrato(raw):
             continue
         mov = [w for w in it['vals'] if coluna(w) in ('cred', 'deb')]
         if len(mov) != 1 or data is None:
-            raise ValueError(f'Bradesco: linha com colunas ambíguas na página {it["pagina"]}: "{desc[:60]}"')
+            # v3.0.179: a linha fica de fora; se ela tinha valor, o saldo da linha seguinte não fecha e aí sim bloqueia
+            ambiguas.append((it['pagina'], desc[:60]))
+            continue
         valor = dec(mov[0]['text'])
         if coluna(mov[0]) == 'deb' and valor > 0:
             valor = -valor
@@ -587,6 +596,9 @@ def bradesco_extrato(raw):
     mov_total = sum((dec(r['valor']) for r in rows), Decimal(0))
     avisos = ['Saldo conferido linha a linha: saldo anterior + cada lançamento = saldo impresso.' if abertura
               else 'O extrato não traz o saldo anterior: a primeira linha não pôde ser conferida.']
+    if ambiguas:
+        avisos.append(f'ATENÇÃO: {plur(len(ambiguas), "linha não entendida ficou", "linhas não entendidas ficaram")} fora (página {ambiguas[0][0]}: '
+                      f'"{ambiguas[0][1]}"). O saldo fecha linha a linha sem ela: confira a prévia e siga se estiver certo.')
     if total:
         c = sum((dec(r['valor']) for r in rows if dec(r['valor']) > 0), Decimal(0))
         d = sum((dec(r['valor']) for r in rows if dec(r['valor']) < 0), Decimal(0))
@@ -709,9 +721,11 @@ def santander_empresas(raw):
         for a in ancoras:
             a['desc'].append((a['ln']['top'], trecho(a['ln'])))
             itens.append(a)
+    # v3.0.179: só a prova de saldo bloqueia. Texto solto, linha não entendida, sinal de Pix e ordem das datas viram
+    #   ATENÇÃO na prévia quando o saldo fecha linha a linha (se faltasse um lançamento, o saldo não fecharia).
+    atencao = []
     if soltos:
-        raise ValueError(f'Santander Empresas: texto do histórico sem lançamento correspondente na página {soltos[0][0]} '
-                         f'("{soltos[0][1]}"); leitura bloqueada')
+        atencao.append(f'{plur(len(soltos), "trecho", "trechos")} de histórico sem lançamento correspondente (página {soltos[0][0]}: "{soltos[0][1]}")')
     if not itens:
         raise ValueError('Santander Empresas: nenhuma movimentação reconhecida')
 
@@ -731,11 +745,12 @@ def santander_empresas(raw):
             recusadas.append((it['pagina'], f'{it["data"]} {desc} valor zero'[:60])); continue
         doc = next((w['text'] for w in ln['w'] if col['doc'] <= w['x0'] and w['x1'] < col['valor'] - 40 and w['text'].isdigit()), '')
         if ('pix enviado' in desc.lower() and valor > 0) or ('pix recebido' in desc.lower() and valor < 0):
-            raise ValueError(f'Santander Empresas: sinal do Pix inconsistente na página {it["pagina"]} ("{desc[:50]}"); revisar PDF')
+            atencao.append(f'sinal do Pix diferente do esperado na página {it["pagina"]} ("{desc[:50]}"): confira o valor')
         lidos.append({'data': it['data'], 'desc': desc, 'doc': doc, 'valor': valor, 'saldo': dec(s[0]['text']), 'pagina': it['pagina']})
     if recusadas:
-        raise ValueError(f'Santander Empresas: {plur(len(recusadas), "linha", "linhas")} com colunas ambíguas; leitura bloqueada. '
-                         f'Exemplo: página {recusadas[0][0]}, "{recusadas[0][1]}"')
+        atencao.append(f'{plur(len(recusadas), "linha não entendida ficou", "linhas não entendidas ficaram")} fora (página {recusadas[0][0]}: "{recusadas[0][1]}")')
+    if not lidos:
+        raise ValueError('Santander Empresas: nenhuma movimentação reconhecida')
 
     def falhas_em(seq):
         return [f'{b["data"]} "{b["desc"][:40]}": saldo anterior {br(a["saldo"])} + {br(b["valor"])} ≠ {br(b["saldo"])}'
@@ -751,9 +766,10 @@ def santander_empresas(raw):
             break
     if falhas:
         raise ValueError(f'Santander Empresas: o saldo não fecha linha a linha em {plur(len(falhas), "ponto", "pontos")} ({falhas[0]}); '
-                         'leitura bloqueada para não perder lançamento')
+                         'leitura bloqueada para não perder lançamento'
+                         + (f'. Também: {"; ".join(atencao[:2])}' if atencao else ''))
     if any(a['data'] > b['data'] for a, b in zip(cron, cron[1:])):
-        raise ValueError('Santander Empresas: datas fora de ordem no extrato; leitura bloqueada')
+        atencao.append('há datas fora de ordem no extrato')
 
     rows, seen, por_dia = [], Counter(), {}
     zeradas = [r for r in cron if r['valor'] == 0]
@@ -782,6 +798,9 @@ def santander_empresas(raw):
         avisos.append(f'O Santander imprime o titular cortado em 40 caracteres ("{nome}").')
     if fim:
         avisos.append('O quadro "Saldo / Posição em" do fim do extrato (saldo de hoje, ContaMax, limites) foi ignorado.')
+    if atencao:
+        avisos.append('ATENÇÃO: ' + '; '.join(atencao) + '. O saldo fecha linha a linha, então nenhum lançamento ficou de fora: '
+                      'confira a prévia e siga se estiver certo.')
     if zeradas:
         avisos.append(f'{plur(len(zeradas), "linha sem valor ficou", "linhas sem valor ficaram")} fora dos lançamentos '
                       f'({"; ".join(dict.fromkeys(z["data"][8:] + "/" + z["data"][5:7] + " " + z["desc"][:30] for z in zeradas))}): '
