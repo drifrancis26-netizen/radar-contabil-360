@@ -569,10 +569,12 @@
   const sgData = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
   const sgPer = j => j.inicio_per ? `${sgData(j.inicio_per)} a ${sgData(j.fim_per)}` : nomeMes(j.mes);
   const sgMostra = j => { const r = j.resultado || {}; const e = r.emitidas;
-    const conta = r.contagem ? '<ul class="small sg-conta">' + Object.entries(r.contagem).map(([k, v]) => `<li>${esc(k)}: ${v}</li>`).join('') + '</ul>' : '';
+    const filtro = { CnpjDest: 'destinatária', CnpjTom: 'tomadora', CnpjEmit: 'emitente' };
+    const conta = (r.diagnostico || []).length ? '<ul class="small sg-conta">' + r.diagnostico.map(d => `<li>${esc(d.busca)} (empresa ${filtro[d.filtro] || d.filtro}): ${d.arquivos} ${d.arquivos === 1 ? 'arquivo' : 'arquivos'}${d.arquivos ? ` = ${d.notas} notas + ${d.eventos} eventos${d.outros ? ` + ${d.outros} outros` : ''}` : ''}${d.repetidos ? ` (${d.repetidos} já vindos na busca anterior)` : ''}${!d.arquivos && d.sieg ? ` · ${esc(d.sieg)}` : ''}</li>`).join('') + '</ul>'
+      : r.contagem ? '<ul class="small sg-conta">' + Object.entries(r.contagem).map(([k, v]) => `<li>${esc(k)}: ${v}</li>`).join('') + '</ul>' : '';
     const txt = j.situacao === 'rodando' ? `Buscando ${sgPer(j)}: ${j.etapa}…`
       : j.situacao === 'erro' ? j.erro
-      : j.situacao === 'pronto' ? (r.baixados ? `${sgPer(j)}: ${plur(r.baixados, 'arquivo baixado', 'arquivos baixados')}; recebidas: ${plur(r.novas, 'nota nova', 'notas novas')}${r.repetidas ? `, ${r.repetidas} já estavam aqui` : ''}${r.atualizadas ? `, ${r.atualizadas} atualizadas` : ''}${r.nao_tomadora ? `, ${r.nao_tomadora} de outra tomadora` : ''}${r.erros ? `, ${r.erros} não lidos` : ''}${e ? `; emitidas: ${e.novas} novas${e.repetidas ? `, ${e.repetidas} já estavam aqui` : ''}${e.canceladas ? `, ${e.canceladas} canceladas` : ''} (vão para a Conciliação)` : ''}.${r.aviso ? ' ' + r.aviso : ''}` : `O SIEG não tem notas de ${sgPer(j)} para o CNPJ desta empresa.`)
+      : j.situacao === 'pronto' ? (r.baixados ? `${sgPer(j)}: ${plur(r.baixados, 'arquivo baixado', 'arquivos baixados')}; recebidas: ${r.lidas != null ? `${plur(r.lidas, 'nota lida', 'notas lidas')} (${r.eventos || 0} eventos à parte), ` : ''}${plur(r.novas, 'nota nova', 'notas novas')}${r.repetidas ? `, ${r.repetidas} já estavam aqui` : ''}${r.atualizadas ? `, ${r.atualizadas} atualizadas` : ''}${r.nao_tomadora ? `, ${r.nao_tomadora} de outra tomadora` : ''}${r.erros ? `, ${r.erros} não lidos` : ''}${e ? `; emitidas: ${e.novas} novas${e.repetidas ? `, ${e.repetidas} já estavam aqui` : ''}${e.canceladas ? `, ${e.canceladas} canceladas` : ''} (vão para a Conciliação)` : ''}.${r.aviso ? ' ' + r.aviso : ''}` : `O SIEG não tem notas de ${sgPer(j)} para o CNPJ desta empresa.`)
       : '';
     $('sgAnd').innerHTML = esc(txt) + (j.situacao === 'pronto' ? conta : '');
     $('sgAnd').className = 'small' + (j.situacao === 'erro' ? ' aviso' : ''); $('sgIr').disabled = j.situacao === 'rodando'; };

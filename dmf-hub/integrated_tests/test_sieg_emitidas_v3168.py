@@ -97,3 +97,19 @@ def test_chave_geral_nao_serve_a_escritorio_e_pode_ser_movida(cli):
     assert m['configurada'] and m['propria_do_escritorio'] and m['final'] == '…9999'
     assert SG._chave('') == '' and SG._chave(dmf).endswith('9999')
     assert 'CHAVE-GERAL' not in c.get(f'/api/v3164/sieg/company/{CID}/config').text
+
+
+def test_diagnostico_separa_notas_de_eventos_e_grava_arquivo(cli):
+    """v3.0.169: a conferência mostra notas × eventos por busca, NFS-e pelas duas pontas, e o resumo vai para diagnostico/."""
+    c, h, mp = cli
+    evento = b'<procEventoNFe xmlns="http://www.portalfiscal.inf.br/nfe"><evento><infEvento><tpEvento>210210</tpEvento></infEvento></evento></procEventoNFe>'
+    falso = Falso([_nota(1), _nota(2), evento], {})
+    mp.setattr(SG, '_http', falso)
+    c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DE-TESTE-1234567890'}, headers=h)
+    r = SG.buscar_mes(CID, CNPJ, ('2026-11-01', '2026-11-19'), {}, '', False)
+    nfe = r['diagnostico'][0]
+    assert (nfe['arquivos'], nfe['notas'], nfe['eventos']) == (3, 2, 1) and r['lidas'] == 2 and r['eventos'] == 1
+    assert [d['filtro'] for d in r['diagnostico'] if d['busca'] == 'Recebidas NFS-e'] == ['CnpjTom', 'CnpjDest']
+    import hub_api
+    arq = hub_api.STORE / 'diagnostico' / 'sieg_ultima_busca.json'
+    assert arq.exists() and 'CHAVE-DE-TESTE' not in arq.read_text(encoding='utf-8')

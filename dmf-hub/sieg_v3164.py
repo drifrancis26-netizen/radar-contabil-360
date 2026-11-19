@@ -13,6 +13,7 @@ Regras:
     de XML (provisao_xml_v356.gravar_pacote): só as em que a empresa é tomadora, sem duplicar. Nada é lançado.
 """
 import base64
+import hashlib
 import io
 import json
 import os
@@ -31,12 +32,13 @@ BASE = 'https://api.sieg.com/api/v1'
 INTERVALO = 31.0            # 2 requisições por minuto por chave
 TAKE = 50
 MAX_REQ = 120               # trava de segurança por busca (6.000 XML)
-TIPOS = ((1, 'NF-e', 'CnpjDest'), (3, 'NFS-e', 'CnpjTom'), (2, 'CT-e', 'CnpjTom'))
-# v3.0.168: NFS-e recebida é filtrada pelo TOMADOR (CnpjTom); se o SIEG não devolver nada assim, tenta CnpjDest
-ALTERNATIVO = {3: 'CnpjDest'}
+TIPOS = ((1, 'NF-e', 'CnpjDest'), (3, 'NFS-e', 'CnpjTom'), (3, 'NFS-e', 'CnpjDest'), (2, 'CT-e', 'CnpjTom'))
+# v3.0.169: NFS-e recebida é buscada pelo TOMADOR e pelo DESTINATÁRIO (o SIEG usa um ou outro conforme o padrão da
+#   prefeitura); arquivo repetido entre as duas buscas é descartado
 EMITIDAS = ((1, 'NF-e'), (3, 'NFS-e'), (4, 'NFC-e'))
 _JWT = {'token': '', 'ate': 0.0}
 _JOBS = {}                  # company_id → andamento
+_VAZIO = ['']               # última resposta do SIEG (status/mensagem), para o diagnóstico
 _TRAVA = threading.Lock()   # uma chamada ao SIEG por vez (o limite é por chave)
 _ULTIMA = [0.0]
 
@@ -236,7 +238,9 @@ def baixar(cnpj: str, tipo: int, campo: str, inicio: str, fim: str, skip: int, e
             _JWT.update(token='', ate=0.0)       # token vencido ou recusado: gera outro uma vez
             continue
         if st == 404 or (st == 400 and re.search(r'(?i)nenhum|n[aã]o (foram )?encontrad', (resp or b'').decode('utf-8', 'replace'))):
+            _VAZIO[0] = _msg_erro(st, resp)          # v3.0.169: guardado para o diagnóstico (o que o SIEG disse ao vir vazio)
             return []
+        _VAZIO[0] = f'SIEG respondeu {st}'
         if st in (401, 403):
             raise SiegAcesso('O SIEG recusou a chave (confira se ela está ativa, não venceu e tem nível de leitura). ' + _msg_erro(st, resp))
         if st >= 400:
@@ -270,20 +274,45 @@ def _periodo(o):
     return a.isoformat(), b.isoformat()
 
 
-def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs):
-    """Baixa todas as páginas de um tipo; devolve quantos arquivos vieram."""
-    skip, antes = 0, len(acum)
+def _classe(raw):
+    """Para a conferência: 'nota', 'evento' ou 'outro' (sem abrir o XML inteiro)."""
+    c = raw[:6000]
+    if re.search(rb'<(\w+:)?(procEvento|evento[\s>]|infEvento|pedRegEvento|infPedReg|retEvento)', c):
+        return 'evento'
+    if re.search(rb'<(\w+:)?(nfeProc|NFe|cteProc|CTe|NFSe|CompNfse|Nfse|ListaNfse|infNFSe|CFe)\b', c):
+        return 'nota'
+    return 'outro'
+
+
+def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, vistos=None):
+    """Baixa todas as páginas de um tipo; devolve quantos arquivos NOVOS vieram (repetidos entre buscas saem)."""
+    skip, antes, pags, rep = 0, len(acum), 0, 0
+    d = {'busca': rotulo, 'filtro': campo, 'paginas': 0, 'arquivos': 0, 'notas': 0, 'eventos': 0, 'outros': 0, 'repetidos': 0, 'sieg': ''}
     while reqs[0] < MAX_REQ:
         job.update(etapa=f'{rotulo}: baixando do SIEG ({job.get("base", 0) + len(acum)} arquivos até agora)')
+        _VAZIO[0] = ''
         pag = baixar(cnpj, tipo, campo, inicio, fim, skip, eid)
         reqs[0] += 1
-        acum.extend(pag)
+        d['paginas'] += 1
+        d['sieg'] = _VAZIO[0]
+        for x in pag:
+            h = hashlib.sha1(x).digest()
+            if vistos is not None and h in vistos:
+                d['repetidos'] += 1
+                continue
+            if vistos is not None:
+                vistos.add(h)
+            acum.append(x)
+            d[{'nota': 'notas', 'evento': 'eventos'}.get(_classe(x), 'outros')] += 1
         job['baixados'] = job.get('base', 0) + len(acum)
         if len(pag) < TAKE:
-            return len(acum) - antes
+            break
         skip += TAKE
-    job['aviso'] = f'Parou em {MAX_REQ * TAKE} arquivos por segurança: divida o período e busque de novo.'
-    return len(acum) - antes
+    else:
+        job['aviso'] = f'Parou em {MAX_REQ * TAKE} arquivos por segurança: divida o período e busque de novo.'
+    d['arquivos'] = len(acum) - antes
+    job.setdefault('diag', []).append(d)
+    return d['arquivos']
 
 
 def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: bool = False):
@@ -291,12 +320,11 @@ def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: boo
     inicio, fim = mes if isinstance(mes, tuple) else _mes_limites(mes)
     rot = f'{inicio[8:]}/{inicio[5:7]}/{inicio[:4]} a {fim[8:]}/{fim[5:7]}/{fim[:4]}'
     xmls, reqs = [], [0]
-    contagem = {}
+    contagem, vistos = {}, set()
+    job['diag'] = []
     for tipo, nome, campo in TIPOS:
-        n = _paginar(cnpj, tipo, campo, inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs)
-        if not n and tipo in ALTERNATIVO:
-            n = _paginar(cnpj, tipo, ALTERNATIVO[tipo], inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs)
-        contagem[f'Recebidas {nome}'] = n
+        n = _paginar(cnpj, tipo, campo, inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs, vistos)
+        contagem[f'Recebidas {nome}'] = contagem.get(f'Recebidas {nome}', 0) + n
     res = {'baixados': len(xmls), 'novas': 0, 'repetidas': 0, 'atualizadas': 0, 'nao_tomadora': 0, 'erros': 0,
            'periodo': [inicio, fim], 'contagem': contagem}
     if xmls:
@@ -310,12 +338,14 @@ def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: boo
         with hub_api._db() as db:
             r = PX.gravar_pacote(db, cid, notas, eventos, erros, f'SIEG {rot} (API)')
         res.update(novas=r['novas'], repetidas=r['repetidas'], atualizadas=r.get('atualizadas', 0),
-                   nao_tomadora=r['nao_tomadora'], erros=len(r.get('erros') or []))
+                   nao_tomadora=r['nao_tomadora'], erros=len(erros), lidas=r.get('lidas', len(notas)),
+                   eventos=sum(d['eventos'] for d in job['diag']), cancelamentos=r.get('cancelamentos', 0),
+                   problemas=[e.get('erro', '')[:160] for e in (erros or [])][:10])
     if emitidas:
         job['base'] = len(xmls)
         emi = []
         for tipo, nome in EMITIDAS:
-            contagem[f'Emitidas {nome}'] = _paginar(cnpj, tipo, 'CnpjEmit', inicio, fim, eid, job, f'Emitidas {nome}', emi, reqs)
+            contagem[f'Emitidas {nome}'] = _paginar(cnpj, tipo, 'CnpjEmit', inicio, fim, eid, job, f'Emitidas {nome}', emi, reqs, vistos)
         res['baixados'] += len(emi)
         job.update(etapa='Guardando as notas emitidas')
         import notas_emitidas_v3168 as NE
@@ -323,7 +353,20 @@ def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: boo
             res['emitidas'] = NE.gravar(db, cid, cnpj, emi)
     if job.get('aviso'):
         res['aviso'] = job['aviso']
+    res['diagnostico'] = job.get('diag', [])
+    _gravar_diag(cid, res)
     return res
+
+
+def _gravar_diag(cid, res):
+    """v3.0.169: resumo da última busca na pasta de diagnóstico (só contagens e respostas do SIEG; sem XML nem chave)."""
+    try:
+        p = hub_api.STORE / 'diagnostico'
+        p.mkdir(parents=True, exist_ok=True)
+        (p / 'sieg_ultima_busca.json').write_text(json.dumps({'empresa': cid, 'em': datetime.now().isoformat(timespec='seconds'), **res},
+                                                            ensure_ascii=False, indent=1, default=str), encoding='utf-8')
+    except Exception:
+        pass
 
 
 def _rodar(cid, cnpj, mes, eid='', emitidas=False):
