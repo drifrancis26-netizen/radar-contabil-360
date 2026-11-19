@@ -1,5 +1,5 @@
-SALDOVERA v3.0.172 — ATUALIZAÇÃO
-19/11/2026 · inclui tudo da v3.0.20 até a v3.0.172 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.173 — ATUALIZAÇÃO
+19/11/2026 · inclui tudo da v3.0.20 até a v3.0.173 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.173) Provisões (XML): opção de marcar a diferença do líquido como desconto do fornecedor
 0. (v3.0.172) Buscar no SIEG mais rápido (menos pedidos por busca)
 0. (v3.0.171) Buscar no SIEG: traz também as notas sem evento (antes vinham só as que tinham evento)
 0. (v3.0.170) Buscar no SIEG: a busca não para mais numa página com menos de 50 notas (NFS-e vinham incompletas)
