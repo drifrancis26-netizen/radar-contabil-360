@@ -120,7 +120,9 @@ def linha_padrao(cls, desc, ancestrais):
             return 'impostos_vendas'
         if tem(r'FINANCEIR', r'RENDIMENTO', r'JUROS', r'DESCONTOS? OBTIDO', r'VARIA[ÇC][AÃ]O CAMBIAL ATIVA', r'VARIA[ÇC][OÕ]ES MONET[AÁ]RIAS ATIVAS'):
             return 'rec_fin'
-        if tem(r'OUTRAS RECEITAS', r'N[AÃ]O OPERACION', r'IMOBILIZADO', r'ALIENA[ÇC]', r'RECUPERA[ÇC][AÃ]O DE DESPESA', r'REVERS[AÃ]O'):
+        # v3.0.174: grupo de nome composto ("RECEITAS DE SERVIÇOS E OUTRAS RECEITAS") não torna "outras" as receitas de
+        #   serviço que estão dentro dele; só vale "OUTRAS RECEITAS" que não venha depois de " E "
+        if tem(r'(?<! E )OUTRAS RECEITAS', r'N[AÃ]O OPERACION', r'IMOBILIZADO', r'ALIENA[ÇC]', r'RECUPERA[ÇC][AÃ]O DE DESPESA', r'REVERS[AÃ]O'):
             return 'outras_receitas'
         return 'receita_bruta'
     # grupo de custos e despesas
