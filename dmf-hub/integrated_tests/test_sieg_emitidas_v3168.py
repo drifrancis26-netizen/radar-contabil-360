@@ -62,7 +62,7 @@ def test_recebidas_e_emitidas_com_conferencia(cli):
     assert r['novas'] == 3 and r['emitidas']['novas'] == 3 and r['emitidas']['canceladas'] == 1
     assert r['contagem']['Recebidas NF-e'] == 3 and r['contagem']['Emitidas NF-e'] == 3 and r['contagem']['Emitidas NFS-e'] == 1
     nfse = [x for x in falso.chamadas if x['TipoXml'] == 3 and 'CnpjEmit' not in x]
-    assert nfse[0].get('CnpjTom') == CNPJ and nfse[1].get('CnpjDest') == CNPJ      # tomador primeiro, depois a alternativa
+    assert nfse[0].get('CnpjDest') == CNPJ and nfse[1].get('CnpjTom') == CNPJ      # tomador primeiro, depois a alternativa
     assert all(x['DataEmissaoInicio'] == '2026-10-01' and x['DataEmissaoFim'] == '2026-11-19' for x in falso.chamadas)
     import hub_api
     with hub_api._db() as db:
@@ -109,30 +109,10 @@ def test_diagnostico_separa_notas_de_eventos_e_grava_arquivo(cli):
     r = SG.buscar_mes(CID, CNPJ, ('2026-11-01', '2026-11-19'), {}, '', False)
     nfe = r['diagnostico'][0]
     assert (nfe['arquivos'], nfe['notas'], nfe['eventos']) == (3, 2, 1) and r['lidas'] == 2 and r['eventos'] == 1
-    assert [d['filtro'] for d in r['diagnostico'] if d['busca'] == 'Recebidas NFS-e'] == ['CnpjTom', 'CnpjDest']
+    assert [d['filtro'] for d in r['diagnostico'] if d['busca'] == 'Recebidas NFS-e'] == ['CnpjDest', 'CnpjTom']
     import hub_api
     arq = hub_api.STORE / 'diagnostico' / 'sieg_ultima_busca.json'
     assert arq.exists() and 'CHAVE-DE-TESTE' not in arq.read_text(encoding='utf-8')
-
-
-def test_pagina_menor_que_50_nao_encerra_a_busca(cli):
-    """v3.0.170: o SIEG devolveu 13 NFS-e numa página com mais notas no período; a busca seguia parada ali."""
-    c, h, mp = cli
-    notas = [_nota(k) for k in range(1, 41)]
-    chamadas = []
-
-    def falso(url, headers, corpo=None):
-        if url.endswith('/create-jwt'):
-            return 200, json.dumps({'token': JWT}).encode(), 'application/json'
-        chamadas.append(corpo)
-        if corpo['TipoXml'] != 1:
-            return 404, b'{"message":"Nenhum arquivo encontrado"}', 'application/json'
-        pag = notas[corpo['Skip']:corpo['Skip'] + 13]            # o SIEG corta a página em 13
-        return 200, json.dumps([base64.b64encode(x).decode() for x in pag]).encode(), 'application/json'
-    mp.setattr(SG, '_http', falso)
-    c.post('/api/v3164/sieg/config', json={'chave': 'CHAVE-DE-TESTE-1234567890'}, headers=h)
-    r = SG.buscar_mes(CID, CNPJ, ('2026-10-01', '2026-10-31'), {}, '', False)
-    assert r['novas'] == 40 and [x['Skip'] for x in chamadas if x['TipoXml'] == 1 and not x['BaixarEventos']] == [0, 13, 26, 39, 40]
 
 
 def test_notas_sem_evento_tambem_vem(cli):

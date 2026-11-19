@@ -32,7 +32,8 @@ BASE = 'https://api.sieg.com/api/v1'
 INTERVALO = 31.0            # 2 requisições por minuto por chave
 TAKE = 50
 MAX_REQ = 200               # trava de segurança por busca (6.000 XML)
-TIPOS = ((1, 'NF-e', 'CnpjDest'), (3, 'NFS-e', 'CnpjTom'), (3, 'NFS-e', 'CnpjDest'), (2, 'CT-e', 'CnpjTom'))
+TIPOS = ((1, 'NF-e', 'CnpjDest'), (3, 'NFS-e', 'CnpjDest'), (2, 'CT-e', 'CnpjTom'))
+ALTERNATIVO = {3: 'CnpjTom'}   # v3.0.172: NFS-e vem pelo destinatário; o tomador só é tentado se não vier nada
 # v3.0.169: NFS-e recebida é buscada pelo TOMADOR e pelo DESTINATÁRIO (o SIEG usa um ou outro conforme o padrão da
 #   prefeitura); arquivo repetido entre as duas buscas é descartado
 EMITIDAS = ((1, 'NF-e'), (3, 'NFS-e'), (4, 'NFC-e'))
@@ -309,9 +310,9 @@ def _paginar(cnpj, tipo, campo, inicio, fim, eid, job, rotulo, acum, reqs, visto
             d[{'nota': 'notas', 'evento': 'eventos'}.get(k, 'outros')] += 1
         d.setdefault('por_pagina', []).append(notas_pag)
         job['baixados'] = job.get('base', 0) + len(acum)
-        # v3.0.170: o SIEG pode devolver MENOS que 50 notas numa página sem ser a última (NFS-e veio com 13 e a busca
-        #   parava). Agora o Skip anda pelo número de notas recebidas e a busca só para quando vier uma página vazia.
-        if not pag or not notas_pag:
+        # v3.0.172: página com menos de 50 notas é a última (a "página curta" da v3.0.170 era efeito do filtro de eventos);
+        #   poupa um pedido de 30 s por passada
+        if notas_pag < TAKE:
             break
         skip += notas_pag
     else:
@@ -339,6 +340,8 @@ def buscar_mes(cid: str, cnpj: str, mes, job: dict, eid: str = '', emitidas: boo
     job['diag'] = []
     for tipo, nome, campo in TIPOS:
         n = _tudo(cnpj, tipo, campo, inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs, vistos)
+        if not n and tipo in ALTERNATIVO:
+            n = _tudo(cnpj, tipo, ALTERNATIVO[tipo], inicio, fim, eid, job, f'Recebidas {nome}', xmls, reqs, vistos)
         contagem[f'Recebidas {nome}'] = contagem.get(f'Recebidas {nome}', 0) + n
     res = {'baixados': len(xmls), 'novas': 0, 'repetidas': 0, 'atualizadas': 0, 'nao_tomadora': 0, 'erros': 0,
            'periodo': [inicio, fim], 'contagem': contagem}
