@@ -98,6 +98,21 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       p.classList.toggle('px-dif', !!prox && prox.status === 'divergente');
       p.hidden = false;
     })();
+    // v3.0.177: mensagem pronta para pedir ao cliente o que falta do mês (só o que depende dele). Nada é enviado: o texto é copiado.
+    (function pedir() {
+      const st = k => (d.itens.find(i => i.key === k) || {}).status, falta = k => st(k) === 'pendente' || st(k) === 'divergente';
+      const ls = [];
+      if (falta('extrato')) ls.push(`Extrato bancário de ${d.mes} de todas as contas, do dia 1º ao último dia (em PDF ou OFX)`);
+      if (falta('financeiro')) ls.push(`Relatório financeiro de ${d.mes}: contas pagas e recebidas no mês`);
+      if (!falta('extrato') && falta('conciliacao')) ls.push('Identificar os pagamentos e recebimentos da planilha de pendências que enviamos (do que se trata cada um)');
+      let b = $('closePedir');
+      if (!b) { b = document.createElement('button'); b.type = 'button'; b.id = 'closePedir'; b.className = 'lnk'; b.style.marginTop = '6px'; $('closeSub').insertAdjacentElement('afterend', b); }
+      b.hidden = !ls.length; b.textContent = 'Copiar pedido de documentos para o cliente';
+      b.title = 'Copia um texto pronto com o que falta do cliente neste mês, para você colar no WhatsApp ou no e-mail';
+      b.onclick = async () => { const txt = `Olá! Para fecharmos a contabilidade de ${d.mes}, precisamos de:\n\n` + ls.map(x => '• ' + x).join('\n') + '\n\nAssim que recebermos, concluímos o fechamento. Obrigado!';
+        try { await navigator.clipboard.writeText(txt); b.textContent = 'Copiado: cole no WhatsApp ou no e-mail'; }
+        catch (_) { window.prompt('Copie o texto abaixo:', txt); } };
+    })();
     $('closeList').innerHTML = d.itens.map(i => {
       const m = i.marcacao, st = i.status;
       const quem = m ? `${NOME[m.status] || ''}${m.responsavel ? ' por ' + esc(m.responsavel) : ''} em ${esc(br(String(m.em).slice(0, 10)))}${m.nota ? ' · ' + esc(m.nota) : ''}` : '';

@@ -96,7 +96,7 @@
         ${lsQ.map(([k, x], i) => { const cl = o => Object.entries(o).filter(e => e[1]).map(([c, v]) => [C(c).c, C(c).n, v]);
           // v3.0.175: cada coluna abre a composição do SEU mês (antes, qualquer clique abria o mês analisado)
           X['cc' + i] = { t: nm(k) + ' · ' + nomeMes(M), l: cl(x.c) }; if (P) X['cc' + i + 'p'] = { t: nm(k) + ' · ' + nomeMes(P), l: cl(x.cp) };
-          X['cc' + i + 'a'] = { t: nm(k) + ' · ' + nomeMes(ms[0]) + ' a ' + nomeMes(M), l: cl(x.ca) }; return `<tr class="${sem(k) ? 'sem' : ''}" data-c="x:cc${i}" data-t="${esc(nm(k) + ' · ' + nomeMes(M))}"><th>${esc(nm(k))}${!sem(k) && nomesCC[k] ? `<small>${esc(k)}</small>` : ''}</th><td class="bar"><i style="width:${(Math.abs(x.a) / mxc * 100).toFixed(1)}%"></i></td><td${P ? ` data-c="x:cc${i}p"` : ''}>${R(x.p)}</td><td class="foco">${R(x.m)}</td><td>${P ? pc(x.m, x.p) : '—'}</td><td data-c="x:cc${i}a">${R(x.a)}</td><td>${tot ? (x.a / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'}</td></tr>`; }).join('')}
+          X['cc' + i + 'a'] = { t: nm(k) + ' · ' + nomeMes(ms[0]) + ' a ' + nomeMes(M), l: cl(x.ca) }; return `<tr class="${sem(k) ? 'sem' : ''}" data-c="x:cc${i}" data-t="${esc(nm(k) + ' · ' + nomeMes(M))}"><th>${esc(nm(k))}${!sem(k) && nomesCC[k] ? `<small>${esc(k)}</small>` : ''}</th><td class="bar"><i style="width:${(Math.abs(x.a) / mxc * 100).toFixed(1)}%"></i></td><td${P ? ` data-c="x:cc${i}p"` : ''} class="${x.p ? '' : 'z'}">${R(x.p)}</td><td class="foco${x.m ? '' : ' z'}">${R(x.m)}</td><td class="${P && x.p && x.m !== x.p ? (x.m < x.p ? 'bom' : 'ruim') : ''}">${P ? (x.p && x.m !== x.p ? (x.m < x.p ? '▼ ' : '▲ ') : '') + pc(x.m, x.p) : '—'}</td><td data-c="x:cc${i}a">${R(x.a)}</td><td>${tot ? (x.a / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—'}</td></tr>`; }).join('')}
         <tr class="tot fim"><th>Total</th><td></td><td>${R(ls.reduce((s, [, x]) => s + x.p, 0))}</td><td class="foco">${R(ls.reduce((s, [, x]) => s + x.m, 0))}</td><td></td><td>${R(tot)}</td><td>100%</td></tr></tbody></table>`;
     }
 
@@ -112,9 +112,9 @@
       : '<p class="vazio">Nenhuma conta de resultado acima da materialidade no mês.</p>';
 
     const chip = (a, b, bom) => { const p = pcn(a, b); if (p === null) return ''; const sobe = a >= b; return `<span class="chip ${sobe === bom ? 'ok' : 'at'}">${sobe ? '▲' : '▼'} ${pc(a, b)}</span>`; };
-    const kp = (k, a, b, bom, f, cor, dc) => `<div class="kpi"><small>${k}</small><b class="${integer(a) && a < 0 ? 'neg' : ''}"${dc && integer(a) ? ` data-c="${dc}" data-t="${esc(k + ' · ' + nomeMes(M))}"` : ''}>${integer(a) ? '<i>R$</i> ' + esc(curto(a)) : '—'}</b><div class="kl">${P ? chip(a, b, bom) : ''}<span>${P && integer(b) ? esc(nomeMes(P)) + ': ' + esc(curto(b)) : ''}</span></div>${spark(f, cor)}</div>`;
+    const kp = (k, a, b, bom, f, cor, dc) => `<div class="kpi${integer(a) ? (a < 0 ? ' kn' : '') : ' vz'}"><small>${k}</small><b class="${integer(a) && a < 0 ? 'neg' : ''}"${dc && integer(a) ? ` data-c="${dc}" data-t="${esc(k + ' · ' + nomeMes(M))}"` : ''}>${integer(a) ? '<i>R$</i> ' + esc(curto(a)) : '—'}</b><div class="kl">${P ? chip(a, b, bom) : ''}<span>${integer(a) ? (P && integer(b) ? esc(nomeMes(P)) + ': ' + esc(curto(b)) : '') : 'Sem saldo no Balancete importado'}</span></div>${spark(f, cor)}</div>`;
     const mgM = margemN(M), mgP = P ? margemN(P) : null;
-    const kpMargem = `<div class="kpi"><small>Margem</small><b class="${mgM !== null && mgM < 0 ? 'neg' : ''}">${pp(mgM)}</b><div class="kl">${mgM !== null && mgP !== null ? `<span class="chip ${mgM >= mgP ? 'ok' : 'at'}">${mgM >= mgP ? '▲' : '▼'} ${(mgM - mgP).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} p.p.</span>` : ''}<span>${mgP !== null ? esc(nomeMes(P)) + ': ' + pp(mgP) : ''}</span></div>${spark(margemN, '#0F4C5C')}</div>`;
+    const kpMargem = `<div class="kpi${mgM === null ? ' vz' : mgM < 0 ? ' kn' : ''}"><small>Margem</small><b class="${mgM !== null && mgM < 0 ? 'neg' : ''}">${pp(mgM)}</b><div class="kl">${mgM !== null && mgP !== null ? `<span class="chip ${mgM >= mgP ? 'ok' : 'at'}">${mgM >= mgP ? '▲' : '▼'} ${(mgM - mgP).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} p.p.</span>` : ''}<span>${mgP !== null ? esc(nomeMes(P)) + ': ' + pp(mgP) : ''}</span></div>${spark(margemN, '#0F4C5C')}</div>`;
     const frases = tops.map((r, i) => `<li><span class="n">${i + 1}</span><div><b>${esc(r.name)}</b><p>${r.change.delta > 0 ? 'Aumento' : 'Redução'} de R$ ${R(Math.abs(r.change.delta))} contra ${esc(nomeMes(P))} (${pc(r.current, r.previous)}), de ${R(r.previous)} para ${R(r.current)}.</p></div></li>`).join('');
     const per = nomeMes(ms[0]) + (ms.length > 1 ? ' a ' + nomeMes(M) : ''), hoje = new Date().toLocaleDateString('pt-BR'), filtro = D.ccRot && D.ccRot !== 'Todos' ? D.ccRot : '';
     const base = location.origin, secs = [];
@@ -165,6 +165,12 @@ footer b{color:var(--ink);font-weight:600}footer .pg{font:500 13px var(--ser);co
 .kpi small{display:block;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
 .kpi b{display:block;font:500 33px/1.1 var(--ser);letter-spacing:-.015em;margin:9px 0 8px;font-variant-numeric:tabular-nums lining-nums;color:var(--pet);white-space:nowrap}
 .kpi b i{font:600 12px Inter,sans-serif;color:var(--mut);letter-spacing:0;vertical-align:9px}.kpi b.neg{color:var(--neg)}
+.kpis{gap:10px;border:0}.kpi,.kpi:first-child{padding:13px 16px 11px;background:var(--pap);border:1px solid var(--ln);border-top:3px solid var(--pet2);border-radius:8px}
+.kpi.kn{border-top-color:var(--neg);background:#FDF8F6}.kpi.vz{border-top-color:#CFC8BA}.kpi.vz b{color:#B5BBBE}
+.dest ol{gap:6mm}.dest li{padding:12px 14px;border:1px solid var(--ln);border-radius:8px;background:#fff}
+.t tbody tr:nth-child(even):not(.tot):not(.fim) th,.t tbody tr:nth-child(even):not(.tot):not(.fim) td:not(.foco):not(.com){background:#FCFBF8}
+.t td.z{color:#B5BBBE;font-weight:400}.t td.bom{color:var(--pos);font-weight:600}.t td.ruim{color:var(--neg);font-weight:600}
+.t td.bar{position:relative}.t td.bar:before{content:"";position:absolute;left:0;right:10px;top:50%;height:8px;margin-top:-4px;border-radius:99px;background:#F1EEE7}.t td.bar i{position:relative}
 .kl{display:flex;gap:8px;align-items:center;min-height:20px;font-size:10.5px;color:var(--mut);white-space:nowrap}
 .chip{display:inline-flex;gap:3px;padding:2px 8px;border-radius:99px;font-weight:700;font-size:10px}.chip.ok{background:#E3F2EA;color:var(--pos)}.chip.at{background:#F8E7E4;color:var(--neg)}
 .spk{display:block;width:120px;height:30px;margin-top:8px;opacity:.9}
