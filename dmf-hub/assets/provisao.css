@@ -235,3 +235,6 @@ body.modo-mv .pv-busca{display:none!important}
 /* v3.0.180: busca automática no SIEG */
 #sgF .sg-auto{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}#sgF .sg-auto h3{margin:0 0 4px;font-size:var(--fs-md);font-weight:600}#sgF .sg-auto-emi{display:flex;align-items:flex-end}#sgF .sg-auto .sg-emi{margin:0 0 8px}
 #sgAutoEst.ok{color:var(--pos)}#sgAutoEst.aviso{color:var(--warn)}
+
+/* v3.0.182: caixa de marcar com texto ao lado, em uma linha que quebra normalmente */
+#sgF .sg-emi,#bnF .sg-emi{display:flex;gap:10px;align-items:flex-start;line-height:1.45}#sgF .sg-emi input,#bnF .sg-emi input{flex:none;width:16px;height:16px;margin:2px 0 0}#sgF .sg-emi>span,#bnF .sg-emi>span{flex:1;min-width:0}

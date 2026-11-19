@@ -111,7 +111,7 @@
       <div class="row-actions"><button type="button" class="btn link small" id="bnMais">+ Incluir conta</button><button type="button" class="btn ghost small" id="bnSalvar">Salvar configuração</button></div>
     </details>
     <div id="bnRes" class="small" aria-live="polite"></div>
-    <label class="sg-emi"><input type="checkbox" id="bnRep"> Gerar de novo os bens que já saíram num arquivo anterior (mantém os mesmos códigos)</label>
+    <label class="sg-emi"><input type="checkbox" id="bnRep"><span>Gerar de novo os bens que já saíram num arquivo anterior (mantém os mesmos códigos)</span></label>
     <div class="row-actions">
       <button type="button" class="btn ghost" id="bnVer">Ver bens do período</button>
       <button type="button" class="btn ghost" id="bnXlsx">Planilha de conferência</button></div>
@@ -137,7 +137,7 @@
       <p class="small">Baixa do SIEG as NF-e, NFS-e e CT-e <b>recebidas</b> (em que esta empresa é a destinatária ou tomadora). Nota repetida não duplica. Nada é lançado: as notas ficam aqui para você classificar.</p>
       <div class="sg-per"><div><label for="sgIni">De</label><input type="date" id="sgIni" required></div>
         <div><label for="sgFim">Até</label><input type="date" id="sgFim" required></div></div>
-      <label class="sg-emi"><input type="checkbox" id="sgEmi"> Baixar também as notas <b>emitidas</b> pela empresa (NF-e, NFS-e, NFC-e)</label>
+      <label class="sg-emi"><input type="checkbox" id="sgEmi"><span>Baixar também as notas <b>emitidas</b> pela empresa (NF-e, NFS-e, NFC-e)</span></label>
       <p class="small muted">As emitidas não entram nas Provisões: servem à Conciliação para reconhecer o cliente de cada recebimento no extrato, como o relatório de Saídas da Domínio.</p>
       <p class="small" id="sgGeral" hidden></p>
       <p class="small muted">O SIEG libera 2 pedidos por minuto, 50 notas por pedido: um mês com 250 notas leva uns 5 minutos. Para ir mais rápido, busque só os dias que faltam. Pode continuar trabalhando.</p>
@@ -148,7 +148,7 @@
         <h3 id="sgAutoT">Busca automática diária</h3>
         <p class="small muted">O Saldovera busca sozinho o que falta desde a data escolhida (um mês por vez) e depois todo dia, repetindo os 3 últimos dias para pegar nota que chegou atrasada ao SIEG. Nada é lançado. Só funciona com o Saldovera aberto.</p>
         <div class="sg-per"><div><label for="sgAutoDesde">Buscar desde</label><input type="date" id="sgAutoDesde"></div>
-          <div class="sg-auto-emi"><label class="sg-emi"><input type="checkbox" id="sgAutoEmi"> Incluir as emitidas</label></div></div>
+          <div class="sg-auto-emi"><label class="sg-emi"><input type="checkbox" id="sgAutoEmi"><span>Incluir as emitidas</span></label></div></div>
         <p class="small" id="sgAutoEst" role="status" aria-live="polite"></p>
         <div class="row-actions"><button type="button" class="btn ghost" id="sgAutoLigar">Ligar nesta empresa</button>
           <button type="button" class="btn link" id="sgAutoDesl" hidden>Desligar</button>
