@@ -1,5 +1,5 @@
-SALDOVERA v3.0.167 — ATUALIZAÇÃO
-18/11/2026 · inclui tudo da v3.0.20 até a v3.0.167 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.168 — ATUALIZAÇÃO
+19/11/2026 · inclui tudo da v3.0.20 até a v3.0.168 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.168) Buscar no SIEG: período por dia, notas emitidas para a Conciliação reconhecer clientes, NFS-e pelo tomador e chave só do escritório
 0. (v3.0.167) Conciliação: caixa para selecionar todos também no modo Agrupado (com a seleção, uma conta para todos e aprovar)
 0. (v3.0.166) Extrato Santander Empresas de conta nova (linha Abertura 0,00) volta a ser lido
 0. (v3.0.165) Empresas separadas por escritório: filtro na lista, liberar por escritório em Usuários e chave do SIEG por escritório
