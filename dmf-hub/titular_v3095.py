@@ -82,6 +82,18 @@ def conferir_extrato(db, req, cid: str, cnpj: str, name: str, meta: dict, banco,
             conta_aviso, v = str(ex2), 'CONFIRMAR_CONTA'
     except ValueError as ex:
         conta_aviso, v = str(ex), 'CONFIRMAR_CONTA'
+    if conta_aviso and conta_aviso.startswith('Conta diferente'):
+        # v3.0.178: o extrato é de OUTRA conta já cadastrada desta empresa? Diz qual, para não importar na conta errada
+        try:
+            from bank_adapters import account_key
+            ch = account_key(str(meta.get('account') or ''))
+            for nome_b, num_b in db.execute('SELECT name,account_number FROM bank_accounts WHERE company_id=?', (cid,)):
+                if ch and num_b and account_key(num_b) == ch:
+                    conta_aviso = (f'Este extrato é da conta {num_b} ({nome_b}), que já está cadastrada nesta empresa, e não da conta '
+                                   f'selecionada ({banco[3]}). Cancele e importe na conta {num_b}')
+                    break
+        except Exception:
+            pass
     if conta_aviso:
         conta_aviso = conta_aviso.rstrip('. ')
         meta['conta_aviso'] = conta_aviso

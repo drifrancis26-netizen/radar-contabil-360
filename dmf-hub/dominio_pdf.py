@@ -236,7 +236,17 @@ def _accounting(doc,name,digest):
                 row.append({'codigo':code,'competencia':period,'valor':_currency(m.group(1)),
                             'natureza':m.group(2),'pagina':index+1,'linha_pdf_y':round(y,1)})
             entries.extend(row)
-    if not entries:raise ValidationError('Nenhuma conta contábil reconhecida')
+    if not entries:
+        # v3.0.178: Comparativo emitido sem as colunas Código e Classificação não tem como ser ligado ao plano
+        try:
+            t0=(doc.pages[0].extract_text() or '').upper()
+        except Exception:
+            t0=''
+        if 'COMPARATIVO DE MOVIMENTO' in t0 and 'DESCRI' in t0 and 'CLASSIFICA' not in t0:
+            raise ValidationError('este Comparativo foi emitido sem as colunas Código e Classificação, e sem elas não dá para ligar '
+                                  'cada linha à conta do plano. Na Domínio, emita de novo marcando a opção que imprime o código e a '
+                                  'classificação das contas')
+        raise ValidationError('Nenhuma conta contábil reconhecida')
     if len(entries)!=len({(e['codigo'],e['competencia']) for e in entries}):
         raise ValidationError('Contas repetidas em páginas do Comparativo; revisar layout')
     return ParsedPDF('contabil',name,digest,cnpj,company,start,end,scope,tuple(entries),{},len(doc.pages))
