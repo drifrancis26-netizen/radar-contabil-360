@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.182) Controladoria não pisca ao abrir grupo; texto das caixas de marcar do SIEG corrigido
 0. (v3.0.182) Controladoria: abrir grupo do Balancete não pisca mais
 0. (v3.0.181) Tela de entrada redesenhada: sem a frase antiga, saudação pela hora, mostrar a senha e aviso de Caps Lock
 0. (v3.0.180) SIEG automático diário por empresa; vigia instala só a versão mais nova; painel de importações recusadas; só o saldo bloqueia em mais bancos; bens do imobilizado também pelo MV
