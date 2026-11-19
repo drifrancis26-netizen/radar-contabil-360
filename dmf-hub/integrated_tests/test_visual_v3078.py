@@ -144,3 +144,10 @@ def test_v3088_cartao_email_para_convites():
     assert 'myaccount.google.com/apppasswords' in h and 'E-mail para convites' in h
     import re
     assert re.search(r'#cardEmail \[hidden\][^{]*\{display:none!important\}', (A / 'conta.css').read_text(encoding='utf-8'))
+
+
+def test_v3182_redesenho_nao_pisca():
+    """aria-busy marca redesenho (Controladoria) e botões ocupados: não pode apagar o texto; a entrada anima só na abertura."""
+    css = (A / 'shell.css').read_text(encoding='utf-8')
+    assert '[aria-busy=true]{' not in css and '.sv-esqueleto{' in css and 'html.sv-pronto main' in css
+    assert "classList.add('sv-pronto')" in (A / 'theme.js').read_text(encoding='utf-8')

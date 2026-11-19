@@ -22,6 +22,11 @@
       var vt = document.createElement('style'); vt.textContent = '@view-transition{navigation:auto}'; document.head.appendChild(vt);
     }
   } catch (e) {}
+  // v3.0.182: depois da entrada da tela, nada mais anima ao redesenhar (shell.css: html.sv-pronto)
+  try {
+    var pronto = function () { setTimeout(function () { root.classList.add('sv-pronto'); }, 700); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pronto); else pronto();
+  } catch (e) {}
   window.SVTheme = {
     get: current,
     set: function (t) { try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); document.dispatchEvent(new CustomEvent('sv-theme', { detail: t })); },
