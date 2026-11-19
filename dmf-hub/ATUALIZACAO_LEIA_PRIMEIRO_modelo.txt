@@ -1,5 +1,5 @@
-SALDOVERA v3.0.175 — ATUALIZAÇÃO
-19/11/2026 · inclui tudo da v3.0.20 até a v3.0.175 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.176 — ATUALIZAÇÃO
+19/11/2026 · inclui tudo da v3.0.20 até a v3.0.176 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.176) Provisões (XML): botão Bens do imobilizado gera o arquivo de bens (PMBEM) do Patrimônio da Domínio e a planilha de conferência
 0. (v3.0.175) Book de Resultados: nos centros de custo, cada coluna abre a composição do seu mês
 0. (v3.0.174) Radar e DRE: receita de serviço deixava de contar como receita bruta em plano com grupo 'receitas de serviços e outras receitas'
 0. (v3.0.173) Provisões (XML): opção de marcar a diferença do líquido como desconto do fornecedor
