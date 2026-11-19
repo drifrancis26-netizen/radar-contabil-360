@@ -584,6 +584,37 @@
       if (j.situacao === 'rodando') sgT = setTimeout(sgAcompanha, 4000);
       else if (j.situacao === 'pronto' && j.resultado.novas + (j.resultado.atualizadas || 0) && !sgAcompanha.visto) { sgAcompanha.visto = true; S.cid = S.cid || window.DMF.cid; await abrir('', true); }
     } catch (e) { $('sgAnd').textContent = e.message; } }
+  // v3.0.176: bens do imobilizado (PMBEM do Patrimônio da Domínio)
+  const BN = () => '/api/v3176/company/' + enc(S.cid || window.DMF.cid) + '/bens';
+  const bnQs = () => `inicio=${$('bnIni').value}&fim=${$('bnFim').value}`;
+  const bnLinha = (c, p) => `<div class="bn-l"><input data-c inputmode="numeric" placeholder="Conta contábil (código reduzido)" value="${esc(c || '')}" aria-label="Conta contábil"><span>→</span><input data-p inputmode="numeric" placeholder="Conta patrimonial na Domínio" value="${esc(p || '')}" aria-label="Conta patrimonial"></div>`;
+  const bnCfg = c => { $('bnEmp').value = c.empresa || ''; $('bnProx').value = c.proximo || 1;
+    const es = Object.entries(c.contas || {}); $('bnContas').innerHTML = (es.length ? es : [['', '']]).map(([k, v]) => bnLinha(k, v)).join('');
+    $('bnCfg').open = !c.empresa || !es.length; };
+  const bnOk = () => { for (const k of ['bnIni', 'bnFim']) if (!$(k).value) { $(k).focus(); return false; } return true; };
+  const bnBaixa = async (url, csrf) => { const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: csrf ? { 'x-dmf-csrf': S.csrf } : {} });
+    if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.detail || 'Não foi possível gerar.'); }
+    const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'bens.txt';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); return r; };
+  async function bnVer() { if (!bnOk()) return; $('bnRes').textContent = 'Lendo as notas do período…';
+    try { const j = await api(BN() + '?' + bnQs());
+      $('bnRes').innerHTML = (j.total ? `<p><b>${plur(j.total, 'bem', 'bens')}</b> no período, R$ ${esc(j.valor)}; ${j.novos} ${j.novos === 1 ? 'novo' : 'novos'} (ainda não saíram em arquivo).</p>
+        <table><thead><tr><th>Conta</th><th>Conta patrimonial</th><th class="n">Bens</th><th class="n">Novos</th><th class="n">Valor</th></tr></thead><tbody>${j.por_conta.map(p => `<tr><td>${esc(p.conta)} ${esc(p.nome || '')}</td><td>${esc(p.patrimonial)}</td><td class="n">${p.bens}</td><td class="n">${p.novos}</td><td class="n">${esc(p.valor)}</td></tr>`).join('')}</tbody></table>`
+        : `<p>${Object.keys(j.config.contas).length ? 'Nenhum item das notas deste período está em conta do imobilizado.' : 'Informe na configuração quais contas são do imobilizado.'}</p>`)
+        + (j.avisos.length ? '<ul>' + j.avisos.slice(0, 8).map(a => `<li>${esc(a)}</li>`).join('') + '</ul>' : '');
+    } catch (e) { $('bnRes').textContent = e.message; } }
+  $('mvBens').addEventListener('click', async () => { const m = S.mes || new Date().toISOString().slice(0, 7), ult = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
+    $('bnIni').value = m + '-01'; $('bnFim').value = m + '-' + String(ult).padStart(2, '0'); $('bnRes').textContent = ''; $('bnRep').checked = false; $('bnDlg').showModal();
+    try { bnCfg(await api(BN() + '/config')); } catch (e) { toast(e.message, true); } });
+  $('bnMais').addEventListener('click', () => $('bnContas').insertAdjacentHTML('beforeend', bnLinha('', '')));
+  $('bnSalvar').addEventListener('click', async () => { const contas = {}; $('bnContas').querySelectorAll('.bn-l').forEach(l => { const c = l.querySelector('[data-c]').value.trim(), p = l.querySelector('[data-p]').value.trim(); if (c && p) contas[c] = p; });
+    try { bnCfg(await api(BN() + '/config', { method: 'POST', json: { empresa: $('bnEmp').value, proximo: $('bnProx').value, contas } })); toast('Configuração dos bens salva.'); } catch (e) { toast(e.message, true); } });
+  $('bnVer').addEventListener('click', bnVer);
+  $('bnXlsx').addEventListener('click', async () => { if (!bnOk()) return; try { await bnBaixa(BN() + '/conferencia.xlsx?' + bnQs()); } catch (e) { toast(e.message, true); } });
+  $('bnTxt').addEventListener('click', async () => { if (!bnOk()) return;
+    try { const r = await bnBaixa(BN() + '/pmbem.txt?' + bnQs() + '&repetir=' + ($('bnRep').checked ? 1 : 0), true); const ja = +r.headers.get('x-dmf-ja-gerados');
+      toast(`${r.headers.get('x-dmf-bens')} bens no arquivo.` + (ja ? ` ${ja} já tinham saído antes e ficaram de fora.` : '')); bnCfg(await api(BN() + '/config')); bnVer(); } catch (e) { toast(e.message, true); } });
+  $('bnFechar').addEventListener('click', () => $('bnDlg').close());
   $('mvSieg').addEventListener('click', async () => { $('sgChave').value = ''; { const m = S.mes || new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 7); const hoje = new Date().toISOString().slice(0, 10);
       const ult = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate(); $('sgIni').value = m + '-01'; $('sgFim').value = [m + '-' + String(ult).padStart(2, '0'), hoje].sort()[0]; }
     try { const c = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`); sgEsc = c.escritorio || ''; sgTela(c); } catch (e) { toast(e.message, true); return; }
@@ -613,7 +644,7 @@
   const vazioMv = $('mvVazio').innerHTML;
   function rotulos() {
     $('mvFile').accept = XML ? '.zip,.xml' : '.pdf'; $('mvFile').multiple = XML;
-    $('mvSieg').hidden = !XML;
+    $('mvSieg').hidden = !XML; $('mvBens').hidden = !XML;
     $('mvFileL').firstChild.textContent = XML ? 'Importar XML (.zip ou .xml)' : 'Importar relatório do MV (.pdf)';
     $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvMes').hidden = true; $('mvTipo').hidden = true; S.mes = ''; S.tipo = ''; $('mvArq').hidden = true; $('mvData').hidden = true;
     $('mvGerar').textContent = 'Gerar TXT da Domínio'; $('mvDlgOk').textContent = 'Gerar TXT';

@@ -61,6 +61,7 @@
       <select id="mvMes" aria-label="Mês de emissão" title="Mostrar e gerar só as notas deste mês" hidden><option value="">Todos os meses</option></select>
       <select id="mvTipo" aria-label="Tipo de nota" title="Só mercadorias (NF-e), só serviços (NFS-e) ou só fretes (CT-e)" hidden><option value="">Mercadorias, serviços e fretes</option><option value="mercadoria">Só mercadorias (NF-e)</option><option value="servico">Só serviços (NFS-e)</option><option value="frete">Só fretes (CT-e)</option></select>
       <label class="chk" id="mvSoNfeL" title="Mostra, classifica e gera só as notas de mercadoria; as de serviço vêm pelo XML"><input type="checkbox" id="mvSoNfe" checked> Só notas de mercadoria (NF-e)</label>
+      <button type="button" class="btn ghost" id="mvBens" hidden title="Gera o arquivo de bens (PMBEM) do Patrimônio da Domínio com os itens classificados no imobilizado">Bens do imobilizado</button>
       <button type="button" class="btn ghost" id="mvSieg" hidden title="Baixa do SIEG os XML do mês em que esta empresa é tomadora">Buscar no SIEG</button>
       <label class="btn ghost" id="mvFileL">Importar relatório do MV (.pdf)<input type="file" id="mvFile" accept=".pdf" hidden></label>
       <button type="button" class="btn ghost" id="mvDel" hidden>Excluir importação</button>
@@ -95,6 +96,29 @@
     </ul>
     <p class="muted">Cada nota é conferida (bruto = líquido + retenções). Nota que não fecha fica para revisar e não vai para o arquivo até você decidir.</p>
 </template>
+<dialog id="bnDlg" class="dialog" aria-labelledby="bnT">
+  <form method="dialog" id="bnF">
+    <h2 id="bnT">Bens do imobilizado</h2>
+    <p class="small">Lista os itens das notas (XML) do período que você classificou em conta do imobilizado e gera o arquivo de bens do
+      Patrimônio da Domínio (<b>Cadastro de Bens - Tabela PMBEM 1.1</b>), um bem por unidade. Nada é lançado.</p>
+    <div class="sg-per"><div><label for="bnIni">De</label><input type="date" id="bnIni" required></div>
+      <div><label for="bnFim">Até</label><input type="date" id="bnFim" required></div></div>
+    <details id="bnCfg"><summary>Configuração desta empresa</summary>
+      <div class="sg-per"><div><label for="bnEmp">Código da empresa na Domínio</label><input id="bnEmp" inputmode="numeric" autocomplete="off"></div>
+        <div><label for="bnProx">Próximo código do bem</label><input id="bnProx" inputmode="numeric" autocomplete="off"></div></div>
+      <p class="small muted">Contas do imobilizado e a conta patrimonial de cada uma no Patrimônio da Domínio. Só os itens nessas contas viram bens.</p>
+      <div id="bnContas"></div>
+      <div class="row-actions"><button type="button" class="btn link" id="bnMais">+ Incluir conta</button><button type="button" class="btn" id="bnSalvar">Salvar configuração</button></div>
+    </details>
+    <div id="bnRes" class="small" aria-live="polite"></div>
+    <label class="sg-emi"><input type="checkbox" id="bnRep"> Gerar de novo os bens que já saíram num arquivo anterior (mantém os mesmos códigos)</label>
+    <div class="row-actions">
+      <button type="button" class="btn ghost" id="bnVer">Ver bens do período</button>
+      <button type="button" class="btn ghost" id="bnXlsx">Planilha de conferência</button>
+      <button type="button" class="btn" id="bnTxt">Gerar TXT da Domínio (PMBEM)</button>
+      <button type="button" class="btn link" id="bnFechar">Fechar</button></div>
+  </form>
+</dialog>
 <dialog id="sgDlg" class="dialog" aria-labelledby="sgT">
   <form method="dialog" id="sgF">
     <h2 id="sgT">Buscar no SIEG</h2>

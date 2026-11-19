@@ -808,6 +808,8 @@ import escritorios_v3165 as _ESCR   # v3.0.165: separar as empresas por escritó
 app.include_router(_ESCR.router)
 import sieg_v3164 as _SIEG   # v3.0.164: buscar no SIEG os XML das notas (API para clientes SIEG, modo direto)
 app.include_router(_SIEG.router)
+import bens_patrimonio_v3176 as _BENS   # v3.0.176: bens do imobilizado no leiaute PMBEM do Patrimônio da Domínio
+app.include_router(_BENS.router)
 import rtc_v3154 as _RTC   # v3.0.154: tabelas oficiais IBS/CBS da Receita (consulta; conferência nas notas XML)
 app.include_router(_RTC.router)
 import reforma_v3153 as _REFORMA   # v3.0.153: simulador IBS/CBS (parâmetros do usuário, memória de cálculo)
