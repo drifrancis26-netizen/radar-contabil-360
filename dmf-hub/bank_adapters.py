@@ -726,7 +726,8 @@ def santander_empresas(raw):
         if len(v) != 1 or len(s) != 1 or not desc:
             recusadas.append((it['pagina'], f'{it["data"]} {desc}'[:60])); continue
         valor = dec(v[0]['text'])
-        if valor == 0:
+        # v3.0.166: linha de valor zero (ex.: "Abertura 0,00 0,00" da conta nova) não é lançamento; entra só na prova de saldo
+        if valor == 0 and not re.search(r'(?i)^(abertura|saldo|encerramento)\b', desc):
             recusadas.append((it['pagina'], f'{it["data"]} {desc} valor zero'[:60])); continue
         doc = next((w['text'] for w in ln['w'] if col['doc'] <= w['x0'] and w['x1'] < col['valor'] - 40 and w['text'].isdigit()), '')
         if ('pix enviado' in desc.lower() and valor > 0) or ('pix recebido' in desc.lower() and valor < 0):
@@ -755,7 +756,11 @@ def santander_empresas(raw):
         raise ValueError('Santander Empresas: datas fora de ordem no extrato; leitura bloqueada')
 
     rows, seen, por_dia = [], Counter(), {}
+    zeradas = [r for r in cron if r['valor'] == 0]
     for r in cron:
+        if r['valor'] == 0:
+            por_dia[r['data']] = r['saldo']
+            continue
         desc = r['desc']
         resto_desc = re.sub(r'(?i)^(?:Pix (?:Enviado|Recebido)|Ted (?:Enviada|Recebida)|Pagamento De Boleto(?: Outros Bancos)?|'
                             r'Pagamento Cartao De (?:Debito|Credito)|Pagamento Darf Em Canais(?: INTERNET)?)\s*', '', desc).strip()
@@ -777,6 +782,10 @@ def santander_empresas(raw):
         avisos.append(f'O Santander imprime o titular cortado em 40 caracteres ("{nome}").')
     if fim:
         avisos.append('O quadro "Saldo / Posição em" do fim do extrato (saldo de hoje, ContaMax, limites) foi ignorado.')
+    if zeradas:
+        avisos.append(f'{plur(len(zeradas), "linha sem valor ficou", "linhas sem valor ficaram")} fora dos lançamentos '
+                      f'({"; ".join(dict.fromkeys(z["data"][8:] + "/" + z["data"][5:7] + " " + z["desc"][:30] for z in zeradas))}): '
+                      + ('não movimenta o saldo.' if len(zeradas) == 1 else 'não movimentam o saldo.'))
     return {'kind': 'bank', 'rows': rows, 'metadata': {
         'bank': 'SANTANDER', 'compe': '033', 'branch': agencia, 'account': conta, 'company_detected': nome, 'cnpj': '',
         'start': inicio, 'end': final, 'competences': sorted({r['data'][:7] for r in rows}), 'count': len(rows),
