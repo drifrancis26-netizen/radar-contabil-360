@@ -99,10 +99,10 @@
     store('sv.ajuda.convite.' + tela, String(vezes + 1));
     const c = document.createElement('div');
     c.className = 'sv-ajuda-convite'; c.id = 'svAjudaConvite'; c.setAttribute('role', 'status');
-    c.innerHTML = `<span>Novo nesta tela? Veja para que serve cada botão.</span><button type="button" class="aj-c-ok">Abrir a ajuda</button><button type="button" class="aj-c-x" aria-label="Dispensar">×</button>`;
+    c.innerHTML = `<span>Primeira vez aqui?</span><button type="button" class="aj-c-ok">Ver o que faz cada botão</button><button type="button" class="aj-c-x" aria-label="Dispensar">×</button>`;
     document.body.appendChild(c);
     c.querySelector('.aj-c-ok').onclick = () => abrir(true);
     c.querySelector('.aj-c-x').onclick = () => { store('sv.ajuda.visto.' + tela, '1'); store('sv.ajuda.convite.off', '1'); c.remove(); };
-    setTimeout(() => { if (c.isConnected) c.classList.add('sai'); setTimeout(() => c.remove(), 600); }, 9000);
+    setTimeout(() => { if (c.isConnected) c.classList.add('sai'); setTimeout(() => c.remove(), 600); }, 7000);
   }
 })();

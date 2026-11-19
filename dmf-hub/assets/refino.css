@@ -63,7 +63,9 @@ dialog::backdrop{background:rgba(10,52,64,.32);backdrop-filter:blur(2px);animati
 .vera,.sv-ajuda,.sv-bell-pn:not([hidden]){animation:svPainel var(--t-lento) var(--ease-saida)}
 @keyframes svPainel{from{opacity:0;transform:translateX(12px)}}
 /* convite da ajuda no canto inferior esquerdo: não cobre os botões de ação do cabeçalho da tela */
-.sv-ajuda-convite{top:auto!important;bottom:20px;right:auto!important;left:16px}
+/* v3.0.184: convite pequeno no canto inferior direito, some em 7 s e aparece uma vez por tela */
+.sv-ajuda-convite{top:auto!important;bottom:16px!important;right:16px!important;left:auto!important;width:max-content;padding:6px 6px 6px 12px;gap:8px;font-size:12.5px;max-width:min(420px,calc(100vw - 32px))}
+.sv-ajuda-convite .aj-c-ok{padding:4px 10px;font-size:12.5px}
 
 /* ---------- carregando e vazio ---------- */
 .sv-skel{position:relative;overflow:hidden;background:var(--surface-3);border-radius:6px;color:transparent!important;min-height:1em}

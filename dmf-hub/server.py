@@ -571,7 +571,16 @@ from hub_setup import router as setup_router
 app.include_router(setup_router)
 
 @app.get("/cadastros")
-async def cadastros():
+async def cadastros(request: Request):
+    # v3.0.184: a tela antiga de cadastros (visual do DMF Hub) foi aposentada; empresa, plano e contas bancárias ficam
+    # em Conciliação › Configuração. A tela antiga continua em /cadastros-antigo enquanto houver quem precise.
+    from fastapi.responses import RedirectResponse
+    q = request.url.query
+    return RedirectResponse('/conciliar' + ('?' + q if q else ''), status_code=307)
+
+
+@app.get("/cadastros-antigo")
+async def cadastros_antigo():
     return FileResponse(ROOT/"cadastros.html", media_type="text/html")
 
 from hub_v08 import router as v08_router
