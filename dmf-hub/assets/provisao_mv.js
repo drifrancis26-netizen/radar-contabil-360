@@ -40,6 +40,7 @@
   const X = () => '/api/v22/company/' + enc(S.cid) + '/notas-xml';
   const AJ = { CSRF: 'a diferença é CSRF retida', IRRF: 'a diferença é IRRF retido', ISS: 'a diferença é ISS retido', INSS: 'a diferença é INSS retido',
     caucao: 'a diferença é retenção contratual / caução (fica no fornecedor)',   // v3.0.92
+    desconto: 'a diferença é desconto do fornecedor (a nota entra pelo valor menor)',   // v3.0.173
     valor_cheio: 'não há retenção pelo tomador: fornecedor recebe o valor cheio' };   // v3.0.93
   const nomeConta = c => { if (!c) return ''; const x = S.contas.find(k => k.code === c); return x ? x.description : '⚠ conta não encontrada no plano'; };
   const campo = (id, rot, val, dica) => `<label class="fld">${rot}<input id="${id}" data-conta value="${esc(val || '')}" placeholder="Código ou nome" data-conta><span class="nm">${esc(nomeConta(val) || dica || '')}</span></label>`;

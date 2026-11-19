@@ -121,6 +121,7 @@ def _nfse_nacional(r):
                    original=serv, desconto=desc, total=serv - desc, liquido=liq, impostos=imps,
                    descricao=re.sub(r'\s+', ' ', _t(dps, 'serv/cServ/xDescServ'))[:1000])     # v3.0.63: 300 cortava 1 em 4
     n['iss_proprio'] = iss_proprio
+    n['desc_cond'] = _d(_t(dps, 'valores/vDescCondIncond/vDescCond'))      # v3.0.173
     _inferir(n, serv - desc, liq, _d(_t(dps, 'valores/vDedRed/vDR')), _t(dps, 'serv/cServ/xDescServ') + ' ' + _t(inf, 'xInfComp', 'infAdic'))
     n['servico'] = NAT.servico(_t(dps, 'serv/cServ/cTribNac'), _t(dps, 'serv/cServ/cTribMun'), _t(inf, 'xTribNac'))     # v3.0.63
     n['regime'] = NAT.REGIME_SN.get(_t(dps, 'prest/regTrib/opSimpNac'), '')
@@ -229,7 +230,8 @@ def _inferir(n, bruto, liq, deducoes=Z, texto=''):
         return
     if _da_descricao(n, falta, texto):
         return
-    n['problemas'].append(f'O líquido do XML desconta {MV._br(falta)} que o XML não diz de qual imposto: confira a nota')
+    dica = ' (o XML traz esse valor como desconto condicionado: escolha se é desconto ou retenção contratual)' if falta == q(n.get('desc_cond') or Z) else ''
+    n['problemas'].append(f'O líquido do XML desconta {MV._br(falta)} que o XML não diz de qual imposto{dica}: confira a nota')
     n['ajustavel'] = 'falta'; n['falta'] = falta
 
 
@@ -717,6 +719,16 @@ def _notas(db, cid):
             n['liquido'] = n['liquido'] + Decimal(str(n['falta']))
             n['problemas'] = [p for p in n['problemas'] if 'não diz de qual imposto' not in p]
             n['avisos'].append(f'Diferença de {MV._br(Decimal(str(n["falta"])))} é retenção contratual (caução): fica no crédito do fornecedor (escolha sua).')
+        elif aj == 'desconto' and n.get('ajustavel') == 'falta':
+            # v3.0.173: a diferença é desconto do fornecedor (ex.: desconto condicionado da NFS-e): não é imposto e não fica
+            # devido. O valor da nota cai (despesa pelo que de fato se paga); retenções e líquido do XML ficam como estão.
+            _f = Decimal(str(n['falta']))
+            n['total'] = n['total'] - _f
+            n['desconto'] = (n.get('desconto') or Z) + _f
+            if len(n.get('rateio') or []) == 1:
+                n['rateio'][0]['valor'] = n['total']
+            n['problemas'] = [p for p in n['problemas'] if 'não diz de qual imposto' not in p]
+            n['avisos'].append(f'Diferença de {MV._br(_f)} é desconto do fornecedor: a nota entra por {MV._br(n["total"])} (escolha sua).')
         elif aj == 'sem_retencao' and n.get('ajustavel') == 'negativo':
             n['impostos'] = []
             n['problemas'] = [p for p in n['problemas'] if 'não foi reduzido' not in p]
@@ -1218,7 +1230,7 @@ async def rota_ajuste(company_id: str, req: Request):
     cid, _db = _ctx(req, company_id, True)
     o = await req.json()
     ch, aj = str(o.get('chave') or ''), str(o.get('ajuste') or '')
-    if aj not in ('', 'ignorar', 'CSRF', 'IRRF', 'ISS', 'INSS', 'caucao', 'valor_cheio', 'sem_retencao', 'manter_retencao', 'incluir'):
+    if aj not in ('', 'ignorar', 'CSRF', 'IRRF', 'ISS', 'INSS', 'caucao', 'desconto', 'valor_cheio', 'sem_retencao', 'manter_retencao', 'incluir'):
         raise HTTPException(422, 'Ajuste inválido')
     with _db() as db:
         _tabelas(db)
