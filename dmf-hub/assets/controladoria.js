@@ -109,7 +109,7 @@
     const total = itens.reduce((s, [, v]) => s + v, 0), TOP = 8, resto = itens.slice(TOP);
     const max = Math.max(1, ...itens.map(([, v]) => Math.abs(v)));
     const lin = ([k, v], outros) => `<li ${outros ? '' : `data-bar="${esc(k)}"`} tabindex="${outros ? -1 : 0}" title="${esc(rot(dim, k))}: ${money(v)}${total ? ` · ${(v / total * 100).toFixed(1).replace('.', ',')}% do total` : ''}">
-        <span class="b-n">${esc(outros ? `Outros (${resto.length})` : rot(dim, k))}</span><span class="b-t"><i style="width:${Math.max(1, Math.abs(v) / max * 100)}%"${outros ? ' class="o"' : ''}></i></span><span class="b-v num">${curto(v)}</span><span class="b-p num">${total ? (v / total * 100).toFixed(0) + '%' : ''}</span></li>`;
+        <span class="b-n${!outros && /^\(.*\)$/.test(String(k)) ? ' sem-nome' : ''}">${esc(outros ? `Outros (${resto.length})` : rot(dim, k))}</span><span class="b-t"><i style="width:${Math.max(1, Math.abs(v) / max * 100)}%"${outros ? ' class="o"' : ''}></i></span><span class="b-v num">${curto(v)}</span><span class="b-p num">${total ? (v / total * 100).toFixed(0) + '%' : ''}</span></li>`;
     return `<section class="ct-card" data-f="${f}" data-dim="${dim}"><header><div><h3>${esc(titulo)}</h3><small>${esc(sub)} · total ${money(total)}</small></div>${preset ? `<button type="button" class="btn link" data-preset="${preset}">Explorar →</button>` : ''}</header>
       <ul class="ct-bars">${itens.slice(0, TOP).map(x => lin(x)).join('')}${resto.length ? lin(['', resto.reduce((s, [, v]) => s + v, 0)], true) : ''}</ul></section>`;
   }

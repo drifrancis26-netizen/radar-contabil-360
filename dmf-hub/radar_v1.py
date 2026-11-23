@@ -127,7 +127,7 @@ def analyze(rows,plan):
         if len(leaves)>=3 and total:
             for r in leaves:
                 share=abs(dec(r['saldo_atual']))/total
-                if share>=Decimal('0.40'):alert(r,'CONCENTRACAO_GRUPO',f'Conta representa {(share*100).quantize(Decimal(".01"))}% da soma dos módulos dos saldos analíticos presentes no grupo {group}. Critério: 40%; não indica erro por si só.','INFORMATIVO')
+                if share>=Decimal('0.40'):alert(r,'CONCENTRACAO_GRUPO',f'Conta representa {str((share*100).quantize(Decimal(".1"))).replace(".", ",")}% da soma dos módulos dos saldos analíticos presentes no grupo {group}. Critério: 40%; não indica erro por si só.','INFORMATIVO')
     return alerts
 
 def dashboard(rows,complete=True):

@@ -322,8 +322,10 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const rl = get('receita_liquida'), share = rl && g.x.s !== 0 ? ` · ${pct(Math.abs(g.x.v) / rl)} da receita líquida` : '';
       s += `<g data-tip="${esc(`<b>${money(g.x.s < 0 ? -g.x.v : g.x.v)}</b><br><span>${g.x.l}${share}</span>`)}" class="wf" data-k="${g.x.k}" style="cursor:pointer"><rect x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${hgt.toFixed(1)}" rx="3" class="${cls}"/>`;
       if (i < geo.length - 1) { const nx = L + slot * (i + 1) + slot / 2; s += `<line class="wf-link" x1="${(cx + bw / 2).toFixed(1)}" x2="${(nx - bw / 2).toFixed(1)}" y1="${y(g.b).toFixed(1)}" y2="${y(g.b).toFixed(1)}"/>`; }
-      const desce = g.b < g.a;   // passo que diminui: valor embaixo da barra, sem colidir com o total anterior
-      s += `<text class="wf-val" x="${cx.toFixed(1)}" y="${(desce ? top + hgt + 15 : top - 8).toFixed(1)}" text-anchor="middle">${esc((desce ? MINUS : '') + short(Math.abs(g.b - g.a) || Math.abs(g.x.v), false))}</text>`;
+      // passo que diminui: valor embaixo da barra, sem colidir com o total anterior; v3.0.186: se embaixo encostaria no
+      // nome do passo (barra pequena perto da base), o valor vai para cima da barra
+      const desce = g.b < g.a && top + hgt + 15 <= h - Bt + 2;
+      s += `<text class="wf-val" x="${cx.toFixed(1)}" y="${(desce ? top + hgt + 15 : top - 8).toFixed(1)}" text-anchor="middle">${esc((g.b < g.a ? MINUS : '') + short(Math.abs(g.b - g.a) || Math.abs(g.x.v), false))}</text>`;
       const words = g.x.l.split(' ');
       s += `<text class="wf-name" x="${cx.toFixed(1)}" y="${h - Bt + 18}" text-anchor="middle">${esc(words[0])}</text>${words[1] ? `<text class="wf-name" x="${cx.toFixed(1)}" y="${h - Bt + 33}" text-anchor="middle">${esc(words.slice(1).join(' '))}</text>` : ''}</g>`;
     });

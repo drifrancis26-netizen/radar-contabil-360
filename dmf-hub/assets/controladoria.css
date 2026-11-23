@@ -377,3 +377,5 @@ button.cd-pill:hover{filter:brightness(.97)}
 @media print{.ct-bar{position:static}.ct-bar .ct-periodo,.ct-onde{display:none}}
 @media (min-width:900px){.sv-lateral .ct-onde span.emp{display:none}}
 @media (max-width:760px){.ct-bar .ct-periodo{flex-wrap:nowrap;width:100%}.ct-ccw{flex:1;min-width:0}.ct-ccbtn{flex:1;min-width:0;max-width:none}}
+/* v3.0.186: rótulo entre parênteses = o relatório não trouxe o favorecido (vale a descrição): em cinza, para não parecer nome */
+.ct-bars .b-n.sem-nome{color:var(--muted);font-style:italic}

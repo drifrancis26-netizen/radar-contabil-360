@@ -56,7 +56,7 @@
 
   const css = `#svVero{position:fixed;left:0;top:0;z-index:60;width:${W}px;height:${H}px;pointer-events:none;will-change:transform;opacity:0;transition:opacity .4s}
     #svVero.on{opacity:1}
-    #svVero.on[data-afasta]{opacity:.12}#svVero[data-afasta] button{pointer-events:none}
+    #svVero.on[data-sobre-texto]:not(:hover){opacity:.28}#svVero.on[data-afasta]{opacity:.12}#svVero[data-afasta] button{pointer-events:none}
     #svVero button{all:unset;display:block;cursor:pointer;pointer-events:auto;border-radius:50%}
     #svVero button:focus-visible{outline:2px solid #F2A541;outline-offset:2px}
     #svVero svg{display:block;overflow:visible;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
@@ -181,7 +181,22 @@
     }, 3200);
   }
 
-  function reposicionar() { if (el && (estado === 'dormindo' || estado === 'pousada' || estado === 'acordada')) por(poleiro()); }
+  function reposicionar() { if (el && (estado === 'dormindo' || estado === 'pousada' || estado === 'acordada')) { por(poleiro()); sobreTexto(); } }
+  // v3.0.186: pousada em cima de texto da página (cartão, tabela), a Vero fica translúcida para o texto continuar legível;
+  //   com o mouse nela, volta inteira
+  function sobreTexto() {
+    if (!el) return;
+    const r = el.getBoundingClientRect(); let tem = false;
+    try {
+      for (const [x, y] of [[r.left + r.width * .3, r.top + r.height * .4], [r.left + r.width * .5, r.top + r.height * .6], [r.left + r.width * .7, r.top + r.height * .4]]) {
+        tem = document.elementsFromPoint(x, y).some(n => !el.contains(n) && n !== document.body && n !== document.documentElement &&
+          [...n.childNodes].some(t => t.nodeType === 3 && t.textContent.trim()));
+        if (tem) break;
+      }
+    } catch (_) {}
+    if (tem) el.dataset.sobreTexto = '1'; else delete el.dataset.sobreTexto;
+  }
+  window.addEventListener('scroll', () => { clearTimeout(sobreTexto.t); sobreTexto.t = setTimeout(sobreTexto, 150); }, { passive: true });
 
   document.addEventListener('sv-theme', ev => { (ev.detail === 'dark' ? pousar(true) : partir()); });
   document.addEventListener('sv-mascote', () => { if (!ativo()) { if (el) { el.className = ''; estado = 'fora'; } } else if (escuro()) pousar(false); });

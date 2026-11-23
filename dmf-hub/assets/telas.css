@@ -49,3 +49,5 @@ a.ct-kpi:hover,button.ct-kpi:hover{transform:translateY(-1px);box-shadow:var(--s
 
 /* Apuração: o aviso sem período vira o cartão de boas-vindas, com borda contínua */
 .ap-vazio:not([hidden]){border-style:solid;font-size:16px;line-height:1.55;color:var(--ink-2);min-height:150px;display:flex;align-items:center}
+/* v3.0.186: tela vazia que já tem o mascote (Controle) não repete o símbolo ao lado dele */
+.ct-vazio:has(> svg){padding-left:48px!important}.ct-vazio:has(> svg)::after{display:none}

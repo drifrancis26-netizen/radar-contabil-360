@@ -162,3 +162,5 @@ table.docs button.del:hover,table.docs a:hover{text-decoration:underline}
 .dd-list li .junto{color:var(--warn)}
 #docs{overflow-x:auto;-webkit-overflow-scrolling:touch}
 @media (max-width:640px){table.docs td.d,table.docs th:nth-child(4){display:none}table.docs td:nth-child(2){max-width:130px}table.docs td.k{white-space:normal}}
+/* v3.0.186: o nome do arquivo ocupa o que sobra e é cortado com reticências; "Baixar · Excluir" nunca sai da tabela */
+table.docs td:nth-child(2){max-width:0;width:100%}

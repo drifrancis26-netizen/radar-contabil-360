@@ -127,14 +127,14 @@ def fatos_folha(db, cid, cfg=None):
                 if k in pct:
                     v = (b * pct[k] / 100).quantize(Decimal('0.01'))
                     if v:
-                        out.append(_f(mes=comp, data=comp + '-01', centro=cc, pessoa=emp, categoria=f'{nome} {pct[k]}%', tipo='Encargo (estimado)',
+                        out.append(_f(mes=comp, data=comp + '-01', centro=cc, pessoa=emp, categoria=f'{nome} {_pct_br(pct[k])}%', tipo='Encargo (estimado)',
                                       natureza=nome, detalhe=CUSTO, valor=v))
             if cfg.get('encargos_sobre_provisoes') and (pct.get('ferias') or pct.get('decimo')):
                 prov = b * (pct.get('ferias', Z) + pct.get('decimo', Z)) / 100
                 taxa = pct.get('inss', Z) + pct.get('rat', Z) + pct.get('terceiros', Z) + Decimal('8')     # + FGTS 8%
                 v = (prov * taxa / 100).quantize(Decimal('0.01'))
                 if v:
-                    out.append(_f(mes=comp, data=comp + '-01', centro=cc, pessoa=emp, categoria=f'Encargos sobre provisões {taxa}%',
+                    out.append(_f(mes=comp, data=comp + '-01', centro=cc, pessoa=emp, categoria=f'Encargos sobre provisões {_pct_br(taxa)}%',
                                   tipo='Encargo (estimado)', natureza='Encargos sobre provisões (estimado)', detalhe=CUSTO, valor=v))
     return out
 
@@ -189,6 +189,12 @@ def fatos_xml(db, cid):
 
 def _bancos(db, cid):
     return {i: f'{n}' + (f' · {c}' if c else '') for i, n, c in db.execute('SELECT id,name,account_number FROM bank_accounts WHERE company_id=?', (cid,))}
+
+
+def _pct_br(v):
+    """v3.0.186: percentual com vírgula (20,0 → 20; 11,11 → 11,11), como nas telas."""
+    t = format(Decimal(str(v)).normalize(), 'f')
+    return t.replace('.', ',')
 
 
 def fatos_financeiro(db, cid):
