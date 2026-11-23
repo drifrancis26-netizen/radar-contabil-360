@@ -31,6 +31,7 @@
     return;
   }
   $('mConv').href = '/convenios' + q(cid);
+  [['mGlo', '/saude/glosas'], ['mRet', '/saude/retorno'], ['mCx', '/saude/caixa'], ['mRel', '/saude/relatorio']].forEach(([i, u]) => { $(i).href = u + q(cid); });
   $('lContab').href = '/empresa' + q(cid);
   pronto.then(() => le(api(cid) + '/saude')).then(j => { $('chave').checked = !!(j && j.ativa); });
   $('chave').onchange = () => define(cid, $('chave').checked, $('chave'));
@@ -41,4 +42,9 @@
     if (!p || !p.totais || !p.totais.demonstrativos) return;
     const n = $('nConv'); n.querySelector('b').textContent = br(p.totais.em_aberto); n.hidden = false;
   });
+  const mostra = (id, v) => { if (v == null) return; const n = $(id); n.querySelector('b').textContent = (String(v).startsWith('-') ? '−' : '') + br(String(v).replace('-', '')); n.hidden = false; };
+  const v3190 = r => '/api/v3190/company/' + encodeURIComponent(cid) + '/' + r;
+  le(v3190(`glosas?inicio=${m}-01&fim=${m}-${String(fim).padStart(2, '0')}`)).then(p => { if (p && p.totais && p.totais.demonstrativos) mostra('nGlo', p.totais.glosa); });
+  le(v3190('retorno')).then(p => { if (p && p.totais && (p.totais.enviados || p.analisados_sem_pagamento.length)) mostra('nRet', p.totais.em_aberto); });
+  le(v3190('caixa')).then(p => { if (p && p.menor) mostra('nCx', p.menor.saldo); });
 })();

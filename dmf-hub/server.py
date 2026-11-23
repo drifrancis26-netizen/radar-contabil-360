@@ -849,6 +849,15 @@ def convenios_page():
 @app.get('/saude')
 def saude_page():   # v3.0.189: entrada do Saldovera Saúde (esfera separada da contabilidade)
     return FileResponse(ROOT/'saude.html',media_type='text/html')
+import saude_rotas_v3190 as _SAUDE   # v3.0.190: glosas por motivo, contas sem retorno, caixa projetado, relatório do diretor
+app.include_router(_SAUDE.router)
+def _pagina_saude(arq):   # sem parâmetro na função servida: o nome do arquivo não pode vir do endereço
+    def _f():
+        return FileResponse(ROOT/arq, media_type='text/html')
+    return _f
+for _rota_s, _arq_s in (('/saude/glosas', 'saude_glosas.html'), ('/saude/retorno', 'saude_retorno.html'),
+                        ('/saude/caixa', 'saude_caixa.html'), ('/saude/relatorio', 'saude_relatorio.html')):
+    app.add_api_route(_rota_s, _pagina_saude(_arq_s), methods=['GET'], include_in_schema=False)
 
 @app.get("/revisao")
 async def revisao_page():

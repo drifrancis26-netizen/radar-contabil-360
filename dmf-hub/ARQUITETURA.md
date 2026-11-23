@@ -216,3 +216,12 @@ Porta de entrada: interruptor por empresa (`saude_empresas_v3189`, `GET|POST /ap
   `decidir()`, `excluir()`. Os créditos vêm de `uploads` (kind='bank') + `extractions`. Sem extrato cobrindo a data: "sem extrato", nunca "não localizado".
 - `convenios_rotas_v3189.py`: `/api/v3189/company/{id}/convenios[...]`. Original em `<dados>/convenios/<empresa>/<sha256>.xml`.
 - Regra: a tela aponta e registra a confirmação humana; nada é lançado nem baixado. Testes só com `integrated_tests/tiss_sintetico.py`.
+
+## Saldovera Saúde › Glosas, Sem retorno, Caixa e Relatório (v3.0.190)
+Telas `/saude/glosas`, `/saude/retorno`, `/saude/caixa`, `/saude/relatorio` (`saude_*.html`, `assets/saude_*.js`, `assets/saude.css`, utilidades em `assets/saude_comum.js`).
+- `saude_v3190.py` (puro): `ler_analise()` (Demonstrativo de Análise de Conta TISS; prova de fechamento guia → protocolo → geral e glosa por motivo = glosa geral; sem dado do paciente),
+  `envelhecer()`, `prazo_mediano()`, `projetar_caixa()` (previsão atrasada fica fora).
+- `saude_dados_v3190.py` (sqlite3): `saude_analises_v3190`, `saude_enviados_v3190`; `glosas_painel()`, `retorno_painel()`, `caixa_painel()`, `relatorio()`.
+  Saldo do caixa = `saldo_final` do metadata dos extratos (`uploads` kind='bank'), último por conta.
+- `saude_rotas_v3190.py`: `/api/v3190/company/{id}/…`. As páginas são servidas por `_pagina_saude()` em `server.py` (sem parâmetro vindo do endereço).
+

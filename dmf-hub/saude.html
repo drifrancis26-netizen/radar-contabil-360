@@ -33,10 +33,25 @@
         <p>Importe o demonstrativo de pagamento da operadora e veja o que foi pago, glosado e o que não entrou no banco.</p>
         <p class="sd-num" id="nConv" hidden><span>Não entrou no banco neste mês</span><b></b></p>
       </a>
-      <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Glosas por motivo</h2><p>Quanto foi glosado no mês e quais motivos pesam mais, por operadora.</p></div>
-      <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Contas sem retorno</h2><p>O que foi enviado à operadora e segue sem resposta há 30, 60 e 90 dias.</p></div>
-      <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Caixa projetado</h2><p>Semanas em que o caixa aperta, com o que os convênios ainda vão pagar.</p></div>
-      <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Relatório do diretor</h2><p>Um resumo mensal para a diretoria, com os números acima.</p></div>
+      <a class="panel sd-mod" id="mGlo" href="/saude/glosas">
+        <span class="sd-etq on">Disponível</span><h2>Glosas por motivo</h2>
+        <p>Importe a análise de conta da operadora e veja quais motivos, procedimentos e guias concentram a glosa.</p>
+        <p class="sd-num" id="nGlo" hidden><span>Glosado neste mês</span><b></b></p>
+      </a>
+      <a class="panel sd-mod" id="mRet" href="/saude/retorno">
+        <span class="sd-etq on">Disponível</span><h2>Contas sem retorno</h2>
+        <p>O que foi enviado à operadora e segue sem resposta, e o que foi analisado e não pago, por faixa de dias.</p>
+        <p class="sd-num" id="nRet" hidden><span>Em aberto com as operadoras</span><b></b></p>
+      </a>
+      <a class="panel sd-mod" id="mCx" href="/saude/caixa">
+        <span class="sd-etq on">Disponível</span><h2>Caixa projetado</h2>
+        <p>Saldo do banco mais o que os convênios devem pagar, menos as saídas, semana a semana nas próximas 12 semanas.</p>
+        <p class="sd-num" id="nCx" hidden><span>Menor saldo previsto</span><b></b></p>
+      </a>
+      <a class="panel sd-mod" id="mRel" href="/saude/relatorio">
+        <span class="sd-etq on">Disponível</span><h2>Relatório do diretor</h2>
+        <p>Um resumo do mês com convênios, glosas, contas sem retorno e caixa, para imprimir ou salvar em PDF.</p>
+      </a>
     </div>
     <label class="sd-chave"><input type="checkbox" id="chave"> <span>Abrir esta empresa direto no Saldovera Saúde pela lista de empresas</span></label>
   </main>
