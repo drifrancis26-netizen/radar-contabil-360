@@ -155,6 +155,22 @@ def creditos_banco(db, cid, inicio, fim):
     return creditos, ((min(datas), max(datas)) if datas else None)
 
 
+def credito_por_ref(db, cid, ref):
+    """O crédito do extrato pelo identificador 'upload:linha' (o mesmo que creditos_banco devolve), ou None."""
+    uid, _, i = str(ref or '').rpartition(':')
+    if not uid or not i.isdigit():
+        return None
+    try:
+        r = db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, uid)).fetchone()
+    except sqlite3.OperationalError:
+        return None
+    linhas = json.loads(r[0]) if r else []
+    if int(i) >= len(linhas):
+        return None
+    v = _valor(linhas[int(i)].get('valor'))
+    return {'id': ref, 'valor': v, 'data': str(linhas[int(i)].get('data') or '')[:10]} if v is not None and v > 0 else None
+
+
 def decidir(db, cid, registro_ans, numero, situacao, credito_ref='', obs='', por=''):
     """Confirmação humana. situacao: 'recebido' | 'cobrar' | '' (apaga a decisão e volta ao indício automático).
     credito_ref aponta o crédito do banco: em 'recebido', o que quitou; em 'cobrar', o que entrou a menor (cobra-se a diferença)."""
@@ -170,10 +186,19 @@ def decidir(db, cid, registro_ans, numero, situacao, credito_ref='', obs='', por
         db.execute('DELETE FROM conv_decisoes_v3189 WHERE company_id=? AND registro_ans=? AND numero=?', (cid, registro_ans, numero))
         return {'situacao': ''}
     if credito_ref:
-        outro = db.execute('''SELECT numero FROM conv_decisoes_v3189 WHERE company_id=? AND credito_ref=?
-            AND NOT (registro_ans=? AND numero=?)''', (cid, credito_ref, registro_ans, numero)).fetchone()
-        if outro:
-            raise ValueError(f'Esse crédito do banco já foi apontado para o demonstrativo {outro[0]}.')
+        outros = db.execute('''SELECT d.numero, d.registro_ans, d.situacao, m.a_receber FROM conv_decisoes_v3189 d
+            JOIN conv_demonstrativos_v3189 m ON m.company_id=d.company_id AND m.registro_ans=d.registro_ans AND m.numero=d.numero
+            WHERE d.company_id=? AND d.credito_ref=? AND NOT (d.registro_ans=? AND d.numero=?)''',
+                            (cid, credito_ref, registro_ans, numero)).fetchall()
+        if outros:
+            # pagamento agrupado: o mesmo crédito pode quitar vários demonstrativos da mesma operadora, até o valor do crédito
+            este = Decimal(db.execute('SELECT a_receber FROM conv_demonstrativos_v3189 WHERE company_id=? AND registro_ans=? AND numero=?',
+                                      (cid, registro_ans, numero)).fetchone()[0])
+            cred = credito_por_ref(db, cid, credito_ref)
+            cabe = (situacao == 'recebido' and cred is not None and all(o[1] == registro_ans and o[2] == 'recebido' for o in outros)
+                    and sum((Decimal(o[3]) for o in outros), este) <= cred['valor'])
+            if not cabe:
+                raise ValueError(f'Esse crédito do banco já foi apontado para o demonstrativo {outros[0][0]}.')
     db.execute('''INSERT INTO conv_decisoes_v3189 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(company_id, registro_ans, numero) DO UPDATE SET
         situacao=excluded.situacao, credito_ref=excluded.credito_ref, obs=excluded.obs, por=excluded.por, em=excluded.em''',
                (cid, registro_ans, numero, situacao, credito_ref or '', obs or '', por or '',

@@ -156,6 +156,26 @@ def test_credito_confirmado_nao_vira_candidato_de_outro():
     assert _linha(p, 'X2')['situacao'] == 'recebido' and _linha(p, 'X1')['situacao'] == 'nao_localizado'
 
 
+def test_pagamento_agrupado_no_painel_e_confirmacao_de_cada_um():
+    db = _banco([{'data': '2026-10-10', 'valor': C.Decimal('400.00'), 'historico': 'TED OPERADORA'}])
+    G.importar(db, CID, T.mensagem(*[T.demonstrativo(f'G{i}', protocolos=[(f'P{i}', f'L{i}', v, v, v)], data_pagamento='2026-10-10')
+                                     for i, v in enumerate(['100.00', '250.00', '50.00'])]), 'g.xml')
+    p = G.painel(db, CID, '2026-10-01', '2026-10-31')
+    assert all(l['situacao'] == 'recebido' and l['agrupado'] and l['credito']['id'] == 'ext1:0' for l in p['linhas'])
+    assert p['totais']['recebido'] == '400.00' and p['totais']['em_aberto'] == '0.00'
+    for n in ('G0', 'G1', 'G2'):                                              # o mesmo crédito confirma os três
+        G.decidir(db, CID, '999991', n, 'recebido', 'ext1:0')
+    p = G.painel(db, CID, '2026-10-01', '2026-10-31')
+    assert all(l['confirmado'] and l['credito']['id'] == 'ext1:0' for l in p['linhas']) and p['totais']['recebido'] == '400.00'
+    G.importar(db, CID, T.mensagem(T.demonstrativo('G9', protocolos=[('P9', 'L9', '1.00', '1.00', '1.00')], data_pagamento='2026-10-10')), 'g9.xml')
+    with pytest.raises(ValueError, match='já foi apontado'):                   # passaria do valor do crédito
+        G.decidir(db, CID, '999991', 'G9', 'recebido', 'ext1:0')
+    G.importar(db, CID, T.mensagem(T.demonstrativo('H1', registro_ans='999992', protocolos=[('P8', 'L8', '0.00', '0.00', '0.00')], data_pagamento='2026-10-10')), 'h.xml')
+    with pytest.raises(ValueError, match='já foi apontado'):                   # outra operadora não divide o crédito
+        G.decidir(db, CID, '999992', 'H1', 'recebido', 'ext1:0')
+    assert G.credito_por_ref(db, CID, 'ext1:0')['valor'] == C.Decimal('400.00') and G.credito_por_ref(db, CID, 'ext1:7') is None and G.credito_por_ref(db, CID, 'x') is None
+
+
 def test_excluir_apaga_tambem_a_decisao():
     db = _banco()
     G.importar(db, CID, T.mensagem(T.demonstrativo('A1')), 'a.xml')

@@ -219,13 +219,14 @@ def conferir(demonstrativos, extrato, dias_antes=1, dias_depois=5, tolerancia_pc
 
     extrato: lista de {'id', 'data' (date ou 'aaaa-mm-dd'), 'valor' (Decimal; crédito > 0), 'historico'}.
     Situações:
-      'recebido'         um único crédito de mesmo valor na janela;
+      'recebido'         um único crédito de mesmo valor na janela; ou um único crédito igual à soma de todos os
+                         demonstrativos da mesma operadora com a mesma data de pagamento ('agrupado': True, 'grupo': os outros);
       'conferir'         mais de um crédito de mesmo valor na janela;
       'valor_diferente'  nenhum crédito igual, mas há um crédito livre na janela com valor até tolerancia_pct % distante
                          (pagamento a menor ou a maior); 'diferenca' = crédito − a receber;
       'nao_localizado'   nada disso;
       'sem_valor'        a receber zero ou negativo.
-    Um crédito do banco nunca é usado por dois demonstrativos.
+    Um crédito do banco nunca é usado por dois demonstrativos, salvo no pagamento agrupado acima.
     """
     creditos = _creditos(extrato)
     usados = set()
@@ -259,7 +260,29 @@ def conferir(demonstrativos, extrato, dias_antes=1, dias_depois=5, tolerancia_pc
         else:
             reservados.update(c['id'] for c in livres)   # ficam para a escolha da pessoa; não viram "valor diferente" de outro
             linhas.append({**base, 'situacao': 'conferir', 'credito': None, 'candidatos': [_cred(c) for c in livres]})
-    # 2) valor diferente: o crédito livre mais próximo dentro da tolerância, do par mais próximo para o mais distante
+    # 2) um crédito só para vários demonstrativos: a operadora paga, de uma vez, todos os demonstrativos da mesma data
+    grupos = defaultdict(list)
+    for item in sem_igual:
+        grupos[(item[0]['registro_ans'], item[0]['data_pagamento'])].append(item)
+    resto = []
+    for (_, _), itens in sorted(grupos.items()):
+        if len(itens) < 2:
+            resto += itens
+            continue
+        soma = sum((b['a_receber'] for b, _, _ in itens), Z)
+        dp, janela = itens[0][1], itens[0][2]
+        livres = [c for c in janela if c['valor'] == soma and c['id'] not in usados and c['id'] not in reservados]
+        if len(livres) != 1:
+            resto += itens
+            continue
+        c = livres[0]
+        usados.add(c['id'])
+        numeros = [b['numero'] for b, _, _ in itens]
+        for b, _, _ in itens:
+            linhas.append({**b, 'situacao': 'recebido', 'dias': (c['data'] - dp).days, 'credito': _cred(c), 'candidatos': [],
+                           'agrupado': True, 'grupo': [n for n in numeros if n != b['numero']]})
+    sem_igual = resto
+    # 3) valor diferente: o crédito livre mais próximo dentro da tolerância, do par mais próximo para o mais distante
     pares = []
     for i, (base, dp, janela) in enumerate(sem_igual):
         limite = (base['a_receber'] * tolerancia_pct / 100).quantize(CENT)

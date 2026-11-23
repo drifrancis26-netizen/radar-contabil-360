@@ -148,6 +148,28 @@ def test_credito_de_valor_diferente_nao_serve_a_dois_nem_rouba_candidato_do_conf
     assert por2['Y1']['situacao'] == 'conferir' and por2['Y2']['situacao'] == 'nao_localizado'              # os dois de 500 ficam para o Y1
 
 
+def _tres(valores, extrato, datas=('2026-10-10',) * 3, ans=('999991',) * 3):
+    dem = C.ler_demonstrativo(T.mensagem(*[
+        T.demonstrativo(f'G{i}', registro_ans=ans[i], protocolos=[(f'P{i}', f'L{i}', v, v, v)], data_pagamento=datas[i]) for i, v in enumerate(valores)]))
+    return {l['numero']: l for l in C.conferir(dem, extrato)}
+
+
+def test_um_credito_paga_todos_os_demonstrativos_da_operadora_na_mesma_data():
+    por = _tres(['100.00', '250.00', '50.00'], [{'id': 9, 'data': '2026-10-11', 'valor': D('400.00'), 'historico': 'TED OPERADORA'}])
+    assert all(l['situacao'] == 'recebido' and l['agrupado'] and l['credito']['id'] == 9 and l['dias'] == 1 for l in por.values())
+    assert por['G0']['grupo'] == ['G1', 'G2'] and por['G0']['credito']['valor'] == D('400.00')
+
+
+def test_agrupado_nao_vale_para_soma_parcial_outra_operadora_outra_data_nem_credito_repetido():
+    cred = lambda v, i=9: {'id': i, 'data': '2026-10-10', 'valor': D(v)}
+    assert {l['situacao'] for l in _tres(['100.00', '250.00', '50.00'], [cred('350.00')]).values()} == {'nao_localizado'}          # soma de só dois
+    assert {l['situacao'] for l in _tres(['100.00', '250.00', '50.00'], [cred('400.00')], ans=('999991', '999991', '999992')).values()} == {'nao_localizado'}
+    assert {l['situacao'] for l in _tres(['100.00', '250.00', '50.00'], [cred('400.00')], datas=('2026-10-10', '2026-10-10', '2026-10-20')).values()} == {'nao_localizado'}
+    assert {l['situacao'] for l in _tres(['100.00', '250.00', '50.00'], [cred('400.00', 1), cred('400.00', 2)]).values()} == {'nao_localizado'}   # dois créditos iguais: não escolhe
+    por = _tres(['100.00', '250.00', '50.00'], [cred('100.00', 1), cred('300.00', 2)])                      # o igual sai primeiro; sobram dois que somam 300
+    assert por['G0']['credito']['id'] == 1 and not por['G0'].get('agrupado') and por['G1']['agrupado'] and por['G2']['credito']['id'] == 2
+
+
 def test_a_receber_zero_fica_sem_valor():
     dem = _ler(protocolos=[('P1', 'L1', '80.00', '80.00', '0.00')])
     assert C.conferir(dem, [])[0]['situacao'] == 'sem_valor'

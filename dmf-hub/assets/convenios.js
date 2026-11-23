@@ -40,7 +40,7 @@
     if (l.situacao === 'conferir') h += `<div class="cv-cands" role="radiogroup" aria-label="Créditos de mesmo valor">${l.candidatos.map((c, i) =>
       `<label><input type="radio" name="c-${esc(l.registro_ans)}-${esc(l.numero)}" value="${esc(c.id)}"${i ? '' : ' checked'}> ${dBr(c.data)} · ${esc(c.historico || 'sem histórico')}</label>`).join('')}</div>`;
     h += '<div class="cv-acoes">';
-    if (l.situacao === 'recebido' || l.situacao === 'conferir') h += `<button type="button" class="btn primary small" data-acao="recebido" ${chave}>Confirmar recebido</button>`;
+    if (l.situacao === 'recebido' || l.situacao === 'conferir') h += `<button type="button" class="btn primary small" data-acao="recebido" ${chave}>${l.agrupado ? `Confirmar os ${l.grupo.length + 1} recebidos` : 'Confirmar recebido'}</button>`;
     if (l.situacao === 'valor_diferente') h += `<button type="button" class="btn primary small" data-acao="cobrar-dif" ${chave}>Cobrar a diferença</button><button type="button" class="btn ghost small" data-acao="recebido" ${chave}>Aceitar como recebido</button>`;
     else if (l.situacao !== 'recebido') h += `<button type="button" class="btn ghost small" data-acao="cobrar" ${chave}>Marcar para cobrar</button>`;
     if (l.situacao === 'nao_localizado' || l.situacao === 'sem_extrato') h += `<button type="button" class="btn ghost small" data-acao="recebido-sem" ${chave}>Recebi por outro meio</button>`;
@@ -88,7 +88,7 @@
             <div class="cv-acoes"><button type="button" class="btn link small" data-acao="excluir" data-reg="${esc(l.registro_ans)}" data-num="${esc(l.numero)}">Excluir</button></div></td>
           <td class="n" data-th="A receber">${br(l.a_receber)}</td>
           <td data-th="Situação"><span class="cv-pill ${esc(l.situacao)}">${ROT[l.situacao] || esc(l.situacao)}</span>${zero(l.falta) ? '' : `<small>falta ${br(l.falta)}</small>`}${l.confirmado ? `<small>confirmado por ${esc(l.por || 'você')}</small>` : ''}${l.obs ? `<small>${esc(l.obs)}</small>` : ''}</td>
-          <td data-th="No banco">${l.credito ? `${dBr(l.credito.data)} · ${br(l.credito.valor)}<small>${esc(l.credito.historico || '')}</small>` : (l.situacao === 'recebido' && l.confirmado ? '<small>sem crédito apontado</small>' : '')}${linhaAcoes(l)}</td></tr>`).join('')}</tbody></table></div></section>
+          <td data-th="No banco">${l.credito ? `${dBr(l.credito.data)} · ${br(l.credito.valor)}<small>${esc(l.credito.historico || '')}</small>${l.agrupado ? `<small>um crédito só, junto com ${esc(l.grupo.join(', '))}</small>` : ''}` : (l.situacao === 'recebido' && l.confirmado ? '<small>sem crédito apontado</small>' : '')}${linhaAcoes(l)}</td></tr>`).join('')}</tbody></table></div></section>
       ${p.retencoes.length ? `<section class="panel cv-card"><h2>Retenções e descontos informados pelas operadoras</h2><p class="muted">Valores descontados do pagamento. Confira com o contador o que é compensável.</p>
         <ul class="cv-ret">${p.retencoes.map(r => `<li><span>${esc(r.descricao)}</span><b>${br(r.valor)}</b></li>`).join('')}</ul></section>` : ''}
       <p class="cv-rodape">A tela aponta e registra a sua conferência. Nada é lançado nem baixado.</p>`;
@@ -129,7 +129,9 @@
         if (acao === 'cobrar-dif') { ref = l.credito ? l.credito.id : ''; obs = `Entrou ${br(l.credito ? l.credito.valor : 0)}; falta ${br(l.falta)}`; }
         if (acao === 'recebido') { const r = $('main').querySelector(`input[name="c-${CSS.escape(reg)}-${CSS.escape(num)}"]:checked`); ref = r ? r.value : (l.credito ? l.credito.id : ''); }
         if (acao === 'cobrar' || acao === 'recebido-sem') { obs = prompt(acao === 'cobrar' ? 'Observação para a cobrança (opcional):' : 'Como foi recebido? (opcional)', '') ; if (obs === null) { b.disabled = false; return; } }
-        await grava(API + '/decisao', 'POST', { registro_ans: reg, numero: num, situacao, credito_ref: ref, obs });
+        // pagamento agrupado: o mesmo crédito confirma todos os demonstrativos do grupo, um registro por demonstrativo
+        const numeros = (acao === 'recebido' && l.agrupado && !l.confirmado) ? [num, ...l.grupo] : [num];
+        for (const n of numeros) await grava(API + '/decisao', 'POST', { registro_ans: reg, numero: n, situacao, credito_ref: ref, obs });
       }
       await carrega();
     } catch (e) { b.disabled = false; toast(e.message, true); }

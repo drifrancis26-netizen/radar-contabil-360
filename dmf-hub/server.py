@@ -846,6 +846,9 @@ app.include_router(_CONV.router)
 @app.get('/convenios')
 def convenios_page():
     return FileResponse(ROOT/'convenios.html',media_type='text/html')
+@app.get('/saude')
+def saude_page():   # v3.0.189: entrada do Saldovera Saúde (esfera separada da contabilidade)
+    return FileResponse(ROOT/'saude.html',media_type='text/html')
 
 @app.get("/revisao")
 async def revisao_page():

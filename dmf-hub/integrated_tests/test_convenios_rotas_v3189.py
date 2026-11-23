@@ -64,5 +64,14 @@ def test_pagina_abre_e_resposta_e_json_puro(cli):
     c, h, _ = cli
     r = c.get('/convenios')
     assert r.status_code == 200 and 'data-active="convenios"' in r.text and '/assets/convenios.js' in r.text
+    r = c.get('/saude')                                                        # entrada da esfera Saúde, separada da contabilidade
+    assert r.status_code == 200 and 'data-active="saude"' in r.text and '/assets/saude.js' in r.text
     _envia(c, h, T.mensagem(T.demonstrativo('A1')))
     assert json.loads(c.get(BASE + Q).text)['periodo'] == {'inicio': '2026-10-01', 'fim': '2026-10-31'}
+
+
+def test_menu_da_saude_nao_se_mistura_com_o_da_contabilidade():
+    nav = open('assets/nav.js', encoding='utf-8').read()
+    assert "TOOLS.splice(0, TOOLS.length, ...SAUDE)" in nav                    # nas telas da Saúde, só a Saúde
+    base = nav[nav.index('const TOOLS = ['):nav.index('const SECAO')]
+    assert 'convenios' not in base and 'saude' not in base                     # a lista da contabilidade não ganhou aba da Saúde

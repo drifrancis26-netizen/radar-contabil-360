@@ -26,7 +26,7 @@
                  ['agentes', 'Agentes', '/agentes']];
   const SECAO = { painel: 'Painel da empresa', conciliar: 'Operação contábil', provisao: 'Operação contábil', fiscal: 'Operação contábil',
                   razao: 'Fechamento', apuracao: 'Fechamento', ecd: 'Fechamento', radar: 'Análises', controladoria: 'Análises',
-                  demonstrativos: 'Análises', normas: 'Consulta', agentes: 'Configurações', hospital: 'Análises', convenios: 'Análises',
+                  demonstrativos: 'Análises', normas: 'Consulta', agentes: 'Configurações', hospital: 'Análises', saude: 'Saldovera Saúde', convenios: 'Saldovera Saúde',
                   empresas: 'Carteira', controle: 'Documentos', calendario: 'Carteira', carteira: 'Carteira', usuarios: 'Configurações' };
   // palavras do analista para a central de comandos ("importar extrato", "classificar XML", "abrir razão"…)
   const VOCAB = { conciliar: 'importar extrato financeiro ofx conciliar banco movimentos lancamentos aprovar arquivos do mes lote txt exportar dominio',
@@ -37,8 +37,10 @@
                   agentes: 'agentes leitor layout ia ensinar', normas: 'normas lei artigo reforma tributaria ibs cbs credito aliquota legislacao consulta', painel: 'painel fechamento pendencias resumo empresa' };
   // v3.0.30 (hospital): aba Hospital (controladoria hospitalar) só na empresa do hospital e só para administrador; o servidor confirma
   if (el && el.dataset.active === 'hospital') TOOLS.splice(1, 0, ['hospital', 'Hospital', '/hospital']);
-  // v3.0.189 (convênios): a aba só aparece na própria tela de Convênios, enquanto o módulo está em construção
-  if (el && el.dataset.active === 'convenios') TOOLS.splice(1, 0, ['convenios', 'Convênios', '/convenios']);
+  // v3.0.189 (Saldovera Saúde): esfera separada. Nas telas da Saúde o menu mostra só a Saúde, e as telas da
+  // contabilidade não ganham nenhuma aba da Saúde (as duas esferas não se misturam).
+  const SAUDE = [['saude', 'Início', '/saude'], ['convenios', 'Convênios', '/convenios']];
+  if (el && SAUDE.some(([k]) => k === el.dataset.active)) TOOLS.splice(0, TOOLS.length, ...SAUDE);
   // cada aba fica presa à própria empresa: o endereço sempre leva ?c= (outra aba aberta com outra
   // empresa muda o "último usado", mas nunca a empresa desta aba)
   if (cid && !home && params.get('c') !== cid) { params.set('c', cid); params.delete('empresa'); history.replaceState(null, '', location.pathname + '?' + params + location.hash); }
@@ -120,6 +122,7 @@
       controladoria: I('<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.500A9 9 0 0 1 20.500 9H15z"/>'),
       demonstrativos: I('<path d="M5 20V10M10 20V4M15 20v-7M20 20V8"/>'),
       hospital: I('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>'),
+      saude: I('<path d="M12 20s-7-4.300-7-9.500A4 4 0 0 1 12 8a4 4 0 0 1 7 2.500C19 15.700 12 20 12 20z"/>'),
       convenios: I('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 14h4"/><path d="m14.5 14 1.500 1.500 3-3"/>'),
       agentes: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/>'),
       voltar: I('<path d="M15 18l-6-6 6-6"/>'),

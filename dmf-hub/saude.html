@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saldovera Saúde · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/convenios.css?v=3.0.189">
+</head>
+<body class="app">
+<div id="appbar" data-active="saude"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline tl-2">
+    <h1 class="tl">Saldovera Saúde</h1>
+    <div class="top-actions"><a class="btn ghost" id="lContab" href="/empresa">Abrir a contabilidade desta empresa</a></div>
+  </header>
+  <main class="cv-main" id="main">
+    <p class="cv-aviso">Área financeira para clínicas e hospitais, separada das ferramentas de contabilidade. Ela confere o que entra dos convênios; não lança, não baixa e não paga nada.</p>
+    <div class="sd-grade">
+      <a class="panel sd-mod" id="mConv" href="/convenios">
+        <span class="sd-etq on">Disponível</span><h2>Convênios</h2>
+        <p>Importe o demonstrativo de pagamento da operadora e veja o que foi pago, glosado e o que não entrou no banco.</p>
+        <p class="sd-num" id="nConv" hidden><span>Não entrou no banco neste mês</span><b></b></p>
+      </a>
+      <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Glosas por motivo</h2><p>Quanto foi glosado no mês e quais motivos pesam mais, por operadora.</p></div>
+      <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Contas sem retorno</h2><p>O que foi enviado à operadora e segue sem resposta há 30, 60 e 90 dias.</p></div>
+      <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Caixa projetado</h2><p>Semanas em que o caixa aperta, com o que os convênios ainda vão pagar.</p></div>
+      <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Relatório do diretor</h2><p>Um resumo mensal para a diretoria, com os números acima.</p></div>
+    </div>
+  </main>
+</div>
+<script src="/assets/saude.js?v=3.0.189"></script>
+</body>
+</html>

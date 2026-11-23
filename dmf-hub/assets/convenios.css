@@ -43,6 +43,21 @@
 .cv-vazio h2{margin:0 0 8px}
 .cv-vazio p{margin:0 auto 16px;max-width:560px;color:var(--ink-2);font-size:var(--fs-md)}
 .cv-rodape{margin:0;font-size:var(--fs-xs);color:var(--muted)}
+/* entrada do Saldovera Saúde */
+.sd-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.sd-mod{padding:20px;display:flex;flex-direction:column;gap:8px;text-decoration:none;color:var(--ink);min-width:0}
+a.sd-mod{transition:box-shadow .18s var(--ease),transform .18s var(--ease)}
+a.sd-mod:hover{box-shadow:var(--shadow-card-hover);transform:translateY(-1px)}
+a.sd-mod:focus-visible{outline:0;box-shadow:var(--ring)}
+.sd-mod h2{margin:0;font:600 19px/1.25 var(--display)}
+.sd-mod p{margin:0;font-size:var(--fs-sm);color:var(--ink-2)}
+.sd-mod.off{background:var(--surface-2);box-shadow:none}
+.sd-mod.off h2{color:var(--ink-2)}
+.sd-etq{align-self:flex-start;height:22px;padding:0 9px;border-radius:var(--r-pill);font-size:var(--fs-xs);font-weight:600;display:inline-flex;align-items:center;background:var(--surface-3);color:var(--ink-2)}
+.sd-etq.on{background:var(--pos-soft);color:var(--pos)}
+.sd-num{margin-top:6px!important;padding-top:10px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.sd-num b{white-space:nowrap;font:600 var(--fs-lg)/1.2 var(--font);font-variant-numeric:tabular-nums;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){a.sd-mod{transition:none}a.sd-mod:hover{transform:none}}
 @media (max-width:1100px){.cv-topo{grid-template-columns:1fr}.cv-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){
   .cv-main{padding:16px 16px 40px}.cv-heroi b{font-size:var(--fs-2xl)}.cv-card{padding:16px}
