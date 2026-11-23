@@ -25,6 +25,9 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import continuidade_v3185 as C  # noqa: E402  (v3.0.185)
+
 RAIZ = Path(__file__).resolve().parent
 PASTA = RAIZ / 'atualizacao'
 APLICADOS = PASTA / 'aplicados'
@@ -58,6 +61,7 @@ def status(**kw):
     except Exception:
         atual = {}
     atual.update(kw, atualizado_em=datetime.now().isoformat(timespec='seconds'))
+    atual['pulso'] = atual['atualizado_em']          # v3.0.185: a guarda e o registro de quedas usam o pulso
     try:
         STATUS.write_text(json.dumps(atual, ensure_ascii=False, indent=1), encoding='utf-8')
     except OSError:
@@ -332,15 +336,31 @@ def main():
     if 'onedrive' in str(RAIZ).lower():
         log('[ATENÇÃO] O Saldovera está dentro do OneDrive: a sincronização deixa o sistema lento para a equipe. '
             'Instale em C:\\Saldovera.')
-    if saude(2):                       # v3.0.72.7: já tem um Saldovera aberto (outra janela): não abre outro
+    trava = C.Trava(PASTA / 'vigia.trava')            # v3.0.185: um vigia só por instalação
+    if not trava.pegar() or saude(2):  # v3.0.72.7: já tem um Saldovera aberto (outra janela): não abre outro
         print('O Saldovera online já está aberto em outra janela. Esta pode ser fechada.', flush=True)
         return
     log(f'Vigia iniciado em {RAIZ}. Para atualizar, coloque o Saldovera_ATUAL.zip em {PASTA}.')
+    try:                               # v3.0.185: queda desde o último pulso + início automático pela tarefa agendada
+        anterior = json.loads(STATUS.read_text(encoding='utf-8')) if STATUS.exists() else {}
+    except Exception:
+        anterior = {}
+    try:
+        q = C.queda_ao_abrir(PASTA, anterior, C.inicio_do_computador())
+        if q:
+            log(f'O Saldovera esteve fora do ar de {q["de"]} até agora ({q["minutos"]} min): {q["motivo"]}.')
+    except Exception as e:
+        log(f'Não consegui registrar a queda: {e!r}')
+    status(situacao='iniciando', dados=os.environ.get('DMF_DATA_DIR', ''))
+    C.ligar_se_preciso(RAIZ, log)
     proc = abrir()
     falhas = 0
+    pulso = time.time()
     while True:
         try:
             time.sleep(10)
+            if time.time() - pulso >= C.PULSO_S:
+                status(); pulso = time.time()
             novo = pendentes(proc)                        # v3.0.74: layout novo aprovado (ou 30 min sem resposta)
             if novo is not None:
                 proc = novo
@@ -371,6 +391,7 @@ def main():
                 falhas = 0
         except KeyboardInterrupt:
             log('Vigia encerrado pelo usuário (Ctrl+C).')
+            status(situacao='parado_pelo_usuario')     # v3.0.185: a guarda não reabre até o computador reiniciar
             matar(proc)
             return
         except Exception as e:                                # o vigia nunca cai por um erro só

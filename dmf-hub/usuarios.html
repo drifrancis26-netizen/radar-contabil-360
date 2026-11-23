@@ -52,6 +52,7 @@
   <section class="us-card" id="cardAtu" hidden aria-labelledby="tAtu">
     <h2 id="tAtu">Atualizações do Saldovera</h2>
     <p class="small" id="atuTxt"></p>
+    <p class="small muted" id="atuCont" hidden></p>
     <div class="us-emp-acoes"><button type="button" class="btn primary small" id="atuAgora" hidden>Atualizar agora</button></div>
     <p class="us-msg" id="mAtu" role="status"></p>
   </section>
@@ -230,6 +231,17 @@
     $('atuTxt').innerHTML = !a.ligado ? `Versão ${esc(a.versao)}. As atualizações automáticas valem no computador servidor.`
       : a.esperando ? `No ar: versão <b>${esc(a.versao)}</b>. <b>A versão ${esc(a.para)} está esperando</b>${desde ? ' desde ' + desde : ''} o sistema ficar 2 minutos sem uso (ou 20 minutos no máximo)${a.pacotes_na_fila > 1 ? `; depois dela, mais ${a.pacotes_na_fila - 1} na fila` : ''}.`
       : `No ar: versão <b>${esc(a.versao)}</b>. Nenhuma atualização esperando.`;
+    // v3.0.185: início automático (guarda agendada) e últimas quedas
+    const c = a.continuidade || {};
+    $('atuCont').hidden = !a.ligado || !('guarda_ligada' in c);
+    if (!$('atuCont').hidden) {
+      const dur = m => m >= 1440 ? Math.floor(m / 1440) + ' dia(s) ' + Math.floor(m % 1440 / 60) + ' h' : m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min';
+      const q = (c.quedas || []).map(x => `${quando(x.de)} até ${quando(x.ate)} (${dur(x.minutos)}${x.motivo ? ': ' + esc(x.motivo) : ''})`);
+      $('atuCont').innerHTML = (c.guarda_ligada ? '✓ Início automático ligado: se o Saldovera cair ou o computador reiniciar, ele volta sozinho em até 5 minutos depois que o usuário entrar no Windows.'
+        : c.desligada_de_proposito ? 'Início automático desligado de propósito (REMOVER_INICIO_AUTOMATICO.bat). Para ligar: INICIAR_COM_WINDOWS.bat.'
+        : '⚠ Início automático ainda não confirmado: se o Saldovera cair, alguém precisa abrir o ABRIR_SALDOVERA_ONLINE.bat. Rode o INICIAR_COM_WINDOWS.bat no computador servidor.')
+        + (q.length ? '<br>Fora do ar recentemente: ' + q.join(' · ') : '');
+    }
     $('atuAgora').hidden = !(a.ligado && a.esperando);
     $('atuAgora').disabled = a.pedido_pendente;
     if (a.pedido_pendente) msg($('mAtu'), 'Instalando… a página cai por uns 30 segundos e volta sozinha.', true);

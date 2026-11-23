@@ -492,7 +492,36 @@ def atualizacao_situacao(req: Request):
     return {'ligado': servidor(), 'versao': getattr(server, '_VERSAO', ''), 'esperando': esperando,
             'para': st.get('para') if esperando else '', 'desde': st.get('aguardando_desde') if esperando else '',
             'pacotes_na_fila': len(fila), 'pedido_pendente': (pasta / 'atualizar_agora.txt').exists(),
-            'ultima_atualizacao': st.get('ultima_atualizacao') or ''}
+            'ultima_atualizacao': st.get('ultima_atualizacao') or '', 'continuidade': _continuidade(pasta)}
+
+
+def _continuidade(pasta):
+    """v3.0.185: guarda agendada ligada? últimas quedas. Só leitura."""
+    try:
+        import continuidade_v3185 as CT
+        return CT.situacao(pasta)
+    except Exception:
+        return {}
+
+
+def avisar_quedas_depois(espera_s: int = 90):
+    """v3.0.185: chamado ao subir o servidor: e-mail aos administradores ativos sobre quedas de 10 min ou mais."""
+    import threading
+
+    def _rodar():
+        time.sleep(espera_s)
+        try:
+            import continuidade_v3185 as CT
+            import conta_v320
+            if not conta_v320.smtp() and not conta_v320._transporte:
+                return                     # sem e-mail configurado: a tela Usuários mostra as quedas
+            with _db() as db:
+                _schema(db)
+                adm = [r[0] for r in db.execute("SELECT email FROM usuarios_v210 WHERE papel='admin' AND ativo=1 AND email LIKE '%@%'")]
+            CT.avisar_quedas(_pasta_atualizacao(), adm, conta_v320.enviar)
+        except Exception as e:
+            print('[AVISO] aviso de queda não enviado:', repr(e), flush=True)
+    threading.Thread(target=_rodar, daemon=True).start()
 
 
 @router.post('/api/v21/atualizacao/agora')

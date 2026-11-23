@@ -91,6 +91,7 @@ def _copia_diaria():
             _BC.agendar(ROOT, lambda: time.monotonic()-_ULTIMO_PEDIDO[0])
         except Exception as _e:
             print('[AVISO] backup diário não foi ligado:', _e, flush=True)
+        _SV.avisar_quedas_depois()   # v3.0.185: e-mail aos administradores se o Saldovera ficou fora do ar
 import usuarios_v210 as _SV
 SESSION_TTL=60*60*(10 if _SV.servidor() else 3)   # servidor: um expediente sem cair; local: como antes
 REPORT_TTL=60*30
