@@ -1,8 +1,8 @@
-# Saldovera v3.0.189 (em construção) — Saldovera Saúde › Convênios
+# Saldovera v3.0.189 — Saldovera Saúde › Convênios (primeira versão)
 
 Base: v3.0.188. Pedido do Francis (23/11/2026): começar a aplicação de convênios para clínicas e hospitais e testar com dados fictícios.
 
-**Ainda não é versão instalável.** O número da versão do aplicativo não mudou e nenhum pacote foi montado. Antes de empacotar, rodar a bateria completa no Windows (ver "Não verificado").
+**Empacotada a pedido do Francis em 23/11/2026 sem a bateria completa do projeto**, que não pôde rodar no ambiente da entrega (sem FastAPI). O que foi e o que não foi verificado está em "Testes" e "Não verificado". Se algo falhar ao abrir, o vigia volta sozinho para a versão anterior.
 
 ## Esfera separada
 O Saldovera Saúde é uma área à parte.
@@ -62,7 +62,7 @@ Nada é lançado nem baixado. "Recebido" sem confirmação é indício.
 - Nenhuma conta contábil é sugerida; não há lançamento de receita nem de recebimento.
 
 ## Próximos passos
-1. Rodar a bateria completa no Windows e corrigir o que aparecer.
+1. Rodar a bateria completa num ambiente com FastAPI e corrigir o que aparecer.
 2. Validar com o XSD 04.03.00 ou com um XML real anonimizado.
 3. Glosas por motivo (Demonstrativo de Análise de Conta).
 4. Página de convênios no Book do diretor.
