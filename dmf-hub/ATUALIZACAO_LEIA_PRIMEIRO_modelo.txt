@@ -1,5 +1,5 @@
-SALDOVERA v3.0.188 — ATUALIZAÇÃO
-23/11/2026 · inclui tudo da v3.0.20 até a v3.0.188 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.189 — ATUALIZAÇÃO
+23/11/2026 · inclui tudo da v3.0.20 até a v3.0.189 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.189) Saldovera Saúde (área separada da contabilidade): Convênios. Importa o demonstrativo de pagamento da operadora (XML TISS), confere se fecha ao centavo e procura o crédito no extrato; aponta pagamento a menor, pagamento agrupado e o que não entrou no banco. Entrada em /saude; empresa marcada abre direto na Saúde. Nada é lançado nem baixado.
 0. (v3.0.188) Padrão visual único: cartões, títulos, tabelas, campos, selos e largura iguais em todas as telas
 0. (v3.0.187) Revisão visual geral: documentos com Excluir visível, ponte do Radar sem sobreposição, percentuais com vírgula, coruja translúcida sobre texto
 0. (v3.0.186) Acessibilidade e celular: aba atual no menu Mais, passos travados legíveis, foco em campos de data, áreas de clique maiores
