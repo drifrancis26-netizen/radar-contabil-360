@@ -841,6 +841,11 @@ import entrada_v3143 as _ENT   # v3.0.143: pasta de entrada (importa sozinho os 
 app.include_router(_ENT.router)
 import mv_entradas_v3161 as _MVENT   # v3.0.161: produtos das notas pelo relatório Entradas de Produtos do MV (sem XML)
 app.include_router(_MVENT.router)
+import convenios_rotas_v3189 as _CONV   # v3.0.189: Saldovera Saúde › Convênios (demonstrativo de pagamento TISS × extrato do banco)
+app.include_router(_CONV.router)
+@app.get('/convenios')
+def convenios_page():
+    return FileResponse(ROOT/'convenios.html',media_type='text/html')
 
 @app.get("/revisao")
 async def revisao_page():

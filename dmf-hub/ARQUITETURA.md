@@ -205,3 +205,12 @@ Marcar como revisada e anotar lançamento continuam nas rotas do Conciliador (`r
 - v3.0.136: `revisao_dossie.py` (Excel do dossiê, puro) e `GET …/razao-revisao/dossie`; `revisao_dados.pendencias_anotadas()`
   (fila das anotações `razao_v18_notas`) e `dossie()`; a revisão volta a "revisar de novo" quando `razao_v14_contas.imported_at`
   é posterior a `razao_v18_revisao.em`.
+
+## Saldovera Saúde › Convênios (v3.0.189, em construção)
+Tela `/convenios` (`convenios.html`, `assets/convenios.js/.css`); a aba só aparece na própria tela (`nav.js`, como a do Hospital).
+- `convenios_v3189.py` (puro): `ler_demonstrativo()` lê o Demonstrativo de Pagamento TISS em XML e recusa o que não fecha ao centavo;
+  `conferir()` procura o crédito no extrato (mesmo valor, −1 a +5 dias); `resumo()` por operadora.
+- `convenios_dados_v3189.py` (só sqlite3, testável sem FastAPI): `conv_demonstrativos_v3189`, `conv_decisoes_v3189`; `importar()`, `painel()`,
+  `decidir()`, `excluir()`. Os créditos vêm de `uploads` (kind='bank') + `extractions`. Sem extrato cobrindo a data: "sem extrato", nunca "não localizado".
+- `convenios_rotas_v3189.py`: `/api/v3189/company/{id}/convenios[...]`. Original em `<dados>/convenios/<empresa>/<sha256>.xml`.
+- Regra: a tela aponta e registra a confirmação humana; nada é lançado nem baixado. Testes só com `integrated_tests/tiss_sintetico.py`.

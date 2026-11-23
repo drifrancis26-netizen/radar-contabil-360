@@ -1,28 +1,56 @@
-# Saldovera v3.0.189 (em construção) — Saldovera Saúde › Convênios, primeiro passo
+# Saldovera v3.0.189 (em construção) — Saldovera Saúde › Convênios
 
 Base: v3.0.188. Pedido do Francis (23/11/2026): começar a aplicação de convênios para clínicas e hospitais e testar com dados fictícios.
 
-**Ainda não é versão instalável.** Não há rota, tela nem tabela nova; o número da versão do aplicativo não mudou e nenhum pacote foi montado. Nada do que já funciona foi tocado.
+**Ainda não é versão instalável.** O número da versão do aplicativo não mudou e nenhum pacote foi montado. Antes de empacotar, rodar a bateria completa no Windows (ver "Não verificado").
 
-## O que entrou
-- `convenios_v3189.py` (função pura, sem FastAPI e sem banco):
-  - `ler_demonstrativo()`: lê o Demonstrativo de Pagamento do Padrão TISS (ANS) em XML. Só aceita o que fecha ao centavo: soma dos protocolos = totais brutos; liberado − demais débitos + demais créditos = valor final a receber. Recusa XML com DOCTYPE, arquivo que não é demonstrativo de pagamento, valor ou data inválidos e demonstrativo repetido no arquivo.
-  - `conferir()`: procura no extrato o crédito de cada demonstrativo (mesmo valor; de 1 dia antes a 5 dias depois da data de pagamento). Situações: recebido, não localizado, conferir (mais de um crédito igual) e sem valor. Um crédito do banco nunca serve a dois demonstrativos. São pontos para revisão; nada é baixado nem lançado.
-  - `resumo()`: apresentado, processado, liberado, glosado, a receber, recebido e não localizado por operadora.
-- `integrated_tests/tiss_sintetico.py`: gerador de demonstrativos inventados, com defeitos injetáveis, e um mês fictício de uma clínica com três operadoras.
-- `ferramentas/demo_convenios.py`: mostra no terminal o que o módulo entrega com o mês fictício.
+## O que a tela faz
+Tela nova em `/convenios?c=<empresa>` (a aba só aparece nela mesma, enquanto o módulo está em construção):
+- importa o Demonstrativo de Pagamento do Padrão TISS (ANS) em XML, um ou vários de uma vez;
+- recusa o arquivo que não fecha ao centavo e diz onde não fechou;
+- procura no extrato do banco já importado o crédito de cada demonstrativo (mesmo valor, de 1 dia antes a 5 dias depois da data de pagamento);
+- mostra o número principal, **"A receber que não entrou no banco"** (não localizado + marcado para cobrar), os totais do mês, o quadro por operadora, os pontos para revisão e as retenções informadas pelas operadoras;
+- registra a confirmação da pessoa: confirmar recebido (apontando o crédito), marcar para cobrar, "recebi por outro meio" e desfazer.
 
-## Limites honestos
-- A estrutura foi conferida no esquema público 3.00.01 do Padrão TISS. A versão vigente do componente de comunicação é a 04.03.00; o leitor procura os campos pelo nome, sem depender do espaço de nomes nem da profundidade, mas **falta validar com o XSD oficial 04.03.00 ou com um arquivo real de operadora**.
-- Este demonstrativo vem por protocolo e lote. A glosa por item e por motivo está em outra mensagem (Demonstrativo de Análise de Conta), ainda não lida.
-- Demonstrativo em PDF não é lido.
+Nada é lançado nem baixado. "Recebido" sem confirmação é indício.
+
+## Situações
+| Situação | Quando |
+|---|---|
+| Recebido | um único crédito de mesmo valor na janela (indício) ou confirmação da pessoa |
+| Conferir | mais de um crédito de mesmo valor na janela; a pessoa escolhe |
+| Não localizado no banco | o extrato cobre a data e não há crédito desse valor |
+| Sem extrato do período | não há extrato importado cobrindo a data do pagamento; nunca vira "não localizado" |
+| Para cobrar | marcado pela pessoa |
+| Sem valor a receber | líquido zero ou negativo |
+
+## Arquivos
+- `convenios_v3189.py` (função pura): leitor com prova de fechamento, conferência e resumo.
+- `convenios_dados_v3189.py` (só sqlite3): tabelas `conv_demonstrativos_v3189` e `conv_decisoes_v3189`, importação sem duplicar, painel e decisão. Mesmo número com valores diferentes é recusado; nada é sobrescrito em silêncio. Um crédito confirmado não serve a outro demonstrativo.
+- `convenios_rotas_v3189.py`: `GET /api/v3189/company/{id}/convenios`, `POST …/importar`, `POST …/decisao`, `DELETE …/{registro}/{numero}`. As três que gravam exigem o token da tela. O XML original fica em `<dados>/convenios/<empresa>/<sha256>.xml`, sem alteração.
+- `convenios.html`, `assets/convenios.js`, `assets/convenios.css`.
+- `server.py`: inclusão do roteador e da página. `assets/nav.js`: aba e ícone só na própria tela.
+- `integrated_tests/tiss_sintetico.py` (dados inventados), `ferramentas/demo_convenios.py` (demonstração no terminal).
+
+## Testes
+- `test_convenios_v3189.py` (24) e `test_convenios_dados_v3189.py` (13): passam.
+- `test_convenios_rotas_v3189.py` (4): escritos no padrão do projeto, **não rodaram** no ambiente desta entrega, que não tem FastAPI.
+- Conferido de outro jeito: as funções das rotas chamadas diretamente com um substituto mínimo do FastAPI (importar, repetido, não fecha → 422, conflito → 409, decisão, exclusão); a tela aberta em navegador com a API simulada, nos modos claro e escuro, em 1440 px e 390 px, sem erro de script e sem rolagem lateral da página; os botões mandam o token e os dados esperados.
+
+## Não verificado
+- A bateria completa do projeto (em especial varredura de rotas, segregação por empresa, ferramentas por usuário e padrão visual) com as rotas e a página novas.
+- A tela com o servidor real e com login.
+- O leiaute contra o XSD oficial 04.03.00 da ANS ou contra um arquivo real de operadora. A estrutura veio do esquema público 3.00.01; o leitor procura os campos pelo nome, sem depender do espaço de nomes nem da profundidade.
+
+## Limites
+- Só o Demonstrativo de Pagamento em XML. PDF não é lido. A glosa por item e por motivo está em outra mensagem (Demonstrativo de Análise de Conta), ainda não lida.
 - Pagamento a menor aparece como "não localizado"; ainda não há sugestão de crédito com valor próximo.
-- Retenções (IRRF, ISS) entram como demais débitos do demonstrativo; nenhuma conta contábil é sugerida ainda.
+- No celular, a tabela de pontos para revisão rola de lado dentro do cartão.
+- Não há entrada para a tela pelo menu das outras telas: abre pelo endereço.
+- Nenhuma conta contábil é sugerida; não há lançamento de receita nem de recebimento.
 
 ## Próximos passos
-1. Validar com o XSD 04.03.00 (colocar o zip da ANS numa pasta de teste) ou com um XML real anonimizado.
-2. Tabelas por empresa, rota de importação com CSRF e original preservado.
-3. Tela: painel por operadora e lista de pontos para revisão.
-4. Demonstrativo de Análise de Conta (glosa por motivo) e faturado × demonstrativo.
-
-Teste: `integrated_tests/test_convenios_v3189.py` (24 testes, só dados sintéticos).
+1. Rodar a bateria completa no Windows e corrigir o que aparecer.
+2. Validar com o XSD 04.03.00 ou com um XML real anonimizado.
+3. Glosas por motivo (Demonstrativo de Análise de Conta).
+4. Página de convênios no Book do diretor.
