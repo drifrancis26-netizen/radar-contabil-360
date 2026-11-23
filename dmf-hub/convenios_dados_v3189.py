@@ -43,6 +43,20 @@ def _tabelas(db):
         por TEXT NOT NULL DEFAULT '', em TEXT NOT NULL, PRIMARY KEY(company_id, registro_ans, numero))''')
 
 
+def saude_ativa(db, cid):
+    """A empresa abre direto no Saldovera Saúde? (interruptor por empresa; padrão: não)"""
+    db.execute('CREATE TABLE IF NOT EXISTS saude_empresas_v3189 (company_id TEXT PRIMARY KEY, ativa INTEGER NOT NULL, em TEXT NOT NULL)')
+    r = db.execute('SELECT ativa FROM saude_empresas_v3189 WHERE company_id=?', (cid,)).fetchone()
+    return bool(r and r[0])
+
+
+def saude_definir(db, cid, ativa):
+    saude_ativa(db, cid)
+    db.execute('INSERT INTO saude_empresas_v3189 VALUES (?,?,?) ON CONFLICT(company_id) DO UPDATE SET ativa=excluded.ativa, em=excluded.em',
+               (cid, 1 if ativa else 0, datetime.now(timezone.utc).isoformat()))
+    return {'ativa': bool(ativa)}
+
+
 def _para_json(d):
     def conv(o):
         if isinstance(o, Decimal):

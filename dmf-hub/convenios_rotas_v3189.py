@@ -1,5 +1,6 @@
 """v3.0.189 (em construção): Convênios — rotas. A regra está em convenios_v3189 (leitor) e convenios_dados_v3189 (guarda e painel).
 
+GET|POST /api/v3189/company/{id}/saude                      a empresa abre direto no Saldovera Saúde? (interruptor)
 GET    /api/v3189/company/{id}/convenios?inicio=&fim=        painel do período (datas de pagamento)
 POST   /api/v3189/company/{id}/convenios/importar            XML do Demonstrativo de Pagamento TISS (exige o token da tela)
 POST   /api/v3189/company/{id}/convenios/decisao             confirmação humana: recebido | cobrar | '' (desfaz)
@@ -55,6 +56,26 @@ def _guardar_original(cid, sha, raw):
     alvo = pasta / f'{sha}.xml'
     if not alvo.exists():
         alvo.write_bytes(raw)
+
+
+@router.get('/company/{company_id}/saude')
+def r_saude(company_id: str, req: Request):
+    cid, _db = _ctx(req, company_id)
+    with _db() as db:
+        return {'ativa': G.saude_ativa(db, cid)}
+
+
+@router.post('/company/{company_id}/saude')
+async def r_saude_definir(company_id: str, req: Request):
+    cid, _db = _ctx(req, company_id, True)
+    try:
+        o = await req.json()
+    except Exception:
+        o = None
+    if not isinstance(o, dict) or not isinstance(o.get('ativa'), bool):
+        raise HTTPException(422, 'Informe se a empresa usa o Saldovera Saúde.')
+    with _db() as db:
+        return G.saude_definir(db, cid, o['ativa'])
 
 
 @router.get('/company/{company_id}/convenios')

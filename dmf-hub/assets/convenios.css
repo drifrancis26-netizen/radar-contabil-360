@@ -57,6 +57,12 @@ a.sd-mod:focus-visible{outline:0;box-shadow:var(--ring)}
 .sd-etq.on{background:var(--pos-soft);color:var(--pos)}
 .sd-num{margin-top:6px!important;padding-top:10px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;align-items:baseline}
 .sd-num b{white-space:nowrap;font:600 var(--fs-lg)/1.2 var(--font);font-variant-numeric:tabular-nums;color:var(--ink)}
+.sd-chave{display:flex;gap:10px;align-items:center;font-size:var(--fs-sm);color:var(--ink-2);padding:4px 2px}
+.sd-chave input,.sd-emps input{width:18px;height:18px;accent-color:var(--brand)}
+.sd-emps{list-style:none;margin:0;padding:0}
+.sd-emps li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);min-width:0}
+.sd-emps li:last-child{border-bottom:0}
+.sd-emps label{display:flex;gap:10px;align-items:center;min-width:0;font-size:var(--fs-md);overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){a.sd-mod{transition:none}a.sd-mod:hover{transform:none}}
 @media (max-width:1100px){.cv-topo{grid-template-columns:1fr}.cv-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){

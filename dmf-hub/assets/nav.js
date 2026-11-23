@@ -12,7 +12,7 @@
   // telas do escritório (sem empresa escolhida): lista de empresas e controle de documentos da carteira
   const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle'], ['calendario', 'Calendário', '/calendario'], ['carteira', 'Carteira da equipe', '/carteira']];
   const SO_LIBERADA = new Set(['carteira']);   // v3.0.106: só aparece depois que o servidor confirma que está liberada
-  const home = el && (HOME.some(([k]) => k === el.dataset.active) || el.dataset.active === 'usuarios');
+  const home = el && (HOME.some(([k]) => k === el.dataset.active) || el.dataset.active === 'usuarios' || el.dataset.active === 'saude-empresas');
   if (!cid && !home) { location.replace('/'); return; }
   if (cid && !home) { store('dmf_company_selected', cid); store('dmf.cid', cid); store('dmf.conciliar.cid', cid); }
   const APP = 'Saldovera';                                   // nome do produto: só aqui e nos <title>
@@ -26,7 +26,7 @@
                  ['agentes', 'Agentes', '/agentes']];
   const SECAO = { painel: 'Painel da empresa', conciliar: 'Operação contábil', provisao: 'Operação contábil', fiscal: 'Operação contábil',
                   razao: 'Fechamento', apuracao: 'Fechamento', ecd: 'Fechamento', radar: 'Análises', controladoria: 'Análises',
-                  demonstrativos: 'Análises', normas: 'Consulta', agentes: 'Configurações', hospital: 'Análises', saude: 'Saldovera Saúde', convenios: 'Saldovera Saúde',
+                  demonstrativos: 'Análises', normas: 'Consulta', agentes: 'Configurações', hospital: 'Análises', saude: 'Saldovera Saúde', convenios: 'Saldovera Saúde', 'saude-empresas': 'Saldovera Saúde',
                   empresas: 'Carteira', controle: 'Documentos', calendario: 'Carteira', carteira: 'Carteira', usuarios: 'Configurações' };
   // palavras do analista para a central de comandos ("importar extrato", "classificar XML", "abrir razão"…)
   const VOCAB = { conciliar: 'importar extrato financeiro ofx conciliar banco movimentos lancamentos aprovar arquivos do mes lote txt exportar dominio',

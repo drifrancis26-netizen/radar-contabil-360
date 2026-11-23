@@ -24,7 +24,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     el.querySelectorAll('[data-e]').forEach(b => { b.onclick = () => { escSel = b.dataset.e; try { localStorage.setItem('sv.escritorio', escSel); } catch (_) {} render(); }; });
   }
   const noEsc = c => !escSel || (escSel === '_sem' ? !escDe(c) : escDe(c) === escSel);
-  const enter = id => { try { localStorage.setItem('dmf_company_selected', id); localStorage.setItem('dmf.cid', id); } catch (_) {} location.href = '/empresa?c=' + encodeURIComponent(id); };
+  const enter = id => { try { localStorage.setItem('dmf_company_selected', id); localStorage.setItem('dmf.cid', id); } catch (_) {}
+    // v3.0.189: empresa marcada como "usa o Saldovera Saúde" abre na Saúde; sem resposta em 1,5 s ou com erro, abre a contabilidade como sempre
+    const q = '?c=' + encodeURIComponent(id), vai = u => { if (!vai.foi) { vai.foi = true; location.href = u + q; } };
+    const t = setTimeout(() => vai('/empresa'), 1500);
+    fetch('/api/v3189/company/' + encodeURIComponent(id) + '/saude', { credentials: 'same-origin', cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null).then(j => { clearTimeout(t); vai(j && j.ativa === true ? '/saude' : '/empresa'); })
+      .catch(() => { clearTimeout(t); vai('/empresa'); }); };
 
   async function boot() {
     csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;

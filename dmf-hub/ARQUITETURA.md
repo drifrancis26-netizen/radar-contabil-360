@@ -209,6 +209,7 @@ Marcar como revisada e anotar lançamento continuam nas rotas do Conciliador (`r
 ## Saldovera Saúde › Convênios (v3.0.189, em construção)
 Esfera separada da contabilidade: entrada `/saude` (`saude.html`, `assets/saude.js`) e tela `/convenios` (`convenios.html`, `assets/convenios.js/.css`).
 No `nav.js`, a lista `SAUDE` substitui `TOOLS` só nas telas da Saúde; a lista da contabilidade não tem nenhuma aba da Saúde.
+Porta de entrada: interruptor por empresa (`saude_empresas_v3189`, `GET|POST /api/v3189/company/{id}/saude`); `assets/empresas.js` (`enter`) abre a empresa marcada em `/saude` e, em qualquer falha, em `/empresa`. `/saude` sem `?c=` lista as empresas com o interruptor.
 - `convenios_v3189.py` (puro): `ler_demonstrativo()` lê o Demonstrativo de Pagamento TISS em XML e recusa o que não fecha ao centavo;
   `conferir()` procura o crédito no extrato (mesmo valor, −1 a +5 dias; sem igual, o mais próximo até 10%: "valor diferente"); `resumo()` por operadora.
 - `convenios_dados_v3189.py` (só sqlite3, testável sem FastAPI): `conv_demonstrativos_v3189`, `conv_decisoes_v3189`; `importar()`, `painel()`,

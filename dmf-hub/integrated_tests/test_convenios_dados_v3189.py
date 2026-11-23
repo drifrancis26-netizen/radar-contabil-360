@@ -176,6 +176,14 @@ def test_pagamento_agrupado_no_painel_e_confirmacao_de_cada_um():
     assert G.credito_por_ref(db, CID, 'ext1:0')['valor'] == C.Decimal('400.00') and G.credito_por_ref(db, CID, 'ext1:7') is None and G.credito_por_ref(db, CID, 'x') is None
 
 
+def test_interruptor_por_empresa_comeca_desligado_e_nao_vaza_entre_empresas():
+    db = _banco()
+    assert G.saude_ativa(db, 'emp_a') is False
+    assert G.saude_definir(db, 'emp_a', True) == {'ativa': True} and G.saude_ativa(db, 'emp_a') is True and G.saude_ativa(db, 'emp_b') is False
+    G.saude_definir(db, 'emp_a', False)
+    assert G.saude_ativa(db, 'emp_a') is False and db.execute('SELECT COUNT(*) FROM saude_empresas_v3189').fetchone()[0] == 1
+
+
 def test_excluir_apaga_tambem_a_decisao():
     db = _banco()
     G.importar(db, CID, T.mensagem(T.demonstrativo('A1')), 'a.xml')

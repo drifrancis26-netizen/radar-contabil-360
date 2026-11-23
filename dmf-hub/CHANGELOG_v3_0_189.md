@@ -5,7 +5,11 @@ Base: v3.0.188. Pedido do Francis (23/11/2026): começar a aplicação de convê
 **Ainda não é versão instalável.** O número da versão do aplicativo não mudou e nenhum pacote foi montado. Antes de empacotar, rodar a bateria completa no Windows (ver "Não verificado").
 
 ## Esfera separada
-O Saldovera Saúde é uma área à parte. A entrada é `/saude?c=<empresa>`, com os módulos da esfera (Convênios disponível; os demais marcados "em construção"). Nas telas da Saúde o menu mostra só a Saúde; as telas da contabilidade não ganharam nenhuma aba, botão ou atalho da Saúde.
+O Saldovera Saúde é uma área à parte.
+- **Porta de entrada: interruptor por empresa.** Em `/saude` (sem empresa) aparece a lista de empresas, cada uma com a caixa "usa o Saldovera Saúde". Empresa marcada passa a abrir direto na Saúde quando clicada na lista de empresas; as demais abrem na contabilidade, como sempre. Se a consulta do interruptor falhar ou não responder em 1,5 s, a empresa abre na contabilidade.
+- `/saude?c=<empresa>` é o início da esfera, com os módulos (Convênios disponível; os demais marcados "em construção"), o mesmo interruptor e um botão para abrir a contabilidade da empresa.
+- Nas telas da Saúde o menu mostra só a Saúde. As telas da contabilidade não ganharam aba, botão nem atalho da Saúde; a única mudança nelas é o destino do clique na lista de empresas.
+- Primeira vez: abrir `/saude` pelo endereço e marcar a empresa.
 
 ## O que a tela faz
 Tela `/convenios?c=<empresa>`:
@@ -35,12 +39,13 @@ Nada é lançado nem baixado. "Recebido" sem confirmação é indício.
 - `convenios_dados_v3189.py` (só sqlite3): tabelas `conv_demonstrativos_v3189` e `conv_decisoes_v3189`, importação sem duplicar, painel e decisão. Mesmo número com valores diferentes é recusado; nada é sobrescrito em silêncio. Um crédito confirmado não serve a outro demonstrativo.
 - `convenios_rotas_v3189.py`: `GET /api/v3189/company/{id}/convenios`, `POST …/importar`, `POST …/decisao`, `DELETE …/{registro}/{numero}`. As três que gravam exigem o token da tela. O XML original fica em `<dados>/convenios/<empresa>/<sha256>.xml`, sem alteração.
 - `convenios.html`, `assets/convenios.js`, `assets/convenios.css`; `saude.html`, `assets/saude.js` (entrada da esfera).
+- `assets/empresas.js`: o clique na empresa consulta o interruptor (com queda segura para a contabilidade).
 - `server.py`: inclusão do roteador e das páginas `/convenios` e `/saude`. `assets/nav.js`: menu próprio da Saúde (`SAUDE`), usado só nas telas dela.
 - `integrated_tests/tiss_sintetico.py` (dados inventados), `ferramentas/demo_convenios.py` (demonstração no terminal).
 
 ## Testes
-- `test_convenios_v3189.py` (28) e `test_convenios_dados_v3189.py` (14): passam.
-- `test_convenios_rotas_v3189.py` (5): escritos no padrão do projeto, **não rodaram** no ambiente desta entrega, que não tem FastAPI.
+- `test_convenios_v3189.py` (28) e `test_convenios_dados_v3189.py` (15): passam.
+- `test_convenios_rotas_v3189.py` (6): escritos no padrão do projeto, **não rodaram** no ambiente desta entrega, que não tem FastAPI.
 - Conferido de outro jeito: as funções das rotas chamadas diretamente com um substituto mínimo do FastAPI (importar, repetido, não fecha → 422, conflito → 409, decisão, exclusão); a tela aberta em navegador com a API simulada, nos modos claro e escuro, em 1440 px e 390 px (no celular cada linha vira um cartão), sem erro de script e sem rolagem lateral; os botões mandam o token e os dados esperados.
 
 ## Não verificado
@@ -52,7 +57,8 @@ Nada é lançado nem baixado. "Recebido" sem confirmação é indício.
 - Só o Demonstrativo de Pagamento em XML. PDF não é lido. A glosa por item e por motivo está em outra mensagem (Demonstrativo de Análise de Conta), ainda não lida.
 - O pagamento agrupado só é reconhecido quando o crédito é a soma de todos os demonstrativos da operadora naquela data; soma de parte deles, ou de datas diferentes, não.
 - A tolerância de 10% do "valor diferente" é fixa; ainda não é configurável por empresa.
-- Não há entrada para o Saldovera Saúde a partir das telas de contabilidade (decisão do Francis: não misturar): abre pelo endereço `/saude?c=<empresa>`. Falta decidir a porta de entrada.
+- A primeira marcação de uma empresa é feita em `/saude`, aberto pelo endereço: não há link para lá nas telas de contabilidade (decisão do Francis: não misturar).
+- O interruptor é por empresa e vale para todos os usuários; não há permissão separada por pessoa para a esfera Saúde.
 - Nenhuma conta contábil é sugerida; não há lançamento de receita nem de recebimento.
 
 ## Próximos passos

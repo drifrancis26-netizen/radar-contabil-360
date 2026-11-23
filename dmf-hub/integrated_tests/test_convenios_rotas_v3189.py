@@ -75,3 +75,14 @@ def test_menu_da_saude_nao_se_mistura_com_o_da_contabilidade():
     assert "TOOLS.splice(0, TOOLS.length, ...SAUDE)" in nav                    # nas telas da Saúde, só a Saúde
     base = nav[nav.index('const TOOLS = ['):nav.index('const SECAO')]
     assert 'convenios' not in base and 'saude' not in base                     # a lista da contabilidade não ganhou aba da Saúde
+
+
+def test_interruptor_da_empresa_exige_token_e_valor_booleano(cli):
+    c, h, _ = cli
+    u = f'/api/v3189/company/{CID}/saude'
+    assert c.get(u).json() == {'ativa': False}
+    assert c.post(u, json={'ativa': True}).status_code == 403
+    assert c.post(u, json={'ativa': 'sim'}, headers=h).status_code == 422
+    assert c.post(u, json={'ativa': True}, headers=h).json() == {'ativa': True} and c.get(u).json() == {'ativa': True}
+    assert c.post(u, json={'ativa': False}, headers=h).status_code == 200 and c.get(u).json() == {'ativa': False}
+    assert "'/saude' : '/empresa'" in open('assets/empresas.js', encoding='utf-8').read()      # a lista de empresas respeita o interruptor

@@ -13,12 +13,18 @@
 </head>
 <body class="app">
 <div id="appbar" data-active="saude"></div>
+<script>if (!new URLSearchParams(location.search).get('c')) document.getElementById('appbar').dataset.active = 'saude-empresas';</script>
 <script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
 <div class="page">
   <header class="topline tl-2">
     <h1 class="tl">Saldovera Saúde</h1>
-    <div class="top-actions"><a class="btn ghost" id="lContab" href="/empresa">Abrir a contabilidade desta empresa</a></div>
+    <div class="top-actions" id="acoes"><a class="btn ghost" id="lContab" href="/empresa">Abrir a contabilidade desta empresa</a></div>
   </header>
+  <main class="cv-main" id="escolha" hidden>
+    <p class="cv-aviso">Área financeira para clínicas e hospitais, separada das ferramentas de contabilidade. Marque as empresas que usam o Saldovera Saúde: elas passam a abrir direto aqui pela lista de empresas.</p>
+    <section class="panel cv-card"><h2>Empresas</h2><p class="muted">Desmarcar não apaga nada; a empresa só volta a abrir na contabilidade.</p>
+      <ul class="sd-emps" id="emps"><li class="muted">Carregando…</li></ul></section>
+  </main>
   <main class="cv-main" id="main">
     <p class="cv-aviso">Área financeira para clínicas e hospitais, separada das ferramentas de contabilidade. Ela confere o que entra dos convênios; não lança, não baixa e não paga nada.</p>
     <div class="sd-grade">
@@ -32,8 +38,10 @@
       <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Caixa projetado</h2><p>Semanas em que o caixa aperta, com o que os convênios ainda vão pagar.</p></div>
       <div class="panel sd-mod off"><span class="sd-etq">Em construção</span><h2>Relatório do diretor</h2><p>Um resumo mensal para a diretoria, com os números acima.</p></div>
     </div>
+    <label class="sd-chave"><input type="checkbox" id="chave"> <span>Abrir esta empresa direto no Saldovera Saúde pela lista de empresas</span></label>
   </main>
 </div>
+<div class="toast" id="toast" role="status" hidden></div>
 <script src="/assets/saude.js?v=3.0.189"></script>
 </body>
 </html>
