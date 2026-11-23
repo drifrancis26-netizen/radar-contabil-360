@@ -242,6 +242,11 @@
         if (a.hasAttribute('aria-current')) continue;
         const c = a.cloneNode(true); c.querySelector('.ab-ind')?.remove(); c.setAttribute('role', 'menuitem'); menu.prepend(c); a.hidden = true;
       }
+      // v3.0.186: no celular nem a aba atual cabe (ficava uma lasca, parecendo um "I"): ela também vai para "Mais"
+      const atual = vivos.find(a => a.hasAttribute('aria-current') && !a.hidden);
+      if (atual && nav.scrollWidth > nav.clientWidth + 1) {
+        const c = atual.cloneNode(true); c.querySelector('.ab-ind')?.remove(); c.setAttribute('role', 'menuitem'); menu.prepend(c); atual.hidden = true; btn.classList.add('on');
+      }
       nav.querySelectorAll('.ab-sep').forEach(sp => { const n = sp.nextElementSibling; sp.hidden = !n || n.hidden; });
     }
     btn.onclick = e => { e.stopPropagation(); const abrir = menu.hidden; menu.hidden = !abrir; btn.setAttribute('aria-expanded', String(abrir)); };

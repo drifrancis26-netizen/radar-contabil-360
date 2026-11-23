@@ -320,7 +320,7 @@ main:focus{outline:none}
   .sl-nav{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:6px 12px 12px;scrollbar-width:thin;scrollbar-color:var(--night-3) transparent}
   .sl-g{display:flex;flex-direction:column;gap:2px;padding:8px 0}
   .sl-g+.sl-g{border-top:1px solid color-mix(in srgb,var(--night-3) 60%,transparent)}
-  .sl-t{padding:6px 10px 6px;font:600 10.5px/1 var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--night-muted);white-space:nowrap}
+  .sl-t{padding:6px 10px 6px;font:600 11.5px/1 var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--night-muted);white-space:nowrap}
   .sl-i{position:relative;display:flex;align-items:center;gap:12px;height:38px;padding:0 10px;border-radius:9px;color:var(--night-ink);text-decoration:none;font:500 13.5px/1 var(--font);white-space:nowrap;
     transition:background-color .12s ease,color .12s ease}
   .sl-i svg{flex:none;opacity:.86}
