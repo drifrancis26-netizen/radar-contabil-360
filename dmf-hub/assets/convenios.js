@@ -13,7 +13,7 @@
     return (neg ? '−' : '') + 'R$ ' + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + (d + '00').slice(0, 2); };
   const pct = v => fmt.format(Number(v || 0)) + '%';
   const zero = v => !v || /^-?0+(\.0+)?$/.test(String(v));
-  const ROT = { recebido: 'Recebido', nao_localizado: 'Não localizado no banco', conferir: 'Conferir', sem_extrato: 'Sem extrato do período',
+  const ROT = { recebido: 'Recebido', nao_localizado: 'Não localizado no banco', conferir: 'Conferir', valor_diferente: 'Valor diferente', sem_extrato: 'Sem extrato do período',
                 cobrar: 'Para cobrar', sem_valor: 'Sem valor a receber' };
   let csrf = '', dados = null;
 
@@ -41,7 +41,8 @@
       `<label><input type="radio" name="c-${esc(l.registro_ans)}-${esc(l.numero)}" value="${esc(c.id)}"${i ? '' : ' checked'}> ${dBr(c.data)} · ${esc(c.historico || 'sem histórico')}</label>`).join('')}</div>`;
     h += '<div class="cv-acoes">';
     if (l.situacao === 'recebido' || l.situacao === 'conferir') h += `<button type="button" class="btn primary small" data-acao="recebido" ${chave}>Confirmar recebido</button>`;
-    if (l.situacao !== 'recebido') h += `<button type="button" class="btn ghost small" data-acao="cobrar" ${chave}>Marcar para cobrar</button>`;
+    if (l.situacao === 'valor_diferente') h += `<button type="button" class="btn primary small" data-acao="cobrar-dif" ${chave}>Cobrar a diferença</button><button type="button" class="btn ghost small" data-acao="recebido" ${chave}>Aceitar como recebido</button>`;
+    else if (l.situacao !== 'recebido') h += `<button type="button" class="btn ghost small" data-acao="cobrar" ${chave}>Marcar para cobrar</button>`;
     if (l.situacao === 'nao_localizado' || l.situacao === 'sem_extrato') h += `<button type="button" class="btn ghost small" data-acao="recebido-sem" ${chave}>Recebi por outro meio</button>`;
     return h + '</div>';
   }
@@ -63,31 +64,31 @@
     m.innerHTML = aviso + `
       <div class="cv-topo">
         <section class="panel cv-heroi${zero(aberto) ? ' zero' : ''}"><span class="rot">A receber que não entrou no banco</span><b>${br(aberto)}</b>
-          <span class="sub">${zero(aberto) ? 'Tudo o que o extrato cobre foi localizado ou está em conferência.' : `${br(t.nao_localizado)} não localizado no extrato · ${br(t.cobrar)} marcado para cobrar.`}</span></section>
+          <span class="sub">${zero(aberto) ? 'Tudo o que o extrato cobre foi localizado ou está em conferência.' : 'Soma do que não foi localizado no extrato com o que falta nos pagamentos a menor e nos marcados para cobrar.'}</span></section>
         <div class="cv-tiles">
           ${tile('Apresentado', br(t.informado), t.demonstrativos + (t.demonstrativos === 1 ? ' demonstrativo' : ' demonstrativos'))}
           ${tile('Glosado', br(t.glosa), pct(t.glosa_pct) + ' do apresentado')}
-          ${tile('Liberado', br(t.liberado))}
-          ${tile('A receber', br(t.a_receber), 'depois de retenções e acertos')}
-          ${tile('Recebido no banco', br(t.recebido))}
+          ${tile('A receber', br(t.a_receber), 'liberado menos retenções e acertos')}
+          ${tile('Recebido no banco', br(t.recebido), 'valor igual ao do demonstrativo')}
+          ${tile('Valor diferente', br(t.valor_diferente), 'crédito a menor ou a maior')}
           ${tile('A conferir', br(t.conferir), 'mais de um crédito igual')}
           ${tile('Sem extrato', br(t.sem_extrato))}
           ${tile('Para cobrar', br(t.cobrar))}
         </div>
       </div>
       <section class="panel cv-card"><h2>Por operadora</h2><p class="muted">Pagamentos de ${dBr(p.periodo.inicio)} a ${dBr(p.periodo.fim)}.</p>
-        <div class="cv-rol"><table class="cv-tab"><thead><tr><th>Operadora</th><th class="n">Apresentado</th><th class="n">Glosado</th><th class="n">A receber</th><th class="n">Recebido</th><th class="n">Não localizado</th><th class="n">A conferir</th></tr></thead>
-        <tbody>${p.operadoras.map(o => `<tr><td>${esc(o.operadora || o.registro_ans)}<small>ANS ${esc(o.registro_ans)} · ${o.demonstrativos} demonstrativo(s)</small></td>
-          <td class="n">${br(o.informado)}</td><td class="n">${br(o.glosa)}<small>${pct(o.glosa_pct)}</small></td><td class="n">${br(o.a_receber)}</td>
-          <td class="n">${br(o.recebido)}</td><td class="n">${br(o.nao_localizado)}</td><td class="n">${br(o.conferir)}</td></tr>`).join('')}</tbody></table></div></section>
+        <div class="cv-rol"><table class="cv-tab cv-ops"><thead><tr><th>Operadora</th><th class="n">Apresentado</th><th class="n">Glosado</th><th class="n">A receber</th><th class="n">Recebido</th><th class="n">Não entrou</th><th class="n">A conferir</th></tr></thead>
+        <tbody>${p.operadoras.map(o => `<tr><td data-th="Operadora">${esc(o.operadora || o.registro_ans)}<small>ANS ${esc(o.registro_ans)} · ${o.demonstrativos} demonstrativo(s)</small></td>
+          <td class="n" data-th="Apresentado">${br(o.informado)}</td><td class="n" data-th="Glosado">${br(o.glosa)}<small>${pct(o.glosa_pct)}</small></td><td class="n" data-th="A receber">${br(o.a_receber)}</td>
+          <td class="n" data-th="Recebido">${br(o.recebido)}</td><td class="n" data-th="Não entrou">${br(o.falta)}</td><td class="n" data-th="A conferir">${br(o.conferir)}</td></tr>`).join('')}</tbody></table></div></section>
       <section class="panel cv-card"><h2>Pontos para revisão</h2><p class="muted">"Recebido" sem confirmação é indício: um único crédito de mesmo valor perto da data. Quem confirma é você.</p>
-        <div class="cv-rol"><table class="cv-tab"><thead><tr><th>Pagamento</th><th>Operadora</th><th>Demonstrativo</th><th class="n">A receber</th><th>Situação</th><th>No banco</th></tr></thead>
-        <tbody>${p.linhas.map(l => `<tr><td>${dBr(l.data_pagamento)}</td><td>${esc(l.operadora)}</td>
-          <td>${esc(l.numero)}<small>${l.protocolos} protocolo(s)${zero(l.glosa) ? '' : ' · glosa ' + br(l.glosa)}${zero(l.debitos) ? '' : ' · retenções ' + br(l.debitos)}</small>
+        <div class="cv-rol"><table class="cv-tab cv-rev"><thead><tr><th>Pagamento</th><th>Operadora</th><th>Demonstrativo</th><th class="n">A receber</th><th>Situação</th><th>No banco</th></tr></thead>
+        <tbody>${p.linhas.map(l => `<tr><td data-th="Pagamento">${dBr(l.data_pagamento)}</td><td data-th="Operadora">${esc(l.operadora)}</td>
+          <td data-th="Demonstrativo">${esc(l.numero)}<small>${l.protocolos} protocolo(s)${zero(l.glosa) ? '' : ' · glosa ' + br(l.glosa)}${zero(l.debitos) ? '' : ' · retenções ' + br(l.debitos)}</small>
             <div class="cv-acoes"><button type="button" class="btn link small" data-acao="excluir" data-reg="${esc(l.registro_ans)}" data-num="${esc(l.numero)}">Excluir</button></div></td>
-          <td class="n">${br(l.a_receber)}</td>
-          <td><span class="cv-pill ${esc(l.situacao)}">${ROT[l.situacao] || esc(l.situacao)}</span>${l.confirmado ? `<small>confirmado por ${esc(l.por || 'você')}</small>` : ''}${l.obs ? `<small>${esc(l.obs)}</small>` : ''}</td>
-          <td>${l.credito ? `${dBr(l.credito.data)}<small>${esc(l.credito.historico || '')}</small>` : (l.situacao === 'recebido' && l.confirmado ? '<small>sem crédito apontado</small>' : '')}${linhaAcoes(l)}</td></tr>`).join('')}</tbody></table></div></section>
+          <td class="n" data-th="A receber">${br(l.a_receber)}</td>
+          <td data-th="Situação"><span class="cv-pill ${esc(l.situacao)}">${ROT[l.situacao] || esc(l.situacao)}</span>${zero(l.falta) ? '' : `<small>falta ${br(l.falta)}</small>`}${l.confirmado ? `<small>confirmado por ${esc(l.por || 'você')}</small>` : ''}${l.obs ? `<small>${esc(l.obs)}</small>` : ''}</td>
+          <td data-th="No banco">${l.credito ? `${dBr(l.credito.data)} · ${br(l.credito.valor)}<small>${esc(l.credito.historico || '')}</small>` : (l.situacao === 'recebido' && l.confirmado ? '<small>sem crédito apontado</small>' : '')}${linhaAcoes(l)}</td></tr>`).join('')}</tbody></table></div></section>
       ${p.retencoes.length ? `<section class="panel cv-card"><h2>Retenções e descontos informados pelas operadoras</h2><p class="muted">Valores descontados do pagamento. Confira com o contador o que é compensável.</p>
         <ul class="cv-ret">${p.retencoes.map(r => `<li><span>${esc(r.descricao)}</span><b>${br(r.valor)}</b></li>`).join('')}</ul></section>` : ''}
       <p class="cv-rodape">A tela aponta e registra a sua conferência. Nada é lançado nem baixado.</p>`;
@@ -124,7 +125,8 @@
         if (!confirm(`Excluir o demonstrativo ${num} desta empresa? O arquivo original continua guardado.`)) { b.disabled = false; return; }
         await grava(`${API}/${encodeURIComponent(reg)}/${encodeURIComponent(num)}`, 'DELETE');
       } else {
-        let situacao = acao === 'cobrar' ? 'cobrar' : acao === 'desfazer' ? '' : 'recebido', ref = '', obs = '';
+        let situacao = (acao === 'cobrar' || acao === 'cobrar-dif') ? 'cobrar' : acao === 'desfazer' ? '' : 'recebido', ref = '', obs = '';
+        if (acao === 'cobrar-dif') { ref = l.credito ? l.credito.id : ''; obs = `Entrou ${br(l.credito ? l.credito.valor : 0)}; falta ${br(l.falta)}`; }
         if (acao === 'recebido') { const r = $('main').querySelector(`input[name="c-${CSS.escape(reg)}-${CSS.escape(num)}"]:checked`); ref = r ? r.value : (l.credito ? l.credito.id : ''); }
         if (acao === 'cobrar' || acao === 'recebido-sem') { obs = prompt(acao === 'cobrar' ? 'Observação para a cobrança (opcional):' : 'Como foi recebido? (opcional)', '') ; if (obs === null) { b.disabled = false; return; } }
         await grava(API + '/decisao', 'POST', { registro_ans: reg, numero: num, situacao, credito_ref: ref, obs });

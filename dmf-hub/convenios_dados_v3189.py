@@ -9,6 +9,7 @@ Regras
   - Importar de novo o mesmo arquivo não duplica. Mesmo número de demonstrativo com valores diferentes é recusado:
     a pessoa exclui o antigo antes (nada é sobrescrito em silêncio).
   - "Recebido" automático é só indício (um único crédito de mesmo valor perto da data). Confirmado é sempre humano.
+  - "Em aberto" (o número principal) = não localizado + o que falta dos pagamentos a menor e dos marcados para cobrar.
   - Sem extrato do banco cobrindo a data do pagamento, a situação é "sem extrato", nunca "não localizado".
   - Nada é lançado nem baixado.
 """
@@ -155,7 +156,8 @@ def creditos_banco(db, cid, inicio, fim):
 
 
 def decidir(db, cid, registro_ans, numero, situacao, credito_ref='', obs='', por=''):
-    """Confirmação humana. situacao: 'recebido' | 'cobrar' | '' (apaga a decisão e volta ao indício automático)."""
+    """Confirmação humana. situacao: 'recebido' | 'cobrar' | '' (apaga a decisão e volta ao indício automático).
+    credito_ref aponta o crédito do banco: em 'recebido', o que quitou; em 'cobrar', o que entrou a menor (cobra-se a diferença)."""
     _tabelas(db)
     if situacao not in ('recebido', 'cobrar', ''):
         raise ValueError('Situação inválida.')
@@ -167,14 +169,14 @@ def decidir(db, cid, registro_ans, numero, situacao, credito_ref='', obs='', por
     if not situacao:
         db.execute('DELETE FROM conv_decisoes_v3189 WHERE company_id=? AND registro_ans=? AND numero=?', (cid, registro_ans, numero))
         return {'situacao': ''}
-    if credito_ref and situacao == 'recebido':
-        outro = db.execute('''SELECT numero FROM conv_decisoes_v3189 WHERE company_id=? AND credito_ref=? AND situacao='recebido'
+    if credito_ref:
+        outro = db.execute('''SELECT numero FROM conv_decisoes_v3189 WHERE company_id=? AND credito_ref=?
             AND NOT (registro_ans=? AND numero=?)''', (cid, credito_ref, registro_ans, numero)).fetchone()
         if outro:
             raise ValueError(f'Esse crédito do banco já foi apontado para o demonstrativo {outro[0]}.')
     db.execute('''INSERT INTO conv_decisoes_v3189 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(company_id, registro_ans, numero) DO UPDATE SET
         situacao=excluded.situacao, credito_ref=excluded.credito_ref, obs=excluded.obs, por=excluded.por, em=excluded.em''',
-               (cid, registro_ans, numero, situacao, credito_ref if situacao == 'recebido' else '', obs or '', por or '',
+               (cid, registro_ans, numero, situacao, credito_ref or '', obs or '', por or '',
                 datetime.now(timezone.utc).isoformat()))
     return {'situacao': situacao}
 
@@ -189,7 +191,7 @@ def painel(db, cid, inicio, fim):
         'SELECT registro_ans, numero, situacao, credito_ref, obs, por, em FROM conv_decisoes_v3189 WHERE company_id=?', (cid,))}
     por_id = {c['id']: c for c in creditos}
     # crédito já apontado por uma pessoa não entra de novo como candidato de outro demonstrativo
-    presos = {d['credito_ref'] for d in decisoes.values() if d['situacao'] == 'recebido' and d['credito_ref']}
+    presos = {d['credito_ref'] for d in decisoes.values() if d['credito_ref']}
     livres = [c for c in creditos if c['id'] not in presos]
     decididos = [d for d in dem if (d['operadora']['registro_ans'], d['numero']) in decisoes]
     abertos = [d for d in dem if (d['operadora']['registro_ans'], d['numero']) not in decisoes]
@@ -207,7 +209,7 @@ def painel(db, cid, inicio, fim):
         linhas.append({'operadora': d['operadora']['nome'] or k[0], 'registro_ans': k[0], 'numero': d['numero'],
                        'data_pagamento': d['data_pagamento'], 'a_receber': d['a_receber'], 'liberado': d['liberado'], 'glosa': d['glosa'],
                        'situacao': dec['situacao'], 'confirmado': True, 'candidatos': [], 'obs': dec['obs'], 'por': dec['por'],
-                       'credito': {'id': c['id'], 'data': c['data'], 'historico': c['historico']} if c else None})
+                       'credito': {'id': c['id'], 'data': c['data'], 'historico': c['historico'], 'valor': c['valor']} if c else None})
     linhas.sort(key=lambda l: (l['data_pagamento'], l['registro_ans'], l['numero']))
     extra = {(d['operadora']['registro_ans'], d['numero']): d for d in dem}
     for l in linhas:
@@ -217,16 +219,27 @@ def painel(db, cid, inicio, fim):
         l['ajustes'] = d['ajustes']
         l['arquivo'] = d.get('arquivo', '')
 
-    grupos = {'recebido': Z, 'nao_localizado': Z, 'conferir': Z, 'sem_extrato': Z, 'cobrar': Z, 'sem_valor': Z}
+    grupos = {'recebido': Z, 'nao_localizado': Z, 'conferir': Z, 'valor_diferente': Z, 'sem_extrato': Z, 'cobrar': Z, 'sem_valor': Z}
+    em_aberto = Z
     for l in linhas:
         grupos[l['situacao']] += l['a_receber'] if l['a_receber'] > 0 else Z
+        # quanto deste demonstrativo ainda não entrou no banco
+        entrou = l['credito']['valor'] if l.get('credito') else Z
+        if l['situacao'] == 'nao_localizado':
+            l['falta'] = l['a_receber']
+        elif l['situacao'] in ('valor_diferente', 'cobrar'):
+            l['falta'] = max(l['a_receber'] - entrou, Z)
+        else:
+            l['falta'] = Z
+        em_aberto += l['falta']
     res = C.resumo(dem)
     por_op = {r['registro_ans']: r for r in res}
     for r in res:
-        r.update(recebido=Z, nao_localizado=Z, conferir=Z, sem_extrato=Z, cobrar=Z)
+        r.update(recebido=Z, nao_localizado=Z, conferir=Z, valor_diferente=Z, sem_extrato=Z, cobrar=Z, falta=Z)
     for l in linhas:
         if l['situacao'] != 'sem_valor':
             por_op[l['registro_ans']][l['situacao']] += l['a_receber']
+            por_op[l['registro_ans']]['falta'] += l['falta']
     retencoes = {}
     for d in dem:
         for a in d['ajustes']:
@@ -236,7 +249,7 @@ def painel(db, cid, inicio, fim):
     tot = {k: sum((d[k] for d in dem), Z) for k in _VALORES}
     return _saida({'periodo': {'inicio': inicio, 'fim': fim}, 'extrato': {'tem': bool(cobertura), 'de': cobertura[0] if cobertura else '',
                                                                           'ate': cobertura[1] if cobertura else ''},
-                   'totais': dict(tot, demonstrativos=len(dem), em_aberto=grupos['nao_localizado'] + grupos['cobrar'], **grupos,
+                   'totais': dict(tot, demonstrativos=len(dem), em_aberto=em_aberto, **grupos,
                                   glosa_pct=(tot['glosa'] * 100 / tot['informado']).quantize(CENT) if tot['informado'] else Z),
                    'operadoras': res, 'linhas': linhas,
                    'retencoes': [{'descricao': k, 'valor': v} for k, v in sorted(retencoes.items(), key=lambda x: -x[1])]})

@@ -5,7 +5,8 @@ O que faz
                         a soma dos protocolos tem de bater com os totais brutos e o valor final a receber tem de
                         bater com liberado − demais débitos + demais créditos. Se não fecha, recusa o arquivo.
   conferir()            procura no extrato do banco o crédito de cada demonstrativo (mesmo valor, data perto da data
-                        de pagamento). Devolve pontos para revisão: recebido, não localizado ou mais de um candidato.
+                        de pagamento). Devolve pontos para revisão: recebido, mais de um candidato, crédito de valor
+                        diferente (pagamento a menor ou a maior) ou não localizado.
   resumo()              apresentado, processado, liberado, glosado, a receber e recebido, por operadora.
 
 O que NÃO faz
@@ -213,12 +214,17 @@ def _creditos(extrato):
     return out
 
 
-def conferir(demonstrativos, extrato, dias_antes=1, dias_depois=5):
+def conferir(demonstrativos, extrato, dias_antes=1, dias_depois=5, tolerancia_pct=Decimal('10')):
     """Cada demonstrativo × créditos do extrato. Só aponta; quem confirma é a pessoa.
 
     extrato: lista de {'id', 'data' (date ou 'aaaa-mm-dd'), 'valor' (Decimal; crédito > 0), 'historico'}.
-    Situações: 'recebido' (um único crédito de mesmo valor na janela), 'conferir' (mais de um candidato),
-    'nao_localizado' (nenhum crédito de mesmo valor na janela) e 'sem_valor' (a receber zero ou negativo).
+    Situações:
+      'recebido'         um único crédito de mesmo valor na janela;
+      'conferir'         mais de um crédito de mesmo valor na janela;
+      'valor_diferente'  nenhum crédito igual, mas há um crédito livre na janela com valor até tolerancia_pct % distante
+                         (pagamento a menor ou a maior); 'diferenca' = crédito − a receber;
+      'nao_localizado'   nada disso;
+      'sem_valor'        a receber zero ou negativo.
     Um crédito do banco nunca é usado por dois demonstrativos.
     """
     creditos = _creditos(extrato)
@@ -235,21 +241,45 @@ def conferir(demonstrativos, extrato, dias_antes=1, dias_depois=5):
             continue
         dp = date.fromisoformat(d['data_pagamento'])
         ini, fim = dp - timedelta(days=dias_antes), dp + timedelta(days=dias_depois)
-        cands = [c for c in creditos if c['valor'] == d['a_receber'] and ini <= c['data'] <= fim]
-        pendentes.append((base, dp, cands))
-    # primeiro quem tem um único candidato; depois o resto, sem reutilizar crédito
-    for base, dp, cands in sorted(pendentes, key=lambda x: len(x[2])):
+        janela = [c for c in creditos if ini <= c['data'] <= fim]
+        pendentes.append((base, dp, [c for c in janela if c['valor'] == d['a_receber']], janela))
+
+    def _cred(c):
+        return {'id': c['id'], 'data': c['data'].isoformat(), 'historico': c['historico'], 'valor': c['valor']}
+    # 1) valor igual: primeiro quem tem um único candidato; depois o resto, sem reutilizar crédito
+    sem_igual, reservados = [], set()
+    for base, dp, cands, janela in sorted(pendentes, key=lambda x: len(x[2])):
         livres = [c for c in cands if c['id'] not in usados]
         if len(livres) == 1:
             c = livres[0]
             usados.add(c['id'])
-            linhas.append({**base, 'situacao': 'recebido', 'dias': (c['data'] - dp).days,
-                           'credito': {'id': c['id'], 'data': c['data'].isoformat(), 'historico': c['historico']}, 'candidatos': []})
+            linhas.append({**base, 'situacao': 'recebido', 'dias': (c['data'] - dp).days, 'credito': _cred(c), 'candidatos': []})
         elif not livres:
-            linhas.append({**base, 'situacao': 'nao_localizado', 'credito': None, 'candidatos': []})
+            sem_igual.append((base, dp, janela))
         else:
-            linhas.append({**base, 'situacao': 'conferir', 'credito': None,
-                           'candidatos': [{'id': c['id'], 'data': c['data'].isoformat(), 'historico': c['historico']} for c in livres]})
+            reservados.update(c['id'] for c in livres)   # ficam para a escolha da pessoa; não viram "valor diferente" de outro
+            linhas.append({**base, 'situacao': 'conferir', 'credito': None, 'candidatos': [_cred(c) for c in livres]})
+    # 2) valor diferente: o crédito livre mais próximo dentro da tolerância, do par mais próximo para o mais distante
+    pares = []
+    for i, (base, dp, janela) in enumerate(sem_igual):
+        limite = (base['a_receber'] * tolerancia_pct / 100).quantize(CENT)
+        for c in janela:
+            dif = c['valor'] - base['a_receber']
+            if dif != 0 and abs(dif) <= limite:
+                pares.append((abs(dif), abs((c['data'] - dp).days), i, c))
+    resolvidos = {}
+    for _, _, i, c in sorted(pares, key=lambda x: (x[0], x[1], x[2], str(x[3]['id']))):
+        if i in resolvidos or c['id'] in usados or c['id'] in reservados:
+            continue
+        usados.add(c['id'])
+        resolvidos[i] = c
+    for i, (base, dp, janela) in enumerate(sem_igual):
+        c = resolvidos.get(i)
+        if c:
+            linhas.append({**base, 'situacao': 'valor_diferente', 'dias': (c['data'] - dp).days, 'credito': _cred(c),
+                           'diferenca': c['valor'] - base['a_receber'], 'candidatos': []})
+        else:
+            linhas.append({**base, 'situacao': 'nao_localizado', 'credito': None, 'candidatos': []})
     linhas.sort(key=lambda l: (l['data_pagamento'], l['registro_ans'], l['numero']))
     return linhas
 
@@ -258,7 +288,7 @@ def resumo(demonstrativos, conferencia=None):
     """Totais por operadora. Com a conferência, separa o que já caiu no banco do que não foi localizado."""
     por = defaultdict(lambda: {'operadora': '', 'registro_ans': '', 'demonstrativos': 0, 'protocolos': 0,
                                'informado': Z, 'processado': Z, 'liberado': Z, 'glosa': Z, 'debitos': Z, 'creditos': Z,
-                               'a_receber': Z, 'recebido': Z, 'nao_localizado': Z, 'conferir': Z})
+                               'a_receber': Z, 'recebido': Z, 'nao_localizado': Z, 'conferir': Z, 'valor_diferente': Z})
     for d in demonstrativos:
         r = por[d['operadora']['registro_ans']]
         r['operadora'] = d['operadora']['nome'] or r['operadora']
@@ -268,7 +298,7 @@ def resumo(demonstrativos, conferencia=None):
         for k in ('informado', 'processado', 'liberado', 'glosa', 'debitos', 'creditos', 'a_receber'):
             r[k] += d[k]
     for l in conferencia or []:
-        if l['situacao'] in ('recebido', 'nao_localizado', 'conferir'):
+        if l['situacao'] in ('recebido', 'nao_localizado', 'conferir', 'valor_diferente'):
             por[l['registro_ans']][l['situacao']] += l['a_receber']
     out = []
     for r in sorted(por.values(), key=lambda x: (-x['informado'], x['registro_ans'])):

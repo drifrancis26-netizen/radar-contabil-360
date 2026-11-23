@@ -30,7 +30,7 @@
 .cv-pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:var(--r-pill);font-size:var(--fs-xs);font-weight:600;white-space:nowrap}
 .cv-pill.recebido{background:var(--pos-soft);color:var(--pos)}
 .cv-pill.nao_localizado,.cv-pill.cobrar{background:var(--neg-soft);color:var(--neg)}
-.cv-pill.conferir{background:var(--warn-soft);color:var(--warn)}
+.cv-pill.conferir,.cv-pill.valor_diferente{background:var(--warn-soft);color:var(--warn)}
 .cv-pill.sem_extrato,.cv-pill.sem_valor{background:var(--surface-3);color:var(--ink-2)}
 .cv-acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .cv-cands{display:grid;gap:4px;margin:6px 0 0}
@@ -44,5 +44,21 @@
 .cv-vazio p{margin:0 auto 16px;max-width:560px;color:var(--ink-2);font-size:var(--fs-md)}
 .cv-rodape{margin:0;font-size:var(--fs-xs);color:var(--muted)}
 @media (max-width:1100px){.cv-topo{grid-template-columns:1fr}.cv-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:760px){.cv-main{padding:16px 16px 40px}.cv-heroi b{font-size:var(--fs-2xl)}}
+@media (max-width:760px){
+  .cv-main{padding:16px 16px 40px}.cv-heroi b{font-size:var(--fs-2xl)}.cv-card{padding:16px}
+  /* no celular cada linha vira um cartão: rótulo à esquerda, valor à direita; nada rola de lado */
+  .cv-tab thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .cv-tab,.cv-tab tbody,.cv-tab tr,.cv-tab td{display:block;width:100%}
+  .cv-tab{min-width:0!important}   /* a régua geral dá min-width:max-content às tabelas no celular; aqui a linha vira cartão */
+  .cv-tab tr{padding:12px 0;border-bottom:1px solid var(--line-strong)}
+  .cv-tab tr:last-child{border-bottom:0}
+  .cv-tab td{border:0;padding:4px 0;display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px;text-align:left}
+  .cv-tab td.n{text-align:left;white-space:normal}
+  .cv-tab td::before{content:attr(data-th);font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);font-weight:600;padding-top:2px}
+  .cv-tab td>*{grid-column:2;min-width:0;overflow-wrap:anywhere}
+  .cv-tab td .cv-pill{justify-self:start}
+  .cv-acoes .btn{white-space:normal;height:auto;min-height:32px;text-align:left}
+  .cv-tab td small{margin-top:2px}
+  .cv-rol{overflow-x:visible}
+}
 @media print{.cv-acoes,.top-actions{display:none!important}}

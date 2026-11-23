@@ -81,12 +81,13 @@ def test_painel_do_mes_ficticio():
     assert t['a_receber'] == '76186.50' and t['recebido'] == '56886.50' and t['conferir'] == '5600.00' and t['glosa_pct'] == '8.99'
     assert p['extrato'] == {'tem': True, 'de': '2026-10-05', 'ate': '2026-10-21'}
     assert _linha(p, 'D1001')['situacao'] == 'recebido' and _linha(p, 'D1001')['confirmado'] is False
-    assert _linha(p, 'D1002')['situacao'] == 'nao_localizado'                 # extrato cobre 20/10 e não há crédito de 8.100,00
+    d2 = _linha(p, 'D1002')                                                   # o banco recebeu 7.900,00 em 21/10; faltam 200,00
+    assert d2['situacao'] == 'valor_diferente' and d2['credito']['id'] == 'ext1:5' and d2['diferenca'] == '-200.00' and d2['falta'] == '200.00'
     assert _linha(p, 'D3002')['situacao'] == 'sem_extrato'                    # o extrato termina em 21/10; 28/10 não dá para afirmar
-    assert t['nao_localizado'] == '8100.00' and t['sem_extrato'] == '5600.00'
+    assert t['nao_localizado'] == '0.00' and t['valor_diferente'] == '8100.00' and t['sem_extrato'] == '5600.00' and t['em_aberto'] == '200.00'
     assert [r['descricao'] for r in p['retencoes']] == ['ISS RETIDO', 'IRRF'] and p['retencoes'][0]['valor'] == '487.80'
     for r in p['operadoras']:
-        soma = sum(C.Decimal(r[k]) for k in ('recebido', 'nao_localizado', 'conferir', 'sem_extrato', 'cobrar'))
+        soma = sum(C.Decimal(r[k]) for k in ('recebido', 'nao_localizado', 'conferir', 'valor_diferente', 'sem_extrato', 'cobrar'))
         assert soma == C.Decimal(r['a_receber'])
     assert json.dumps(p)                                                       # tudo serializável; valores como texto com 2 casas
     assert all(isinstance(v, str) for v in (t['a_receber'], p['linhas'][0]['a_receber'], p['operadoras'][0]['glosa_pct']))
@@ -116,7 +117,7 @@ def test_confirmacao_humana_resolve_o_conferir_e_prende_o_credito():
     p = G.painel(db, CID, '2026-10-01', '2026-10-31')
     l = _linha(p, 'D3001')
     assert l['situacao'] == 'recebido' and l['confirmado'] is True and l['credito']['id'] == 'ext1:3' and l['por'] == 'Ana'
-    assert p['totais']['conferir'] == '0.00' and p['totais']['recebido'] == '62486.50'
+    assert p['totais']['conferir'] == '0.00' and p['totais']['recebido'] == '62486.50' and l['falta'] == '0.00'
     with pytest.raises(ValueError, match='já foi apontado'):
         G.decidir(db, CID, '999993', 'D3002', 'recebido', 'ext1:3')
     G.decidir(db, CID, '999993', 'D3001', '')                                 # desfaz: volta ao indício automático
@@ -127,10 +128,16 @@ def test_marcar_para_cobrar_e_validacoes():
     extrato = T.mes_ficticio()[1]
     db = _banco(extrato)
     _mes(db)
-    G.decidir(db, CID, '999991', 'D1002', 'cobrar', obs='Pagou 7.900,00; faltam 200,00')
+    G.decidir(db, CID, '999991', 'D1002', 'cobrar', obs='sem apontar o crédito')
     p = G.painel(db, CID, '2026-10-01', '2026-10-31')
     assert _linha(p, 'D1002')['situacao'] == 'cobrar' and p['totais']['cobrar'] == '8100.00' and p['totais']['nao_localizado'] == '0.00'
     assert p['totais']['em_aberto'] == '8100.00'                               # marcar para cobrar não tira o valor do número principal
+    G.decidir(db, CID, '999991', 'D1002', 'cobrar', 'ext1:5', 'Pagou 7.900,00; cobrar a diferença')
+    p = G.painel(db, CID, '2026-10-01', '2026-10-31')
+    l = _linha(p, 'D1002')
+    assert l['situacao'] == 'cobrar' and l['credito']['id'] == 'ext1:5' and l['falta'] == '200.00' and p['totais']['em_aberto'] == '200.00'
+    with pytest.raises(ValueError, match='já foi apontado'):                   # o crédito de 7.900,00 já tem dono
+        G.decidir(db, CID, '999993', 'D3002', 'recebido', 'ext1:5')
     with pytest.raises(ValueError):
         G.decidir(db, CID, '999991', 'D1002', 'pago')
     with pytest.raises(ValueError, match='500'):

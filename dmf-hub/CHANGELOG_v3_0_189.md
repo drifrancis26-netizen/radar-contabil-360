@@ -9,8 +9,9 @@ Tela nova em `/convenios?c=<empresa>` (a aba só aparece nela mesma, enquanto o 
 - importa o Demonstrativo de Pagamento do Padrão TISS (ANS) em XML, um ou vários de uma vez;
 - recusa o arquivo que não fecha ao centavo e diz onde não fechou;
 - procura no extrato do banco já importado o crédito de cada demonstrativo (mesmo valor, de 1 dia antes a 5 dias depois da data de pagamento);
-- mostra o número principal, **"A receber que não entrou no banco"** (não localizado + marcado para cobrar), os totais do mês, o quadro por operadora, os pontos para revisão e as retenções informadas pelas operadoras;
-- registra a confirmação da pessoa: confirmar recebido (apontando o crédito), marcar para cobrar, "recebi por outro meio" e desfazer.
+- quando não há crédito de valor igual, aponta o crédito mais próximo dentro de 10% (pagamento a menor ou a maior) e mostra a diferença;
+- mostra o número principal, **"A receber que não entrou no banco"** (não localizado + o que falta nos pagamentos a menor e nos marcados para cobrar), os totais do mês, o quadro por operadora, os pontos para revisão e as retenções informadas pelas operadoras;
+- registra a confirmação da pessoa: confirmar recebido (apontando o crédito), cobrar a diferença, aceitar como recebido, marcar para cobrar, "recebi por outro meio" e desfazer.
 
 Nada é lançado nem baixado. "Recebido" sem confirmação é indício.
 
@@ -19,7 +20,8 @@ Nada é lançado nem baixado. "Recebido" sem confirmação é indício.
 |---|---|
 | Recebido | um único crédito de mesmo valor na janela (indício) ou confirmação da pessoa |
 | Conferir | mais de um crédito de mesmo valor na janela; a pessoa escolhe |
-| Não localizado no banco | o extrato cobre a data e não há crédito desse valor |
+| Valor diferente | sem crédito igual, há um crédito livre na janela com valor até 10% distante; mostra quanto falta ou sobra |
+| Não localizado no banco | o extrato cobre a data e não há crédito desse valor nem próximo dele |
 | Sem extrato do período | não há extrato importado cobrindo a data do pagamento; nunca vira "não localizado" |
 | Para cobrar | marcado pela pessoa |
 | Sem valor a receber | líquido zero ou negativo |
@@ -33,9 +35,9 @@ Nada é lançado nem baixado. "Recebido" sem confirmação é indício.
 - `integrated_tests/tiss_sintetico.py` (dados inventados), `ferramentas/demo_convenios.py` (demonstração no terminal).
 
 ## Testes
-- `test_convenios_v3189.py` (24) e `test_convenios_dados_v3189.py` (13): passam.
+- `test_convenios_v3189.py` (26) e `test_convenios_dados_v3189.py` (13): passam.
 - `test_convenios_rotas_v3189.py` (4): escritos no padrão do projeto, **não rodaram** no ambiente desta entrega, que não tem FastAPI.
-- Conferido de outro jeito: as funções das rotas chamadas diretamente com um substituto mínimo do FastAPI (importar, repetido, não fecha → 422, conflito → 409, decisão, exclusão); a tela aberta em navegador com a API simulada, nos modos claro e escuro, em 1440 px e 390 px, sem erro de script e sem rolagem lateral da página; os botões mandam o token e os dados esperados.
+- Conferido de outro jeito: as funções das rotas chamadas diretamente com um substituto mínimo do FastAPI (importar, repetido, não fecha → 422, conflito → 409, decisão, exclusão); a tela aberta em navegador com a API simulada, nos modos claro e escuro, em 1440 px e 390 px (no celular cada linha vira um cartão), sem erro de script e sem rolagem lateral; os botões mandam o token e os dados esperados.
 
 ## Não verificado
 - A bateria completa do projeto (em especial varredura de rotas, segregação por empresa, ferramentas por usuário e padrão visual) com as rotas e a página novas.
@@ -44,8 +46,8 @@ Nada é lançado nem baixado. "Recebido" sem confirmação é indício.
 
 ## Limites
 - Só o Demonstrativo de Pagamento em XML. PDF não é lido. A glosa por item e por motivo está em outra mensagem (Demonstrativo de Análise de Conta), ainda não lida.
-- Pagamento a menor aparece como "não localizado"; ainda não há sugestão de crédito com valor próximo.
-- No celular, a tabela de pontos para revisão rola de lado dentro do cartão.
+- Um crédito que paga vários demonstrativos de uma vez (soma) ainda não é reconhecido: cada demonstrativo fica "não localizado" e a pessoa marca à mão.
+- A tolerância de 10% do "valor diferente" é fixa; ainda não é configurável por empresa.
 - Não há entrada para a tela pelo menu das outras telas: abre pelo endereço.
 - Nenhuma conta contábil é sugerida; não há lançamento de receita nem de recebimento.
 

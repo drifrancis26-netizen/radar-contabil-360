@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(AQUI), 'integrated_tests'))
 import convenios_v3189 as C      # noqa: E402
 import tiss_sintetico as T       # noqa: E402
 
-ROTULO = {'recebido': 'RECEBIDO', 'nao_localizado': 'NÃO LOCALIZADO NO BANCO', 'conferir': 'CONFERIR (mais de um crédito igual)',
+ROTULO = {'recebido': 'RECEBIDO', 'valor_diferente': 'VALOR DIFERENTE', 'nao_localizado': 'NÃO LOCALIZADO NO BANCO', 'conferir': 'CONFERIR (mais de um crédito igual)',
           'sem_valor': 'SEM VALOR A RECEBER'}
 
 
@@ -39,6 +39,8 @@ def main():
         extra = ''
         if l['situacao'] == 'recebido':
             extra = f" · crédito de {l['credito']['data']} ({l['dias']} dia(s) depois) · {l['credito']['historico']}"
+        elif l['situacao'] == 'valor_diferente':
+            extra = f" · entrou {br(l['credito']['valor'])} em {l['credito']['data']} (diferença {br(l['diferenca'])}) · {l['credito']['historico']}"
         elif l['situacao'] == 'conferir':
             extra = ' · candidatos: ' + '; '.join(f"{c['data']} {c['historico']}" for c in l['candidatos'])
         print(f"  {l['data_pagamento']}  {l['operadora'][:26]:<26} {l['numero']:<6} {br(l['a_receber']):>12}  {ROTULO[l['situacao']]}{extra}")

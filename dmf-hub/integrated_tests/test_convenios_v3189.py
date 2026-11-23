@@ -97,7 +97,8 @@ def test_conferencia_com_o_banco_no_mes_ficticio():
     por = {l['numero']: l for l in C.conferir(dem, extrato)}
     assert por['D1001']['situacao'] == 'recebido' and por['D1001']['credito']['id'] == 1 and por['D1001']['dias'] == 0
     assert por['D2001']['situacao'] == 'recebido' and por['D2001']['dias'] == 3
-    assert por['D1002']['situacao'] == 'nao_localizado'            # banco recebeu 7.900,00; o demonstrativo diz 8.100,00
+    assert por['D1002']['situacao'] == 'valor_diferente'           # banco recebeu 7.900,00; o demonstrativo diz 8.100,00
+    assert por['D1002']['credito']['id'] == 6 and por['D1002']['diferenca'] == D('-200.00')
     assert por['D3001']['situacao'] == 'conferir' and [c['id'] for c in por['D3001']['candidatos']] == [4, 5]
     assert por['D3002']['situacao'] == 'nao_localizado'            # nada caiu perto de 28/10
     assert por['D1001']['a_receber'] == D('23536.50')              # 24.390,15 liberado − 853,65 de retenções
@@ -122,6 +123,31 @@ def test_janela_de_dias_e_debito_do_banco_nao_conta():
     assert sit('2026-10-10', '-50.00') == 'nao_localizado'
 
 
+def test_valor_diferente_so_dentro_da_tolerancia_e_o_mais_proximo():
+    dem = _ler(protocolos=[('P1', 'L1', '1000.00', '1000.00', '1000.00')], data_pagamento='2026-10-10')
+    def r(*valores, **k):
+        return C.conferir(dem, [{'id': i, 'data': '2026-10-10', 'valor': D(v)} for i, v in enumerate(valores)], **k)[0]
+    assert r('900.00')['situacao'] == 'valor_diferente' and r('900.00')['diferenca'] == D('-100.00')        # 10% exatos: entra
+    assert r('899.99')['situacao'] == 'nao_localizado'                                                     # passou de 10%
+    assert r('1050.00')['diferenca'] == D('50.00')                                                         # a maior também aparece
+    assert r('950.00', '990.00', '1100.00')['credito']['id'] == 1                                          # o mais próximo
+    assert r('990.00', '1000.00')['situacao'] == 'recebido'                                                # valor igual sempre ganha
+    assert r('990.00', tolerancia_pct=D('0'))['situacao'] == 'nao_localizado'
+
+
+def test_credito_de_valor_diferente_nao_serve_a_dois_nem_rouba_candidato_do_conferir():
+    dem = C.ler_demonstrativo(T.mensagem(
+        T.demonstrativo('X1', protocolos=[('P1', 'L1', '1000.00', '1000.00', '1000.00')], data_pagamento='2026-10-10'),
+        T.demonstrativo('X2', protocolos=[('P2', 'L2', '1010.00', '1010.00', '1010.00')], data_pagamento='2026-10-10')))
+    por = {l['numero']: l for l in C.conferir(dem, [{'id': 1, 'data': '2026-10-10', 'valor': D('1005.00')}])}
+    assert sorted(l['situacao'] for l in por.values()) == ['nao_localizado', 'valor_diferente']             # um crédito, um dono
+    dem2 = C.ler_demonstrativo(T.mensagem(
+        T.demonstrativo('Y1', protocolos=[('P1', 'L1', '500.00', '500.00', '500.00')], data_pagamento='2026-10-10'),
+        T.demonstrativo('Y2', protocolos=[('P2', 'L2', '510.00', '510.00', '510.00')], data_pagamento='2026-10-10')))
+    por2 = {l['numero']: l for l in C.conferir(dem2, [{'id': 1, 'data': '2026-10-10', 'valor': D('500.00')}, {'id': 2, 'data': '2026-10-11', 'valor': D('500.00')}])}
+    assert por2['Y1']['situacao'] == 'conferir' and por2['Y2']['situacao'] == 'nao_localizado'              # os dois de 500 ficam para o Y1
+
+
 def test_a_receber_zero_fica_sem_valor():
     dem = _ler(protocolos=[('P1', 'L1', '80.00', '80.00', '0.00')])
     assert C.conferir(dem, [])[0]['situacao'] == 'sem_valor'
@@ -134,10 +160,10 @@ def test_resumo_por_operadora_fecha_com_os_demonstrativos():
     alfa = r[1]
     assert alfa['demonstrativos'] == 2 and alfa['protocolos'] == 3
     assert alfa['informado'] == D('34780.40') and alfa['liberado'] == D('32490.15') and alfa['glosa'] == D('2290.25')
-    assert alfa['a_receber'] == D('31636.50') and alfa['recebido'] == D('23536.50') and alfa['nao_localizado'] == D('8100.00')
+    assert alfa['a_receber'] == D('31636.50') and alfa['recebido'] == D('23536.50') and alfa['valor_diferente'] == D('8100.00')
     assert alfa['glosa_pct'] == D('6.58')
     for x in r:
-        assert x['recebido'] + x['nao_localizado'] + x['conferir'] == x['a_receber']
+        assert x['recebido'] + x['nao_localizado'] + x['conferir'] + x['valor_diferente'] == x['a_receber']
         assert x['liberado'] - x['debitos'] + x['creditos'] == x['a_receber']
     assert sum(x['a_receber'] for x in r) == sum(d['a_receber'] for d in dem)
 
