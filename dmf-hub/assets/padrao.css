@@ -1,0 +1,76 @@
+/* Saldovera v3.0.188 — PADRÃO VISUAL ÚNICO (carregado por último, pelo nav.js, depois de refino.css).
+   Uma régua para todas as telas: os mesmos cartões, títulos de seção, cabeçalhos de tabela, campos, selos e espaçamento.
+   Só aparência: nenhuma regra, cálculo, dado ou rota muda. Cores e fontes continuam as da marca (tokens em dmf_ds.css).
+   Medido antes em 20 telas (ferramentas/acessibilidade_telas.py + inventário): cartões com 4 raios (8/14/16/20), com e sem
+   sombra; títulos de seção em 16, 19, 20 e 21 px em duas fontes; 4 estilos de cabeçalho de tabela; campos de 30 a 38 px. */
+
+:root{
+  --r-card:16px;            /* cartão de seção */
+  --r-tile:12px;            /* bloco dentro de cartão */
+  --shadow-card:0 1px 2px rgba(18,36,43,.04),0 4px 14px -6px rgba(18,36,43,.10);
+  --shadow-card-hover:0 1px 2px rgba(18,36,43,.05),0 10px 26px -10px rgba(18,36,43,.20);
+  --campo-h:36px;
+}
+@media screen{:root[data-theme="dark"]{
+  --shadow-card:0 1px 0 rgba(255,255,255,.03) inset,0 6px 18px -8px rgba(0,0,0,.55);
+  --shadow-card-hover:0 1px 0 rgba(255,255,255,.05) inset,0 12px 28px -10px rgba(0,0,0,.7);
+}}
+
+/* 1 — CARTÕES DE SEÇÃO: mesmo raio, borda e sombra em todas as telas */
+.panel,.s-box,.ct-kpi,.fx-box,.ctl-card,.slot,.analista,.contas,.ecd-card,.cal-mes,.ap-cfg,.us-card,.ct-leitura,.close,
+.cw-vazio,main.ct-main .ct-card,.sources>*,.closing,.block,.kpi-card,.rv-card,.hp-card,.ag-card,.nm-card,.cart-card{
+  border-radius:var(--r-card);
+}
+.panel,.s-box,.ct-kpi,.fx-box,.ctl-card,.slot,.analista,.contas,.ecd-card,.cal-mes,.ap-cfg,.us-card,.ct-leitura,.close,.cw-vazio,
+main.ct-main .ct-card{
+  border:1px solid var(--line);background:var(--surface);box-shadow:var(--shadow-card);
+}
+.ap-cfg{border-color:var(--line)}
+/* blocos dentro de cartão: raio menor, sem sombra própria */
+.tool,.al,.drop,.ct-card:not(main.ct-main .ct-card),.st-note,.cal-it,.fx-ed-r,.nm-vazio{border-radius:var(--r-tile)}
+/* cartões que levam a algum lugar: sobem um pouco ao passar o mouse */
+.ctl-card,.al,a.tool,.ct-card[role=button],.ct-card[tabindex]{transition:box-shadow .18s var(--ease),transform .18s var(--ease),border-color .18s var(--ease)}
+.ctl-card:hover,.al:hover,.ct-card[role=button]:hover,.ct-card[tabindex]:hover{box-shadow:var(--shadow-card-hover);transform:translateY(-1px)}
+
+/* 2 — TÍTULOS DE SEÇÃO: a fonte de título da marca, 19 px, peso 600, em todas as telas */
+.contas .ct-head h2,.an-head h2,.panel>header h2,.panel>h2,.fx-box>h2,.fx-box header h2,.s-box>h2,.ap-cfg>h2,
+.ecd-card>h2,.ecd-card header h2,.us-card>h2,.us-card header h2,main.ct-main .ct-card header h3,.close h2,.slot-head h2{
+  font:600 19px/1.25 var(--display)!important;letter-spacing:-.01em;color:var(--ink);text-wrap:balance;
+}
+.s-box>h2,.slot-head h2{font-size:17px!important}   /* cartões estreitos de lado e quadros de importação */
+.contas .ct-head p,.an-head p,.panel>header p,.panel>header small,main.ct-main .ct-card header small{font-size:var(--fs-sm);color:var(--muted)}
+
+/* 3 — CABEÇALHO DE TABELA: um estilo só (exceto as folhas de documento, como a DRE) */
+main table:not(.st) thead th{
+  font-size:11.5px!important;font-weight:600!important;letter-spacing:.045em;text-transform:uppercase;color:var(--muted)!important;
+  white-space:nowrap;
+}
+main table:not(.st) thead th.num,main table:not(.st) thead th[class*=num]{text-align:right}
+main table:not(.st) tbody td{font-variant-numeric:tabular-nums}
+main table:not(.st) tbody tr{transition:background-color .12s}
+
+/* 4 — CAMPOS: mesma altura, raio e borda fora das tabelas (dentro delas o campo compacto continua) */
+main :is(input[type=text],input[type=search],input[type=email],input[type=number],input[type=date],input[type=month],input[type=tel],input:not([type]),select):not(td *):not(.seg *):not(.picker *):not([hidden]){
+  min-height:var(--campo-h);border-radius:var(--r-md);
+}
+main :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=file]):not(td *):hover{border-color:var(--faint)}
+
+/* 5 — SELOS: pílula de 22 px, 12 px, peso 500 */
+main .tag,main .g,.ecd-etapas .tag,.rule .tag{
+  min-height:22px;line-height:20px;font-size:12px!important;font-weight:500!important;border-radius:var(--r-pill)!important;padding:1px 9px!important;
+  display:inline-flex;align-items:center;gap:6px;
+}
+
+/* 6 — BOTÕES: o principal de marca (petróleo) segue o mesmo desenho do principal sólido */
+.btn.brand{box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 1px 2px rgba(10,52,64,.25)}
+.btn.small{min-width:0}
+.btn svg{flex:none}
+
+/* 8 — NÚMEROS: algarismos de mesma largura em todo lugar onde há valor */
+.num,.kpi b,.ct-kpi b,.ledger-cell b{font-variant-numeric:tabular-nums}
+
+/* 9 — ROLAGEM: barra discreta, da cor da linha */
+main *{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+
+@media (prefers-reduced-motion:reduce){.ctl-card:hover,.al:hover,.ct-card[role=button]:hover,.ct-card[tabindex]:hover{transform:none}}
+@media print{.panel,.s-box,.fx-box,.ct-kpi,.slot,.contas,.close,main.ct-main .ct-card{box-shadow:none!important}}

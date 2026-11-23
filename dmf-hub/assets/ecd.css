@@ -61,3 +61,6 @@
 .ecd-nada{padding:24px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line-strong);border-radius:var(--r-lg)}
 @media (max-width:1000px){.ecd-head{grid-template-columns:1fr}}
 @media print{.topline .top-actions,.ecd-cont .ecd-busca,#appbar{display:none!important}.ecd-a{break-inside:avoid}.ecd-ex{max-height:none}}
+
+/* v3.0.188: cartões abaixo da apresentação com a mesma largura dela */
+.ecd-vazio~.ecd-card{max-width:980px;margin-left:auto;margin-right:auto}

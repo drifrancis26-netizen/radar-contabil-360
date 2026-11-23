@@ -15,7 +15,9 @@
 
   const btn = document.createElement('button');
   btn.type = 'button'; btn.className = 'vera-btn'; btn.setAttribute('aria-label', 'Pergunte ao Vero'); btn.title = 'Pergunte ao Vero sobre os dados desta empresa';
-  btn.innerHTML = `${window.SVMascote ? SVMascote.cabeca(30) : ''}<span>Pergunte ao Vero</span>`;
+  // v3.0.188: com a mascote desligada o botão ficava vazio; agora mostra um balão de conversa
+  const ICO_PERG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.3 2-2.3 3.5M12 17h.01"/></svg>';
+  btn.innerHTML = `${(window.SVMascote && SVMascote.cabeca(30)) || ICO_PERG}<span>Pergunte ao Vero</span>`;
   const painel = document.createElement('aside');
   painel.className = 'vera'; painel.hidden = true; painel.setAttribute('aria-label', 'Pergunte ao Vero');
   painel.innerHTML = `<header class="vera-h">${M('parado', 44)}<div><b>Vero</b><small>Pergunte sobre lançamentos, contas, notas e indicadores desta empresa. Só leitura.</small></div><button type="button" class="vera-x" aria-label="Fechar">×</button></header>

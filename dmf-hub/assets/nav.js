@@ -60,6 +60,9 @@
     const r2 = document.createElement('link'); r2.rel = 'stylesheet'; r2.href = '/assets/telas.css'; document.head.appendChild(r2); }
   if (!document.querySelector('link[href="/assets/refino.css"]')) {
     const r = document.createElement('link'); r.rel = 'stylesheet'; r.href = '/assets/refino.css'; document.head.appendChild(r); }
+  // v3.0.188: padrão visual único (cartões, títulos, tabelas, campos, selos), sempre por último
+  if (!document.querySelector('link[href="/assets/padrao.css"]')) {
+    const r = document.createElement('link'); r.rel = 'stylesheet'; r.href = '/assets/padrao.css'; document.head.appendChild(r); }
   // v3.0.31: camada de experiência comum (progresso, pré-carregamento, atalho "/")
   if (!window.SVUxCarregando) { window.SVUxCarregando = 1;
     const u = document.createElement('script'); u.src = '/assets/ux.js'; document.head.appendChild(u); }

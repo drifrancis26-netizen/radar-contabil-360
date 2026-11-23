@@ -37,7 +37,7 @@ button,select,input{font:inherit;color:inherit}
 .topline h1.tl{margin:0;font:600 var(--fs-xl)/1.2 var(--display);letter-spacing:-.012em}
 .period{color:var(--muted);font-size:var(--fs-sm)}
 .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-main{padding:40px 40px 96px;max-width:1480px;width:100%;margin:0 auto}
+main{padding:40px 40px 96px;max-width:1440px;width:100%;margin:0 auto}
 
 /* botões e controles */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:1px solid transparent;border-radius:var(--r-md);background:none;cursor:pointer;font-weight:500;font-size:var(--fs-sm);line-height:1;text-decoration:none;white-space:nowrap;transition:background .15s var(--ease),border-color .15s var(--ease),box-shadow .15s var(--ease)}

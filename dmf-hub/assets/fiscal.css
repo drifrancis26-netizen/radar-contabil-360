@@ -99,3 +99,10 @@ code{font:500 12px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:1
 #dropF{grid-area:1/1}#dropC{grid-area:1/2}.fx-lista{grid-area:2/1}.fx-files .confirm{grid-row:3}
 @media (max-width:1000px){#dropF,#dropC,.fx-lista,.fx-files .confirm{grid-area:auto}}
 
+
+/* v3.0.188: áreas de soltar arquivo no mesmo desenho da Conciliação (ícone de envio, fundo de papel) */
+.drop{background:var(--surface-2);padding-left:64px;border-width:1px}
+.drop::before{content:"";position:absolute;left:22px;top:22px;width:24px;height:24px;background:var(--brand);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4m0 0-4 4m4-4 4 4'/%3E%3Cpath d='M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4m0 0-4 4m4-4 4 4'/%3E%3Cpath d='M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'/%3E%3C/svg%3E") center/contain no-repeat}
+.drop.has::before{background:var(--pos)}
