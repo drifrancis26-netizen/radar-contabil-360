@@ -1,5 +1,5 @@
-SALDOVERA v3.0.194 — ATUALIZAÇÃO
-24/11/2026 · inclui tudo da v3.0.20 até a v3.0.194 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.195 — ATUALIZAÇÃO
+24/11/2026 · inclui tudo da v3.0.20 até a v3.0.195 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.195) Nova cara: faixa de abertura com a carteira em números, empresas em cartões, títulos maiores
 0. (v3.0.194) Cores conferidas pelo contraste e traço único nos ícones
 0. (v3.0.193) Confirmações com a cara do Saldovera (botão com o nome da ação) e clarão nos cartões; inclui 3.0.191 e 3.0.192
 0. (v3.0.192) Indicadores que contam até o valor, diálogos e avisos com entrada suave, acabamento nas cores da marca; inclui a 3.0.191
