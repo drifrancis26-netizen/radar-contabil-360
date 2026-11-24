@@ -33,5 +33,18 @@
     new MutationObserver(ms => { for (const mu of ms) for (const n of mu.addedNodes) if (n.nodeType === 1) varrer(n); })
       .observe(document.body, { childList: true, subtree: true });
   };
+  // v3.0.193 — Magic UI › magic-card: posição do ponteiro dentro do cartão, para o clarão do hover (padrao.css)
+  const CARTOES = '.ctl-card,.al,.kpi,a.tool,.ct-card[role=button],.ct-card[tabindex]';
+  let quadro = 0;
+  document.addEventListener('pointermove', ev => {
+    if (ev.pointerType !== 'mouse' || quadro) return;
+    quadro = requestAnimationFrame(() => {
+      quadro = 0;
+      const c = ev.target && ev.target.closest && ev.target.closest(CARTOES);
+      if (!c) return;
+      const r = c.getBoundingClientRect();
+      c.style.setProperty('--mx', (ev.clientX - r.left) + 'px'); c.style.setProperty('--my', (ev.clientY - r.top) + 'px');
+    });
+  }, { passive: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

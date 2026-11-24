@@ -86,7 +86,7 @@
   }
   main.addEventListener('click', async ev => {
     const b = ev.target.closest('button[data-num]'); if (!b) return;
-    if (!confirm(`Excluir a análise ${b.dataset.num}? O arquivo original continua guardado.`)) return;
+    if (!(await SVConfirma(`Excluir a análise ${b.dataset.num}? O arquivo original continua guardado.`))) return;
     try { await grava(api('v3190', `glosas/${encodeURIComponent(b.dataset.reg)}/${encodeURIComponent(b.dataset.num)}`), 'DELETE'); await carrega(); }
     catch (e) { toast(e.message, true); }
   });

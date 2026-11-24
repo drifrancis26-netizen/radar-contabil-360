@@ -121,7 +121,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         <fieldset class="fld"><legend>Regimes</legend>${REG.map(r => `<label class="rg"><input type="checkbox" name="nReg" value="${esc(r)}" checked> ${esc(r)}</label>`).join('')}</fieldset>
         <div><button class="btn primary small">Incluir</button></div></form>`;
     $('obr').querySelectorAll('[data-on]').forEach(cb => cb.onchange = async () => { try { await post('/api/v20/calendario/obrigacao/' + cb.dataset.on, { ativo: cb.checked }); await load(); renderObr(); } catch (e) { toast(e.message, true); } });
-    $('obr').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!confirm('Excluir esta obrigação e as marcações dela?')) return; try { await post('/api/v20/calendario/proprias/' + encodeURIComponent(b.dataset.rm) + '/excluir', {}); await load(); renderObr(); } catch (e) { toast(e.message, true); } });
+    $('obr').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (!(await SVConfirma('Excluir esta obrigação e as marcações dela?'))) return; try { await post('/api/v20/calendario/proprias/' + encodeURIComponent(b.dataset.rm) + '/excluir', {}); await load(); renderObr(); } catch (e) { toast(e.message, true); } });
     $('fNova').onsubmit = async ev => {
       ev.preventDefault();
       const regimes = [...document.querySelectorAll('input[name=nReg]:checked')].map(x => x.value);

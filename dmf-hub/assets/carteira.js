@@ -180,7 +180,7 @@
   async function cadastrar(id) {
     const e = S.d.empresas.find(x => x.id === id); if (!e) return;
     const reg = /REAL/.test(e.regime) ? 'Lucro Real' : /PRESUM/.test(e.regime) ? 'Lucro Presumido' : /SIMPLES/.test(e.regime) ? 'Simples Nacional' : 'Outro / confirmar';
-    if (!confirm(`Cadastrar ${e.nome} (CNPJ ${fmtDoc(e.doc)}) no Saldovera, ${reg}${e.cod && /^\d+$/.test(e.cod) ? `, código contábil ${e.cod}` : ''}?`)) return;
+    if (!(await SVConfirma(`Cadastrar ${e.nome} (CNPJ ${fmtDoc(e.doc)}) no Saldovera, ${reg}${e.cod && /^\d+$/.test(e.cod) ? `, código contábil ${e.cod}` : ''}?`))) return;
     try { await api('/api/v4/company/upsert', { method: 'POST', json: { company_id: 'company_' + e.doc, cnpj: e.doc, name: e.nome, tax_regime: reg, dominio_company_code: /^\d+$/.test(e.cod) ? e.cod : '' } });
       toast('Empresa cadastrada no Saldovera.'); await carregar(); } catch (x) { toast(x.message, true); }
   }
@@ -223,7 +223,7 @@
     $('fEmp').onsubmit = async ev => { ev.preventDefault(); const f = ev.target;
       const o = { id: e.id, nome: f.nome.value, doc: f.doc.value, cod: f.cod.value, grupo: f.grupo.value, mf: f.mf.value, responsavel: f.responsavel.value, regime: f.regime.value, situacao: f.situacao.value, ativa: f.ativa.checked, obs: f.obs.value, so: [...f.querySelectorAll('[name=so]:checked')].map(x => x.value) };
       try { await api(API + '/empresa', { method: 'POST', json: o }); $('drawer').hidden = true; toast('Empresa salva.'); await carregar(); } catch (err) { toast(err.message, true); } };
-    if ($('excl')) $('excl').onclick = async () => { if (!confirm(`Tirar ${e.nome} da carteira? As situações marcadas saem; o histórico fica.`)) return; try { await api(API + '/empresa', { method: 'POST', json: { id: e.id, excluir: true } }); $('drawer').hidden = true; await carregar(); } catch (err) { toast(err.message, true); } };
+    if ($('excl')) $('excl').onclick = async () => { if (!(await SVConfirma(`Tirar ${e.nome} da carteira? As situações marcadas saem; o histórico fica.`))) return; try { await api(API + '/empresa', { method: 'POST', json: { id: e.id, excluir: true } }); $('drawer').hidden = true; await carregar(); } catch (err) { toast(err.message, true); } };
     if (id) api(API + '/trilha?emp=' + enc(id) + '&limite=60').then(r => { $('hist').innerHTML = r.trilha.length ? `<ul>${r.trilha.map(t => `<li><b>${dataBr(t.em)}</b> · ${esc(t.por)} · ${t.obrig ? `${esc((obDe(t.obrig) || {}).nome || t.obrig)} ${MES[+t.comp.slice(5) - 1]}/${t.comp.slice(2, 4)}: ${esc(t.de || 'sem registro')} → <b>${esc(t.para || 'sem registro')}</b>` : esc(t.para)}${t.obs ? ` <i>“${esc(t.obs)}”</i>` : ''}</li>`).join('')}</ul>` : 'Sem alterações ainda.'; }).catch(() => {});
   }
 
@@ -371,7 +371,7 @@
         ${[...ob.status, { v: NA, t: 'na' }].map(s => `<button type="button" class="cw-pill t-${s.t}" data-bl="${esc(s.v)}">${esc(s.v)}</button>`).join('')}<button type="button" class="btn link small" id="bLimpa">Limpar seleção</button>`;
       b.querySelectorAll('[data-bl]').forEach(x => x.onclick = async () => { const c = $('bMes').value, v = x.dataset.bl;
         const alvo = [...S.sel].map(id => S.d.empresas.find(e => e.id === id)).filter(e => e && aplica(ob, e));
-        if (!confirm(`Marcar ${plur(alvo.length, 'empresa', 'empresas')} como "${v}" em ${ob.nome}, ${MES[+c.slice(5) - 1]}/${c.slice(2, 4)}?`)) return;
+        if (!(await SVConfirma(`Marcar ${plur(alvo.length, 'empresa', 'empresas')} como "${v}" em ${ob.nome}, ${MES[+c.slice(5) - 1]}/${c.slice(2, 4)}?`))) return;
         try { await api(API + '/status', { method: 'POST', json: { itens: alvo.map(e => ({ emp: e.id, obrig: ob.k, comp: c, status: v })) } }); S.sel.clear(); toast('Situações gravadas.'); await carregar(); } catch (e) { toast(e.message, true); } });
     }
     $('bLimpa').onclick = () => { S.sel.clear(); redesenha(); };
@@ -392,7 +392,7 @@
     if ($('fPlan2')) $('fPlan2').onchange = e => importar(e.target.files[0]);
     if ($('mRef')) $('mRef').onchange = e => { S.mesRef = e.target.value; redesenha(); };
     if ($('vPend')) $('vPend').onclick = () => { $('fPend').checked = true; S.v = 'rotinas'; redesenha(); };
-    if ($('aplSv')) $('aplSv').onclick = async () => { const ss = sugestoes(filtradas()); if (!confirm(`Confirmar ${plur(ss.length, 'sugestão', 'sugestões')} do Saldovera?`)) return;
+    if ($('aplSv')) $('aplSv').onclick = async () => { const ss = sugestoes(filtradas()); if (!(await SVConfirma(`Confirmar ${plur(ss.length, 'sugestão', 'sugestões')} do Saldovera?`))) return;
       try { await api(API + '/status', { method: 'POST', json: { itens: ss.map(s => ({ emp: s.e.id, obrig: s.ob.k, comp: s.c, status: s.v, obs: 'confirmado pela sugestão do Saldovera' })) } }); toast('Sugestões confirmadas.'); await carregar(); } catch (e) { toast(e.message, true); } };
     m.querySelectorAll('li[data-resp]').forEach(li => li.onclick = () => { $('fResp').value = li.dataset.resp; S.v = 'rotinas'; redesenha(); });
     m.querySelectorAll('li[data-cel]').forEach(li => li.onclick = () => { const [, k, c] = li.dataset.cel.split('|'); S.rot = k; S.v = 'rotinas'; redesenha(); const td = document.querySelector(`td[data-cel="${li.dataset.cel}"]`); if (td) { td.scrollIntoView({ block: 'center' }); balao(td); } });
@@ -415,7 +415,7 @@
       f.querySelectorAll('[data-rmst]').forEach(b => b.onclick = () => refaz(c => { const [i, j] = b.dataset.rmst.split('|'); c.obrigacoes[i].status.splice(+j, 1); }));
       f.querySelectorAll('select[data-au$="|fonte"]').forEach(s => s.onchange = () => refaz(() => {}));
       f.querySelectorAll('select[data-ob$="|per"]').forEach(s => s.onchange = () => refaz(c => { const o = c.obrigacoes[+s.dataset.ob.split('|')[0]]; o.meses = o.per === 'trimestral' ? [1, 4, 7, 10] : o.per === 'anual' ? [12] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; }));
-      $('ajPadrao').onclick = async () => { if (!confirm('Voltar as rotinas, situações e equipe ao modelo da planilha? As situações já marcadas não mudam.')) return; try { S.d.config = await api(API + '/config', { method: 'POST', json: { padrao: true } }); toast('Modelo restaurado.'); redesenha(); } catch (e) { toast(e.message, true); } };
+      $('ajPadrao').onclick = async () => { if (!(await SVConfirma('Voltar as rotinas, situações e equipe ao modelo da planilha? As situações já marcadas não mudam.'))) return; try { S.d.config = await api(API + '/config', { method: 'POST', json: { padrao: true } }); toast('Modelo restaurado.'); redesenha(); } catch (e) { toast(e.message, true); } };
       f.onsubmit = async ev => { ev.preventDefault(); try { S.d.config = await api(API + '/config', { method: 'POST', json: lerAjustes() }); toast('Ajustes salvos.'); await carregar(); } catch (e) { toast(e.message, true); } };
     }
   }

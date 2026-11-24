@@ -492,7 +492,7 @@ ${DARF_ATIVO ? `
         <form class="grid3" id="fFolhaContas">${Object.entries(tipos).map(([k, v]) => acct('flc_' + k, contas[k] || '', v + ' a pagar')).join('')}
           <div class="row-actions"><button class="btn ghost">Salvar contas da folha</button></div></form></details>`;
     host.querySelectorAll('[data-folha-del]').forEach(b => b.onclick = async () => {
-      if (!confirm('Excluir este relatório da folha? As sugestões “Folha” que dependem dele deixam de aparecer.')) return;
+      if (!(await SVConfirma('Excluir este relatório da folha? As sugestões “Folha” que dependem dele deixam de aparecer.'))) return;
       try { await api('/api/v20/company/' + enc(S.cid) + '/folha/' + enc(b.dataset.folhaDel) + '/excluir', { method: 'POST' }); toast('Relatório da folha excluído.'); loadFolha(); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
     });
     $('flFile').onchange = async ev => {
@@ -532,7 +532,7 @@ ${DARF_ATIVO ? `
           ${acct('dc__MULTA', contas._MULTA || '', 'Multa (todas as receitas)')}${acct('dc__JUROS', contas._JUROS || '', 'Juros (todas as receitas)')}
           <div class="row-actions"><button class="btn ghost">Salvar contas dos impostos</button></div></form></details>` : ''}`;
     host.querySelectorAll('[data-darf-del]').forEach(b => b.onclick = async () => {
-      if (!confirm('Excluir este documento? A sugestão “DARF” que depende dele deixa de aparecer. Lançamentos já aprovados não mudam.')) return;
+      if (!(await SVConfirma('Excluir este documento? A sugestão “DARF” que depende dele deixa de aparecer. Lançamentos já aprovados não mudam.'))) return;
       try { await api(U + '/' + enc(b.dataset.darfDel) + '/excluir', { method: 'POST' }); toast('Documento excluído.'); loadDarf(); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
     });
     $('dfFile').onchange = async ev => {
@@ -593,7 +593,7 @@ ${DARF_ATIVO ? `
       } catch (e) { toast(e.message, true); }
     };
     host.querySelectorAll('[data-socio-del]').forEach(b => b.onclick = async () => {
-      if (!confirm('Excluir este sócio cadastrado à mão? Os movimentos dele deixam de ser marcados como “Sócio”.')) return;
+      if (!(await SVConfirma('Excluir este sócio cadastrado à mão? Os movimentos dele deixam de ser marcados como “Sócio”.'))) return;
       try { await api(U + '/' + enc(b.dataset.socioDel) + '/excluir', { method: 'POST' }); toast('Sócio excluído.'); loadSocios(); depois(); } catch (e) { toast(e.message, true); }
     });
     $('fSocioNovo').onsubmit = async ev => {
@@ -997,7 +997,7 @@ ${DARF_ATIVO ? `
     catch (e) {
       const msg = String(e.message || '');
       if (!msg.startsWith('CONFIRMAR: ') || f.has('confirmar_divergencia')) throw e;
-      if (!confirm(`"${nome}"\n\n${msg.slice(11)}\n\nO relatório fecha linha a linha e no saldo final. Importar nesta conta mesmo assim? (fica registrado quem confirmou)`)) throw new Error('Importação não confirmada: nada foi gravado.');
+      if (!(await SVConfirma(`"${nome}"\n\n${msg.slice(11)}\n\nO relatório fecha linha a linha e no saldo final. Importar nesta conta mesmo assim? (fica registrado quem confirmou)`))) throw new Error('Importação não confirmada: nada foi gravado.');
       f.append('confirmar_divergencia', 'true');
       return await api(url, { method: 'POST', body: f });
     }
@@ -1033,7 +1033,7 @@ ${DARF_ATIVO ? `
   }
   function wireAnteriores(body) {
     body.querySelectorAll('[data-del-anterior]').forEach(b => b.onclick = async () => {
-      if (!confirm('Excluir estes lançamentos anteriores? As sugestões deixam de usá-los (nada é apagado no sistema contábil).')) return;
+      if (!(await SVConfirma('Excluir estes lançamentos anteriores? As sugestões deixam de usá-los (nada é apagado no sistema contábil).'))) return;
       try { await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores/' + enc(b.dataset.delAnterior), { method: 'DELETE' }); toast('Lançamentos anteriores excluídos.'); await reloadAll(); }
       catch (e) { toast(e.message, true); }
     });

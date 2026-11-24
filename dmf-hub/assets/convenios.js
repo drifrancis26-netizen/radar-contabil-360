@@ -122,7 +122,7 @@
     try {
       b.disabled = true;
       if (acao === 'excluir') {
-        if (!confirm(`Excluir o demonstrativo ${num} desta empresa? O arquivo original continua guardado.`)) { b.disabled = false; return; }
+        if (!(await SVConfirma(`Excluir o demonstrativo ${num} desta empresa? O arquivo original continua guardado.`))) { b.disabled = false; return; }
         await grava(`${API}/${encodeURIComponent(reg)}/${encodeURIComponent(num)}`, 'DELETE');
       } else {
         let situacao = (acao === 'cobrar' || acao === 'cobrar-dif') ? 'cobrar' : acao === 'desfazer' ? '' : 'recebido', ref = '', obs = '';

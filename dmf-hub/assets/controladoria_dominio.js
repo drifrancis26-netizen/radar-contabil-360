@@ -337,13 +337,13 @@
       if (tab === 'fontes') {        // v3.0.114: excluir o Razão por arquivo ou inteiro
         const RZ = '/api/v14/company/' + encodeURIComponent(x.cid()) + '/razao-arquivos';
         root.querySelectorAll('[data-rzdel]').forEach(b => b.onclick = async () => {
-          if (!confirm(`Excluir o Razão "${b.dataset.rznome}"? Saem todas as contas que vieram deste arquivo. As conciliações ficam guardadas.`)) return;
+          if (!(await SVConfirma(`Excluir o Razão "${b.dataset.rznome}"? Saem todas as contas que vieram deste arquivo. As conciliações ficam guardadas.`))) return;
           try { const r = await api(RZ + '/' + b.dataset.rzdel, { method: 'DELETE' }); toast(`Razão excluído (${plur(r.contas, 'conta', 'contas')}).`); setTimeout(() => location.reload(), 700); } catch (e) { toast(e.message, true); } });
         if ($('cdRzTudo')) $('cdRzTudo').onclick = async () => {
-          if (!confirm('Excluir TODO o Razão importado desta empresa? Use para importar outro do zero. As conciliações ficam guardadas e voltam se você reimportar.')) return;
+          if (!(await SVConfirma('Excluir TODO o Razão importado desta empresa? Use para importar outro do zero. As conciliações ficam guardadas e voltam se você reimportar.'))) return;
           try { const r = await api(RZ + '?confirmar=tudo', { method: 'DELETE' }); toast(`Razão excluído (${plur(r.contas, 'conta', 'contas')}).`); setTimeout(() => location.reload(), 700); } catch (e) { toast(e.message, true); } };
       }
-      if (tab === 'fontes' && $('cdSaldovera')) $('cdSaldovera').onchange = async e => { if (!confirm('Voltar para a visão antiga da Controladoria, com provisões do MV/XML, conciliação e folha?')) { e.target.checked = false; return; }
+      if (tab === 'fontes' && $('cdSaldovera')) $('cdSaldovera').onchange = async e => { if (!(await SVConfirma('Voltar para a visão antiga da Controladoria, com provisões do MV/XML, conciliação e folha?'))) { e.target.checked = false; return; }
         try { await api(A() + '/natureza', { method: 'POST', json: { saldovera: true } }); location.reload(); } catch (err) { toast(err.message, true); } };
     }
     return { carregar, D, setCC, meses, render: tab => tab === 'evolucao' && evolucao ? evolucao.render() : tab === 'resultado' ? resultado() : tab === 'lancamentos' ? lancamentos() : tab === 'conferencia' ? conferencia() : tab === 'fontes' ? fontes() : painel(), liga, alertas,

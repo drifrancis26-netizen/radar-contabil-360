@@ -702,7 +702,7 @@
     root.querySelectorAll('[data-delg]').forEach(b => b.onclick = () => { const gi = +b.dataset.delg; if (!confirm(`Excluir o grupo "${bd.grupos[gi].nome}"? As contas dele vão para "Sem grupo".`)) return; bd.grupos.splice(gi, 1); bdSalvar(); desenhar(); });
     if ($('bdNovo')) $('bdNovo').onclick = () => { const n = (prompt('Nome do novo grupo (ex.: Custos assistenciais)') || '').trim(); if (!n) return;
       if (bd.grupos.some(g => g.nome.toUpperCase() === n.toUpperCase())) { toast('Já existe um grupo com esse nome', true); return; } bd.grupos.push({ nome: n, itens: [] }); bdSalvar(); desenhar(); };
-    if ($('bdPadrao')) $('bdPadrao').onclick = async () => { if (!confirm('Voltar aos grupos sugeridos pelo plano de contas? Os grupos que você montou serão descartados.')) return;
+    if ($('bdPadrao')) $('bdPadrao').onclick = async () => { if (!(await SVConfirma('Voltar aos grupos sugeridos pelo plano de contas? Os grupos que você montou serão descartados.'))) return;
       await api(A() + '/balancete-dominio/grupos', { method: 'POST', json: { padrao: true } }); S.bd = null; desenhar(); };
   }
   function ligaPrevia(root) {
@@ -779,7 +779,7 @@
   const numBr = v => { v = String(v || '').trim().replace(/\s/g, ''); if (!v) return ''; if (v.includes(',')) return v.replace(/\./g, '').replace(',', '.'); return /^\d{1,3}(\.\d{3})+$/.test(v) ? v.replace(/\./g, '') : v; };   // "25.000" = vinte e cinco mil
   function ligaOrcamento(root) {
     $('orcMes').onchange = e => { S.orcMes = e.target.value; desenhar(); };
-    if ($('orcCopia')) $('orcCopia').onchange = async e => { if (!e.target.value) return; if (!confirm(`Substituir o orçamento de ${nomeMes(S.orcMes)} pelo de ${nomeMes(e.target.value)}?`)) { e.target.value = ''; return; }
+    if ($('orcCopia')) $('orcCopia').onchange = async e => { if (!e.target.value) return; if (!(await SVConfirma(`Substituir o orçamento de ${nomeMes(S.orcMes)} pelo de ${nomeMes(e.target.value)}?`))) { e.target.value = ''; return; }
       try { await api(A() + '/orcamento', { method: 'POST', json: { mes: S.orcMes, copiar_de: e.target.value } }); toast('Orçamento copiado'); desenhar(); } catch (er) { toast(er.message, true); } };
     root.querySelectorAll('[data-novocc]').forEach(b => b.onclick = () => { const n = (prompt('Nome do centro de custo / setor') || '').trim(); if (!n) return;
       const tb = b.closest('section').querySelector('tbody') || (() => { b.closest('section').querySelector('.ct-info').insertAdjacentHTML('beforebegin', '<div class="ct-scroll"><table class="ct-t ct-orc"><tbody></tbody></table></div>'); return b.closest('section').querySelector('tbody'); })();
@@ -814,7 +814,7 @@
     inp.onchange = () => inp.files.length && sobe([...inp.files]);
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('sobre'); }; drop.ondragleave = () => drop.classList.remove('sobre');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('sobre'); const fs = [...e.dataTransfer.files].filter(f => /\.pdf$/i.test(f.name)); if (fs.length) sobe(fs); };
-    root.querySelectorAll('[data-exfolha]').forEach(b => b.onclick = async () => { if (!confirm(`Excluir a folha de ${nomeMes(b.dataset.exfolha)} da controladoria?`)) return; try { await api(A() + '/folha/' + enc(b.dataset.exfolha), { method: 'DELETE' }); await periodoInicial(); await carregar(); desenhar(); } catch (e) { toast(e.message, true); } });
+    root.querySelectorAll('[data-exfolha]').forEach(b => b.onclick = async () => { if (!(await SVConfirma(`Excluir a folha de ${nomeMes(b.dataset.exfolha)} da controladoria?`))) return; try { await api(A() + '/folha/' + enc(b.dataset.exfolha), { method: 'DELETE' }); await periodoInicial(); await carregar(); desenhar(); } catch (e) { toast(e.message, true); } });
   }
 
   /* ---------- casca ---------- */

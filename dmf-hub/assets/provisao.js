@@ -318,7 +318,7 @@
         const d = e.detalhe;
         if (!d || !d.confirmar) throw e;
         const lista = d.itens.slice(0, 8).map(x => '• ' + x).join('\n') + (d.itens.length > 8 ? `\n… e mais ${d.itens.length - 8}` : '');
-        if (!confirm(`Atenção: ${d.mensagem}\n\n${lista}\n\nImportar assim mesmo? As notas ficam marcadas para revisão e os lançamentos usam os valores dos CFOPs.`)) { toast('Importação cancelada: nada foi gravado.'); return; }
+        if (!(await SVConfirma(`Atenção: ${d.mensagem}\n\n${lista}\n\nImportar assim mesmo? As notas ficam marcadas para revisão e os lançamentos usam os valores dos CFOPs.`))) { toast('Importação cancelada: nada foi gravado.'); return; }
         r = await api(A() + '/ler?aceitar=1', { method: 'POST', body: fd });
       }
       await carregarBase(); S.sel = ''; await abrir(r.hash); toast(`SPED conferido: ${r.entradas.docs} entradas e ${r.saidas.docs} saídas.`);

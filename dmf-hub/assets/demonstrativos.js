@@ -238,7 +238,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       try { const x = await api(A() + '/dre-cc/importar', { method: 'POST', body: fd }); toast(x.tipo === 'cadastro' ? `Cadastro de centros de custos: ${x.centros} centros.` : `Lançamentos importados: ${x.linhas.toLocaleString('pt-BR')} linhas de ${dt(x.inicio)} a ${dt(x.fim)}${x.resultado_sem_cc ? ` · ${x.resultado_sem_cc} linhas de resultado sem centro de custo` : ''}.`); carregaCC(); }
       catch (err) { toast(err.message, true); } e.target.value = ''; };
     box.querySelectorAll('[data-ccdel]').forEach(b => b.onclick = async () => {
-      if (!confirm(`Excluir o arquivo "${b.dataset.nome}" dos lançamentos com centro de custo?`)) return;
+      if (!(await SVConfirma(`Excluir o arquivo "${b.dataset.nome}" dos lançamentos com centro de custo?`))) return;
       try { await api(A() + '/dre-cc/arquivos/' + b.dataset.ccdel, { method: 'DELETE' }); toast('Arquivo excluído.'); if (S.cc) escolhe(''); else carregaCC(); } catch (err) { toast(err.message, true); } });
   }
 

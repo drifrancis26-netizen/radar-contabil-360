@@ -135,3 +135,10 @@ dialog::backdrop{animation:svFundoChega var(--t-estado) ease-out}
   .btn:active:not(:disabled){transform:none}
 }
 @keyframes svSoOpaco{from{opacity:0}}
+
+/* v3.0.193 — Magic UI › magic-card: nos cartões que levam a algum lugar, um clarão âmbar suave acompanha o ponteiro.
+   Só com mouse (não em toque) e sem "reduzir movimento". O cartão continua parado. */
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  :is(.ctl-card,.al:not(.urg),.kpi,a.tool,.ct-card[role=button],.ct-card[tabindex]):hover{
+    background-image:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--accent) 13%,transparent),transparent 72%)}
+}

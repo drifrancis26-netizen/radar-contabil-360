@@ -203,7 +203,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       $('escNovo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('escAdd').click(); } };
       d.querySelectorAll('[data-ren]').forEach(i => { i.onchange = async () => { try { await post('/api/v3165/escritorios/' + encodeURIComponent(i.dataset.ren), { nome: i.value }); await carregarEsc(); erro(''); } catch (x) { erro(x.message); } }; });
       d.querySelectorAll('[data-exc]').forEach(b => { b.onclick = async () => { const e = ES.escritorios.find(x => x.id === b.dataset.exc);
-        if (!confirm(`Excluir o escritório "${e.nome}"? As ${plur(e.empresas, 'empresa dele volta', 'empresas dele voltam')} para "Sem escritório"; nada é apagado.`)) return;
+        if (!(await SVConfirma(`Excluir o escritório "${e.nome}"? As ${plur(e.empresas, 'empresa dele volta', 'empresas dele voltam')} para "Sem escritório"; nada é apagado.`))) return;
         try { await post('/api/v3165/escritorios/' + encodeURIComponent(e.id) + '/excluir', {}); await carregarEsc(); desenhar(); } catch (x) { erro(x.message); } }; });
       d.querySelectorAll('[data-emp]').forEach(s => { s.onchange = async () => { try { await post('/api/v3165/company/' + encodeURIComponent(s.dataset.emp) + '/escritorio', { escritorio_id: s.value });
         if (s.value) ES.empresas[s.dataset.emp] = s.value; else delete ES.empresas[s.dataset.emp]; erro(''); } catch (x) { erro(x.message); } }; });

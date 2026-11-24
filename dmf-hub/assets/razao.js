@@ -579,10 +579,10 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       <ul>${as.map(a => `<li><span><b>${esc(a.nome)}</b><small>${dt(a.inicio)} a ${dt(a.fim)} · ${plur(a.contas, 'conta', 'contas')}</small></span><button type="button" class="btn link small danger" data-rz="${esc(a.sha)}" data-nome="${esc(a.nome)}">Excluir</button></li>`).join('')}</ul>
       <p class="small muted">Para trocar o Razão de um período, exclua o antigo e importe o novo: reimportar por cima substitui só as contas que vierem no arquivo novo. As conciliações ficam guardadas.</p>`;
     box.querySelectorAll('[data-rz]').forEach(b => b.onclick = async () => {
-      if (!confirm(`Excluir o Razão "${b.dataset.nome}"? Saem todas as contas que vieram deste arquivo.`)) return;
+      if (!(await SVConfirma(`Excluir o Razão "${b.dataset.nome}"? Saem todas as contas que vieram deste arquivo.`))) return;
       try { const x = await api(RZA() + '/' + b.dataset.rz, { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } });
     $('rzTudo').onclick = async () => {
-      if (!confirm('Excluir TODO o Razão importado desta empresa para importar outro do zero? As conciliações ficam guardadas e voltam se você reimportar.')) return;
+      if (!(await SVConfirma('Excluir TODO o Razão importado desta empresa para importar outro do zero? As conciliações ficam guardadas e voltam se você reimportar.'))) return;
       try { const x = await api(RZA() + '?confirmar=tudo', { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } };
   }
   const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); listaArquivos(); };
@@ -612,11 +612,11 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   menu.addEventListener('click', e => { if (e.target.closest('#btnCruz,#btnXlsx')) { menu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });   // v3.0.138
   $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); toast(r.conciliados ? `${plur(r.conciliados, 'conciliação automática nova', 'conciliações automáticas novas')} (pela nota ou por mesma data e valor).` : 'Nada novo para conciliar sozinho: nem mesma nota com a mesma soma, nem mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { toast(e.message, true); } });
   $('mUndoAuto').addEventListener('click', async () => {
-    menu.hidden = true; if (!confirm('Desfazer todas as conciliações automáticas desta conta? As manuais e as sugestões aceitas ficam.')) return;
+    menu.hidden = true; if (!(await SVConfirma('Desfazer todas as conciliações automáticas desta conta? As manuais e as sugestões aceitas ficam.'))) return;
     try { const r = await api(C() + '/desfazer-automaticas', { method: 'POST' }); toast(`${plur(r.desfeitas, 'conciliação automática desfeita', 'conciliações automáticas desfeitas')}.`); await loadConta(false); } catch (e) { toast(e.message, true); }
   });
   $('mDelete').addEventListener('click', async () => {
-    menu.hidden = true; if (!confirm('Excluir o Razão importado desta conta? As conciliações ficam guardadas e voltam se você importar o Razão de novo.')) return;
+    menu.hidden = true; if (!(await SVConfirma('Excluir o Razão importado desta conta? As conciliações ficam guardadas e voltam se você importar o Razão de novo.'))) return;
     try { await api(C(), { method: 'DELETE' }); toast('Razão excluído.'); await loadList(''); } catch (e) { toast(e.message, true); }
   });
   const ACAO = { importacao: 'Razão importado', automatica: 'Conciliação automática', conciliacao: 'Conciliação', sugestoes_aceitas: 'Sugestões aceitas', desfeita: 'Conciliação desfeita', automaticas_desfeitas: 'Automáticas desfeitas', razao_excluido: 'Razão excluído', entre_contas: 'Conciliação entre contas' };

@@ -84,7 +84,7 @@
       <td>${esc(ACAO[a.acao] || a.acao)}</td><td>${esc(a.descricao)}<div class="small muted">${esc(a.motivo)}</div></td></tr>`).join('')}</tbody></table></div>
       <div class="cn-bar"><button type="button" class="btn primary" id="cnConfOk">Corrigir agora</button></div>`;
     $('cnConfOk').onclick = async () => {
-      if (!confirm(`Aplicar as ${L.length} correção(ões)? As regras do Saldovera passam a usar os códigos da coluna "Fica".`)) return;
+      if (!(await SVConfirma(`Aplicar as ${L.length} correção(ões)? As regras do Saldovera passam a usar os códigos da coluna "Fica".`))) return;
       try {
         const x = await api(A() + '/realinhar', { method: 'POST', json: { confirmar: true } });
         erro(''); await carregar();

@@ -639,7 +639,7 @@
     try { saTela(await api(SA(), { method: 'POST', json: { desde: $('sgAutoDesde').value, emitidas: $('sgAutoEmi').checked } })); toast('Busca automática ligada: começa em até 1 minuto.'); } catch (e) { toast(e.message, true); } });
   $('sgAutoDesl').addEventListener('click', async () => { try { saTela(await api(SA(), { method: 'POST', json: { ativo: false } })); toast('Busca automática desligada nesta empresa.'); } catch (e) { toast(e.message, true); } });
   $('sgAutoEsc').addEventListener('click', async () => { if (!$('sgAutoDesde').value) { $('sgAutoDesde').focus(); return; }
-    if (!confirm('Ligar a busca automática em todas as empresas deste escritório, desde ' + dBr($('sgAutoDesde').value) + '?')) return;
+    if (!(await SVConfirma('Ligar a busca automática em todas as empresas deste escritório, desde ' + dBr($('sgAutoDesde').value) + '?'))) return;
     try { const r = await api('/api/v3180/sieg-auto/escritorio', { method: 'POST', json: { escritorio: sgEsc, desde: $('sgAutoDesde').value, emitidas: $('sgAutoEmi').checked } });
       toast(`Busca automática ligada em ${plur(r.empresas, 'empresa', 'empresas')}.`); saCarrega(); } catch (e) { toast(e.message, true); } });
   $('sgFechar').addEventListener('click', () => { clearTimeout(sgT); $('sgDlg').close(); });
@@ -651,7 +651,7 @@
       try { await api(SG + '/testar', { method: 'POST', json: { escritorio: sgEsc } }); sgTela(c); toast('Chave do SIEG salva e aceita.'); }
       catch (e) { $('sgEstado').textContent = 'Chave salva, mas o teste falhou: ' + e.message; } }
     catch (e) { $('sgEstado').textContent = e.message; } });
-  $('sgApagar').addEventListener('click', async () => { if (!confirm('Apagar a chave do SIEG deste computador?')) return;
+  $('sgApagar').addEventListener('click', async () => { if (!(await SVConfirma('Apagar a chave do SIEG deste computador?'))) return;
     try { await api(SG + '/config', { method: 'POST', json: { chave: 'APAGAR', escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); } catch (e) { toast(e.message, true); } });
   $('sgIr').addEventListener('click', async () => { for (const k of ['sgIni', 'sgFim']) if (!$(k).value) { $(k).focus(); return; }
     try { sgAcompanha.visto = false; sgMostra(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/buscar`, { method: 'POST', json: { inicio: $('sgIni').value, fim: $('sgFim').value, emitidas: $('sgEmi').checked } })); sgT = setTimeout(sgAcompanha, 4000); }

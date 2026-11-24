@@ -40,3 +40,17 @@ def test_movimento_das_referencias_v3192():
     assert 'el.textContent = fim' in js and 'prefers-reduced-motion' in js      # o texto final é o da tela; respeita reduzir movimento
     assert '/assets/movimento.js' in (RAIZ / 'assets' / 'nav.js').read_text(encoding='utf-8')
     assert (RAIZ / 'REFERENCIAS_VISUAIS.md').exists()
+
+
+def test_confirmacao_propria_v3193():
+    js = (RAIZ / 'assets' / 'confirma.js').read_text(encoding='utf-8')
+    assert 'window.SVConfirma' in js and "d.close('nao')" in js and 'window.confirm(texto)' in js     # sem <dialog>, cai na nativa
+    nav = (RAIZ / 'assets' / 'nav.js').read_text(encoding='utf-8')
+    assert '/assets/confirma.js' in nav and 'SVConfirma.provisoria = true' in nav                       # nunca fica sem confirmação
+    usados = [p.name for p in (RAIZ / 'assets').glob('*.js') if 'await SVConfirma(' in p.read_text(encoding='utf-8')]
+    assert len(usados) >= 12
+    for nome in usados:                                   # toda tela que usa carrega o nav.js (que injeta a confirmação)
+        for h in RAIZ.glob('*.html'):
+            t = h.read_text(encoding='utf-8')
+            if f'assets/{nome}' in t:
+                assert 'assets/nav.js' in t, (h.name, nome)

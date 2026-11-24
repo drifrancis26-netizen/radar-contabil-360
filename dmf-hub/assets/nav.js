@@ -69,6 +69,10 @@
   // v3.0.188: padrão visual único (cartões, títulos, tabelas, campos, selos), sempre por último
   if (!document.querySelector('link[href="/assets/padrao.css"]')) {
     const r = document.createElement('link'); r.rel = 'stylesheet'; r.href = '/assets/padrao.css'; document.head.appendChild(r); }
+  // v3.0.193: confirmação própria (SVConfirma). Até carregar, cai na confirmação do navegador.
+  if (!window.SVConfirma) {
+    const c = document.createElement('script'); c.src = '/assets/confirma.js'; document.head.appendChild(c);
+    window.SVConfirma = m => Promise.resolve(window.confirm(m)); window.SVConfirma.provisoria = true; }
   // v3.0.192: indicadores que contam até o valor (sem biblioteca)
   if (!document.querySelector('script[src="/assets/movimento.js"]')) {
     const m = document.createElement('script'); m.src = '/assets/movimento.js'; m.defer = true; document.head.appendChild(m); }

@@ -79,7 +79,7 @@
   }
   main.addEventListener('click', async ev => {
     const b = ev.target.closest('button[data-id]'); if (!b) return;
-    if (!confirm('Tirar este lote da lista?')) return;
+    if (!(await SVConfirma('Tirar este lote da lista?'))) return;
     try { await grava(api('v3190', 'retorno/enviado/' + encodeURIComponent(b.dataset.id)), 'DELETE'); await carrega(); } catch (e) { toast(e.message, true); }
   });
   carrega();
