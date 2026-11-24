@@ -93,7 +93,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const det = prox && prox.detalhe ? esc(String(prox.detalhe).split('\n')[0]) : '';
       p.innerHTML = anel + `<div class="px-mes"><span>Fechamento</span><b>${esc(d.mes)}</b></div>` + (prox
         ? `<div class="px-txt"><span>${prox.status === 'divergente' ? 'Atenção: há diferença' : 'Próximo passo'}</span><b>${esc(prox.label)}</b>${det ? `<small>${det}</small>` : ''}</div>
-           <a class="px-ir" href="/${IR[prox.key]}${q}">Resolver agora<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>`
+           <a class="px-ir" href="/${IR[prox.key]}${q}">Resolver agora<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>`
         : `<div class="px-txt"><span>Tudo certo</span><b>Mês fechado: todos os itens concluídos.</b></div>`);
       p.classList.toggle('px-dif', !!prox && prox.status === 'divergente');
       p.hidden = false;

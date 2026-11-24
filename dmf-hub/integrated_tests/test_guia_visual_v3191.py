@@ -54,3 +54,12 @@ def test_confirmacao_propria_v3193():
             t = h.read_text(encoding='utf-8')
             if f'assets/{nome}' in t:
                 assert 'assets/nav.js' in t, (h.name, nome)
+
+
+def test_tokens_passam_no_contraste_v3194():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('ct', RAIZ / 'ferramentas' / 'contraste_tokens.py')
+    ct = importlib.util.module_from_spec(spec); spec.loader.exec_module(ct)
+    assert ct.main() == 0            # nenhum par texto/fundo dos tokens abaixo do alvo, no claro e no escuro
+    nav = (RAIZ / 'assets' / 'nav.js').read_text(encoding='utf-8')
+    assert 'viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"' in nav   # traço único dos ícones

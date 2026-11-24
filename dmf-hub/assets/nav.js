@@ -113,7 +113,7 @@
      um trilho só de ícones (o nome aparece ao passar o mouse); o botão no rodapé alterna e a escolha fica neste
      computador. Abaixo de 900 px continua a barra de cima de sempre. Nada muda nas telas nem nos endereços. */
   (function lateral() {
-    const I = p => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+    const I = p => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
     const ICO = {
       empresas: I('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M8.5 7.5h.01M12 7.5h.01M15.5 7.5h.01M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>'),
       controle: I('<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="m8.5 13 2.2 2.2L15.5 10"/>'),
@@ -250,7 +250,7 @@
     const nav = el.querySelector('.ab-tabs'); if (!nav) return;
     const links = [...nav.querySelectorAll(':scope > a')];
     const mais = document.createElement('div'); mais.className = 'ab-more'; mais.hidden = true;
-    mais.innerHTML = '<button type="button" class="ab-more-b" aria-haspopup="true" aria-expanded="false">Mais<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="ab-more-m" role="menu" hidden></div>';
+    mais.innerHTML = '<button type="button" class="ab-more-b" aria-haspopup="true" aria-expanded="false">Mais<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="ab-more-m" role="menu" hidden></div>';
     nav.after(mais);
     const btn = mais.querySelector('button'), menu = mais.querySelector('.ab-more-m');
     const fechar = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };

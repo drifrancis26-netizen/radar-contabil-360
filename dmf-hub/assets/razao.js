@@ -103,7 +103,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     (function proximo() {
       const p = $('rzProx'); if (!p) return;
       const ab = r.itens_abertos, ns = S.d.sugestoes.length, rev = S.d.revisao;
-      const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+      const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
       let txt, sub, bot;
       if (ns) { txt = `${plur(ns, 'sugestão de par pronta', 'sugestões de pares prontas')} para revisar`; sub = `${plur(ab, 'lançamento ainda em aberto', 'lançamentos ainda em aberto')}`; bot = `<button type="button" class="px-ir" data-rzp="sug">Revisar sugestões${seta}</button>`; }
       else if (ab) { txt = `${plur(ab, 'lançamento em aberto', 'lançamentos em aberto')} · saldo ${esc(sld(r.diferenca_aberta))}`; sub = 'Nenhum par automático sobrou: concilie à mão, anote o que falta ou envie a composição ao cliente.'; bot = `<a class="px-ir" href="${esc($('btnXlsx').href)}">Excel em aberto${seta}</a>`; }

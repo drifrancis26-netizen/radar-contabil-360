@@ -20,8 +20,8 @@
   --fs-xs:12px; --fs-sm:13px; --fs-md:14px; --fs-lg:16px; --fs-xl:21px; --fs-2xl:30px; --fs-3xl:44px;
   /* v1.9.8 — marca "Petróleo & Âmbar": papel quente de livro contábil, tinta petróleo, visto âmbar */
   --bg:#F7F5F0; --surface:#FFFFFF; --surface-2:#FBFAF7; --surface-3:#EFECE5;
-  --ink:#12242B; --ink-2:#34474F; --muted:#5D6C72; --faint:#98A4A8;
-  --placeholder:#66747A;   /* v3.0.1: texto de exemplo nos campos com contraste AA (4,8:1); --faint fica só para bordas e pontos */
+  --ink:#12242B; --ink-2:#34474F; --muted:#5D6C72; --faint:#848F93;
+  --placeholder:#647278;   /* v3.0.1: texto de exemplo nos campos com contraste AA (4,8:1); --faint fica só para bordas e pontos */
   --line:#E5E1D8; --line-strong:#D2CCBF;
   /* marca: petróleo — ação, seleção, foco e série principal dos gráficos */
   --brand:#0F4C5C; --brand-hover:#0A3440; --brand-soft:#E4EFF1; --brand-line:#B8D3D9; --brand-ink:#0A3440;
@@ -30,7 +30,7 @@
   --accent:#F2A541; --accent-ink:#7A4A06;
   --mark:#F7C77A; --mark-soft:#FDEFD6;
   /* barra superior */
-  --night:#0A3440; --night-2:#0F4C5C; --night-3:#1A5C6C; --night-ink:#D5E4E7; --night-muted:#8FB0B8;
+  --night:#0A3440; --night-2:#0F4C5C; --night-3:#1A5C6C; --night-ink:#D5E4E7; --night-muted:#97B9C1;
   /* dados: divergente petróleo (aumenta) × terracota (diminui) */
   --up:#1D7384; --down:#B03A26; --up-soft:#E1F0F3; --down-soft:#FBE9E5;
   /* estados (reservados, sempre com texto/ícone) */

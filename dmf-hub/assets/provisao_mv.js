@@ -233,7 +233,7 @@
       <div class="kpi"><b class="${r.revisar ? 'no' : 'ok'}">${r.revisar}</b><span>faltando conta ou a revisar</span></div>
       <div class="kpi"><b>${r.exportadas}</b><span>já foram para o sistema contábil</span></div><div class="kpi"><b>R$ ${esc(r.total)}</b><span>total das notas${XML && (S.mes || S.tipo) ? ' do filtro' : ''}${XML ? ' na provisão' : ''}</span></div>`;
     // v3.0.84: próximo passo das provisões (o mesmo desenho do Painel e do Razão)
-    const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+    const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
     const f1 = (r.fornecedores || []).filter(f => f.revisar).sort((a, b) => b.revisar - a.revisar)[0];
     let px = '';
     if (r.revisar && f1) px = `<div class="px-txt"><span>Próximo passo</span><b>${plur(r.revisar, 'nota falta', 'notas faltam')} conta ou revisão</b><small>Comece por ${esc(f1.nome)} (${plur(f1.revisar, 'nota', 'notas')}): a conta escolhida vale para as próximas.</small></div><button type="button" class="px-ir" data-pxs="${esc(f1.cod)}">Classificar${seta}</button>`;
