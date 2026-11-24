@@ -353,3 +353,18 @@ p{margin:0}
 .anima .prova-l .depois{border-bottom-color:transparent;transition:border-color .4s ease 1s}
 .anima .prova-card.on .depois{border-bottom-color:#12242B}
 @media (prefers-reduced-motion:reduce){.sc-passo,.sc-n,.sc-imgs img,.sc-barra i{transition:none}.sc-imgs img{transform:none}}
+
+/* Rodada de design de 23/11: sem rótulo acima dos títulos, sem palavra colorida no título e sem fileiras de cartões iguais */
+.heroi h1 em{color:inherit;white-space:normal}
+::selection{background:rgba(242,165,65,.38);color:inherit}
+.dores,.video+.dores{margin-top:0;padding:76px 0 0}
+.dores article,.dores-4 article{background:none;border:0;border-top:2px solid var(--tinta);border-radius:0;box-shadow:none;padding:18px 0 0}
+.dores-g{gap:36px}
+.dores h3,.dores-4 h3{font-family:"DMF Display","DMF Serif",Georgia,serif;font-size:22px;font-weight:600;line-height:1.15;letter-spacing:-.01em;margin-bottom:10px}
+.dores p{font-size:15.5px;line-height:1.6}
+.cards.cards3{gap:40px;margin-top:64px}
+.cards.cards3 article{background:none;border:0;border-top:1px solid var(--linha);border-radius:0;padding:18px 0 0}
+.cards.cards3 h3{font-size:18px;color:var(--tinta)}
+.cards.cards3 p{font-size:15px}
+.caso h2{margin-top:0}
+.sc-passo h3{margin-top:6px}
