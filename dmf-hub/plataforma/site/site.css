@@ -39,7 +39,7 @@ p{margin:0}
 .heroi{background:radial-gradient(1200px 520px at 80% -10%,#1A5C6C 0%,transparent 60%),linear-gradient(180deg,var(--pet-esc),var(--pet-noite));color:#fff;padding:72px 0 72px;overflow:hidden}
 .heroi-g{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.25fr);gap:56px;align-items:center}
 .selo{display:inline-block;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ambar);margin-bottom:18px}
-.heroi h1{font-size:clamp(42px,5.2vw,66px)}
+.heroi h1{font-size:clamp(38px,4.3vw,56px)}
 .heroi h1 em{font-style:normal;color:var(--ambar);white-space:nowrap}
 .lead{margin-top:22px;font-size:19px;line-height:1.6;color:#D5E4E7;max-width:540px}
 .ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:32px}
@@ -298,3 +298,7 @@ p{margin:0}
   .tela-heroi figcaption{bottom:auto;top:46px}
 }
 @media (prefers-reduced-motion:reduce){.menu-bt span{transition:none}}
+
+/* Caso real: os três números em destaque */
+.caso{padding-bottom:0}
+.caso .cards h3{font-family:var(--serif,"Source Serif 4",Georgia,serif);font-size:30px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-bottom:6px}

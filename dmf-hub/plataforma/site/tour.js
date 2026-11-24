@@ -11,11 +11,11 @@
           d: 'Cada conta bancária da empresa mostra se o extrato e o financeiro do mês chegaram, quantos movimentos foram reconhecidos e quantos já estão aprovados.',
           m: [[152, 251, 1296, 309, 'Situação de cada conta: extrato, financeiro, reconhecidos e aprovados']] },
         { img: 'conc-lista', t: 'Contrapartida sugerida, com o motivo',
-          d: 'Para cada movimento do extrato, o Saldovera sugere débito e crédito pela regra do escritório, pelas notas de clientes e fornecedores da Domínio ou pela memória das decisões anteriores, e mostra por quê.',
+          d: 'Para cada movimento do extrato, o Saldovera sugere débito e crédito pela regra do escritório, pelas notas de clientes e fornecedores do sistema contábil ou pela memória das decisões anteriores, e mostra por quê.',
           m: [[1080, 256, 262, 548, 'O porquê de cada sugestão: cliente, fornecedor, regra ou memória'], [1352, 256, 84, 548, 'Você aprova um por um ou em grupo']] },
         { img: 'conc-prova', t: 'A prova antes de exportar',
-          d: 'Antes de gerar o arquivo de importação da Domínio, a prova mostra que o saldo inicial mais os lançamentos chega ao mesmo saldo do extrato. Nada é aprovado sozinho.',
-          m: [[153, 120, 1294, 120, 'Saldo inicial + lançamentos = saldo do banco'], [166, 310, 710, 42, 'Aprovar, gerar o arquivo da Domínio ou a planilha']] },
+          d: 'Antes de gerar o arquivo de importação do sistema contábil, a prova mostra que o saldo inicial mais os lançamentos chega ao mesmo saldo do extrato. Nada é aprovado sozinho.',
+          m: [[153, 120, 1294, 120, 'Saldo inicial + lançamentos = saldo do banco'], [166, 310, 710, 42, 'Aprovar, gerar o arquivo de importação ou a planilha']] },
         { img: 'painel-fechamento', t: 'O fechamento do mês vira um checklist',
           d: 'No painel da empresa, o Saldovera marca sozinho o que consegue conferir e deixa o resto para a equipe marcar, incluindo se o saldo do banco bate com o balancete.',
           m: [[818, 305, 537, 167, 'Saldo do banco confere com o balancete'], [962, 108, 230, 40, 'Quanto do fechamento já está pronto']] }
@@ -77,7 +77,7 @@
       ic: '<path d="M4 6h6M4 12h6M4 18h6M14 6h6M14 12h6M14 18h6"/>',
       passos: [
         { img: 'razao', t: 'Débitos de um lado, créditos do outro',
-          d: 'Importe o Razão da Domínio e associe débitos e créditos por data e valor, com sugestões automáticas e seleção de vários contra vários.',
+          d: 'Importe o Razão do sistema contábil e associe débitos e créditos por data e valor, com sugestões automáticas e seleção de vários contra vários.',
           m: [[61, 368, 1478, 532, 'Selecione dos dois lados para conciliar'], [1438, 192, 106, 34, 'Saldo em aberto da conta']] },
         { img: 'razao-pessoa', t: 'Saldo em aberto por pessoa',
           d: 'O saldo em aberto de cada cliente ou fornecedor, com a idade do saldo, para cobrar ou ajustar antes do fechamento.',

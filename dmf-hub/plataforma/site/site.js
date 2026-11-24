@@ -3,7 +3,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const ZAP = 'https://wa.me/5571992517972?text=' + encodeURIComponent('Olá, quero conhecer o Saldovera e solicitar uma demonstração.');
-  const EMAIL = 'francis02work@gmail.com';
+  const EMAIL = 'saldovera.comercial@gmail.com';
   ['zapHeroi', 'zapDemo', 'zapFlutua'].forEach(id => { if ($(id)) $(id).href = ZAP; });
   // v3.0.63: menu do celular (abre e fecha; fecha ao escolher uma seção, com Esc ou clicando fora)
   const menu = $('menu'), menuBt = $('menuBt');
