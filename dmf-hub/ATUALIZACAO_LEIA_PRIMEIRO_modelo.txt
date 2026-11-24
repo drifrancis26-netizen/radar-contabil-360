@@ -1,5 +1,5 @@
-SALDOVERA v3.0.190 — ATUALIZAÇÃO
-23/11/2026 · inclui tudo da v3.0.20 até a v3.0.190 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.191 — ATUALIZAÇÃO
+24/11/2026 · inclui tudo da v3.0.20 até a v3.0.191 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.191) Texto universal (sistema contábil), lançamentos em cartões no celular e ajustes do detector de design
 0. (v3.0.190) Saldovera Saúde: Glosas por motivo (análise de conta da operadora em XML, glosa por motivo, procedimento e guia), Contas sem retorno (analisado e não pago; lotes enviados sem resposta, por faixa de dias), Caixa projetado (12 semanas) e Relatório do diretor (PDF do mês). Tudo na área da Saúde, separada da contabilidade. Nada é lançado, baixado, cobrado nem pago.
 0. (v3.0.189) Saldovera Saúde (área separada da contabilidade): Convênios. Importa o demonstrativo de pagamento da operadora (XML TISS), confere se fecha ao centavo e procura o crédito no extrato; aponta pagamento a menor, pagamento agrupado e o que não entrou no banco. Entrada em /saude; empresa marcada abre direto na Saúde. Nada é lançado nem baixado.
 0. (v3.0.188) Padrão visual único: cartões, títulos, tabelas, campos, selos e largura iguais em todas as telas
