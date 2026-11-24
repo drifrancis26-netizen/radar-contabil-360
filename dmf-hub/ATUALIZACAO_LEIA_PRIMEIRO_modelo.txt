@@ -10,7 +10,6 @@ COMO ATUALIZAR
 
 O QUE MUDOU DESDE A v3.0.20
 0. (v3.0.197) Visões: a visão nova já nasce com centros de custo e contas bancárias da principal; opção "Trazer cadastros da principal"; pasta de entrada importa na principal
-0. (v3.0.196) Visões da empresa: outro Razão e Balancete lado a lado, sem apagar o que já existe
 0. (v3.0.196) Visões da empresa: subir outro Razão e Balancete da mesma empresa sem apagar o que já existe (ex.: consolidado × só o sistema do cliente) e trocar de visão pela barra superior
 0. (v3.0.195) Nova cara: faixa de abertura com a carteira em números, empresas em cartões, títulos maiores
 0. (v3.0.194) Cores conferidas pelo contraste e traço único nos ícones
