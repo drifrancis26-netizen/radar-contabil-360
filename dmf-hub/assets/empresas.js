@@ -73,9 +73,30 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     el.innerHTML = vis.map(([k, t]) => `<button type="button" class="co-chip${k === filtro ? ' on' : ''}${k === 'dif' ? ' dif' : ''}" data-f="${k}" aria-pressed="${k === filtro}">${t}<b>${n(k)}</b></button>`).join('');
     el.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => { filtro = b.dataset.f; render(); }; });
   }
+  // v3.0.195: abertura da casa (data, cumprimento pela hora e a carteira em números). Só leitura do que a lista já sabe.
+  function casa() {
+    const el = $('casaN'); if (!el) return;
+    const d = new Date(), h = d.getHours();
+    $('casaOla').textContent = (h < 5 ? 'Boa madrugada.' : h < 12 ? 'Bom dia.' : h < 18 ? 'Boa tarde.' : 'Boa noite.');
+    $('casaData').textContent = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const base = all.filter(noEsc), n = k => base.filter(c => situacao(c) === k).length;
+    const itens = [[base.length, base.length === 1 ? 'empresa' : 'empresas', 'todas']];
+    if (pronto && base.length) {
+      if (n('dif')) itens.push([n('dif'), 'com diferença', 'dif', 'alerta']);
+      if (n('andamento')) itens.push([n('andamento'), 'em andamento', 'andamento']);
+      if (n('fechada')) itens.push([n('fechada'), n('fechada') === 1 ? 'fechada' : 'fechadas', 'fechada', 'ok']);
+      if (n('plano')) itens.push([n('plano'), 'sem plano de contas', 'plano']);
+    }
+    el.innerHTML = itens.slice(0, 4).map(([v, t, k, c]) => `<button type="button" class="casa-i${c ? ' ' + c : ''}" data-f="${k}"><b class="num">${v}</b><span>${esc(t)}</span></button>`).join('');
+    el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filtro = b.dataset.f; render(); const l = $('list'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    if (base.length) $('casaFrase').textContent = n('dif') ? `${n('dif')} ${n('dif') === 1 ? 'empresa tem' : 'empresas têm'} diferença entre banco e balancete. Comece por ${n('dif') === 1 ? 'ela' : 'elas'}.`
+      : n('andamento') ? `${n('andamento')} ${n('andamento') === 1 ? 'fechamento em andamento' : 'fechamentos em andamento'}. Continue de onde parou.`
+      : 'Sua carteira, do extrato à prova do saldo.';
+  }
+
   function render() {
     const q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-    barraEsc(); chips();
+    barraEsc(); chips(); casa();
     try { sessionStorage.setItem('sv.carteira', JSON.stringify({ q: $('q').value, f: filtro })); } catch (_) {}
     let list = all.filter(c => noEsc(c) && (!q || c.name.toLowerCase().includes(q) || (qd && c.cnpj.includes(qd))) && (filtro === 'todas' || situacao(c) === filtro));
     // a última empresa aberta neste computador vem primeiro (só sem busca e sem recorte)

@@ -7,7 +7,7 @@
   if (/^\/(entrar|ativar|redefinir)/.test(location.pathname)) return;
   // v3.0.191: só nas telas de entrada (lista de empresas e painel). Nas telas de trabalho ela cobria linhas da tabela;
   //   quem entra direto numa delas recebe o cumprimento quando voltar ao painel.
-  if (!/^\/(|inicio|empresa|empresas|carteira)$/.test(location.pathname)) return;
+  if (!/^\/(inicio|empresa|carteira)$/.test(location.pathname)) return;   // v3.0.195: na lista de empresas a faixa de abertura já cumprimenta
   let nome = null, hoje = new Date().toISOString().slice(0, 10);
   try {
     const v = sessionStorage.getItem('sv.saudar');               // gravado pela tela de entrar

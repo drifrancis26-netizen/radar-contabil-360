@@ -126,3 +126,42 @@ main.start{max-width:1080px}
 .escs-emp li span{display:flex;flex-direction:column;min-width:0}
 .escs-emp li b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .escs-emp select{height:32px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);color:var(--ink);font:inherit;max-width:45%}
+
+/* ===== v3.0.195 — NOVA ABERTURA DA CASA =====
+   Faixa petróleo com a data, o cumprimento e a carteira em números (clicáveis: filtram a lista);
+   atalhos lado a lado; empresas em cartões. Segue o DESIGN.md: papel, tinta, petróleo e um único âmbar. */
+main.start{max-width:1180px}
+.casa{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:end;margin:0 0 20px;padding:34px 36px 32px;border-radius:var(--r-xl);
+  color:#fff;background:radial-gradient(900px 340px at 88% -30%,rgba(242,165,65,.20),transparent 62%),linear-gradient(118deg,#11566A 0%,#0F4C5C 38%,#0A3440 100%);box-shadow:0 18px 40px -22px rgba(10,52,64,.55)}
+.casa-t{min-width:0;position:relative;z-index:1}
+.casa-t small{display:block;margin-bottom:10px;font:600 11.5px/1 var(--font);letter-spacing:.12em;text-transform:uppercase;color:#F2A541}
+.casa-ola{margin:0;font:500 46px/1.05 var(--display);letter-spacing:-.025em}
+.casa-frase{margin:12px 0 0;max-width:52ch;font-size:15px;line-height:1.5;color:#C6DADF}
+.casa-n{position:relative;z-index:1;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.casa-i{appearance:none;cursor:pointer;min-width:112px;padding:14px 16px 12px;text-align:left;border-radius:14px;color:#fff;font:inherit;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);transition:background-color var(--t-estado,.2s),border-color var(--t-estado,.2s)}
+.casa-i:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.3)}
+.casa-i:focus-visible{outline:2px solid #F2A541;outline-offset:2px}
+.casa-i b{display:block;font:500 34px/1 var(--display);letter-spacing:-.02em}
+.casa-i span{display:block;margin-top:6px;font-size:12.5px;color:#C6DADF;white-space:nowrap}
+.casa-i.alerta b{color:#FFB4A6}.casa-i.ok b{color:#9BE0BD}
+.casa-atalhos{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:0 0 36px}
+.casa-atalhos .ctl-card{margin:0;grid-template-columns:44px minmax(0,1fr) auto;row-gap:12px;padding:18px 20px;border-radius:var(--r-card,16px)}
+.casa-atalhos .ctl-card .ctl-bar,.casa-atalhos .ctl-card .cal-prox{grid-column:2/-1;grid-row:2;justify-self:start}
+.casa-atalhos .ctl-card .ctl-bar{width:100%;max-width:none}
+.casa-atalhos .ctl-card>.btn{grid-column:3;grid-row:1}
+.s-head{margin-bottom:20px}.s-head h1{font-size:32px}
+/* empresas em cartões */
+.companies{display:grid;gap:10px;border:0!important}
+.companies .co-row{padding:16px 18px;border:1px solid var(--line);border-radius:var(--r-card,16px);background:var(--surface);
+  transition:border-color var(--t-estado,.2s),box-shadow var(--t-estado,.2s)}
+.companies .co-row:hover{background:var(--surface);border-color:var(--brand-line);box-shadow:var(--shadow-2)}
+.companies .co-row.co-ultima{border-color:var(--brand-line);background:linear-gradient(90deg,var(--brand-soft),var(--surface) 42%)}
+.co-ini{width:46px;height:46px;border-radius:13px;color:#fff;font-size:17px;box-shadow:none;background:linear-gradient(140deg,#17667A,#0A3440)}
+.co-esq .co-ini{background:var(--surface-3)}
+.companies .co-name b{font-size:16.5px}
+@media (max-width:900px){.casa{grid-template-columns:1fr;padding:26px 22px}.casa-n{justify-content:flex-start}.casa-ola{font-size:36px}.casa-atalhos{grid-template-columns:1fr}}
+@media (max-width:520px){.casa-i{min-width:0;flex:1 1 40%}}
+:root[data-theme="dark"] .casa{background:radial-gradient(900px 340px at 88% -30%,rgba(242,165,65,.16),transparent 62%),linear-gradient(118deg,#12414E,#0C2E38 60%,#0A242C)}
+:root[data-theme="dark"] .companies .co-row.co-ultima{background:linear-gradient(90deg,var(--brand-soft),var(--surface) 42%)}
+main.start::before{display:none}

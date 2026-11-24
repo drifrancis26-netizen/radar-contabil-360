@@ -142,3 +142,21 @@ dialog::backdrop{animation:svFundoChega var(--t-estado) ease-out}
   :is(.ctl-card,.al:not(.urg),.kpi,a.tool,.ct-card[role=button],.ct-card[tabindex]):hover{
     background-image:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--accent) 13%,transparent),transparent 72%)}
 }
+
+/* ===== v3.0.195 — NOVA CARA DAS TELAS DE TRABALHO =====
+   1) a folha de papel ganha luz: um clarão petróleo e âmbar muito leve no alto da página, que some ao rolar;
+   2) cabeçalho de tela editorial: título maior na fonte da marca, sobre o papel;
+   3) indicadores (cartões de número) com número maior e filete petróleo que acende no hover;
+   4) botão principal com leve volume. Tudo dentro do DESIGN.md. */
+body.app main,body>main{position:relative}
+body.app main::before,body>main::before{content:"";position:absolute;left:0;right:0;top:0;height:360px;z-index:-1;pointer-events:none;
+  background:radial-gradient(720px 300px at 12% -8%,color-mix(in srgb,var(--brand) 9%,transparent),transparent 70%),radial-gradient(620px 260px at 92% -12%,color-mix(in srgb,var(--accent) 11%,transparent),transparent 70%)}
+.topline,.topbar{min-height:84px;background:color-mix(in srgb,var(--bg) 86%,transparent)}
+h1.sv-tl,.topline h1.tl,.topline h1.tl.sv-tl,.topbar .topbar-title,.topbar .topbar-title.sv-tl{position:relative;font:600 28px/1.1 var(--display)!important;letter-spacing:-.02em}
+.kpi,.ct-kpi{position:relative;overflow:hidden}
+.kpi::before,.ct-kpi::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,var(--brand),color-mix(in srgb,var(--brand) 20%,transparent));opacity:.0;transition:opacity var(--t-estado)}
+.kpi:hover::before,.kpi[aria-pressed="true"]::before,.ct-kpi:hover::before{opacity:1}
+.kpi .kpi-value{font-size:34px!important;letter-spacing:-.02em}
+.btn.primary,.btn.brand{box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(18,36,43,.28),0 6px 14px -8px rgba(18,36,43,.5)}
+.btn.primary:hover,.btn.brand:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 4px rgba(18,36,43,.3),0 10px 20px -10px rgba(18,36,43,.6)}
+@media print{body.app main::before,body>main::before{content:none}}

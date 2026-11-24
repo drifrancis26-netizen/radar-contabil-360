@@ -27,7 +27,7 @@ def test_lancamentos_viram_cartoes_em_tela_estreita_e_avisos_nao_cobrem_a_tabela
     css = (RAIZ / 'assets' / 'conciliar.css').read_text(encoding='utf-8')
     assert '@media (max-width:700px){\n  table.lanc{display:block' in css and 'grid-template-areas:"sel d d v"' in css
     saud = (RAIZ / 'assets' / 'saudacao.js').read_text(encoding='utf-8')
-    assert '1.3)' not in saud and "(|inicio|empresa|empresas|carteira)" in saud       # sem quique; só nas telas de entrada
+    assert '1.3)' not in saud and "(inicio|empresa|carteira)" in saud       # sem quique; só nas telas de entrada
     assert 'na-barra' in (RAIZ / 'assets' / 'ajuda.js').read_text(encoding='utf-8')
     assert '--shadow-card:none' in (RAIZ / 'assets' / 'padrao.css').read_text(encoding='utf-8')   # borda OU sombra
 
