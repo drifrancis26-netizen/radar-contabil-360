@@ -121,7 +121,7 @@
     var passos = [].slice.call(sc.querySelectorAll('.sc-passo'));
     var imgs = [].slice.call(sc.querySelectorAll('.sc-imgs img'));
     var fill = document.getElementById('scFill'), url = document.getElementById('scUrl');
-    var urls = ['app.saldovera.com.br/conciliacao', 'app.saldovera.com.br/conciliacao', 'app.saldovera.com.br/conciliacao', 'app.saldovera.com.br/demonstrativos'];
+    var urls = ['app.saldovera.com.br/conciliar', 'app.saldovera.com.br/conciliar', 'app.saldovera.com.br/conciliar', 'app.saldovera.com.br/demonstrativos'];
     var atual = -1, pedido = false;
     var medir = function () {
       pedido = false;

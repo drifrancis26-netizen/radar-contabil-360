@@ -371,3 +371,42 @@ p{margin:0}
 
 /* v7 — achados do detector de design (impeccable): sem halo, sem brilho colorido, contraste AA */
 .provas,.video-txt>p:not(.sobre){color:#D5E4E7}
+
+/* v8 — telas da versão atual, todas as ferramentas, vídeo vertical da conciliação */
+.tela-heroi{transform:none}
+@media (min-width:981px){.heroi-g{grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr)}.tela-heroi .prova-selo{bottom:22px}}
+.prova-selo b{color:#0E6B4F}
+/* vídeo: o reel em pé, ao lado dos passos */
+@media (min-width:981px){.video-g{grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:64px;justify-content:center}}
+.video-quadro{aspect-ratio:9/16;max-width:360px;width:100%;justify-self:center;border-radius:28px}
+.video-passos{list-style:none;counter-reset:vp;margin:26px 0 0;padding:0;display:grid;gap:0}
+.video-passos li{counter-increment:vp;display:flex;gap:14px;align-items:baseline;padding:13px 0;border-top:1px solid rgba(213,228,231,.16);font-size:16px;color:#F6F3EC}
+.video-passos li:last-child{border-bottom:1px solid rgba(213,228,231,.16)}
+.video-passos li::before{content:counter(vp);flex:none;font:600 13px/1 Inter,system-ui,sans-serif;color:var(--ambar);width:18px}
+/* tour: lista agrupada como o menu da aplicação; o subtítulo só aparece na escolhida */
+.tour{grid-template-columns:250px minmax(0,1fr);gap:36px}
+.tour-lista{gap:2px;top:80px;max-height:calc(100vh - 100px);overflow:auto;padding-right:4px}
+.tour-grupo{display:block;margin:16px 0 4px 12px;font-size:12.5px;font-weight:600;color:var(--mudo)}
+.tour-grupo:first-child{margin-top:0}
+.tour-item{padding:7px 10px;gap:10px}
+.tour-ic{width:30px;height:30px;border-radius:8px}
+.tour-ic svg{width:17px;height:17px}
+.tour-item b{font-size:14.5px}
+.tour-item small{display:none}
+.tour-item[aria-selected="true"] small{display:block}
+.tour-item[aria-selected="true"]{box-shadow:none}
+/* também no Saldovera */
+.tambem{margin-top:56px;padding-top:28px;border-top:1px solid var(--linha)}
+.tambem h3{font-family:"DMF Display","DMF Serif",Georgia,serif;font-size:22px;font-weight:600;margin:0 0 6px}
+.tambem dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px}
+.tambem dl>div{padding:16px 0;border-bottom:1px solid var(--linha)}
+.tambem dt{font-weight:600;font-size:15.5px;margin-bottom:4px}
+.tambem dd{margin:0;color:var(--tinta2);font-size:15px;line-height:1.5}
+@media (max-width:980px){
+  .video-g{grid-template-columns:1fr;gap:32px}
+  .tour{grid-template-columns:1fr}
+  .tour-lista{max-height:none;overflow-x:auto;overflow-y:visible}
+  .tour-grupo{display:none}
+  .tour-item[aria-selected="true"] small{display:none}
+  .tambem dl{grid-template-columns:1fr}
+}

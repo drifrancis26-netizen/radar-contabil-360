@@ -1,120 +1,521 @@
-/* Saldovera — tour das ferramentas: escolha a ferramenta, veja as telas passo a passo e os pontos marcados.
-   Telas com dados fictícios (Horizonte Alimentos, Exemplo Contabilidade). Marcas em pixels de uma tela 1600×900. */
+/* Saldovera — tour das ferramentas: todas as ferramentas, agrupadas como no menu da aplicação (v3.0.192).
+   Telas reais com dados fictícios (Horizonte Alimentos, Clínica Bem Viver, Exemplo Contabilidade). Marcas em pixels de uma tela 1600×900. */
 (function () {
   'use strict';
   const T = '/_site/img/tour/';
   const FERRAMENTAS = [
-    { id: 'conciliacao', nome: 'Conciliação bancária', sub: 'Extrato × financeiro, com prova', rota: 'conciliacao',
-      ic: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
-      passos: [
-        { img: 'conc-topo', t: 'As contas do mês num relance',
-          d: 'Cada conta bancária da empresa mostra se o extrato e o financeiro do mês chegaram, quantos movimentos foram reconhecidos e quantos já estão aprovados.',
-          m: [[152, 251, 1296, 309, 'Situação de cada conta: extrato, financeiro, reconhecidos e aprovados']] },
-        { img: 'conc-lista', t: 'Contrapartida sugerida, com o motivo',
-          d: 'Para cada movimento do extrato, o Saldovera sugere débito e crédito pela regra do escritório, pelas notas de clientes e fornecedores do sistema contábil ou pela memória das decisões anteriores, e mostra por quê.',
-          m: [[1080, 256, 262, 548, 'O porquê de cada sugestão: cliente, fornecedor, regra ou memória'], [1352, 256, 84, 548, 'Você aprova um por um ou em grupo']] },
-        { img: 'conc-prova', t: 'A prova antes de exportar',
-          d: 'Antes de gerar o arquivo de importação do sistema contábil, a prova mostra que o saldo inicial mais os lançamentos chega ao mesmo saldo do extrato. Nada é aprovado sozinho.',
-          m: [[153, 120, 1294, 120, 'Saldo inicial + lançamentos = saldo do banco'], [166, 310, 710, 42, 'Aprovar, gerar o arquivo de importação ou a planilha']] },
-        { img: 'painel-fechamento', t: 'O fechamento do mês vira um checklist',
-          d: 'No painel da empresa, o Saldovera marca sozinho o que consegue conferir e deixa o resto para a equipe marcar, incluindo se o saldo do banco bate com o balancete.',
-          m: [[818, 305, 537, 167, 'Saldo do banco confere com o balancete'], [962, 108, 230, 40, 'Quanto do fechamento já está pronto']] }
-      ] },
-    { id: 'provisoes', nome: 'Provisões por XML', sub: 'NFS-e, NF-e e CT-e do SIEG', rota: 'provisao',
-      ic: '<path d="M9 4h6l4 4v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M14 4v5h5M8.5 14l2 2 4-4"/>',
-      passos: [
-        { img: 'prov-servicos', t: 'As notas do mês, por fornecedor',
-          d: 'Importe o zip de XML do SIEG: entram só as notas em que a empresa é a tomadora, as canceladas ficam de fora e as retenções são conferidas com o líquido. O Saldovera sugere a conta pelo que outros fornecedores do mesmo serviço já usam.',
-          m: [[40, 246, 340, 646, 'Fornecedores com o tipo de serviço (LC 116) ou mercadoria'], [417, 414, 1122, 84, 'Conta sugerida, com o motivo: nada é gravado sem você'], [417, 562, 1122, 277, 'Mesmas contas para vários fornecedores do mesmo serviço, de uma vez']] },
-        { img: 'prov-mercadorias', t: 'Mercadoria: CFOP e NCM em cada item',
-          d: 'Na NF-e, o CFOP do fornecedor diz se há o que pagar: remessa, conserto e bonificação não viram provisão. O NCM de cada item permite classificar estoque, consumo e imobilizado, e o que passa de R$ 1.200 por unidade vem sinalizado.',
-          m: [[512, 655, 132, 52, 'CFOP do fornecedor: venda, há o que pagar'], [427, 762, 1102, 129, 'Itens com NCM: a conta pode valer por NCM em todas as notas'], [669, 797, 127, 23, 'Possível imobilizado']] }
-      ] },
-    { id: 'leitura', nome: 'Leitura de extratos', sub: 'PDF, OFX, CSV e Excel', rota: 'conciliacao',
-      ic: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
-      passos: [
-        { img: 'controle-gaveta', t: 'Solte o que o cliente mandou',
-          d: 'Na gaveta da empresa, arraste os arquivos do mês. Extratos e financeiros reconhecidos entram direto na base da empresa e marcam o documento como recebido; o original fica guardado.',
-          m: [[1103, 405, 475, 139, 'Arquivos do mês: reconhecidos e guardados']] },
-        { src: '/_site/img/ensinar.webp', t: 'Layout novo? Ensine uma vez',
-          d: 'O importador lê o arquivo pelo conteúdo, não pelo nome do banco. Se o layout for desconhecido, você mostra no próprio documento onde ficam data, histórico e valor. O modelo fica salvo e só é aceito se os saldos fecharem.',
-          m: [] }
-      ] },
-    { id: 'controle', nome: 'Controle de documentos', sub: 'Quem mandou e quem falta', rota: 'controle',
-      ic: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
-      passos: [
-        { img: 'controle', t: 'A carteira inteira no mês',
-          d: 'Quantas empresas estão com a documentação completa, parcial, em atraso ou sem registro, e a lista de quem precisa ser cobrado, das mais atrasadas para as menos.',
-          m: [[100, 196, 1400, 136, 'Percentual da carteira com a documentação completa'], [100, 348, 1400, 116, 'Atrasadas, parciais e não recebidas'], [100, 608, 852, 292, 'Quem cobrar primeiro']] },
-        { img: 'controle-equipes', t: 'Equipes e responsáveis',
-          d: 'Organize o escritório em equipes, com supervisores e analistas. Cada empresa tem um responsável, e os filtros mostram a carteira de cada pessoa.',
-          m: [[100, 277, 928, 348, 'Cada pessoa com a sua carteira de empresas']] }
-      ] },
-    { id: 'radar', nome: 'Radar 360', sub: 'O balancete virou painel', rota: 'radar',
-      ic: '<circle cx="12" cy="12" r="8"/><path d="M12 12 17 7M12 4v2M20 12h-2"/>',
-      passos: [
-        { img: 'radar-topo', t: 'Os números que o cliente entende',
-          d: 'Receita, lucro bruto, resultado e caixa do período, lidos do balancete, com a leitura automática apontando o que olhar primeiro.',
-          m: [[100, 368, 1400, 138, 'Indicadores do período'], [121, 659, 669, 238, 'Leitura automática: o que revisar']] },
-        { img: 'radar-indices', t: 'Índices com explicação',
-          d: 'Liquidez e margens explicadas em português, comparadas com o início do período e marcadas em verde, âmbar ou vermelho.',
-          m: [[818, 180, 674, 300, 'Faixa de cada índice: bom, atenção ou ruim']] },
-        { img: 'radar-pontos', t: 'Pontos para revisar antes de apresentar',
-          d: 'Contas com saldo de natureza invertida, concentrações e variações fortes aparecem em ordem de prioridade. São alertas para conferir, não erros por si só.',
-          m: [[125, 656, 330, 123, 'Conta com saldo de natureza invertida']] }
-      ] },
-    { id: 'fiscal', nome: 'Fiscal × Contábil e ECD', sub: 'Confrontos e auditoria', rota: 'fiscal',
-      ic: '<path d="M4 7h7M4 12h7M4 17h7M15 8l2 2 4-4M15 16l5 0"/>',
-      passos: [
-        { img: 'fiscal', t: 'Escrita fiscal contra a contabilidade',
-          d: 'Compara os acumuladores da escrita fiscal com as contas contábeis e mostra o que está conciliado, divergente ou ausente, com as evidências para baixar.',
-          m: [[145, 372, 926, 66, 'Grupo divergente e o valor da diferença']] },
-        { img: 'ecd', t: 'Auditoria da ECD antes do PGE',
-          d: 'Confere o arquivo da ECD antes do programa oficial: erros comprovados, alertas para revisão e o cruzamento com o balancete importado.',
-          m: [[917, 157, 433, 165, 'Erros que o programa oficial apontaria'], [250, 532, 1100, 142, 'Cada erro com a regra que o comprova']] }
-      ] },
-    { id: 'razao', nome: 'Conciliador de Razão', sub: 'Débitos × créditos', rota: 'razao',
-      ic: '<path d="M4 6h6M4 12h6M4 18h6M14 6h6M14 12h6M14 18h6"/>',
-      passos: [
-        { img: 'razao', t: 'Débitos de um lado, créditos do outro',
-          d: 'Importe o Razão do sistema contábil e associe débitos e créditos por data e valor, com sugestões automáticas e seleção de vários contra vários.',
-          m: [[61, 368, 1478, 532, 'Selecione dos dois lados para conciliar'], [1438, 192, 106, 34, 'Saldo em aberto da conta']] },
-        { img: 'razao-pessoa', t: 'Saldo em aberto por pessoa',
-          d: 'O saldo em aberto de cada cliente ou fornecedor, com a idade do saldo, para cobrar ou ajustar antes do fechamento.',
-          m: [] }
-      ] },
-    { id: 'demonstrativos', nome: 'Demonstrativos', sub: 'DRE e Balanço em PDF', rota: 'demonstrativos',
-      ic: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
-      passos: [
-        { img: 'dre', t: 'DRE pronta a partir do balancete',
-          d: 'Comparada com o mesmo período do ano anterior, com análise vertical e horizontal, e conferida contra o balancete antes de imprimir ou gerar PDF com o nome do escritório.',
-          m: [[199, 340, 850, 560, 'Comparativo com análise vertical e horizontal'], [1160, 414, 320, 96, 'Confere com o balancete']] },
-        { img: 'balanco', t: 'Balanço patrimonial',
-          d: 'O Balanço sai do mesmo balancete, com o mesmo cuidado de conferência e o mesmo visual para entregar ao cliente.',
-          m: [] }
-      ] },
-    { id: 'vero', nome: 'Vero e busca', sub: 'Pergunte em português', rota: 'conciliacao',
-      ic: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
-      passos: [
-        { img: 'vero-2', t: 'Pergunte ao Vero',
-          d: 'O que falta conciliar? Quanto pagamos de tarifas? O Vero responde com os dados da empresa aberta, só para leitura, e mostra de onde veio cada número.',
-          m: [[1145, 72, 438, 812, 'Resposta com os dados da empresa']] },
-        { img: 'busca', t: 'Ache qualquer valor',
-          d: 'Ctrl+K abre a busca: digite um valor, histórico ou número e encontre o lançamento nos dados importados da empresa.',
-          m: [[390, 81, 820, 226, 'Busca por valor, histórico ou número']] },
-        { img: 'agentes', t: 'IA opcional, sob o seu controle',
-          d: 'A inteligência artificial vem desligada. O escritório escolhe se usa, qual provedor e quais empresas autoriza; o que a IA sugere só vale depois da aprovação de uma pessoa.',
-          m: [[296, 518, 1008, 245, 'Desligada, nuvem ou modelo local']] }
-      ] },
-    { id: 'mais', nome: 'Calendário e Lucro Real', sub: 'Prazos e apuração', rota: 'calendario',
-      ic: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
-      passos: [
-        { src: '/_site/img/calendario.webp', t: 'Calendário contábil',
-          d: 'Prazos de declarações e recolhimentos de cada empresa conforme o regime, com feriados e prorrogações.', m: [] },
-        { src: '/_site/img/apuracao.webp', t: 'Apuração do Lucro Real',
-          d: 'Estimativa de IRPJ e CSLL a partir do resultado contábil, mensal ou trimestral, com os ajustes informados pelo escritório.', m: [] }
-      ] }
-  ];
+ {
+  "g": "Escritório",
+  "id": "empresas",
+  "nome": "Empresas",
+  "sub": "A carteira do escritório",
+  "rota": "",
+  "ic": "<path d=\"M4 20V8l8-4 8 4v12M9 20v-6h6v6\"/>",
+  "passos": [
+   {
+    "img": "empresas",
+    "t": "Todas as empresas numa lista",
+    "d": "Cada empresa com regime, andamento do fechamento e acesso direto. No topo, os avisos do escritório: quem já mandou os documentos do mês e os próximos prazos.",
+    "m": [
+     [
+      228,
+      88,
+      544,
+      104,
+      "Avisos do escritório no topo: documentos e prazos"
+     ],
+     [
+      494,
+      588,
+      411,
+      55,
+      "Cada empresa com regime e o andamento do fechamento"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Escritório",
+  "id": "controle",
+  "nome": "Controle de documentos",
+  "sub": "Quem mandou e quem falta",
+  "rota": "controle",
+  "ic": "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\"/><path d=\"m8.5 12 2.5 2.5 4.5-5\"/>",
+  "passos": [
+   {
+    "img": "controle",
+    "t": "A carteira inteira no mês",
+    "d": "Quantas empresas estão com a documentação completa, parcial, em atraso ou sem registro, e a lista de quem precisa ser cobrado, das mais atrasadas para as menos.",
+    "m": [
+     [
+      311,
+      307,
+      312,
+      99,
+      "Quanto da carteira já mandou tudo"
+     ],
+     [
+      282,
+      567,
+      785,
+      333,
+      "Quem cobrar primeiro"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Escritório",
+  "id": "calendario",
+  "nome": "Calendário contábil",
+  "sub": "Prazos de cada empresa",
+  "rota": "calendario",
+  "ic": "<rect x=\"4\" y=\"5\" width=\"16\" height=\"15\" rx=\"2\"/><path d=\"M4 10h16M9 3v4M15 3v4\"/>",
+  "passos": [
+   {
+    "img": "calendario",
+    "t": "Os prazos do mês, por empresa",
+    "d": "As obrigações calculadas pelo regime de cada empresa, com o que já foi entregue e o que está pendente no dia.",
+    "m": [
+     [
+      632,
+      573,
+      120,
+      108,
+      "Obrigações do dia, por empresa"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Operação contábil",
+  "id": "conciliacao",
+  "nome": "Conciliação bancária",
+  "sub": "Extrato × financeiro, com prova",
+  "rota": "conciliar",
+  "ic": "<path d=\"M7 7h11l-3-3M17 17H6l3 3\"/>",
+  "passos": [
+   {
+    "img": "conc-topo",
+    "t": "As contas do mês num relance",
+    "d": "Cada conta bancária mostra se o extrato e o financeiro do mês chegaram, quantos movimentos já têm conta e quantos estão aprovados. O arquivo entra como veio do banco: PDF, OFX, CSV ou Excel.",
+    "m": [
+     [
+      282,
+      200,
+      1284,
+      285,
+      "Situação de cada conta bancária do mês"
+     ],
+     [
+      282,
+      489,
+      640,
+      142,
+      "Extrato e financeiro importados, com o período"
+     ]
+    ]
+   },
+   {
+    "img": "conc-lista",
+    "t": "Conta sugerida, com o motivo",
+    "d": "Para cada movimento, o Saldovera sugere débito e crédito pela regra do escritório, pelas notas de clientes e fornecedores ou pela memória das decisões anteriores, e mostra por quê. Você aprova um por um ou em grupo.",
+    "m": [
+     [
+      687,
+      166,
+      517,
+      710,
+      "Débito e crédito sugeridos"
+     ],
+     [
+      1206,
+      166,
+      234,
+      710,
+      "O porquê: regra, cliente, fornecedor ou memória"
+     ]
+    ]
+   },
+   {
+    "img": "arquivo",
+    "t": "Arquivo só com o que foi aprovado",
+    "d": "O arquivo de importação para o sistema contábil leva só os lançamentos aprovados, no período escolhido. A prova da conciliação é a do extrato: saldo inicial mais movimentos igual ao saldo final.",
+    "m": [
+     [
+      559,
+      428,
+      482,
+      229,
+      "Só entram lançamentos aprovados, do período escolhido"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Operação contábil",
+  "id": "provisoes",
+  "nome": "Provisões",
+  "sub": "XML de entrada e SPED",
+  "rota": "provisao",
+  "ic": "<path d=\"M9 4h6l4 4v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z\"/><path d=\"M14 4v5h5M8.5 14l2 2 4-4\"/>",
+  "passos": [
+   {
+    "img": "prov-xml",
+    "t": "As notas do mês, com o que falta",
+    "d": "Importe o zip de XML: entram só as notas em que a empresa é a tomadora, as canceladas ficam de fora e as retenções são conferidas com o líquido. O próximo passo mostra quantas notas ainda precisam de conta.",
+    "m": [
+     [
+      323,
+      392,
+      1043,
+      71,
+      "Próximo passo: notas que ainda precisam de conta"
+     ]
+    ]
+   },
+   {
+    "img": "provisao",
+    "t": "SPED vira lançamento",
+    "d": "Entradas, saídas e ICMS do SPED Fiscal viram lançamentos para importar, com débito, crédito e histórico prontos.",
+    "m": []
+   }
+  ]
+ },
+ {
+  "g": "Operação contábil",
+  "id": "fiscal",
+  "nome": "Fiscal × Contábil",
+  "sub": "Confronto por acumulador",
+  "rota": "fiscal",
+  "ic": "<path d=\"M4 7h7M4 12h7M4 17h7M15 8l2 2 4-4M15 16l5 0\"/>",
+  "passos": [
+   {
+    "img": "fiscal",
+    "t": "Fiscal e contábil, lado a lado",
+    "d": "Importe o resumo por acumulador e o comparativo de movimento: o Saldovera confronta os dois pelas regras de cada empresa e aponta a diferença.",
+    "m": [
+     [
+      1194,
+      392,
+      372,
+      508,
+      "Regras de confronto por empresa"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Fechamento",
+  "id": "razao",
+  "nome": "Conciliador de Razão",
+  "sub": "Débitos × créditos",
+  "rota": "razao",
+  "ic": "<path d=\"M4 6h6M4 12h6M4 18h6M14 6h6M14 12h6M14 18h6\"/>",
+  "passos": [
+   {
+    "img": "razao",
+    "t": "O que ficou em aberto na conta",
+    "d": "Importe o Razão em PDF ou Excel: o Saldovera separa débitos e créditos, junta os pares de mesmo valor e mostra o que ficou em aberto, com a composição do saldo.",
+    "m": [
+     [
+      331,
+      457,
+      991,
+      71,
+      "Próximo passo: o que falta compor"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Fechamento",
+  "id": "apuracao",
+  "nome": "Apuração IRPJ e CSLL",
+  "sub": "Lucro Real e Presumido",
+  "rota": "apuracao",
+  "ic": "<path d=\"M6 4h12v16H6zM9 8h6M9 12h2M13 12h2M9 16h2M13 16h2\"/>",
+  "passos": [
+   {
+    "img": "apuracao",
+    "t": "A apuração configurada por empresa",
+    "d": "Trimestral ou anual com estimativas, alíquotas e presunções configuradas uma vez. A base vem do comparativo de movimento do período.",
+    "m": [
+     [
+      282,
+      180,
+      1284,
+      398,
+      "Forma de apuração, alíquotas e presunção"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Fechamento",
+  "id": "ecd",
+  "nome": "Auditoria da ECD",
+  "sub": "Antes do programa oficial",
+  "rota": "ecd",
+  "ic": "<path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 14l2 2 4-4\"/>",
+  "passos": [
+   {
+    "img": "ecd",
+    "t": "Os erros antes do validador",
+    "d": "O TXT da ECD é auditado antes de ir para o programa oficial: o que vai ser recusado, o que merece revisão e o cruzamento com o balancete importado.",
+    "m": [
+     [
+      368,
+      417,
+      190,
+      62,
+      "O que o validador oficial vai recusar"
+     ],
+     [
+      368,
+      482,
+      1112,
+      99,
+      "Cruzamento com o balancete importado"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Análises",
+  "id": "radar",
+  "nome": "Radar 360",
+  "sub": "O balancete virou painel",
+  "rota": "radar",
+  "ic": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M12 12 17 7M12 4v2M20 12h-2\"/>",
+  "passos": [
+   {
+    "img": "radar",
+    "t": "O período numa frase",
+    "d": "Receita, lucro, resultado e caixa do período, lidos do balancete, com os pontos que precisam de revisão antes de apresentar ao cliente.",
+    "m": [
+     [
+      282,
+      196,
+      1284,
+      139,
+      "O resumo do período em uma frase"
+     ],
+     [
+      282,
+      699,
+      1284,
+      201,
+      "O que revisar antes de apresentar"
+     ]
+    ]
+   },
+   {
+    "img": "radar-2",
+    "t": "Da receita ao resultado",
+    "d": "O caminho da receita bruta ao resultado em barras, e de onde veio a receita.",
+    "m": [
+     [
+      282,
+      337,
+      746,
+      427,
+      "Da receita ao resultado, em barras"
+     ]
+    ]
+   },
+   {
+    "img": "radar-3",
+    "t": "Índices explicados",
+    "d": "Patrimônio no início e no fim do período e os índices financeiros explicados em português, marcados em verde, âmbar ou vermelho.",
+    "m": [
+     [
+      928,
+      430,
+      638,
+      470,
+      "Índices explicados em português"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Análises",
+  "id": "controladoria",
+  "nome": "Controladoria",
+  "sub": "Grupos gerenciais e book",
+  "rota": "controladoria",
+  "ic": "<path d=\"M4 19h16M7 16V9M12 16V5M17 16v-4\"/>",
+  "passos": [
+   {
+    "img": "contr-bala",
+    "t": "O balancete em grupos gerenciais",
+    "d": "Saldos e movimentos do balancete organizados em grupos gerenciais, com variações, resultado por grupo e o book de resultados para o cliente.",
+    "m": [
+     [
+      1416,
+      226,
+      150,
+      38,
+      "Balancete conferido: débitos iguais a créditos"
+     ],
+     [
+      282,
+      574,
+      321,
+      326,
+      "Grupos gerenciais montados a partir do plano"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Análises",
+  "id": "demonstrativos",
+  "nome": "Demonstrativos",
+  "sub": "DRE e Balanço em PDF",
+  "rota": "demonstrativos",
+  "ic": "<path d=\"M5 20V10M12 20V4M19 20v-7\"/>",
+  "passos": [
+   {
+    "img": "dre",
+    "t": "DRE pronta para apresentar",
+    "d": "A Demonstração do Resultado sai do balancete, no modelo do escritório, comparada com o período equivalente e conferida antes de imprimir.",
+    "m": [
+     [
+      339,
+      422,
+      818,
+      159,
+      "DRE no modelo do escritório"
+     ],
+     [
+      1283,
+      688,
+      264,
+      70,
+      "Conferida com o balancete antes de imprimir"
+     ]
+    ]
+   },
+   {
+    "img": "balanco",
+    "t": "Balanço que fecha",
+    "d": "O Balanço Patrimonial com análise vertical e a conferência de que o ativo é igual ao passivo mais o patrimônio líquido.",
+    "m": [
+     [
+      1283,
+      659,
+      264,
+      90,
+      "Ativo igual a passivo mais patrimônio líquido"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Consulta e apoio",
+  "id": "vero",
+  "nome": "Vero e busca",
+  "sub": "Pergunte em português",
+  "rota": "conciliar",
+  "ic": "<path d=\"M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z\"/>",
+  "passos": [
+   {
+    "img": "vero",
+    "t": "Pergunte ao Vero",
+    "d": "Pergunte sobre lançamentos, contas e notas da empresa. A resposta vem com os números e a fonte. Somente leitura: o Vero não altera nada.",
+    "m": [
+     [
+      1433,
+      159,
+      142,
+      48,
+      "Pergunta em português"
+     ],
+     [
+      1205,
+      208,
+      370,
+      270,
+      "Resposta com os números da empresa e a fonte"
+     ]
+    ]
+   },
+   {
+    "img": "busca",
+    "t": "Busca em todas as fontes",
+    "d": "Ctrl+K procura um nome, valor ou nota no extrato, no financeiro, no Razão e nas notas, e leva direto à tela.",
+    "m": []
+   }
+  ]
+ },
+ {
+  "g": "Consulta e apoio",
+  "id": "agentes",
+  "nome": "Agentes",
+  "sub": "IA opcional, sob controle",
+  "rota": "agentes",
+  "ic": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1\"/>",
+  "passos": [
+   {
+    "img": "agentes",
+    "t": "A IA é escolha do escritório",
+    "d": "Os assistentes vêm desligados. O escritório decide se usa, qual usa e se os documentos e contas são escondidos antes de qualquer consulta.",
+    "m": [
+     [
+      414,
+      220,
+      1020,
+      253,
+      "IA desligada por padrão; o escritório escolhe"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "g": "Saldovera Saúde",
+  "id": "saude",
+  "nome": "Saldovera Saúde",
+  "sub": "Para clínicas e hospitais",
+  "rota": "saude",
+  "ic": "<path d=\"M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z\"/><path d=\"M9 11h6M12 8v6\"/>",
+  "passos": [
+   {
+    "img": "saude",
+    "t": "Uma área própria para a saúde",
+    "d": "Convênios, glosas, contas sem retorno, caixa projetado e o relatório do diretor, separados das ferramentas de contabilidade.",
+    "m": []
+   },
+   {
+    "img": "convenios",
+    "t": "Convênios conferidos com o banco",
+    "d": "Os demonstrativos de pagamento em XML do padrão TISS viram um resumo por operadora: apresentado, glosado, a receber e o que entrou no banco.",
+    "m": [
+     [
+      282,
+      470,
+      1284,
+      316,
+      "Apresentado, glosado e a receber por operadora"
+     ]
+    ]
+   }
+  ]
+ }
+];
 
   const raiz = document.getElementById('tour');
   if (!raiz) return;
@@ -123,7 +524,7 @@
   const svg = p => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const src = p => p.src || T + p.img + '.webp';
 
-  lista.innerHTML = FERRAMENTAS.map((f, i) => `<button type="button" role="tab" class="tour-item" id="tab-${f.id}" aria-controls="tour-painel" aria-selected="false" data-i="${i}" tabindex="-1">
+  lista.innerHTML = FERRAMENTAS.map((f, i) => (i === 0 || FERRAMENTAS[i - 1].g !== f.g ? `<span class="tour-grupo" role="presentation">${esc(f.g)}</span>` : '') + `<button type="button" role="tab" class="tour-item" id="tab-${f.id}" aria-controls="tour-painel" aria-selected="false" data-i="${i}" tabindex="-1">
     <span class="tour-ic">${svg(f.ic)}</span><span><b>${esc(f.nome)}</b><small>${esc(f.sub)}</small></span></button>`).join('');
   palco.innerHTML = `<div class="tour-txt" id="tour-painel" role="tabpanel" aria-live="polite">
       <div class="tour-nav"><span id="tourPasso"></span><div class="tour-pontos" id="tourPontos"></div>
@@ -148,7 +549,7 @@
     pi = Math.max(0, Math.min(np, f.passos.length - 1));
     const p = f.passos[pi];
     lista.querySelectorAll('.tour-item').forEach((b, i) => { b.setAttribute('aria-selected', i === fi); b.tabIndex = i === fi ? 0 : -1; });
-    if (foco) lista.children[fi].focus();
+    if (foco) lista.querySelectorAll('.tour-item')[fi].focus();
     raiz.querySelector('.tour-tela').classList.remove('entra'); void raiz.offsetWidth; raiz.querySelector('.tour-tela').classList.add('entra');
     const img = $('tourImg'); img.src = src(p); img.alt = `${f.nome}: ${p.t} (dados fictícios)`;
     img.classList.toggle('alto', !!p.src);

@@ -30,12 +30,21 @@ def test_todo_arquivo_local_citado_existe():
 def test_telas_do_tour_existem_e_tem_o_tamanho_das_marcas():
     from PIL import Image
     tour = (SITE / 'tour.js').read_text(encoding='utf-8')
-    imgs = set(re.findall(r"img: '([a-z0-9-]+)'", tour))
-    assert {'prov-servicos', 'prov-mercadorias'} <= imgs
+    imgs = set(re.findall(r'"img": "([a-z0-9-]+)"', tour))
+    assert {'conc-topo', 'conc-lista', 'prov-xml', 'razao', 'ecd', 'radar', 'dre', 'convenios'} <= imgs
     for n in imgs:
         f = SITE / 'img' / 'tour' / f'{n}.webp'
         assert f.is_file(), n
-        assert Image.open(f).size == (1600, 900), n                     # as marcas são em pixels de uma tela 1600×900
+        w, h = Image.open(f).size
+        assert w >= 1600 and w * 9 == h * 16, n                         # as marcas são em pixels de uma tela 1600×900 (16:9)
+
+
+def test_tour_tem_todas_as_ferramentas_do_menu_v8():
+    tour = (SITE / 'tour.js').read_text(encoding='utf-8')
+    for nome in ('Conciliação bancária', 'Provisões', 'Fiscal × Contábil', 'Conciliador de Razão', 'Apuração IRPJ e CSLL', 'Auditoria da ECD',
+                 'Radar 360', 'Controladoria', 'Demonstrativos', 'Controle de documentos', 'Calendário contábil', 'Agentes', 'Saldovera Saúde'):
+        assert f'"nome": "{nome}"' in tour, nome
+    assert 'confere com o balancete' not in tour.lower()                 # a prova da conciliação é a do extrato
 
 
 def test_dados_estruturados_validos_e_iguais_ao_faq():
@@ -62,7 +71,7 @@ def test_menu_do_celular_whatsapp_flutuante_e_textos():
     assert 'id="menuBt"' in HTML and 'aria-controls="menu"' in HTML and 'id="menu"' in HTML
     assert 'id="zapFlutua"' in HTML and "'zapFlutua'" in (SITE / 'site.js').read_text(encoding='utf-8')
     assert 'Falar comigo' not in HTML and 'Fale comigo' not in HTML and '84 de 84' not in HTML
-    assert 'Provisões por XML' in (SITE / 'tour.js').read_text(encoding='utf-8')
+    assert '"nome": "Provisões"' in (SITE / 'tour.js').read_text(encoding='utf-8')
     secoes = re.findall(r'<section class="(\w+)', HTML)
     assert secoes.index('funcoes') < secoes.index('como')               # o tour vem logo depois dos problemas
 
