@@ -131,11 +131,23 @@
   <div class="faixa">
     <p class="sobre">Como funciona</p>
     <h2 id="como-t">Do arquivo do cliente ao lançamento aprovado</h2>
-    <ol class="passos">
-      <li><span>1</span><h3>Importe</h3><p>Extrato (PDF, OFX, CSV, Excel), relatório financeiro e relatórios do sistema contábil. O original fica guardado; o mesmo arquivo nunca entra duas vezes.</p></li>
-      <li><span>2</span><h3>Confira</h3><p>Saldo linha a linha, saldo inicial + movimentos = final, totais impressos. Se algo não fecha, o Saldovera mostra onde e não ajusta valor nenhum.</p></li>
-      <li><span>3</span><h3>Aprove</h3><p>Contrapartidas sugeridas por cliente, fornecedor, sócio, transferência ou regra do escritório. A equipe aprova e exporta os lançamentos aprovados.</p></li>
-    </ol>
+    <div class="sc" id="scrolly">
+      <ol class="sc-passos">
+        <li class="sc-passo" data-i="0"><span class="sc-n">1</span><div><p class="sc-k">O que o cliente mandar</p><h3>Importe</h3><p>Extrato em PDF, OFX, CSV ou Excel, relatório financeiro e relatórios do sistema contábil. O original fica guardado, e o mesmo arquivo nunca entra duas vezes.</p>
+          <figure class="tela sc-mini"><img src="/_site/img/tour/conc-topo.webp" width="1600" height="900" loading="lazy" alt="Contas do mês no Saldovera, com extrato e financeiro importados em cada banco"></figure></div></li>
+        <li class="sc-passo" data-i="1"><span class="sc-n">2</span><div><p class="sc-k">A prova de cada saldo</p><h3>Confira</h3><p>Saldo inicial mais movimentos tem que dar o saldo final do extrato e do balancete. Se algo não fecha, o Saldovera mostra onde e não ajusta valor nenhum.</p>
+          <figure class="tela sc-mini"><img src="/_site/img/tour/conc-prova.webp" width="1600" height="900" loading="lazy" alt="Prova do saldo: saldo inicial mais lançamentos igual ao saldo do banco"></figure></div></li>
+        <li class="sc-passo" data-i="2"><span class="sc-n">3</span><div><p class="sc-k">Sugestão com motivo, decisão sua</p><h3>Aprove</h3><p>Cada movimento chega com a contrapartida sugerida por cliente, fornecedor, sócio, transferência ou regra do escritório. A equipe revisa, aprova e exporta só o que aprovou.</p>
+          <figure class="tela sc-mini"><img src="/_site/img/tour/conc-lista.webp" width="1600" height="900" loading="lazy" alt="Lista de movimentos com conta sugerida e botão de aprovar em cada linha"></figure></div></li>
+        <li class="sc-passo" data-i="3"><span class="sc-n">4</span><div><p class="sc-k">Demonstrativos que conferem</p><h3>Entregue</h3><p>A DRE e o Balanço saem do balancete já conferidos, com comparação entre períodos equivalentes, prontos para imprimir ou apresentar ao cliente.</p>
+          <figure class="tela sc-mini"><img src="/_site/img/tour/dre.webp" width="1600" height="900" loading="lazy" alt="Demonstração do Resultado conferida com o balancete"></figure></div></li>
+      </ol>
+      <div class="sc-palco" aria-hidden="true"><div class="sc-fixo">
+        <figure class="tela sc-tela"><div class="janela"><span></span><span></span><span></span><b id="scUrl">app.saldovera.com.br</b></div><div class="sc-imgs"><img src="/_site/img/tour/conc-topo.webp" width="1600" height="900" loading="lazy" alt="" data-i="0" class="on"><img src="/_site/img/tour/conc-prova.webp" width="1600" height="900" loading="lazy" alt="" data-i="1"><img src="/_site/img/tour/conc-lista.webp" width="1600" height="900" loading="lazy" alt="" data-i="2"><img src="/_site/img/tour/dre.webp" width="1600" height="900" loading="lazy" alt="" data-i="3"></div></figure>
+        <div class="sc-barra"><i id="scFill"></i></div>
+        <p class="sc-nota">Telas do próprio Saldovera, com uma empresa fictícia.</p>
+      </div></div>
+    </div>
   </div>
 </section>
 

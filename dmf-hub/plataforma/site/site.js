@@ -111,3 +111,53 @@
     }
   });
 })();
+
+/* Rolagem: passo a passo com a tela fixa, entradas suaves e a prova do caso real */
+(function () {
+  'use strict';
+  var calmo = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var sc = document.getElementById('scrolly');
+  if (sc) {
+    var passos = [].slice.call(sc.querySelectorAll('.sc-passo'));
+    var imgs = [].slice.call(sc.querySelectorAll('.sc-imgs img'));
+    var fill = document.getElementById('scFill'), url = document.getElementById('scUrl');
+    var urls = ['app.saldovera.com.br/conciliacao', 'app.saldovera.com.br/conciliacao', 'app.saldovera.com.br/conciliacao', 'app.saldovera.com.br/demonstrativos'];
+    var atual = -1, pedido = false;
+    var medir = function () {
+      pedido = false;
+      var meio = window.innerHeight / 2, melhor = 0, dist = Infinity;
+      passos.forEach(function (li, i) {
+        var r = li.getBoundingClientRect(), d = Math.abs((r.top + r.bottom) / 2 - meio);
+        if (d < dist) { dist = d; melhor = i; }
+      });
+      if (melhor !== atual) {
+        atual = melhor;
+        passos.forEach(function (li, i) { li.classList.toggle('on', i === atual); });
+        imgs.forEach(function (im, i) { im.classList.toggle('on', i === atual); });
+        if (url) url.textContent = urls[atual] || urls[0];
+      }
+      if (fill) {
+        var r = sc.getBoundingClientRect(), total = r.height - window.innerHeight * 0.5;
+        var p = Math.max(0, Math.min(1, (window.innerHeight * 0.5 - r.top) / (total || 1)));
+        fill.style.width = (p * 100).toFixed(1) + '%';
+      }
+    };
+    var aoRolar = function () { if (!pedido) { pedido = true; window.requestAnimationFrame(medir); } };
+    window.addEventListener('scroll', aoRolar, { passive: true });
+    window.addEventListener('resize', aoRolar);
+    medir();
+  }
+  if (calmo || !('IntersectionObserver' in window)) return;
+  var alvos = [].slice.call(document.querySelectorAll('.dores-g article, .cards article, .sobre, main h2, .fun-lead, .caso-txt p, .prova-card, .duv-lista details, .seg-lista > *, .demo .form, .contato'));
+  if (!alvos.length) return;
+  document.documentElement.classList.add('anima');
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('on'); io.unobserve(e.target); } });
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  alvos.forEach(function (el) {
+    var irmaos = el.parentNode ? [].slice.call(el.parentNode.children).filter(function (x) { return x.tagName === el.tagName; }) : [];
+    var k = irmaos.indexOf(el); if (k > 0 && k < 6) el.style.setProperty('--d', (k * 70) + 'ms');
+    el.classList.add('rv'); io.observe(el);
+  });
+  window.setTimeout(function () { alvos.forEach(function (el) { el.classList.add('on'); }); }, 6000);
+})();
