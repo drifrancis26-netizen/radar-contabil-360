@@ -30,3 +30,13 @@ def test_lancamentos_viram_cartoes_em_tela_estreita_e_avisos_nao_cobrem_a_tabela
     assert '1.3)' not in saud and "(|inicio|empresa|empresas|carteira)" in saud       # sem quique; só nas telas de entrada
     assert 'na-barra' in (RAIZ / 'assets' / 'ajuda.js').read_text(encoding='utf-8')
     assert '--shadow-card:none' in (RAIZ / 'assets' / 'padrao.css').read_text(encoding='utf-8')   # borda OU sombra
+
+
+def test_movimento_das_referencias_v3192():
+    css = (RAIZ / 'assets' / 'padrao.css').read_text(encoding='utf-8')
+    for k in ('--ease-chegada:cubic-bezier(.16,1,.3,1)', '::selection', '@keyframes svChega', 'prefers-reduced-motion:reduce'):
+        assert k in css
+    js = (RAIZ / 'assets' / 'movimento.js').read_text(encoding='utf-8')
+    assert 'el.textContent = fim' in js and 'prefers-reduced-motion' in js      # o texto final é o da tela; respeita reduzir movimento
+    assert '/assets/movimento.js' in (RAIZ / 'assets' / 'nav.js').read_text(encoding='utf-8')
+    assert (RAIZ / 'REFERENCIAS_VISUAIS.md').exists()

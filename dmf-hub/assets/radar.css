@@ -290,7 +290,7 @@ body.present .hint-present{display:block}
 .ind.q .ind-scale b{background:var(--ic)!important}
 .ind.q .ind-val{color:var(--ic)!important}
 .ind.q .ind-sit{color:var(--ic)!important;background:var(--ic-soft)!important}
-.al.urg{border-color:color-mix(in srgb,var(--neg) 45%,transparent);background:linear-gradient(var(--neg-soft),var(--surface) 80%);box-shadow:inset 3px 0 0 var(--neg)}
+.al.urg{border-color:color-mix(in srgb,var(--neg) 45%,transparent);background:linear-gradient(var(--neg-soft),var(--surface) 80%)}  /* v3.0.192: sem barra lateral; a borda e o fundo tingido já dizem "urgente" */
 .al.urg:hover{border-color:var(--neg);background:var(--neg-soft)}
 .al-kind.urg{color:var(--on-neg);background:var(--neg);font-weight:600}
 .urg-txt{color:var(--neg)}

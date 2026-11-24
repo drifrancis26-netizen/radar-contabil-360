@@ -69,6 +69,9 @@
   // v3.0.188: padrão visual único (cartões, títulos, tabelas, campos, selos), sempre por último
   if (!document.querySelector('link[href="/assets/padrao.css"]')) {
     const r = document.createElement('link'); r.rel = 'stylesheet'; r.href = '/assets/padrao.css'; document.head.appendChild(r); }
+  // v3.0.192: indicadores que contam até o valor (sem biblioteca)
+  if (!document.querySelector('script[src="/assets/movimento.js"]')) {
+    const m = document.createElement('script'); m.src = '/assets/movimento.js'; m.defer = true; document.head.appendChild(m); }
   // v3.0.31: camada de experiência comum (progresso, pré-carregamento, atalho "/")
   if (!window.SVUxCarregando) { window.SVUxCarregando = 1;
     const u = document.createElement('script'); u.src = '/assets/ux.js'; document.head.appendChild(u); }

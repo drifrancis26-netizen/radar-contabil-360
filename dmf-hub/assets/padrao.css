@@ -74,3 +74,64 @@ main *{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
 
 @media (prefers-reduced-motion:reduce){.ctl-card:hover,.al:hover,.ct-card[role=button]:hover,.ct-card[tabindex]:hover{transform:none}}
 @media print{.panel,.s-box,.fx-box,.ct-kpi,.slot,.contas,.close,main.ct-main .ct-card{box-shadow:none!important}}
+
+/* ====================================================================================================================
+   v3.0.192 — MOVIMENTO E ACABAMENTO A PARTIR DOS REPOSITÓRIOS DE REFERÊNCIA (ver REFERENCIAS_VISUAIS.md)
+   Regras do impeccable (animate.md, craft-floor.md) e comportamentos do Magic UI e do AnimateKit UI reescritos em CSS e
+   JS simples (o Saldovera não usa React). Sempre: movimento curto, conteúdo visível mesmo sem animação, e caminho
+   próprio para "reduzir movimento".
+   ==================================================================================================================== */
+:root{
+  --ease-chegada:cubic-bezier(.16,1,.3,1);   /* impeccable: desaceleração natural para o que chega; sem quique */
+  --t-toque:120ms;                            /* resposta imediata (100–150 ms) */
+  --t-estado:200ms;                           /* mudança de estado (150–300 ms) */
+  --t-camada:320ms;                           /* diálogo, painel, aviso (300–500 ms); a saída é mais rápida que a entrada */
+}
+
+/* impeccable › "superfícies do navegador": seleção, cursor de texto, sublinhado e barra de rolagem na paleta da marca */
+::selection{background:color-mix(in srgb,var(--accent) 34%,transparent);color:var(--ink)}
+:root[data-theme="dark"] ::selection{background:color-mix(in srgb,var(--accent) 42%,transparent);color:#fff}
+input,textarea,[contenteditable]{caret-color:var(--brand)}
+:root[data-theme="dark"] :is(input,textarea,[contenteditable]){caret-color:var(--accent)}
+main a:not(.btn):not([class*=card]){text-underline-offset:3px;text-decoration-thickness:1px}
+main a:not(.btn):hover{text-decoration-thickness:2px}
+
+/* impeccable › hover: o alvo do mouse não se mexe (um cartão que sobe escapa do ponteiro na borda e pisca).
+   O cartão fica parado e responde com sombra e borda. */
+.ctl-card:hover,.al:hover,.ct-card[role=button]:hover,.ct-card[tabindex]:hover{transform:none}
+.ctl-card,.al,a.tool,.ct-card[role=button],.ct-card[tabindex]{transition:box-shadow var(--t-estado) var(--ease-chegada),border-color var(--t-estado) var(--ease-chegada)}
+
+/* impeccable › resposta ao toque: o botão cede 1 px ao ser pressionado, em 120 ms */
+.btn{transition:background-color var(--t-toque),border-color var(--t-toque),color var(--t-toque),box-shadow var(--t-toque),transform var(--t-toque)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+
+/* Magic UI › blur-fade: a camada chega saindo do desfoque, em 320 ms; o fundo escurece junto */
+dialog[open]{animation:svChega var(--t-camada) var(--ease-chegada)}
+dialog::backdrop{animation:svFundoChega var(--t-estado) ease-out}
+@keyframes svChega{from{opacity:0;transform:translateY(6px);filter:blur(6px)}}
+@keyframes svFundoChega{from{opacity:0}}
+
+/* Magic UI › animated-list: avisos entram um a um, de baixo, com leve escala */
+.toast:not([hidden]){animation:svAviso var(--t-camada) var(--ease-chegada)}
+@keyframes svAviso{from{opacity:0;transform:translateY(10px) scale(.97)}}
+
+/* AnimateKit › underline-draw: o traço da aba ativa é desenhado da esquerda para a direita */
+.ab-tabs a[aria-current="page"] .ab-ind{transform-origin:left center;animation:svTraco var(--t-camada) var(--ease-chegada)}
+@keyframes svTraco{from{transform:scaleX(0)}}
+
+/* Magic UI › highlighter / AnimateKit › highlight-text-draw: o marca-texto do número principal é passado uma vez */
+.mark{background-repeat:no-repeat;background-size:100% 100%;animation:svMarca 520ms var(--ease-chegada) 120ms backwards}
+@keyframes svMarca{from{background-size:0 100%}}
+
+/* Magic UI / AnimateKit › animated-circular-progress: o anel do fechamento enche até o valor */
+.px-anel circle:last-of-type{animation:svAnel 720ms var(--ease-chegada) 80ms backwards}
+@keyframes svAnel{from{stroke-dasharray:0 999}}
+
+/* reduzir movimento: fica só a mudança de opacidade, sem deslocamento, desfoque ou desenho */
+@media (prefers-reduced-motion:reduce){
+  dialog[open]{animation:svSoOpaco 120ms linear}
+  .toast:not([hidden]){animation:svSoOpaco 120ms linear}
+  .mark,.px-anel circle:last-of-type,.ab-tabs a[aria-current="page"] .ab-ind{animation:none}
+  .btn:active:not(:disabled){transform:none}
+}
+@keyframes svSoOpaco{from{opacity:0}}
