@@ -197,6 +197,14 @@ def rota_nota(company_id: str, req: Request, historico: str = '', valor: str = '
     cid, _db = C._ctx(req, company_id)
     with _db() as db:
         r = nota_do_lancamento(db, cid, historico[:400], valor[:20], data[:10])
+        # v3.0.198: numa visão da empresa, as notas (XML e Entradas do MV) são documentos da empresa: procura também na principal
+        if r is not None and not r.get('achada'):
+            from visoes_v3196 import base_de
+            base = base_de(db, cid)
+            if base != cid:
+                r2 = nota_do_lancamento(db, base, historico[:400], valor[:20], data[:10])
+                if r2 and r2.get('achada'):
+                    r = {**r2, 'da_principal': True}
     if r is None:
         raise HTTPException(404, 'O histórico não cita número de nota fiscal')
     return r

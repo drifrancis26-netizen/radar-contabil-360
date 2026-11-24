@@ -134,3 +134,21 @@ def test_v3197_pasta_de_entrada_importa_na_principal(amb):
     import entrada_v3143 as E
     with hub_api._db() as db:
         assert E.empresa_do_cnpj(db, '11222333000181') == (CID, '')
+
+
+def test_v3198_produtos_da_nota_numa_visao_vem_da_principal(amb):
+    c, h, hub_api = amb
+    import json as J
+    nota = {'numero': '8733', 'fornecedor': 'MATRIZ DO MATERIAL COMERCIO VAREJISTA', 'emissao': '2026-10-15', 'total': '681.50', 'modelo': 'NF-e',
+            'itens': [{'n': 1, 'produto': 'CAVADEIRA ARTICULADA', 'ncm': '82011000', 'quantidade': '1', 'unidade': 'UN', 'unitario': '81.50', 'valor': '81.50'}]}
+    with hub_api._db() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS notas_xml_v356 (company_id TEXT, chave TEXT, modelo TEXT, emissao TEXT, fornecedor_cod TEXT, '
+                   'dados TEXT, arquivo TEXT, em TEXT, PRIMARY KEY(company_id, chave))')   # mesmo esquema de provisao_xml_v356
+        db.execute('INSERT INTO notas_xml_v356 VALUES (?,?,?,?,?,?,?,?)', (CID, 'k8733', 'NF-e', '2026-10-15', '1', J.dumps(nota), 'x.xml', '2026-11-01'))
+    hist = 'VALOR REF. NF 8733 - MATRIZ DO MATERIAL COMERCIO VAREJISTA DE MATERIAL DE CONSTRU'
+    vis = CID + '_v2'
+    r = c.get(f'/api/v22/company/{vis}/controladoria/nota-do-lancamento', params={'historico': hist})
+    assert r.status_code == 200, r.text
+    assert r.json()['achada'] and r.json()['da_principal'] and r.json()['itens'][0]['produto'] == 'CAVADEIRA ARTICULADA'
+    p = c.get(f'/api/v22/company/{CID}/controladoria/nota-do-lancamento', params={'historico': hist}).json()
+    assert p['achada'] and 'da_principal' not in p
