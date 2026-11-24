@@ -148,7 +148,7 @@
     medir();
   }
   if (calmo || !('IntersectionObserver' in window)) return;
-  var alvos = [].slice.call(document.querySelectorAll('.dores-g article, .cards article, .sobre, main h2, .fun-lead, .caso-txt p, .prova-card, .duv-lista details, .seg-lista > *, .demo .form, .contato'));
+  var alvos = [].slice.call(document.querySelectorAll('.caso-txt p, .prova-card'));
   if (!alvos.length) return;
   document.documentElement.classList.add('anima');
   var io = new IntersectionObserver(function (es) {
