@@ -17,7 +17,8 @@ from hub_api import SAFE_ID, _db, _local
 
 router = APIRouter(prefix='/api/v3196')
 NOME_PRINCIPAL = 'Principal'
-CONFIG_COPIADA = ('ctrl_cfg_v371', 'ctrl_bal_grupos_v372', 'ctrl_natureza_v3099', 'dre_map_v1', 'dre_settings_v1', 'company_accounting_policies')
+CONFIG_COPIADA = ('ctrl_cfg_v371', 'ctrl_bal_grupos_v372', 'ctrl_natureza_v3099', 'dre_map_v1', 'dre_settings_v1', 'company_accounting_policies',
+                  'notas_setores_v359')   # v3.0.197: cadastro de centros de custo (o Razão por centro precisa dele)
 
 
 def _schema(db):
@@ -56,6 +57,14 @@ def base_de(db, cid):
     return cid
 
 
+def ids_de_visoes(db) -> set:
+    """v3.0.197: cadastros que são visões de outra empresa (a pasta de entrada e outros caminhos por CNPJ ficam na principal)."""
+    try:
+        return {r[0] for r in db.execute('SELECT company_id FROM empresa_visoes_v3196')}
+    except Exception:
+        return set()
+
+
 def _familia(db, base, permitidas=None):
     p = db.execute('SELECT nome FROM empresa_visao_principal_v3196 WHERE company_id=?', (base,)).fetchone()
     itens = [{'id': base, 'nome': p[0] if p else NOME_PRINCIPAL, 'principal': True}]
@@ -83,6 +92,49 @@ def _copiar(db, tabela, de, para, trocar=None):
         return n
     except Exception:
         return 0
+
+
+def _cadastros(db, base, novo):
+    """Copia da principal para a visão o que é cadastro (plano de contas, centros de custo, contas bancárias e configurações
+    das telas de análise). Só acrescenta o que falta: nada da visão é apagado ou trocado, e nenhum movimento é copiado."""
+    sufixo = novo[len(base):] if novo.startswith(base) else '_' + novo
+    n = {}
+    for t in CONFIG_COPIADA:
+        n[t] = _copiar(db, t, base, novo)
+    versoes, bancos = {}, {}
+    try:
+        versoes = {v: f'{v}{sufixo}' for (v,) in db.execute('SELECT id FROM plan_versions WHERE company_id=?', (base,)).fetchall()}
+    except Exception:
+        pass
+    try:
+        bancos = {b: f'{b}{sufixo}' for (b,) in db.execute('SELECT id FROM bank_accounts WHERE company_id=?', (base,)).fetchall()}
+    except Exception:
+        pass
+    n['plan_versions'] = _copiar(db, 'plan_versions', base, novo, {'id': versoes})
+    n['plan_accounts'] = _copiar(db, 'plan_accounts', base, novo, {'version_id': versoes})
+    n['bank_accounts'] = _copiar(db, 'bank_accounts', base, novo, {'id': bancos})
+    return n
+
+
+@router.post('/company/{cid}/visao/cadastros')
+def trazer_cadastros(cid: str, req: Request):
+    """v3.0.197: traz para uma visão os cadastros da principal que ela ainda não tem (ex.: centros de custo importados depois)."""
+    _local(req)
+    with _db() as db:
+        _empresa(db, cid)
+        base = base_de(db, cid)
+        if base == cid:
+            raise HTTPException(422, 'Esta é a visão principal: os cadastros já são dela')
+        antes = {t: db.execute(f'SELECT COUNT(*) FROM "{t}" WHERE company_id=?', (cid,)).fetchone()[0] for t in _tabelas_com(db)}
+        _cadastros(db, base, cid)
+        depois = {t: db.execute(f'SELECT COUNT(*) FROM "{t}" WHERE company_id=?', (cid,)).fetchone()[0] for t in _tabelas_com(db)}
+    novos = {t: depois[t] - antes.get(t, 0) for t in depois if depois[t] - antes.get(t, 0) > 0}
+    return {'ok': True, 'id': cid, 'base': base, 'acrescentados': novos}
+
+
+def _tabelas_com(db):
+    existe = {t for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    return [t for t in (*CONFIG_COPIADA, 'plan_versions', 'plan_accounts', 'bank_accounts') if t in existe]
 
 
 @router.get('/visoes')
@@ -138,16 +190,7 @@ async def criar(cid: str, req: Request):
         _copiar(db, 'v08_company_meta', base, novo)
         _copiar(db, 'acesso_empresas_v301', base, novo)
         _copiar(db, 'empresa_escritorio_v3165', base, novo)
-        # configurações das telas de análise (agrupamentos, natureza das contas, linhas da DRE): só configuração, nada de movimento
-        for t in CONFIG_COPIADA:
-            _copiar(db, t, base, novo)
-        versoes = {}
-        try:
-            versoes = {v: f'{v}_v{n}' for (v,) in db.execute('SELECT id FROM plan_versions WHERE company_id=?', (base,)).fetchall()}
-        except Exception:
-            pass
-        _copiar(db, 'plan_versions', base, novo, {'id': versoes})
-        _copiar(db, 'plan_accounts', base, novo, {'version_id': versoes})
+        _cadastros(db, base, novo)
     return {'ok': True, 'id': novo, 'nome': nome, 'base': base}
 
 

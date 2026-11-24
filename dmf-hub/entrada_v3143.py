@@ -98,7 +98,9 @@ def empresa_do_cnpj(db, cnpj: str):
     """company_id da empresa cadastrada com esse CNPJ (None se nenhuma ou mais de uma)."""
     if not cnpj:
         return None, 'o relatório não traz CNPJ'
-    achadas = [cid for cid, c in db.execute('SELECT company_id,cnpj FROM companies') if re.sub(r'\D', '', c or '') == cnpj]
+    from visoes_v3196 import ids_de_visoes      # v3.0.197: a pasta de entrada importa na visão principal da empresa
+    visoes = ids_de_visoes(db)
+    achadas = [cid for cid, c in db.execute('SELECT company_id,cnpj FROM companies') if re.sub(r'\D', '', c or '') == cnpj and cid not in visoes]
     if not achadas:
         return None, f'nenhuma empresa cadastrada no Saldovera com o CNPJ {cnpj}'
     if len(achadas) > 1:
@@ -224,7 +226,11 @@ def importar_xmls(raw: bytes, nome: str):
         return False, 'nenhum XML de nota fiscal no arquivo' + (f' ({str(erros[0].get("erro", ""))[:120]})' if erros else ''), []
     with _db() as db:
         completo, raiz = {}, {}
+        from visoes_v3196 import ids_de_visoes
+        visoes = ids_de_visoes(db)
         for cid, c in db.execute('SELECT company_id,cnpj FROM companies'):
+            if cid in visoes:
+                continue
             c = re.sub(r'\D', '', c or '')
             if len(c) == 14:
                 completo.setdefault(c, []).append(cid)

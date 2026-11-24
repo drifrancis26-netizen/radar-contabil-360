@@ -102,3 +102,35 @@ def test_telas_carregam_o_seletor():
     assert '/assets/visoes.js' in (raiz / 'empresas.html').read_text(encoding='utf-8')
     js = (raiz / 'assets' / 'visoes.js').read_text(encoding='utf-8')
     assert 'window.confirm' not in js and 'prompt(' not in js      # v3.0.193: sem diálogos do navegador
+
+
+def test_v3197_centros_de_custo_e_bancos_vao_para_a_visao_e_trazer_cadastros_depois(amb):
+    c, h, hub_api = amb
+    import notas_mv_v353 as NM
+    with hub_api._db() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS notas_setores_v359 (company_id TEXT, code TEXT, nome TEXT, em TEXT, PRIMARY KEY(company_id, code))')
+        db.execute("INSERT INTO notas_setores_v359 VALUES (?,'10','LIMPEZA','2026-11-01')", (CID,))
+        import hub_setup
+        hub_setup.make_tables(db)
+        db.execute("INSERT INTO bank_accounts VALUES ('b1',?,'ITAU','341','0001','99483','504','corrente','2026-11-01')", (CID,))
+    r = c.post(f'/api/v3196/company/{CID}/visoes', json={'nome': 'Com centros'}, headers=h).json()
+    nova = r['id']
+    with hub_api._db() as db:
+        assert db.execute('SELECT code,nome FROM notas_setores_v359 WHERE company_id=?', (nova,)).fetchall() == [('10', 'LIMPEZA')]
+        assert db.execute('SELECT id,account_number FROM bank_accounts WHERE company_id=?', (nova,)).fetchall() == [('b1' + nova[len(CID):], '99483')]
+        # cadastro que chegou na principal depois da visão criada
+        db.execute("INSERT INTO notas_setores_v359 VALUES (?,'11','FARMACIA','2026-11-02')", (CID,))
+    assert c.post(f'/api/v3196/company/{CID}/visao/cadastros', json={}, headers=h).status_code == 422          # a principal não traz de si mesma
+    assert c.post(f'/api/v3196/company/{nova}/visao/cadastros', json={}).status_code in (401, 403)             # exige CSRF
+    r = c.post(f'/api/v3196/company/{nova}/visao/cadastros', json={}, headers=h)
+    assert r.status_code == 200 and r.json()['acrescentados'] == {'notas_setores_v359': 1}
+    assert c.post(f'/api/v3196/company/{nova}/visao/cadastros', json={}, headers=h).json()['acrescentados'] == {}   # repetir não duplica
+    with hub_api._db() as db:
+        assert db.execute('SELECT COUNT(*) FROM uploads WHERE company_id=?', (nova,)).fetchone()[0] == 0
+
+
+def test_v3197_pasta_de_entrada_importa_na_principal(amb):
+    _, _, hub_api = amb
+    import entrada_v3143 as E
+    with hub_api._db() as db:
+        assert E.empresa_do_cnpj(db, '11222333000181') == (CID, '')

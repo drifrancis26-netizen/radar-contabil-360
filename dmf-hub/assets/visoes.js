@@ -57,7 +57,7 @@
     const wrap = document.createElement('span'); wrap.className = 'ab-visao';
     wrap.innerHTML = `<button type="button" class="ab-visao-b" id="abVisao" aria-haspopup="menu" aria-expanded="false" title="Trocar de visão desta empresa"><small>Visão</small>${esc(atual.nome)}</button>
       <span class="ab-visao-m" role="menu" hidden>${d.visoes.map(v => `<button type="button" role="menuitemradio" aria-checked="${v.id === cid}" data-v="${esc(v.id)}">${esc(v.nome)}${v.principal ? '<em>principal</em>' : ''}</button>`).join('')}
-      <hr><button type="button" role="menuitem" data-a="nova">Nova visão…</button><button type="button" role="menuitem" data-a="nome">Renomear esta visão…</button></span>`;
+      <hr><button type="button" role="menuitem" data-a="nova">Nova visão…</button>${atual.principal ? '' : '<button type="button" role="menuitem" data-a="cad">Trazer cadastros da principal</button>'}<button type="button" role="menuitem" data-a="nome">Renomear esta visão…</button></span>`;
     co.insertAdjacentElement('afterend', wrap);
     const b = wrap.querySelector('#abVisao'), m = wrap.querySelector('.ab-visao-m');
     const abrir = v => { m.hidden = !v; b.setAttribute('aria-expanded', String(v)); if (v) (m.querySelector('[aria-checked="true"]') || m.querySelector('button')).focus(); };
@@ -69,6 +69,14 @@
         bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length].focus(); } });
     m.querySelectorAll('[data-v]').forEach(x => { x.onclick = () => { if (x.dataset.v !== cid) ir(x.dataset.v); else abrir(false); }; });
     m.querySelector('[data-a="nova"]').onclick = () => { abrir(false); criar(cid); };
+    const cad = m.querySelector('[data-a="cad"]');
+    if (cad) cad.onclick = () => { abrir(false);
+      (window.SVConfirma ? window.SVConfirma('Trazer os cadastros da visão principal?\n\nPlano de contas, centros de custo, contas bancárias e configurações que esta visão ainda não tem. Nada desta visão é apagado e nenhum movimento é copiado.', { acao: 'Trazer cadastros' }) : Promise.resolve(true))
+        .then(sim => sim && post('/api/v3196/company/' + encodeURIComponent(cid) + '/visao/cadastros', {}))
+        .then(r => { if (!r) return; const n = Object.values(r.acrescentados || {}).reduce((a, b) => a + b, 0);
+          const t = document.getElementById('toast'); const msg = n ? `Cadastros trazidos da principal (${n} itens novos).` : 'A visão já tinha todos os cadastros da principal.';
+          if (t) { t.textContent = msg; t.hidden = false; setTimeout(() => { t.hidden = true; }, 5000); } })
+        .catch(e => { const t = document.getElementById('toast'); if (t) { t.textContent = e.message; t.hidden = false; } }); };
     m.querySelector('[data-a="nome"]').onclick = () => { abrir(false);
       perguntar('Renomear esta visão', 'O nome aparece na barra superior e na lista de empresas.', atual.nome, 'Salvar',
         nome => post('/api/v3196/company/' + encodeURIComponent(cid) + '/visao/nome', { nome })).then(r => { if (r) location.reload(); }); };
