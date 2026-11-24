@@ -613,7 +613,7 @@ def _setor_do_mv(db, cid):
 
 
 def _no_mv(db, cid):
-    """(numero sem zeros, 1ª palavra do fornecedor) das NOTAS FISCAIS (mercadoria) do MV → já foi para a Domínio?"""
+    """(numero sem zeros, 1ª palavra do fornecedor) das NOTAS FISCAIS (mercadoria) do MV → já foi para o sistema contábil?"""
     exp = {k for (k,) in db.execute('SELECT chave FROM notas_mv_exportados_v353 WHERE company_id=?', (cid,))}
     idx = {}
     for (blob,) in db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,)):
@@ -692,7 +692,7 @@ def _notas(db, cid):
         n['tambem_no_mv'] = k in mv_todas and aj != 'incluir'
         if n['modelo'] == 'NF-e' and k in mv and aj != 'incluir':
             if mv[k]:
-                n['ignorada'] = True; n['motivo_fora'] = 'Já foi para a Domínio pelo relatório do MV'
+                n['ignorada'] = True; n['motivo_fora'] = 'Já foi para o sistema contábil pelo relatório do MV'
             else:
                 n['avisos'].append('Esta nota também está no relatório do MV: gere a provisão por um só dos dois.')
         if aj == 'ignorar':
@@ -1247,7 +1247,7 @@ async def rota_ajuste(company_id: str, req: Request):
 async def rota_excluir(company_id: str, req: Request):
     """v3.0.60: exclui as notas importadas de um mês (pela data de emissão) ou todas, para importar de novo.
     Fica guardado: classificação dos fornecedores, setores, contas das retenções, escolhas por nota e o controle do que
-    já foi para a Domínio (a nota reimportada que já foi não sai de novo no TXT sem "gerar de novo")."""
+    já foi para o sistema contábil (a nota reimportada que já foi não sai de novo no TXT sem "gerar de novo")."""
     cid, _db = _ctx(req, company_id, True)
     o = await req.json()
     mes = str(o.get('mes') or '')
@@ -1299,7 +1299,7 @@ def rota_txt(company_id: str, req: Request, inicio: str = '', fim: str = '', rep
         raise HTTPException(409, f'{len(pend)} nota{"s" if len(pend) > 1 else ""} do período ainda sem lançamento completo. '
                                  f'Ex.: {n["modelo"]} {n["numero"]} {n["fornecedor"]}: {mot}.')
     if not sel:
-        raise HTTPException(409, f'Nenhuma nota de {MV._br_d(inicio)} a {MV._br_d(fim)}' + (f' que ainda não tenha ido para a Domínio ({ja} já foram; '
+        raise HTTPException(409, f'Nenhuma nota de {MV._br_d(inicio)} a {MV._br_d(fim)}' + (f' que ainda não tenha ido para o sistema contábil ({ja} já foram; '
                                  'marque "gerar de novo" se excluiu a importação).' if ja else '.'))
     body = MV.arquivo_dominio(sel)
     with _db() as db:

@@ -38,4 +38,4 @@ def test_acompanhamento_desconhecido_continua_virando_pedido():
 def test_tela_mostra_como_emitir():
     from pathlib import Path
     js = (Path(M.__file__).parent / 'assets' / 'conciliar.js').read_text(encoding='utf-8')
-    assert 'Como emitir na Domínio' in js and 'Total Geral no fim' in js and 'Agrupado por fornecedor ou cliente' in js
+    assert 'Como emitir no sistema contábil' in js and 'Total Geral no fim' in js and 'Agrupado por fornecedor ou cliente' in js

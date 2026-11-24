@@ -27,11 +27,11 @@ FORA = ('BAIXADA', 'INAPTA', 'NÃO É MAIS CLIENTE', 'NAO E MAIS CLIENTE')
 CRITERIOS = {   # o que pode compor o "fechado" automático (painel da empresa no Saldovera)
     'extrato': 'Extratos de todas as contas bancárias importados',
     'conciliacao': 'Todos os movimentos do extrato com decisão (aprovado ou rejeitado)',
-    'arquivo': 'Arquivo da Domínio gerado no Saldovera para o mês',
-    'notas': 'Notas de entrada e saída da Domínio importadas',
+    'arquivo': 'Arquivo do sistema contábil gerado no Saldovera para o mês',
+    'notas': 'Notas de entrada e saída do sistema contábil importadas',
     'balancete': 'Balancete do mês importado',
     'saldo_banco': 'Saldo do banco confere com o Balancete',
-    'txt': 'Arquivo importado na Domínio (marcado no painel da empresa)',
+    'txt': 'Arquivo importado no sistema contábil (marcado no painel da empresa)',
     'apuracao': 'Apuração dos impostos conferida (marcada no painel da empresa)',
     'entrega': 'Demonstrativos conferidos e enviados (marcado no painel da empresa)',
 }
@@ -189,7 +189,7 @@ def criterios_mes(db, cid, comp, cache) -> dict:
         exp = db.execute('SELECT COUNT(*) FROM motor_exportados_v349 WHERE company_id=? AND data BETWEEN ? AND ?', (cid, ini, fim)).fetchone()[0]
     except Exception:
         exp = 0
-    out['arquivo'] = (exp > 0 and out['conciliacao'][0], f'{exp} lançamentos já foram para o arquivo da Domínio' if exp else 'arquivo da Domínio ainda não gerado')
+    out['arquivo'] = (exp > 0 and out['conciliacao'][0], f'{exp} lançamentos já foram para o arquivo do sistema contábil' if exp else 'arquivo do sistema contábil ainda não gerado')
     tipos = set()
     try:
         for tipo, meta in db.execute('SELECT tipo,metadata_json FROM motor_fiscal_v109 WHERE company_id=?', (cid,)):
@@ -198,13 +198,13 @@ def criterios_mes(db, cid, comp, cache) -> dict:
                 tipos.add(tipo)
     except Exception:
         pass
-    out['notas'] = ({'entradas', 'saidas'} <= tipos, 'entradas e saídas importadas' if {'entradas', 'saidas'} <= tipos else 'falta relatório de notas da Domínio')
+    out['notas'] = ({'entradas', 'saidas'} <= tipos, 'entradas e saídas importadas' if {'entradas', 'saidas'} <= tipos else 'falta relatório de notas do sistema contábil')
     bm = [b for b in x['bals'] if b['end'][:7] == comp]
     out['balancete'] = (bool(bm), 'balancete importado' if bm else 'sem balancete do mês')
     confs = [F.conferencia_saldo(db, cid, e, x['bals'], x['bancos']) for e in ext]
     out['saldo_banco'] = (bool(confs) and all(c['status'] == 'ok' for c in confs), 'saldos conferem' if confs and all(c['status'] == 'ok' for c in confs)
                           else ('sem extrato' if not confs else next(c['detalhe'] for c in confs if c['status'] != 'ok')))
-    for k, rot in (('txt', 'arquivo importado na Domínio'), ('apuracao', 'apuração conferida'), ('entrega', 'demonstrativos enviados')):
+    for k, rot in (('txt', 'arquivo importado no sistema contábil'), ('apuracao', 'apuração conferida'), ('entrega', 'demonstrativos enviados')):
         st = x['marc'].get((comp, k))
         out[k] = (st in ('feito', 'na'), (rot if st == 'feito' else 'não se aplica' if st == 'na' else f'falta marcar "{rot}" no painel da empresa'))
     return out
@@ -674,7 +674,7 @@ def rota_rf_exportar(req: Request, emp: str, obrig: str, comp: str, formato: str
         ws['A1'] = 'SALDOVERA'; ws['A1'].font = Fx(size=9, bold=True, color=COR['accent'])
         ws['A2'] = 'Receita financeira de aplicações'; ws['A2'].font = Font(name='Georgia', size=16, bold=True, color='FFFFFF'); ws.row_dimensions[2].height = 26
         ws['A3'] = f'{e["nome"]} · para o setor fiscal (apuração)'; ws['A3'].font = Fx(color='DCEBEE')
-        info = [('Empresa', f'{e["nome"]} · CNPJ/CPF {docf} · código Domínio {e["cod"]} · {e["regime"].title()}'), ('Período', per),
+        info = [('Empresa', f'{e["nome"]} · CNPJ/CPF {docf} · código contábil {e["cod"]} · {e["regime"].title()}'), ('Período', per),
                 ('Exportado por', quem), ('Exportado em', quando.strftime('%d/%m/%Y às %H:%M'))]
         for i, (k, v) in enumerate(info):
             ws.cell(5 + i, 1, k).font = Fx(size=9, bold=True, color=COR['muted']); ws.cell(5 + i, 2, v).font = Fx(bold=i in (1, 2))
@@ -718,7 +718,7 @@ def rota_rf_exportar(req: Request, emp: str, obrig: str, comp: str, formato: str
       .v{{text-align:right;font-variant-numeric:tabular-nums}} .c{{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}} tfoot td{{font-weight:700;border-top:2px solid #0F4C5C}} footer{{margin-top:20px;font-size:11px;color:#6b7b80}}
       @media print{{body{{margin:12mm}} button{{display:none}}}}</style></head><body>
       <button onclick="print()" style="float:right">Imprimir / salvar em PDF</button>
-      <h1>Receita financeira de aplicações</h1><p class=quem>Exportado por <b>{h(quem)}</b> em {quando.strftime('%d/%m/%Y às %H:%M')}</p><p><b>{h(e['nome'])}</b> · CNPJ/CPF {docf} · código Domínio {h(e['cod'])} · {h(e['regime'].title())} · período {per}</p>
+      <h1>Receita financeira de aplicações</h1><p class=quem>Exportado por <b>{h(quem)}</b> em {quando.strftime('%d/%m/%Y às %H:%M')}</p><p><b>{h(e['nome'])}</b> · CNPJ/CPF {docf} · código contábil {h(e['cod'])} · {h(e['regime'].title())} · período {per}</p>
       <table><thead><tr><th>Mês</th><th>Banco</th><th class=c>CNPJ fonte pagadora</th><th>Aplicação</th><th class=v>Rendimento bruto</th><th class=v>IRRF retido</th><th class=v>Rendimento líquido</th><th>Observação</th></tr></thead>
       <tbody>{linhas or '<tr><td colspan=8>Nenhuma aplicação informada no período.</td></tr>'}</tbody>
       <tfoot><tr><td colspan=4>Total</td><td class=v>{br(tr)}</td><td class=v>{br(ti)}</td><td class=v>{br(tr - ti)}</td><td></td></tr></tfoot></table>

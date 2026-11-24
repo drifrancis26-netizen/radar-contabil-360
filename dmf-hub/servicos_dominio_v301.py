@@ -1,4 +1,4 @@
-"""v3.0.1: leitor do "Acompanhamento de Serviços" da Domínio (serviços prestados e tomados).
+"""v3.0.1: leitor do "Acompanhamento de Serviços" do sistema contábil (serviços prestados e tomados).
 
 Mesmo cuidado do leitor de Entradas/Saídas (fiscal_dominio): lê por posição de coluna, cada nota com Decimal,
 e a soma das notas tem de fechar com cada "Total Cliente/Fornecedor" e com o "Total Geral" impressos — senão
@@ -120,7 +120,7 @@ def _nota_serie(page, top, col):
 
 
 def _por_blocos(page, top, col):
-    """v3.0.1: lê a linha da nota pelos campos na ordem em que a Domínio os desenha (F._blocos). Resolve nome impresso
+    """v3.0.1: lê a linha da nota pelos campos na ordem em que o sistema contábil os desenha (F._blocos). Resolve nome impresso
     por cima do AC/UF e do Valor contábil ("PBAARTICIPACOES2 .L0T9D0A,00") e nº de nota longo que começa antes da
     coluna. Só devolve a linha se cada campo estiver no seu lugar; senão volta para a leitura por palavras."""
     bl = [b for b in getattr(page, 'blocos', []) if abs(b['top'] - top) <= 2.5 and b['x0'] >= 6]
@@ -183,7 +183,7 @@ def parse_paginas(paginas):
     texto1 = paginas[0].extract_text() or ''
     tipo = identificar(texto1)
     if not tipo:
-        raise ValueError('Documento não reconhecido como Acompanhamento de Serviços da Domínio')
+        raise ValueError('Documento não reconhecido como Acompanhamento de Serviços do sistema contábil')
     cnpj, per, nome = F._cabecalho(texto1)
     if not cnpj:
         raise ValueError('CNPJ da empresa não identificado no relatório de serviços')
@@ -318,7 +318,7 @@ def parse_paginas(paginas):
         'start': F._iso(per.group(1)), 'end': F._iso(per.group(2)),
         'count': len(notas), 'zeradas': sum(1 for n in notas if n['zerada']),
         'total_geral': str(total_geral), 'soma_notas': str(soma), 'blocos_conferidos': len(blocos),
-        'warnings': ['Data = data do lançamento da nota de serviço na Domínio; não é a data de pagamento.',
+        'warnings': ['Data = data do lançamento da nota de serviço no sistema contábil; não é a data de pagamento.',
                      'Nota de serviço comprova a operação, não a liquidação. Vínculo com o financeiro é sugestão.',
                      'ISS e IRRF retidos já saem do valor líquido esperado no banco.'],
         'requires_review': True}}

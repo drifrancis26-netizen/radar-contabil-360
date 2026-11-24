@@ -250,7 +250,7 @@ def montar(registro, mapa):
     for l in orfas[:5]:
         avisos.append(f'A conta analítica {l["cls"]} {l["desc"]} (código {l["code"]}) está fora da hierarquia do plano: o grupo '
                       f'{l["cls"].rsplit(".", 1)[0]} não existe. O Saldovera conta só a analítica. '
-                      + ('Revise o plano SOULMV.' if fonte == 'SOULMV' else 'Corrija a classificação no plano de contas da Domínio.'))
+                      + ('Revise o plano SOULMV.' if fonte == 'SOULMV' else 'Corrija a classificação no plano de contas do sistema contábil.'))
     # encerramento do exercício (zeramento) dentro do período: receitas e despesas se anulam
     for g in grupos:
         t = tops[g]

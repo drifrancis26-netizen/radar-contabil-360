@@ -6,8 +6,8 @@ Ordem das camadas — a primeira que decide vence:
   1. GRUPO          pessoa do movimento é empresa do grupo cadastrada → conta própria dela
   2. TRANSFERENCIA  o mesmo valor sai de um banco e entra em outro banco da empresa na
                     mesma data (exige os dois extratos) → conta transitória parametrizada
-  3. CLIENTE        entrada no banco + pessoa consta nas notas de SAÍDA da Domínio
-     FORNECEDOR     saída no banco + pessoa consta nas notas de ENTRADA da Domínio
+  3. CLIENTE        entrada no banco + pessoa consta nas notas de SAÍDA do sistema contábil
+     FORNECEDOR     saída no banco + pessoa consta nas notas de ENTRADA do sistema contábil
                     → conta única parametrizada ou conta analítica da exceção cadastrada
   4. REGRA          histórico contém todas as palavras de uma regra da empresa
   5. MEMORIA        (v1.9) o mesmo histórico, no mesmo sentido, já foi aprovado em outro extrato
@@ -206,7 +206,7 @@ class Partes:
 
     def nota_do_valor(self, nome, centavos, data):
         """v3.0.118: a nota deste participante cujo valor (bruto ou líquido de retenções) é o do movimento.
-        Só devolve quando é UMA nota (mesmo nº vindo da Domínio e do SPED conta uma vez) emitida até a data do movimento;
+        Só devolve quando é UMA nota (mesmo nº vindo do sistema contábil e do SPED conta uma vez) emitida até a data do movimento;
         sendo várias, a mais recente antes do movimento — e diz quantas havia. Ponto de conferência, não baixa."""
         cands = {}
         for nt in (self.nomes.get(nome) or {}).get('notas') or []:
@@ -245,7 +245,7 @@ class Partes:
 
     def nota_sem_nome(self, centavos, data, dias=45):
         """v3.0.120: boleto sem nome no banco cujo valor é o de UMA nota (Domínio/SPED) lançada até `dias` dias antes.
-        A mesma nota vinda da Domínio e do SPED conta uma vez. Várias notas do MESMO participante: devolve o participante sem
+        A mesma nota vinda do sistema contábil e do SPED conta uma vez. Várias notas do MESMO participante: devolve o participante sem
         a nota. Participantes diferentes: None."""
         achados = [(nm, nt) for nm, nt in self.notas_por_valor.get(abs(centavos), [])
                    if nt['data'] and data and nt['data'] <= data and _perto(nt['data'], data, dias)]
@@ -306,7 +306,7 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
     memoria: {chave_memoria: {'conta','vezes','ultima'}} aprovações de OUTROS extratos (só chaves
              que sempre receberam a mesma conta)
     filiais: [(data_iso, centavos, cnpj, nome)] movimentos das contas de OUTRAS empresas cadastradas
-             com a mesma raiz de CNPJ (matriz/filiais que a Domínio trata como empresas separadas)
+             com a mesma raiz de CNPJ (matriz/filiais que o sistema contábil trata como empresas separadas)
     """
     memoria = memoria or {}
     params = params or {}
@@ -423,7 +423,7 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                 docs = {digits(f.get('documento')).lstrip('0') for f in fins if digits(f.get('documento'))}
                 bate_nota = bool(docs & idx.nomes[nome_nota]['numeros'])
                 origem = 'notas de saída' if papel == 'cliente' else 'notas de entrada'
-                motivo = (f'{nome_nota.title()} consta nas {origem} (Domínio ou Provisões)'
+                motivo = (f'{nome_nota.title()} consta nas {origem} (sistema contábil ou Provisões)'
                           + ((' pela raiz do CNPJ do extrato (outro estabelecimento do mesmo ' + papel + ')') if como_doc == 'raiz'
                              else ' pelo CNPJ/CPF do extrato' if por_doc else '')
                           + (' e o nº da nota bate.' if bate_nota else '.'))
@@ -534,8 +534,8 @@ def classificar(movimentos, conta_banco, vinculos, financeiro, params, partes_ca
                             saida.append(sug)
                             continue
                         sug['reason'] = ('Sem par no financeiro e sem regra.' if not fins
-                                         else (f'O financeiro diz "{pessoa}", mas essa pessoa não consta nas notas (Domínio ou Provisões). ' if pessoa
-                                               else 'Pessoa não consta nas notas (Domínio ou Provisões). ')
+                                         else (f'O financeiro diz "{pessoa}", mas essa pessoa não consta nas notas (sistema contábil ou Provisões). ' if pessoa
+                                               else 'Pessoa não consta nas notas (sistema contábil ou Provisões). ')
                                          + 'Importe as notas de entrada/saída do mês, cadastre a pessoa ou crie uma regra.')
         sug['lines'] = _linhas(sug, c, conta_banco)
         saida.append(sug)

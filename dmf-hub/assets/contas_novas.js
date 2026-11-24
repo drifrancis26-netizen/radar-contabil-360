@@ -1,7 +1,7 @@
-/* Saldovera v3.0.58 — contas contábeis novas (ainda não existem na Domínio).
+/* Saldovera v3.0.58 — contas contábeis novas (ainda não existem no sistema contábil).
    SVContasNovas.abrir({ descricao, alvo }) abre a janela: escolha o grupo (conta sintética), o Saldovera sugere o próximo
    código reduzido e a próxima classificação livres; nada repete o plano. A conta analítica criada já pode ser usada.
-   Na mesma janela: as contas criadas e o TXT para importar o plano na Domínio (antes dos lançamentos). */
+   Na mesma janela: as contas criadas e o TXT para importar o plano no sistema contábil (antes dos lançamentos). */
 (function () {
   'use strict';
   if (window.SVContasNovas) return;
@@ -19,8 +19,8 @@
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
   const d = document.createElement('dialog'); d.id = 'cnDlg'; d.className = 'dialog'; d.setAttribute('aria-labelledby', 'cnT');
   d.innerHTML = `<form method="dialog" id="cnF"><h2 id="cnT">Criar conta contábil nova</h2>
-    <p class="small muted">Para conta que ainda não existe na Domínio. O código reduzido e a classificação não repetem nenhuma conta do plano.
-      A conta já pode ser usada no Saldovera; antes de importar os lançamentos, importe na Domínio o arquivo das contas novas.</p>
+    <p class="small muted">Para conta que ainda não existe no sistema contábil. O código reduzido e a classificação não repetem nenhuma conta do plano.
+      A conta já pode ser usada no Saldovera; antes de importar os lançamentos, importe no sistema contábil o arquivo das contas novas.</p>
     <div class="cn-g">
       <label class="sp">Grupo (conta sintética)<input id="cnBusca" placeholder="Filtrar: fornecedores, 2.1.1.03.03…" autocomplete="off"><select id="cnPai" size="5"></select></label>
       <label class="sp">Descrição<input id="cnDesc" maxlength="60" autocomplete="off" placeholder="Ex.: NOME DO FORNECEDOR LTDA"></label>
@@ -33,9 +33,9 @@
     <div class="cn-bar"><button value="ok" class="btn primary" id="cnOk">Criar conta</button></div>
     <h3 style="margin-top:18px">Contas novas <span class="muted" id="cnQt"></span></h3>
     <div class="cn-l" id="cnLista"></div>
-    <div class="cn-bar"><button type="button" class="btn primary" id="cnTxt">Baixar TXT para a Domínio</button>
+    <div class="cn-bar"><button type="button" class="btn primary" id="cnTxt">Baixar TXT para o sistema contábil</button>
       <label style="flex-direction:row;align-items:center"><input type="checkbox" id="cnTodas"> incluir as que já foram</label>
-      <span class="small muted">Leiaute do plano da Domínio: reduzido;classificação;S/A;descrição</span></div>
+      <span class="small muted">Leiaute do plano do sistema contábil: reduzido;classificação;S/A;descrição</span></div>
     <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Fechar</button></div></form>`;
   const S = { csrf: '', sint: [], alvo: null };
   const $ = id => document.getElementById(id);
@@ -62,23 +62,23 @@
     $('cnQt').textContent = cs.length ? `${cs.length} · ${pend} a enviar` : '';
     $('cnLista').innerHTML = cs.length ? `<table><thead><tr><th>Reduzido</th><th>Classificação</th><th>Tipo</th><th>Descrição</th><th></th><th></th></tr></thead><tbody>${cs.map(c => `<tr>
       <td><b>${esc(c.code)}</b></td><td>${esc(c.class_code)}</td><td>${c.tipo}</td><td>${esc(c.descricao)}</td>
-      <td>${c.exportada_em ? '<span class="tag ok">já foi para a Domínio</span>' : '<span class="tag">a enviar</span>'}</td>
+      <td>${c.exportada_em ? '<span class="tag ok">já foi para o sistema contábil</span>' : '<span class="tag">a enviar</span>'}</td>
       <td>${c.exportada_em ? '' : `<button type="button" class="lnk" data-del="${esc(c.code)}">excluir</button>`}</td></tr>`).join('')}</tbody></table>`
       : '<p class="small muted" style="padding:10px">Nenhuma conta criada ainda.</p>';
     $('cnLista').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       try { await api(A() + '/' + encodeURIComponent(b.dataset.del), { method: 'DELETE' }); await carregar(); } catch (e) { erro(e.message); }
     });
   }
-  // v3.0.98: contas novas que não batem com o plano reimportado da Domínio (código ou classificação usados lá por outra conta)
-  const ACAO = { criar: 'criar com novo código', usar: 'usar a conta da Domínio', reclassificar: 'nova classificação', confirmada: 'já está na Domínio', manual: 'corrigir à mão' };
+  // v3.0.98: contas novas que não batem com o plano reimportado do sistema contábil (código ou classificação usados lá por outra conta)
+  const ACAO = { criar: 'criar com novo código', usar: 'usar a conta do sistema contábil', reclassificar: 'nova classificação', confirmada: 'já está no sistema contábil', manual: 'corrigir à mão' };
   async function conferir() {
     const box = $('cnConf'); let r;
     try { r = await api(A() + '/conferir-dominio'); } catch (_) { box.hidden = true; return; }
     const L = r.acoes || [];
     if (!L.length) { box.hidden = true; return; }
     box.hidden = false;
-    box.innerHTML = `<b>${r.conflitos ? `${r.conflitos} conta(s) nova(s) não batem com o plano importado da Domínio` : 'Contas novas já criadas na Domínio com outra classificação'}</b>
-      <p class="small">${r.conflitos ? 'A Domínio usou esses códigos (ou classificações) para outras contas, e os lançamentos que usaram estas contas caíram nas contas da Domínio. A correção troca o código em todas as regras do Saldovera; as que precisam ser criadas voltam para o TXT abaixo. Lançamentos já importados na Domínio: exclua lá e gere o TXT de novo.' : 'O Saldovera passa a usar a classificação da Domínio.'}</p>
+    box.innerHTML = `<b>${r.conflitos ? `${r.conflitos} conta(s) nova(s) não batem com o plano importado do sistema contábil` : 'Contas novas já criadas no sistema contábil com outra classificação'}</b>
+      <p class="small">${r.conflitos ? 'O sistema contábil usou esses códigos (ou classificações) para outras contas, e os lançamentos que usaram estas contas caíram nas contas do sistema contábil. A correção troca o código em todas as regras do Saldovera; as que precisam ser criadas voltam para o TXT abaixo. Lançamentos já importados no sistema contábil: exclua lá e gere o TXT de novo.' : 'O Saldovera passa a usar a classificação do sistema contábil.'}</p>
       <div class="cn-l"><table><thead><tr><th>Era</th><th>Fica</th><th>O que fazer</th><th>Conta</th></tr></thead><tbody>${L.map(a => `<tr>
       <td>${esc(a.de)}<div class="small muted">${esc(a.classe_de)}</div></td><td><b>${esc(a.para || '—')}</b><div class="small muted">${esc(a.classe_para)}</div></td>
       <td>${esc(ACAO[a.acao] || a.acao)}</td><td>${esc(a.descricao)}<div class="small muted">${esc(a.motivo)}</div></td></tr>`).join('')}</tbody></table></div>
@@ -88,7 +88,7 @@
       try {
         const x = await api(A() + '/realinhar', { method: 'POST', json: { confirmar: true } });
         erro(''); await carregar();
-        const t = document.getElementById('toast'); if (t) { t.textContent = `${x.aplicadas} conta(s) corrigida(s). ${x.a_enviar ? `Baixe o TXT e importe na Domínio as ${x.a_enviar} conta(s) a enviar antes de gerar os lançamentos de novo.` : ''}`; t.className = 'toast'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 8000); }
+        const t = document.getElementById('toast'); if (t) { t.textContent = `${x.aplicadas} conta(s) corrigida(s). ${x.a_enviar ? `Baixe o TXT e importe no sistema contábil as ${x.a_enviar} conta(s) a enviar antes de gerar os lançamentos de novo.` : ''}`; t.className = 'toast'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 8000); }
       } catch (e) { erro(e.message); }
     };
   }
@@ -112,7 +112,7 @@
         window.dispatchEvent(new CustomEvent('sv:conta-nova', { detail: c }));
         if (S.alvo && c.analytical) { S.alvo.value = c.code; S.alvo.dispatchEvent(new Event('input', { bubbles: true })); S.alvo.dispatchEvent(new Event('change', { bubbles: true })); S.alvo = null; }
         $('cnDesc').value = ''; erro(''); await carregar(); await sugerir();
-        const t = document.getElementById('toast'); if (t) { t.textContent = `Conta ${c.code} · ${c.description} criada. Lembre de importar o TXT das contas novas na Domínio.`; t.className = 'toast'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 5000); }
+        const t = document.getElementById('toast'); if (t) { t.textContent = `Conta ${c.code} · ${c.description} criada. Lembre de importar o TXT das contas novas no sistema contábil.`; t.className = 'toast'; t.hidden = false; setTimeout(() => { t.hidden = true; }, 5000); }
       } catch (e) { erro(e.message); }
     });
     $('cnTxt').addEventListener('click', async () => {

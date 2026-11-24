@@ -47,12 +47,12 @@
   const ligarNomes = root => root.querySelectorAll('input[data-conta]').forEach(i => i.addEventListener('change', () => { const n = i.parentElement.querySelector('.nm'); if (n) n.textContent = nomeConta(i.value.trim()); }));
   const setorOpts = (lst, val, vazio) => `<option value="">${esc(vazio)}</option>` + (lst || []).map(x => `<option value="${esc(x.code)}"${x.code === val ? ' selected' : ''}>${esc(x.code)} · ${esc(x.nome)}</option>`).join('')
     + (val && !(lst || []).some(x => x.code === val) ? `<option value="${esc(val)}" selected>${esc(val)}</option>` : '') + '<option value="__novo">+ Incluir setor…</option>';
-  // v3.0.59: setor (centro de custo) que não está na lista: código como na Domínio + nome; fica guardado para a empresa
+  // v3.0.59: setor (centro de custo) que não está na lista: código como no sistema contábil + nome; fica guardado para a empresa
   function novoSetor(sl, antes) {
     let d = $('setDlg');
     if (!d) {
       d = document.createElement('dialog'); d.id = 'setDlg'; d.className = 'dialog';
-      d.innerHTML = `<form method="dialog" id="setF"><h2>Incluir setor (centro de custo)</h2><p class="small muted">Use o mesmo código do centro de custo na Domínio. O setor fica na lista desta empresa.</p>
+      d.innerHTML = `<form method="dialog" id="setF"><h2>Incluir setor (centro de custo)</h2><p class="small muted">Use o mesmo código do centro de custo no sistema contábil. O setor fica na lista desta empresa.</p>
         <div class="exp-datas"><label>Código <input id="setC" inputmode="numeric" maxlength="9" required></label><label>Nome <input id="setN" maxlength="60" required></label></div>
         <p id="setE" class="err small" hidden></p><div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn primary">Incluir setor</button></div></form>`;
       document.body.appendChild(d);
@@ -229,15 +229,15 @@
   function kpis() {
     const r = S.res;
     $('mvKpis').innerHTML = `<div class="kpi emp"><b>${esc(r.empresa)}</b><span>${XML && r.data === 'competencia' ? 'competência' : 'emissão'} de ${brData(r.inicio)} a ${brData(r.fim)}</span></div>
-      <div class="kpi"><b>${r.notas}</b><span>${!XML && r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? `notas${r.filtro.so_nfe ? ' de mercadoria' : ''}${r.filtro.mes ? ' de ' + nomeMes(r.filtro.mes) : ''}${r.servico_ocultas ? ` · ${r.servico_ocultas} de serviço ocultas` : ''}` : ''}${XML ? (S.mes ? nomeMes(S.mes) + ': ' : '') + esc(Object.entries(r.modelos || {}).map(([m, q]) => q + ' ' + m).join(' · ') || 'notas') + (r.devolucoes ? ` · ${plur(r.devolucoes, 'devolução', 'devoluções')}` : '') + (r.canceladas ? ` · ${r.canceladas} canceladas` : '') + (r.ignoradas - (r.canceladas || 0) ? ` · ${r.ignoradas - (r.canceladas || 0)} fora` : '') : (r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? '' : 'notas')}</span></div><div class="kpi"><b>${r.prontas}</b><span>prontas para a Domínio</span></div>
+      <div class="kpi"><b>${r.notas}</b><span>${!XML && r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? `notas${r.filtro.so_nfe ? ' de mercadoria' : ''}${r.filtro.mes ? ' de ' + nomeMes(r.filtro.mes) : ''}${r.servico_ocultas ? ` · ${r.servico_ocultas} de serviço ocultas` : ''}` : ''}${XML ? (S.mes ? nomeMes(S.mes) + ': ' : '') + esc(Object.entries(r.modelos || {}).map(([m, q]) => q + ' ' + m).join(' · ') || 'notas') + (r.devolucoes ? ` · ${plur(r.devolucoes, 'devolução', 'devoluções')}` : '') + (r.canceladas ? ` · ${r.canceladas} canceladas` : '') + (r.ignoradas - (r.canceladas || 0) ? ` · ${r.ignoradas - (r.canceladas || 0)} fora` : '') : (r.filtro && (r.filtro.so_nfe || r.filtro.mes) ? '' : 'notas')}</span></div><div class="kpi"><b>${r.prontas}</b><span>prontas para o sistema contábil</span></div>
       <div class="kpi"><b class="${r.revisar ? 'no' : 'ok'}">${r.revisar}</b><span>faltando conta ou a revisar</span></div>
-      <div class="kpi"><b>${r.exportadas}</b><span>já foram para a Domínio</span></div><div class="kpi"><b>R$ ${esc(r.total)}</b><span>total das notas${XML && (S.mes || S.tipo) ? ' do filtro' : ''}${XML ? ' na provisão' : ''}</span></div>`;
+      <div class="kpi"><b>${r.exportadas}</b><span>já foram para o sistema contábil</span></div><div class="kpi"><b>R$ ${esc(r.total)}</b><span>total das notas${XML && (S.mes || S.tipo) ? ' do filtro' : ''}${XML ? ' na provisão' : ''}</span></div>`;
     // v3.0.84: próximo passo das provisões (o mesmo desenho do Painel e do Razão)
     const seta = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
     const f1 = (r.fornecedores || []).filter(f => f.revisar).sort((a, b) => b.revisar - a.revisar)[0];
     let px = '';
     if (r.revisar && f1) px = `<div class="px-txt"><span>Próximo passo</span><b>${plur(r.revisar, 'nota falta', 'notas faltam')} conta ou revisão</b><small>Comece por ${esc(f1.nome)} (${plur(f1.revisar, 'nota', 'notas')}): a conta escolhida vale para as próximas.</small></div><button type="button" class="px-ir" data-pxs="${esc(f1.cod)}">Classificar${seta}</button>`;
-    else if (r.prontas) px = `<div class="px-txt"><span>Próximo passo</span><b>${plur(r.prontas, 'nota pronta', 'notas prontas')} para a Domínio</b><small>Tudo classificado: gere o arquivo e importe na Domínio.</small></div><button type="button" class="px-ir" data-pxg="1">${esc($('mvGerar').textContent)}${seta}</button>`;
+    else if (r.prontas) px = `<div class="px-txt"><span>Próximo passo</span><b>${plur(r.prontas, 'nota pronta', 'notas prontas')} para o sistema contábil</b><small>Tudo classificado: gere o arquivo e importe no sistema contábil.</small></div><button type="button" class="px-ir" data-pxg="1">${esc($('mvGerar').textContent)}${seta}</button>`;
     if (px) {
       $('mvKpis').insertAdjacentHTML('beforeend', `<div class="pv-prox">${px}</div>`);
       const b = $('mvKpis').querySelector('.pv-prox .px-ir');
@@ -250,7 +250,7 @@
     const r = S.res, falt = r.impostos_tipos.filter(t => !r.impostos[t]).length;
     $('mvLista').innerHTML = `<button type="button" class="item" data-s="imp" aria-current="${S.sel === 'imp'}"><span class="cf">%</span><span class="nm">Contas das retenções</span><span class="vl"></span>
         <span class="ch"><span class="chip ${falt ? 'warn' : 'prov'}">${falt ? plur(falt, 'imposto sem conta', 'impostos sem conta') : 'Configurado'}</span></span></button>
-      ${!XML ? `<button type="button" class="item" data-s="cmv" aria-current="${S.sel === 'cmv'}"><span class="cf">#</span><span class="nm">Estoques do MV na Domínio</span><span class="vl"></span>
+      ${!XML ? `<button type="button" class="item" data-s="cmv" aria-current="${S.sel === 'cmv'}"><span class="cf">#</span><span class="nm">Estoques do MV no sistema contábil</span><span class="vl"></span>
         <span class="ch"><span class="chip">${r.contas_mv ? plur(r.contas_mv, 'regra', 'regras') : 'opcional'}</span></span></button>` : ''}
       ${XML ? `<button type="button" class="item" data-s="conf" aria-current="${S.sel === 'conf'}"><span class="cf">✓</span><span class="nm">Conferência com o SIEG</span><span class="vl"></span>
         <span class="ch"><span class="chip">${plur(r.notas + r.ignoradas, 'nota lida', 'notas lidas')}</span></span></button>
@@ -410,12 +410,12 @@
   function estoquesHtml(f) {
     const es = f.estoques || [];
     if (XML) return '';
-    if (!es.length) return f.notas.some(n => (n.rateio || []).length) ? '<p class="mv-alerta">Para ver para qual estoque o MV mandou cada parte da nota, importe de novo o relatório do MV (substitui o anterior; classificações e o que já foi para a Domínio ficam).</p>' : '';
+    if (!es.length) return f.notas.some(n => (n.rateio || []).length) ? '<p class="mv-alerta">Para ver para qual estoque o MV mandou cada parte da nota, importe de novo o relatório do MV (substitui o anterior; classificações e o que já foi para o sistema contábil ficam).</p>' : '';
     return `<section class="mv-estoques" aria-label="Para onde o MV mandou">
       <h3>Para onde o MV mandou <span>conta contábil e conta de custo do rateio das notas deste fornecedor</span></h3>
-      <div class="mv-est-tbl"><table><thead><tr><th>Estoque / conta no MV</th><th>Conta de custo</th><th class="n">Notas</th><th class="n">Valor (R$)</th><th>Conta na Domínio</th><th>Vale para</th><th></th></tr></thead><tbody>
+      <div class="mv-est-tbl"><table><thead><tr><th>Estoque / conta no MV</th><th>Conta de custo</th><th class="n">Notas</th><th class="n">Valor (R$)</th><th>Conta no sistema contábil</th><th>Vale para</th><th></th></tr></thead><tbody>
       ${es.map((e, k) => `<tr data-e="${k}"><td>${esc(nomeMv(e.conta_mv, e.conta_mv_nome))}</td><td>${esc(nomeMv(e.custo, e.custo_nome)) || '—'}</td><td class="n">${e.notas}</td><td class="n">${esc(e.valor)}</td>
-        <td><input data-conta class="e-conta" value="${esc(e.conta_dominio || '')}" placeholder="${e.sugestao ? 'Sugestão: ' + esc(e.sugestao) : 'Código ou nome'}" aria-label="Conta na Domínio para ${esc(e.conta_mv_nome)}">
+        <td><input data-conta class="e-conta" value="${esc(e.conta_dominio || '')}" placeholder="${e.sugestao ? 'Sugestão: ' + esc(e.sugestao) : 'Código ou nome'}" aria-label="Conta no sistema contábil para ${esc(e.conta_mv_nome)}">
           <span class="nm">${e.conta_dominio ? esc(nomeConta(e.conta_dominio)) : (e.sugestao ? `<button type="button" class="lnk e-sug">usar ${esc(e.sugestao)} · ${esc(e.sugestao_nome)} (código do MV)</button>` : '')}</span></td>
         <td><select class="e-esc" aria-label="Abrangência"><option value="">toda a conta ${esc(e.conta_mv)} do MV</option>${e.custo ? `<option value="${esc(e.custo)}"${e.regra.startsWith('K:') ? ' selected' : ''}>só o custo ${esc(e.custo)}</option>` : ''}</select></td>
         <td><button type="button" class="btn ghost e-ok">Salvar</button></td></tr>`).join('')}
@@ -425,12 +425,12 @@
   }
   function rateioNota(n) {
     if (XML || !(n.rateio || []).some(r => r.conta_mv)) return '';
-    return `<ul class="mv-rat">${n.rateio.map(r => `<li title="${esc(`Estoque no MV: ${nomeMv(r.conta_mv, r.conta_mv_nome)}${r.custo ? ' · custo ' + nomeMv(r.custo, r.custo_nome) : ''}${r.conta_dominio ? ' → Domínio ' + r.conta_dominio + ' ' + nomeConta(r.conta_dominio) : ''}`)}"><b>${esc(r.perc)}%</b> ${esc(r.valor)} · MV ${esc(r.conta_mv)}${r.custo ? '/' + esc(r.custo) : ''}${r.conta_dominio ? ` <span class="mv-rat-d">→ ${esc(r.conta_dominio)}</span>` : ' <span class="muted">→ conta do fornecedor</span>'}</li>`).join('')}</ul>`;
+    return `<ul class="mv-rat">${n.rateio.map(r => `<li title="${esc(`Estoque no MV: ${nomeMv(r.conta_mv, r.conta_mv_nome)}${r.custo ? ' · custo ' + nomeMv(r.custo, r.custo_nome) : ''}${r.conta_dominio ? ' → sistema contábil ' + r.conta_dominio + ' ' + nomeConta(r.conta_dominio) : ''}`)}"><b>${esc(r.perc)}%</b> ${esc(r.valor)} · MV ${esc(r.conta_mv)}${r.custo ? '/' + esc(r.custo) : ''}${r.conta_dominio ? ` <span class="mv-rat-d">→ ${esc(r.conta_dominio)}</span>` : ' <span class="muted">→ conta do fornecedor</span>'}</li>`).join('')}</ul>`;
   }
   async function detCmv(d) {
     let r; try { r = await api(A() + '/contas'); } catch (e) { d.innerHTML = `<p class="aviso">${esc(e.message)}</p>`; return; }
-    d.innerHTML = `<div class="card"><h2>Estoques do MV na Domínio</h2><p class="sub">No rateio de cada nota, o MV diz para qual conta contábil (estoque) e conta de custo vai cada parte. Aqui fica a conta da Domínio de cada uma; a nota sai com um débito por parte do rateio, cada um com o seu setor.</p>
-      ${r.regras.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Conta no MV</th><th>Abrangência</th><th>Conta na Domínio</th><th></th></tr></thead><tbody>
+    d.innerHTML = `<div class="card"><h2>Estoques do MV no sistema contábil</h2><p class="sub">No rateio de cada nota, o MV diz para qual conta contábil (estoque) e conta de custo vai cada parte. Aqui fica a conta do sistema contábil de cada uma; a nota sai com um débito por parte do rateio, cada um com o seu setor.</p>
+      ${r.regras.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Conta no MV</th><th>Abrangência</th><th>Conta no sistema contábil</th><th></th></tr></thead><tbody>
       ${r.regras.map(g => `<tr><td>${esc(g.conta_mv)}</td><td>${g.custo ? 'só o custo ' + esc(g.custo) : 'toda a conta'}</td><td>${esc(g.debito)}<span class="s">${esc(nomeConta(g.debito))}</span></td>
         <td><button type="button" class="lnk" data-del="${esc(g.conta_mv)}|${esc(g.custo)}">remover</button></td></tr>`).join('')}</tbody></table></div>`
       : '<p class="aviso">Nenhuma regra ainda. Abra um fornecedor: o quadro "Para onde o MV mandou" lista os estoques do rateio, com a sugestão quando o código do MV existe no plano.</p>'}</div>`;
@@ -461,7 +461,7 @@
     d.innerHTML = `<div class="card"><h2>${esc(f.nome)}</h2><p class="sub">${XML ? 'CNPJ ' + esc(fmtCnpj(f.cod)) + (f.natureza ? ' · ' + esc(f.natureza) : '') + ' · classificação guardada pelo CNPJ' : `Código ${esc(f.cod)} no MV · natureza no MV: ${esc(f.natureza_mv.join(' / ') || '—')} (só informativo: a conta do MV não é usada)`}</p>
       ${estoquesHtml(f)}${prestadoHtml(f)}
       <div class="form">${campo('fDeb', 'Conta de débito (despesa, estoque, imobilizado…)', rg.debito, 'Vale para todas as notas deste fornecedor')}
-        ${campo('fCred', 'Conta do fornecedor na Domínio (crédito)', rg.credito, 'Crédito pelo valor líquido')}
+        ${campo('fCred', 'Conta do fornecedor no sistema contábil (crédito)', rg.credito, 'Crédito pelo valor líquido')}
         <label class="fld">Setor (centro de custo)<select id="fSetor">${setorOpts(f.setores, rg.setor, XML ? 'Sem setor padrão' : 'Do MV: cada nota com o seu setor')}</select><span class="nm">Escolha um setor para levar todas as notas deste fornecedor para ele.</span></label></div>
       ${sd ? `<p class="aviso">Sugestão de débito: <b>${esc(sd.code)} · ${esc(sd.description || nomeConta(sd.code))}</b>. ${esc(sd.motivo)} <button type="button" class="lnk" id="usaDeb">Usar</button></p>` : ''}
       ${f.sugestao_credito && f.sugestao_credito.code !== rg.credito ? `<p class="aviso">${XML ? 'Sugestão para a conta do fornecedor' : 'A natureza do MV tem o mesmo código de uma conta do plano'}: <b>${esc(f.sugestao_credito.code)} · ${esc(f.sugestao_credito.description || nomeConta(f.sugestao_credito.code))}</b>.${f.sugestao_credito.motivo ? ' ' + esc(f.sugestao_credito.motivo) : ''} <button type="button" class="lnk" id="usaSug">Usar como conta do fornecedor</button></p>` : ''}
@@ -474,7 +474,7 @@
           ${XML ? '' : `<span class="s">MV: ${n.rateio.map(r => `${esc(r.setor || '—')} ${esc(r.setor_nome)}${n.rateio.length > 1 ? ' · ' + esc(r.valor) : ''}`).join(' / ')}</span>`}</td>
         <td class="n">${esc(n.total)}</td><td class="n">${esc(n.liquido)}</td><td>${n.impostos.map(i => `${esc(i.tipo)} ${esc(i.valor)}`).join('<br>') || '—'}</td>
         <td><input class="exc" data-conta data-ch="${esc(n.chave)}" value="${esc(n.excecao)}" placeholder="${esc(rg.debito || '')}" aria-label="Débito só desta nota"></td>
-        <td>${n.linhas.length ? `<span class="ok">Pronta</span>${n.exportada ? '<span class="s">já foi para a Domínio</span>' : ''}` : `<span class="no">${esc(n.motivo)}</span>`}
+        <td>${n.linhas.length ? `<span class="ok">Pronta</span>${n.exportada ? '<span class="s">já foi para o sistema contábil</span>' : ''}` : `<span class="no">${esc(n.motivo)}</span>`}
           ${(n.avisos || []).map(a => `<span class="s">${esc(a)}</span>`).join('')}
           ${XML ? ajSel(n) : ''}
           ${n.linhas.length ? `<button type="button" class="lnk" data-ver="${esc(n.chave)}">ver lançamento</button><ul class="mv-lin" hidden data-l="${esc(n.chave)}">${n.linhas.map(l => `<li><span>${l.lado}</span> ${esc(l.conta)} · ${esc(l.valor)}${l.cc ? ' · CC ' + esc(l.cc) : ''}</li>`).join('')}<li>${esc(n.linhas[0].hist)}</li></ul>` : ''}</td></tr>${itensLinha(n)}`).join('')}
@@ -584,10 +584,10 @@
       if (j.situacao === 'rodando') sgT = setTimeout(sgAcompanha, 4000);
       else if (j.situacao === 'pronto' && j.resultado.novas + (j.resultado.atualizadas || 0) && !sgAcompanha.visto) { sgAcompanha.visto = true; S.cid = S.cid || window.DMF.cid; await abrir('', true); }
     } catch (e) { $('sgAnd').textContent = e.message; } }
-  // v3.0.176: bens do imobilizado (PMBEM do Patrimônio da Domínio)
+  // v3.0.176: bens do imobilizado (PMBEM do Patrimônio do sistema contábil)
   const BN = () => '/api/v3176/company/' + enc(S.cid || window.DMF.cid) + '/bens';
   const bnQs = () => `inicio=${$('bnIni').value}&fim=${$('bnFim').value}`;
-  const bnLinha = (c, p) => `<div class="bn-l"><input data-c inputmode="numeric" placeholder="Conta contábil (código reduzido)" value="${esc(c || '')}" aria-label="Conta contábil"><span>→</span><input data-p inputmode="numeric" placeholder="Conta patrimonial na Domínio" value="${esc(p || '')}" aria-label="Conta patrimonial"></div>`;
+  const bnLinha = (c, p) => `<div class="bn-l"><input data-c inputmode="numeric" placeholder="Conta contábil (código reduzido)" value="${esc(c || '')}" aria-label="Conta contábil"><span>→</span><input data-p inputmode="numeric" placeholder="Conta patrimonial no sistema contábil" value="${esc(p || '')}" aria-label="Conta patrimonial"></div>`;
   const bnCfg = c => { $('bnEmp').value = c.empresa || ''; $('bnProx').value = c.proximo || 1;
     const es = Object.entries(c.contas || {}); $('bnContas').innerHTML = (es.length ? es : [['', '']]).map(([k, v]) => bnLinha(k, v)).join('');
     $('bnCfg').open = !c.empresa || !es.length; };
@@ -670,11 +670,11 @@
     $('mvSieg').hidden = !XML; $('mvBens').hidden = !XML;
     $('mvFileL').firstChild.textContent = XML ? 'Importar XML (.zip ou .xml)' : 'Importar relatório do MV (.pdf)';
     $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvMes').hidden = true; $('mvTipo').hidden = true; S.mes = ''; S.tipo = ''; $('mvArq').hidden = true; $('mvData').hidden = true;
-    $('mvGerar').textContent = 'Gerar TXT da Domínio'; $('mvDlgOk').textContent = 'Gerar TXT';
+    $('mvGerar').textContent = 'Gerar TXT do sistema contábil'; $('mvDlgOk').textContent = 'Gerar TXT';
     $('mvVazio').innerHTML = XML ? $('mvVazioXml').innerHTML : vazioMv;
     $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true;
   }
-  // v3.0.60: excluir o que foi importado para importar de novo (classificações e o controle do que já foi para a Domínio ficam)
+  // v3.0.60: excluir o que foi importado para importar de novo (classificações e o controle do que já foi para o sistema contábil ficam)
   $('mvDel').addEventListener('click', () => {
     let d = $('delDlg');
     if (!d) { d = document.createElement('dialog'); d.id = 'delDlg'; d.className = 'dialog'; document.body.appendChild(d); }
@@ -682,7 +682,7 @@
     d.innerHTML = `<form method="dialog" id="delF"><h2>Excluir importação</h2>
       ${XML ? `<label class="fld">Notas com emissão em<select id="delMes">${(r.meses || []).map(m => `<option value="${m}">${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}<option value="tudo">todos os meses</option></select></label>`
         : `<p>Relatório: <b>${esc(arq ? arq.textContent : '')}</b></p>`}
-      <p class="small muted">Ficam guardados: a classificação dos fornecedores, os setores, as contas das retenções, as escolhas feitas nas notas e o controle do que já foi para a Domínio
+      <p class="small muted">Ficam guardados: a classificação dos fornecedores, os setores, as contas das retenções, as escolhas feitas nas notas e o controle do que já foi para o sistema contábil
         (nota reimportada que já foi não sai de novo no TXT, a menos que marque "gerar de novo").</p>
       <p id="delE" class="err small" hidden></p>
       <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn danger">Excluir</button></div></form>`;
@@ -702,11 +702,11 @@
     $('mvIni').value = m + '-01'; $('mvFim').value = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
     $('mvRep').checked = false; $('mvDlgE').hidden = true;
     api(A()).then(l => { if (l.cc) $('mvCc').value = l.cc; $('mvSemCc').value = l.sem_cc || ''; }).catch(() => {});
-    // v3.0.98: conta nova cujo código a Domínio deu a outra conta → o lançamento cairia na conta errada
+    // v3.0.98: conta nova cujo código o sistema contábil deu a outra conta → o lançamento cairia na conta errada
     $('mvConf').hidden = true;
     if (window.SVContasNovas && SVContasNovas.conflitos) SVContasNovas.conflitos().then(n => {
       if (!n) return;
-      $('mvConf').innerHTML = `${n} conta(s) nova(s) do Saldovera têm código ou classificação que a Domínio usa para outra conta: os lançamentos cairiam na conta errada. Corrija antes em <button type="button" class="lnk" id="mvConfAbre">Contas novas</button>.`;
+      $('mvConf').innerHTML = `${n} conta(s) nova(s) do Saldovera têm código ou classificação que o sistema contábil usa para outra conta: os lançamentos cairiam na conta errada. Corrija antes em <button type="button" class="lnk" id="mvConfAbre">Contas novas</button>.`;
       $('mvConf').hidden = false;
       $('mvConfAbre').onclick = () => { $('mvDlg').close(); SVContasNovas.abrir({}); };
     });
@@ -724,7 +724,7 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
       $('mvDlg').close();
       const ja = +r.headers.get('x-dmf-ja-exportados');
-      toast(`Arquivo TXT da Domínio gerado: ${plur(r.headers.get('x-dmf-notas'), 'nota', 'notas')}, ${plur(r.headers.get('x-dmf-linhas'), 'linha', 'linhas')}.${ja ? ` ${plur(ja, 'nota que já tinha ido ficou fora', 'notas que já tinham ido ficaram fora')}.` : ''}`);
+      toast(`Arquivo TXT do sistema contábil gerado: ${plur(r.headers.get('x-dmf-notas'), 'nota', 'notas')}, ${plur(r.headers.get('x-dmf-linhas'), 'linha', 'linhas')}.${ja ? ` ${plur(ja, 'nota que já tinha ido ficou fora', 'notas que já tinham ido ficaram fora')}.` : ''}`);
       await abrir(S.sha, true);
     } catch (e) { $('mvDlgE').textContent = e.message; $('mvDlgE').hidden = false; }
   });

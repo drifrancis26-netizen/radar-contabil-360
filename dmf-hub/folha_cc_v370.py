@@ -1,4 +1,4 @@
-"""v3.0.70: folha por centro de custo — relatório "MOVIMENTOS" da Domínio Folha, agrupado por Centro de Custo
+"""v3.0.70: folha por centro de custo — relatório "MOVIMENTOS" do sistema de folha, agrupado por Centro de Custo
 (Relatórios › Movimentos, quebra por centro de custo, com nome do empregado).
 
 Cada linha de rubrica traz: código, nome, referência, valor calculado, valor informado, tipo (P provento, D desconto,
@@ -80,7 +80,7 @@ def ler(raw: bytes, paginas=None) -> dict:
         paginas = _pdf_text(raw)
     cab = paginas[0] if paginas else ''
     if not eh_folha_cc(cab):
-        raise ValueError('Não é o relatório "Movimentos" da folha por centro de custo (Domínio).')
+        raise ValueError('Não é o relatório "Movimentos" da folha por centro de custo (sistema de folha).')
     emp = re.search(r'Empresa:\s*(\d+)\s*-\s*(.+?)\s+Página:', cab)
     cnpj = re.search(r'CNPJ:\s*([\d./-]+)', cab)
     comp = re.search(r'Competência:\s*(\d{2})/(\d{4})', cab)

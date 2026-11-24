@@ -3,7 +3,7 @@
 Espelho do modo "só financeiro" (financeiro_unico_v19): a partir de um extrato já gravado, cria um financeiro
 DERIVADO com as mesmas linhas (data, valor, histórico, referência do banco), marcado com origem "extrato". Assim a
 Conciliação, o motor de sugestões (notas, regras, memória, transferências, folha, IA), a aprovação humana e o arquivo
-da Domínio funcionam sem mudança. Nada é aprovado sozinho; o extrato original não é alterado; o financeiro derivado
+do sistema contábil funcionam sem mudança. Nada é aprovado sozinho; o extrato original não é alterado; o financeiro derivado
 pode ser excluído como qualquer financeiro, e um financeiro de verdade importado depois passa a ser usado no lugar dele.
 """
 from __future__ import annotations

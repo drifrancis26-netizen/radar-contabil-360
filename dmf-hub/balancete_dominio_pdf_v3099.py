@@ -1,6 +1,6 @@
-"""v3.0.99 — Balancete da Domínio em PDF (o mesmo relatório que sai em Excel).
+"""v3.0.99 — Balancete do sistema contábil em PDF (o mesmo relatório que sai em Excel).
 
-O PDF da Domínio desenha, em linhas alternadas, o nome da conta DUAS vezes: uma em letra maior por cima do código e
+O PDF do sistema contábil desenha, em linhas alternadas, o nome da conta DUAS vezes: uma em letra maior por cima do código e
 da classificação (some na tela, mas embaralha a leitura do texto). O leitor descarta essa camada (letra maior que a do
 corpo) e lê a linha limpa:   código  classificação  descrição  saldo anterior  débito  crédito  saldo atual
 Valores com milhar separado por espaço e D/C no saldo ("1 040 092,39D"). Provas, linha a linha e no total:
@@ -79,7 +79,7 @@ def _separa(m):
 def parse(raw: bytes):
     cab, paginas = _paginas(raw)
     if not eh_balancete_dominio(cab):
-        raise ValueError('PDF não é o Balancete da Domínio (Código / Classificação / Saldo Anterior / Débito / Crédito / Saldo Atual)')
+        raise ValueError('PDF não é o Balancete do sistema contábil (Código / Classificação / Saldo Anterior / Débito / Crédito / Saldo Atual)')
     per = re.search(r'Per[íi]odo:\s*(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})', cab)
     if not per:
         raise ValueError('Período do balancete ausente')
@@ -114,7 +114,7 @@ def parse(raw: bytes):
             dados.append({'codigo': cod, 'classificacao': cls, 'descricao': certo[0].strip(), 'saldo_anterior': certo[1], 'debito': d, 'credito': c,
                           'saldo_atual': a, 'pagina': pn})
     if len(dados) < 5:
-        raise ValueError('Balancete PDF: nenhuma conta lida. Confira se o arquivo foi salvo pela própria Domínio (PDF com texto, não imagem).')
+        raise ValueError('Balancete PDF: nenhuma conta lida. Confira se o arquivo foi salvo pelo próprio sistema contábil (PDF com texto, não imagem).')
     classes = {r['classificacao'] for r in dados}
     from hierarquia import com_filhas
     pais = com_filhas(classes)
@@ -143,9 +143,9 @@ def parse(raw: bytes):
                     'redutora': 'SIM' if re.search(r'^\s*\(\-\)|REDUTORA|\(-\)', r['descricao'], re.I) else 'NAO', 'competencia': comp,
                     'classificacao': r['classificacao'], 'debito': _br(r['debito']), 'credito': _br(r['credito']),
                     'saldo_anterior_relatorio': _br(r['saldo_anterior']), 'escopo': escopo, 'periodo_completo': per.group(0).split(':', 1)[1].strip()})
-    avisos = [f'Balancete em PDF da Domínio lido e conferido: {len(out)} contas; saldo de cada linha e soma de cada grupo fecham.']
+    avisos = [f'Balancete em PDF do sistema contábil lido e conferido: {len(out)} contas; saldo de cada linha e soma de cada grupo fecham.']
     if td != tc:
-        avisos.append(f'Débitos ({_br(td)}) e créditos ({_br(tc)}) das contas analíticas não são iguais neste balancete: confira na Domínio.')
+        avisos.append(f'Débitos ({_br(td)}) e créditos ({_br(tc)}) das contas analíticas não são iguais neste balancete: confira no sistema contábil.')
     if per.group(1)[:2] != '01' or per.group(1)[3:5] != per.group(2)[3:5]:
         avisos.append('Este Balancete cobre mais de um mês: saldo anterior não é o do mês anterior.')
     cc = re.search(r'Centros de Custos:', cab)

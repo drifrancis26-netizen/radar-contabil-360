@@ -1,6 +1,6 @@
 """v3.0.180 — decodificação de arquivos de texto exportados por sistemas brasileiros.
 
-UTF-8 → Windows-1252 → DOS (cp850, usado por exportações antigas da Domínio: "É" sai como o byte 0x90, que não existe no
+UTF-8 → Windows-1252 → DOS (cp850, usado por exportações antigas do sistema contábil: "É" sai como o byte 0x90, que não existe no
 Windows-1252) → Latin-1. Antes, o byte 0x90 recusava o arquivo inteiro ("charmap codec can't decode byte 0x90")."""
 
 

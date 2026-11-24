@@ -1,10 +1,10 @@
-"""v3.0.143 — Pasta de entrada: o Saldovera importa sozinho os relatórios da Domínio salvos numa pasta.
+"""v3.0.143 — Pasta de entrada: o Saldovera importa sozinho os relatórios do sistema contábil salvos numa pasta.
 
-Uso: na Domínio (inclusive pela Área de Trabalho Remota, com o disco do computador compartilhado), salve o PDF do
+Uso: no sistema contábil (inclusive pela Área de Trabalho Remota, com o disco do computador compartilhado), salve o PDF do
 relatório na pasta de entrada (padrão: a pasta "entrada" ao lado da instalação; ou a variável DMF_PASTA_ENTRADA).
 A cada 15 segundos o Saldovera olha a pasta e, quando o arquivo terminou de ser gravado:
   - reconhece o relatório pelo conteúdo (não pelo nome): "Centros de Custos", "Razão" (com ou sem quebra por centro de
-    custo), "Balancete" ou "Comparativo de Movimento" (v3.0.157) da Domínio;
+    custo), "Balancete" ou "Comparativo de Movimento" (v3.0.157) do sistema contábil;
   - acha a empresa pelo CNPJ impresso (empresa já cadastrada no Saldovera);
   - importa pelo MESMO caminho da importação manual, com as mesmas conferências (Razão só entra se cada conta fechar com
     o saldo impresso; Balancete só se o CNPJ bater; cadastro só se a contagem bater);
@@ -142,7 +142,7 @@ def importar_razao(cid, raw, nome):
 
 
 def importar_balancete(cid, raw, nome):
-    """Balancete da Domínio (PDF ou Excel): mesma leitura e conferências do Radar 360 › Balancete (sem o SoulMV)."""
+    """Balancete do sistema contábil (PDF ou Excel): mesma leitura e conferências do Radar 360 › Balancete (sem o SoulMV)."""
     import secrets
     from datetime import timezone
     import hub_api
@@ -186,9 +186,9 @@ def importar_balancete(cid, raw, nome):
 
 
 def importar_comparativo(cid, raw, nome):
-    """v3.0.157: Comparativo de Movimento da Domínio (PDF): mesma leitura e conferências da tela de importação."""
+    """v3.0.157: Comparativo de Movimento do sistema contábil (PDF): mesma leitura e conferências da tela de importação."""
     if raw[:5] != b'%PDF-':
-        raise ValueError('o Comparativo de Movimento entra em PDF nativo da Domínio')
+        raise ValueError('o Comparativo de Movimento entra em PDF nativo do sistema contábil')
     from hub_v08 import gravar_comparativo
     r = gravar_comparativo(cid, raw, Path(nome).name)
     ini, fim = r.get('start', ''), r.get('end', '')
@@ -296,7 +296,7 @@ def processar_arquivo(p: Path):
         texto = ''
     tipo = tipo_do_relatorio(texto)
     if not tipo:
-        _mover(p, 'recusados', 'Relatório não reconhecido. A pasta de entrada aceita da Domínio: Razão (com ou sem quebra por '
+        _mover(p, 'recusados', 'Relatório não reconhecido. A pasta de entrada aceita do sistema contábil: Razão (com ou sem quebra por '
                                'centro de custo), Balancete, Comparativo de Movimento e Centros de Custos, em PDF; e XML de '
                                'notas fiscais (avulso ou em .zip).')
         return _evento(nome, False, 'relatório não reconhecido')

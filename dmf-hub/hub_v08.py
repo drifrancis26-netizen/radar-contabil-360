@@ -46,7 +46,7 @@ def parse_pdf_plan(raw):
     rep=[c for c,n in Counter(r[0] for r in items).items() if n>1]
     if rep:
         raise ValueError('Código reduzido repetido no plano: '+'; '.join(
-            f"{c} (página {', '.join(str(r[4]) for r in items if r[0]==c)})" for c in rep[:5])+'. Corrija na Domínio e exporte o plano de novo.')
+            f"{c} (página {', '.join(str(r[4]) for r in items if r[0]==c)})" for c in rep[:5])+'. Corrija no sistema contábil e exporte o plano de novo.')
     from hub_setup import normalize_plan
     out=normalize_plan([(a,b,c,'SINTETICA' if t=='S' else 'ANALITICA') for a,b,c,t,p in items],'PDF Domínio validado')
     from imports_correcao_v3016 import plan_cnpj
@@ -54,8 +54,8 @@ def parse_pdf_plan(raw):
     aviso='Verifique completude, contas analíticas e versão antes de aprovar.'
     dup=[c for c,n in Counter(r[1] for r in items).items() if n>1]
     if dup:
-        aviso+=' Classificação repetida na Domínio (mantidas as contas, o Saldovera usa o código reduzido): '+'; '.join(
-            f"{c} em " + ' e '.join(f'{r[0]} {r[2]}' for r in items if r[1]==c) for c in dup[:5])+'. Vale corrigir na Domínio.'
+        aviso+=' Classificação repetida no sistema contábil (mantidas as contas, o Saldovera usa o código reduzido): '+'; '.join(
+            f"{c} em " + ' e '.join(f'{r[0]} {r[2]}' for r in items if r[1]==c) for c in dup[:5])+'. Vale corrigir no sistema contábil.'
     return {'rows':out,'metadata':{'count':len(out),'cnpj':cnpj, 'scope':'PLANO DE CONTAS · PDF DOMÍNIO','warning':aviso,
             'classificacoes_repetidas':dup,'hash':hashlib.sha256(raw).hexdigest(),'analytics':sum(x['analytical'] for x in out)}}
 
@@ -527,7 +527,7 @@ async def company_upsert(req:Request):
     if tax not in ('Lucro Real','Lucro Presumido','Simples Nacional','Outro / confirmar'):
         raise HTTPException(422,'Regime tributário desconhecido')
     domain=str(obj.get('dominio_company_code') or '').strip()
-    if domain and not re.fullmatch(r'\d{1,8}',domain):raise HTTPException(422,'Código Domínio inválido')
+    if domain and not re.fullmatch(r'\d{1,8}',domain):raise HTTPException(422,'Código contábil inválido')
     from hub_api import _require_company
     with _db() as db:
         _require_company(db,id,cnpj,name)
@@ -686,7 +686,7 @@ def comparative_movement(parsed,plan_accounts):
          'warning':'Comparação de MOVIMENTAÇÃO mensal, não de saldos mensais. Apenas contas analíticas presentes no Comparativo e no plano aprovado; totais da escrituração não são certificados.'}
 
 def gravar_comparativo(id,raw,filename):
-    """Lê, confere (CNPJ, plano) e guarda o Comparativo de Movimento da Domínio. Usado pela tela e pela pasta de entrada
+    """Lê, confere (CNPJ, plano) e guarda o Comparativo de Movimento do sistema contábil. Usado pela tela e pela pasta de entrada
     (v3.0.157). Só leitura de relatório: nenhum lançamento. ValueError com mensagem clara quando não dá."""
     from dominio_pdf import parse_dominio_pdf
     ensure_plan(id)
@@ -735,7 +735,7 @@ async def audit_movement(company_id:str,req:Request):
     try:
         f=form.get('file')
         if not f or not f.filename.lower().endswith('.pdf'):
-            raise HTTPException(422,'Envie Comparativo de Movimento nativo do Domínio em PDF')
+            raise HTTPException(422,'Envie Comparativo de Movimento nativo do sistema contábil em PDF')
         raw=await f.read(MAX_BYTES+1)
         if len(raw)>MAX_BYTES:raise HTTPException(413,'Arquivo acima de 15 MB')
         from starlette.concurrency import run_in_threadpool      # 60+ páginas levam ~20 s: não trava as outras telas

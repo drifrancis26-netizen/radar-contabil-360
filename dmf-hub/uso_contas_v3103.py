@@ -1,9 +1,9 @@
 """v3.0.103 — Na busca de conta, mostra qual conta já tem lançamento e avisa quando há conta com a mesma descrição.
 
-Plano da Domínio com duas contas de mesmo nome (ex.: 383 "TELEFONIA/ INTERNET" e 472 "TELEFONIA E INTERNET"): o
+Plano do sistema contábil com duas contas de mesmo nome (ex.: 383 "TELEFONIA/ INTERNET" e 472 "TELEFONIA E INTERNET"): o
 usuário não precisa excluir uma e reimportar o plano para saber qual usar. Para cada conta da busca:
   uso.saldo      saldo atual no último balancete importado (Radar 360 / Controladoria);
-  uso.razao      lançamentos no Razão da Domínio importado;
+  uso.razao      lançamentos no Razão do sistema contábil importado;
   uso.aprovados  lançamentos aprovados na conciliação do Saldovera;
   uso.provisoes  regras das Provisões que usam a conta (débito ou crédito);
   gemeas         outras contas analíticas com a mesma descrição (sem acento, pontuação e "E/DE/DA…").

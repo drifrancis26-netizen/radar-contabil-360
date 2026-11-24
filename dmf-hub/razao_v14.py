@@ -1,4 +1,4 @@
-"""Conciliador de Razão — confronta débitos e créditos de uma conta a partir do Razão da Domínio.
+"""Conciliador de Razão — confronta débitos e créditos de uma conta a partir do Razão do sistema contábil.
 
 Fluxo: o contador importa o Razão (PDF ou, desde a v3.0.20, Excel .xls/.xlsx) de uma conta (ex.: Clientes, Fornecedores, Adiantamentos);
 os débitos ficam de um lado e os créditos do outro. O sistema:
@@ -9,7 +9,7 @@ os débitos ficam de um lado e os créditos do outro. O sistema:
   * procura combinações (vários de um lado somando um do outro) quando pedido;
   * aceita conciliação manual N×M: diferença zero, ou diferença com justificativa obrigatória.
 
-Nada é lançado nem baixado na Domínio. Cada conciliação guarda os lançamentos pela chave
+Nada é lançado nem baixado no sistema contábil. Cada conciliação guarda os lançamentos pela chave
 (data|número|lado|valor|ocorrência), então reimportar um Razão maior (mais meses) mantém o que já
 foi conciliado. Desfazer não apaga: marca a conciliação como desfeita, com data, na trilha.
 """
@@ -283,7 +283,7 @@ async def _receber(req):
         up = form.get('file')
         ext = str(getattr(up, 'filename', '') or '').lower().rsplit('.', 1)[-1] if up else ''
         if not up or ext not in ('pdf', 'xls', 'xlsx'):
-            raise HTTPException(422, 'Envie o Razão exportado da Domínio em PDF ou Excel (.xls/.xlsx)')
+            raise HTTPException(422, 'Envie o Razão exportado do sistema contábil em PDF ou Excel (.xls/.xlsx)')
         raw = await up.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES: raise HTTPException(413, f'Arquivo acima de {MAX_BYTES // (1024 * 1024)} MB')
         filename = str(up.filename)[:200]
@@ -328,7 +328,7 @@ def _processar(cid, raw, ext, filename, planilha, progresso=None):
             import razao_dominio
             lido = razao_dominio.ler(raw, lambda lidas, total: avisar(etapa='lendo', paginas_lidas=lidas, paginas=total))
     except Exception:
-        raise HTTPException(422, 'Não foi possível ler o arquivo como Razão da Domínio. Confira se é o relatório Razão (não o Balancete nem o Comparativo), salvo em PDF ou Excel pela própria Domínio.')
+        raise HTTPException(422, 'Não foi possível ler o arquivo como Razão do sistema contábil. Confira se é o relatório Razão (não o Balancete nem o Comparativo), salvo em PDF ou Excel pelo próprio sistema contábil.')
     # v3.0.141: Razão com quebra por centro de custo: a conta vira uma só aqui; os lançamentos com centro de custo das
     # contas de resultado vão também para a Controladoria (mesma base do arquivo de lote 11758)
     blocos = lido['contas']
@@ -507,7 +507,7 @@ def _limpa(n):
 
 
 def pessoa_do_historico(h):
-    """Nome (ou CPF/CNPJ) da pessoa no histórico do Razão da Domínio:
+    """Nome (ou CPF/CNPJ) da pessoa no histórico do Razão do sistema contábil:
     'VENDAS ... NF 11424 NUTRANE NUTRICAO ANIMAL LTDA' -> 'NUTRANE NUTRICAO ANIMAL LTDA';
     'RECEBIMENTO - NUTRANE NUTRICAO ANIMAL - NF 12061' -> 'NUTRANE NUTRICAO ANIMAL';
     'PIX RECEBIDO 45555840000159' -> 'CNPJ 45.555.840/0001-59'. Sem padrão conhecido: ''."""
@@ -594,7 +594,7 @@ def pessoas(company_id: str, conta: str, req: Request):
     return por_pessoa(c, itens)
 
 
-SITUACOES = {'cliente': 'Aguardando o cliente', 'analise': 'Em análise', 'ajuste': 'Ajustar na Domínio', 'justificado': 'Justificado, permanece'}
+SITUACOES = {'cliente': 'Aguardando o cliente', 'analise': 'Em análise', 'ajuste': 'Ajustar no sistema contábil', 'justificado': 'Justificado, permanece'}
 
 
 def notas_e_revisao(db, cid, conta, resumo, n_conc):

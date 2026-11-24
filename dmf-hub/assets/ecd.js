@@ -26,7 +26,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function inicio(lacunas) {
     $('main').innerHTML = `<section class="ecd-vazio">${window.SVMascote ? SVMascote.svg('', 'parado', 104) : ''}
         <div><h2>Encontre os problemas da ECD antes do programa oficial</h2>
-        <p>Envie o TXT da ECD exportado pela Domínio. O Saldovera lê o arquivo inteiro, confere as regras do leiaute 9 que dá para provar com o próprio arquivo e cruza com o Balancete e os extratos que já estão aqui. Nada no arquivo é alterado.</p>
+        <p>Envie o TXT da ECD exportado pelo sistema contábil. O Saldovera lê o arquivo inteiro, confere as regras do leiaute 9 que dá para provar com o próprio arquivo e cruza com o Balancete e os extratos que já estão aqui. Nada no arquivo é alterado.</p>
         <ul class="ecd-classes"><li><span class="g g-er">Erro comprovado</span> o arquivo viola uma regra que o PGE trata como erro, e a prova está nele.</li>
           <li><span class="g g-al">Alerta para revisão</span> aviso do PGE ou ponto contábil que costuma virar problema — não é erro certo.</li>
           <li><span class="g g-nv">Não verificado aqui</span> depende de tabela ou serviço externo (plano referencial da Receita, Junta, assinatura).</li></ul>
@@ -57,7 +57,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
           <p class="muted">${esc(R.cnpj)} · ${esc(dt(R.inicio))} a ${esc(dt(R.fim))} · ${esc(FORMA[R.forma] || R.forma || '—')} · leiaute ${esc(R.leiaute || '—')} · ${esc(R.finalidade || '')}</p>
           <p class="ecd-nums">${num(R.linhas)} linhas · ${num(R.contas)} contas (${num(R.analiticas)} analíticas) · ${num(R.periodos)} períodos de saldo · ${num(R.lancamentos)} lançamentos · ${num(R.partidas)} partidas · ${plur(R.demonstracoes, 'demonstração', 'demonstrações')} · ${plur(R.signatarios, 'signatário', 'signatários')}</p></div>
         <div class="ecd-veredito ${ok ? 'v-ok' : 'v-er'}"><b>${ok ? 'Nenhum erro comprovado' : `${plur(R.erros, 'tipo', 'tipos')} de erro comprovado`}</b>
-          <span>${ok ? 'Pode seguir para o PGE. Revise os alertas e rode a validação oficial — esta conferência não substitui o programa.' : 'O PGE deve recusar ou apontar estes pontos. Corrija na Domínio e gere o arquivo de novo.'}</span>${window.SVMascote ? SVMascote.selo('regras') : ''}</div>
+          <span>${ok ? 'Pode seguir para o PGE. Revise os alertas e rode a validação oficial — esta conferência não substitui o programa.' : 'O PGE deve recusar ou apontar estes pontos. Corrija no sistema contábil e gere o arquivo de novo.'}</span>${window.SVMascote ? SVMascote.selo('regras') : ''}</div>
       </section>
       <section class="ecd-cont" role="group" aria-label="Filtrar por classe">
         ${[['erro', R.erros], ['alerta', R.alertas], ['nao_verificado', R.nao_verificados]].map(([k, n]) => `<button type="button" class="ecd-k k-${GRAV[k][1]}" data-f="${k}" aria-pressed="${S.filtro === k}"><span class="num">${n}</span>${PLURAL[k][n === 1 ? 0 : 1]}</button>`).join('')}

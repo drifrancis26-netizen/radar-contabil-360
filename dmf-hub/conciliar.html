@@ -48,14 +48,14 @@
   <div id="holder" hidden>
     <article class="slot" id="slot-fiscal" data-kind="fiscal">
       <header class="slot-head">
-        <h2>Notas da Domínio</h2>
+        <h2>Notas do sistema contábil</h2>
         <span class="muted small">Entradas e serviços tomados = fornecedores · Saídas e serviços prestados = clientes</span>
       </header>
       <div class="slot-body" data-role="body"></div>
       <label class="drop" data-role="drop">
         <input type="file" accept=".pdf,.zip,.xlsx" data-role="file">
         <span class="drop-main">Importar Entradas, Saídas ou Serviços</span>
-        <span class="drop-sub">PDF "Acompanhamento de Entradas/Saídas/Serviços" da Domínio, um .zip com os relatórios da matriz e das filiais, ou o Contas a Pagar/Receber do Omie (Excel)</span>
+        <span class="drop-sub">PDF "Acompanhamento de Entradas/Saídas/Serviços" do sistema contábil, um .zip com os relatórios da matriz e das filiais, ou o Contas a Pagar/Receber do Omie (Excel)</span>
       </label>
     </article>
   </div>
@@ -117,7 +117,7 @@
   </section>
 
   <section class="empty" id="empty" hidden></section>
-  <p class="foot muted small">Nada nesta tela baixa título ou lança na Domínio sem a sua aprovação. A folha fica em Configuração, passo 6; comprovantes ficam na <a href="/workspace#reconcile">tela antiga de documentos</a>.</p>
+  <p class="foot muted small">Nada nesta tela baixa título ou lança no sistema contábil sem a sua aprovação. A folha fica em Configuração, passo 6; comprovantes ficam na <a href="/workspace#reconcile">tela antiga de documentos</a>.</p>
 </main>
 
 </div>
@@ -126,20 +126,20 @@
 
 <dialog id="usrDialog" class="dialog" aria-labelledby="usrTitle">
   <form method="dialog" id="usrForm">
-    <h2 id="usrTitle">Usuário no arquivo da Domínio</h2>
-    <p class="small muted">O usuário vai em cada lote do arquivo e fica registrado na Domínio quando o arquivo é importado: serve para a auditoria saber quem lançou.</p>
+    <h2 id="usrTitle">Usuário no arquivo do sistema contábil</h2>
+    <p class="small muted">O usuário vai em cada lote do arquivo e fica registrado no sistema contábil quando o arquivo é importado: serve para a auditoria saber quem lançou.</p>
     <div class="usr-op" role="radiogroup" aria-label="Usuário no arquivo">
       <label class="check"><input type="radio" name="usrModo" value="padrao" checked> <span>Padrão da empresa: <b id="usrPadrao">GERENTE</b></span></label>
-      <label class="check"><input type="radio" name="usrModo" value="meu"> <span>Meu usuário na Domínio</span></label>
-      <input id="usrMeu" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Ex.: ADRIANA" aria-label="Meu usuário na Domínio">
-      <small id="usrAviso" class="usr-aviso" hidden>Usuário com mais de 7 letras: na primeira vez, importe um arquivo de teste na Domínio para confirmar.</small>
+      <label class="check"><input type="radio" name="usrModo" value="meu"> <span>Meu usuário no sistema contábil</span></label>
+      <input id="usrMeu" maxlength="30" autocomplete="off" spellcheck="false" placeholder="Ex.: ADRIANA" aria-label="Meu usuário no sistema contábil">
+      <small id="usrAviso" class="usr-aviso" hidden>Usuário com mais de 7 letras: na primeira vez, importe um arquivo de teste no sistema contábil para confirmar.</small>
       <label class="check small"><input type="checkbox" id="usrGuardar" checked> <span>Guardar meu usuário para as próximas vezes</span></label>
     </div>
     <fieldset class="exp-per">
       <legend>Período do arquivo</legend>
-      <p class="small muted">Só entram lançamentos aprovados com data neste período. O que já foi para a Domínio em outro arquivo fica fora, para não duplicar.</p>
+      <p class="small muted">Só entram lançamentos aprovados com data neste período. O que já foi para o sistema contábil em outro arquivo fica fora, para não duplicar.</p>
       <div class="exp-datas"><label>De <input type="date" id="expIni" required></label><label>até <input type="date" id="expFim" required></label></div>
-      <label class="check small"><input type="checkbox" id="expRepetir"> <span>Gerar de novo tudo do período (só se você excluiu a importação anterior na Domínio)</span></label>
+      <label class="check small"><input type="checkbox" id="expRepetir"> <span>Gerar de novo tudo do período (só se você excluiu a importação anterior no sistema contábil)</span></label>
       <label class="check small"><input type="checkbox" id="expTodas"> <span>Todas as contas bancárias da empresa neste período, num arquivo só (um ou vários meses)</span></label>
     </fieldset>
     <p id="usrErr" class="err small" hidden></p>
@@ -200,12 +200,12 @@
     <div class="grid2">
       <label class="field">Código reduzido<input id="adCode" inputmode="numeric" maxlength="7" required autocomplete="off"></label>
       <label class="field"><span class="lbl">Classificação <span class="opt">opcional</span></span><input id="adClass" placeholder="4.2.2.08.009" autocomplete="off"></label>
-      <label class="field span">Descrição (como está na Domínio)<input id="adDesc" required maxlength="120" autocomplete="off"></label>
+      <label class="field span">Descrição (como está no sistema contábil)<input id="adDesc" required maxlength="120" autocomplete="off"></label>
     </div>
-    <p class="small muted">A conta entra no plano do Saldovera como analítica e pode ser usada na hora. Confira que ela já existe na Domínio com este código: se não existir, a Domínio recusa o arquivo.</p>
+    <p class="small muted">A conta entra no plano do Saldovera como analítica e pode ser usada na hora. Confira que ela já existe no sistema contábil com este código: se não existir, o sistema contábil recusa o arquivo.</p>
     <p id="adErr" class="err small" hidden></p>
     <div class="dialog-actions">
-      <button type="button" class="btn ghost" onclick="this.closest('dialog').close();SVContasNovas.abrir({descricao:document.getElementById('adDesc').value})">Ainda não existe na Domínio: criar conta nova</button>
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close();SVContasNovas.abrir({descricao:document.getElementById('adDesc').value})">Ainda não existe no sistema contábil: criar conta nova</button>
       <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
       <button value="ok" class="btn primary">Incluir conta</button>
     </div>

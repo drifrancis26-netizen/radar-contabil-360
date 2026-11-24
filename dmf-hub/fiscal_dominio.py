@@ -1,4 +1,4 @@
-"""Leitor dos relatórios fiscais da Domínio: Acompanhamento de ENTRADAS e de SAÍDAS.
+"""Leitor dos relatórios fiscais do sistema contábil: Acompanhamento de ENTRADAS e de SAÍDAS.
 
 Lê o PDF por POSIÇÃO de coluna (o fluxo de texto desses relatórios mistura colunas
 e o nome do fornecedor invade CFOP/AC/UF quando é longo). Cada nota vira um dict
@@ -13,9 +13,9 @@ Garantias:
   descartada.
 - Só leitura: não aprova, não baixa, não lança.
 
-Observações do layout (relatórios de exemplo da Domínio):
-- "Data" é a data de ENTRADA/SAÍDA registrada na Domínio (não a emissão da nota).
-- "Código" é o código do lançamento na Domínio (localizador, não é nº de nota).
+Observações do layout (relatórios de exemplo do sistema contábil):
+- "Data" é a data de ENTRADA/SAÍDA registrada no sistema contábil (não a emissão da nota).
+- "Código" é o código do lançamento no sistema contábil (localizador, não é nº de nota).
 - "NotaSérie": número da nota e série ficam em colunas coladas; separados pelo
   espaço entre colunas (série pode ser "2", "A" ou "930").
 - Valor Contábil aparece só na 1ª linha da nota; linhas seguintes são impostos
@@ -147,7 +147,7 @@ def _retratar(page, primeira=False):
 
 
 def _blocos(page):
-    """v3.0.1: campos na ordem em que a Domínio os desenha (o nome inteiro, depois cada valor). Quando um nome longo
+    """v3.0.1: campos na ordem em que o sistema contábil os desenha (o nome inteiro, depois cada valor). Quando um nome longo
     é impresso por cima das colunas de valor, as palavras se misturam ("G0,E0R0AL"), mas cada campo continua sendo
     um bloco contínuo de caracteres no PDF."""
     out, atual, prev = [], None, None
@@ -222,7 +222,7 @@ def _retratos(raw):
 
 
 def parse_fiscal_dominio(raw: bytes):
-    """Lê um PDF 'Acompanhamento de Entradas/Saídas' da Domínio (bytes do arquivo)."""
+    """Lê um PDF 'Acompanhamento de Entradas/Saídas' do sistema contábil (bytes do arquivo)."""
     return parse_paginas(_retratos(raw))
 
 
@@ -240,7 +240,7 @@ def parse_paginas(paginas):
         if 'ACOMPANHAMENTO DE SERVI' in texto1.upper():          # v3.0.1: notas de serviço
             from servicos_dominio_v301 import parse_paginas as servicos
             return servicos(paginas)
-        raise ValueError('Documento não reconhecido como Acompanhamento de Entradas/Saídas/Serviços da Domínio')
+        raise ValueError('Documento não reconhecido como Acompanhamento de Entradas/Saídas/Serviços do sistema contábil')
     cnpj, per, nome = _cabecalho(texto1)
     if not cnpj:
         raise ValueError('CNPJ da empresa não identificado no relatório fiscal')
@@ -421,7 +421,7 @@ def parse_paginas(paginas):
         'linhas_sobrepostas': len(sobrepostas),
         'warnings': ([f'{len(sobrepostas)} notas com nome longo impresso por cima das colunas foram lidas campo a campo '
                       f'e conferidas pelos totais impressos (ex.: {sobrepostas[0]}).'] if sobrepostas else []) + [
-            'Data = data de entrada/saída lançada na Domínio; não é a data de emissão nem de pagamento.',
+            'Data = data de entrada/saída lançada no sistema contábil; não é a data de emissão nem de pagamento.',
             'Relatório fiscal comprova a operação, não a liquidação. Vínculo com o financeiro é sugestão.',
         ],
         'requires_review': True,

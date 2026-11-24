@@ -1,7 +1,7 @@
-"""Leitura do relatório "Razão" da Domínio (PDF) — uma ou mais contas, cada lançamento com
+"""Leitura do relatório "Razão" do sistema contábil (PDF) — uma ou mais contas, cada lançamento com
 data, número, histórico completo, contrapartida, filial, débito/crédito e os dois saldos.
 
-O PDF da Domínio traz uma segunda camada de texto em cinza claro (cor 0,91) que duplica os
+O PDF do sistema contábil traz uma segunda camada de texto em cinza claro (cor 0,91) que duplica os
 caracteres; ela é descartada antes da leitura. Débito e crédito não têm sinal no texto: a coluna
 é decidida pela borda direita do número (os valores são alinhados à direita), e a leitura é
 conferida lançamento a lançamento pela equação de saldo:
@@ -41,7 +41,7 @@ def _sem_fantasma(page):
 
 
 def _linhas(chars):
-    """Agrupa caracteres em linhas (tolerância de 3 pt: a Domínio desloca 1 pt partes da mesma
+    """Agrupa caracteres em linhas (tolerância de 3 pt: o sistema contábil desloca 1 pt partes da mesma
     linha) e cada linha em blocos separados por espaço maior que 3,2 pt."""
     chars = sorted((c for c in chars if c['text'].strip() or c['text'] == ' '), key=lambda c: (c['top'], c['x0']))
     grupos, atual, topo = [], [], None
@@ -211,11 +211,11 @@ def interpretar(paginas_linhas: list) -> dict:
             tot = [abs(v) for v in (c['totais'] or [])]
             if not (c['total_debito'] in tot and c['total_credito'] in tot):
                 avisos.append(f"Conta {c['codigo']}: o relatório não trouxe a coluna Saldo-Exercício nem totais para conferir a leitura. "
-                              'Na Domínio, emita o Razão sem marcar "Omitir coluna Saldo Exercício".')
+                              'No sistema contábil, emita o Razão sem marcar "Omitir coluna Saldo Exercício".')
         for e in c['lancamentos']:
             if (e['debito'] == Z) == (e['credito'] == Z):
                 avisos.append(f"Conta {c['codigo']}, {e['data']} nº {e['numero']}: valor sem coluna de débito/crédito definida.")
-    if not contas: avisos.append('Nenhuma conta encontrada: o arquivo não parece um Razão da Domínio.')
+    if not contas: avisos.append('Nenhuma conta encontrada: o arquivo não parece um Razão do sistema contábil.')
     return {'metadata': meta, 'contas': contas, 'avisos': avisos, 'conferido': not avisos}
 
 

@@ -34,7 +34,7 @@ async def _parse_file(cid,req):
     form=await req.form(max_files=1,max_fields=5)
     try:
         up=form.get('file');kind=str(form.get('kind') or '')
-        if not up or not str(up.filename).lower().endswith('.pdf'):raise HTTPException(422,'Selecione o PDF de Acompanhamento de Entradas ou Saídas do Domínio')
+        if not up or not str(up.filename).lower().endswith('.pdf'):raise HTTPException(422,'Selecione o PDF de Acompanhamento de Entradas ou Saídas do sistema contábil')
         if kind not in ('entradas','saidas'):raise HTTPException(422,'Selecione Entradas ou Saídas')
         raw=await up.read(MAX+1)
         if len(raw)>MAX:raise HTTPException(413,'Arquivo excede 15 MB')

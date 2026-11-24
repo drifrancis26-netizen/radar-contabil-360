@@ -1,9 +1,9 @@
-"""v3.0.53 — Notas de entrada do SoulMV (Relatório de Nota de Entrada) viram lançamentos de provisão na Domínio.
+"""v3.0.53 — Notas de entrada do SoulMV (Relatório de Nota de Entrada) viram lançamentos de provisão no sistema contábil.
 
 Fluxo: o relatório do MV (uma nota por página) é lido inteiro e conferido; a conta contábil do MV é IGNORADA e a
 classificação é feita no Saldovera, por fornecedor (débito e conta do fornecedor), com exceção por nota. O setor do
 rateio vai como centro de custo. Retenções (ISS, IRRF, CSRF, PIS, COFINS, INSS) ficam em contas a recolher, uma por
-imposto. Saída: a planilha de importação de lançamentos da Domínio (modelo do escritório).
+imposto. Saída: a planilha de importação de lançamentos do sistema contábil (modelo do escritório).
 
 Provas por nota (qualquer falha marca a nota "revisar" e ela não vai para o arquivo):
   - Vl. Total = Vl. Original + Acréscimo − Desconto;
@@ -193,7 +193,7 @@ def historico(n):
 
 
 def lancamentos(n, regra, impostos_cfg):
-    """Linhas da planilha da Domínio para uma nota, ou (None, motivo)."""
+    """Linhas da planilha do sistema contábil para uma nota, ou (None, motivo)."""
     if n['problemas']:
         return None, n['problemas'][0]
     deb, cred = (regra or {}).get('debito', ''), (regra or {}).get('credito', '')
@@ -245,7 +245,7 @@ def _fechar(n, linhas, cred, impostos_cfg, hist):
 
 
 def arquivo_dominio(notas_linhas):
-    """Leiaute 11758 da Domínio ("Excel (3.1) — Lançamentos Contábeis em Lote com Filial e Centro de Custos"):
+    """Leiaute 11758 do sistema contábil ("Excel (3.1) — Lançamentos Contábeis em Lote com Filial e Centro de Custos"):
     texto, campos separados por ";", decimal ",", sem separador de milhar e sem delimitador de texto, nesta ordem:
     Data (DD/MM/AAAA); Débito; Crédito; Valor; Cód. Histórico; Complemento; Início de Lote ("1"); Matriz/Filial; CC Débito;
     CC Crédito. Sem cabeçalho. Codificação Windows (ANSI)."""
@@ -262,7 +262,7 @@ def arquivo_dominio(notas_linhas):
 
 
 def planilha_csv(notas_linhas):
-    """Mesmas linhas da planilha, em CSV separado por vírgula (para importar na Domínio). Valor com vírgula decimal
+    """Mesmas linhas da planilha, em CSV separado por vírgula (para importar no sistema contábil). Valor com vírgula decimal
     entre aspas ("17831,00"), data dd/mm/aaaa, codificação Windows (ANSI) com cabeçalho do modelo."""
     import csv
     from openpyxl import load_workbook
@@ -279,9 +279,9 @@ def planilha_csv(notas_linhas):
 
 
 def planilha(notas_linhas):
-    """Modelo da Domínio: Data | Cód. Conta Debito | Cód. Conta Credito | Valor | Cód. Histórico | Complemento Histórico |
+    """Modelo do sistema contábil: Data | Cód. Conta Debito | Cód. Conta Credito | Valor | Cód. Histórico | Complemento Histórico |
     Inicia Lote | Código Matriz/Filial | Centro de Custo Débito | Centro de Custo Crédito. Uma partida simples vai numa linha;
-    a partida múltipla (rateio, retenção) abre o lote na primeira linha (Inicia Lote = "1", fixo, como pede o leiaute da Domínio)."""
+    a partida múltipla (rateio, retenção) abre o lote na primeira linha (Inicia Lote = "1", fixo, como pede o leiaute do sistema contábil)."""
     from openpyxl import Workbook
     wb = Workbook(); ws = wb.active; ws.title = 'Planilha1'
     ws.append(['Data', 'Cód. Conta Debito', 'Cód. Conta Credito', 'Valor', 'Cód. Histórico', 'Complemento Histórico', 'Inicia Lote',
@@ -369,7 +369,7 @@ def _estado(db, cid, sha):
 
 
 def contas_mv(db, cid):
-    """Regras "conta do MV → conta da Domínio". Chave 'C:40' = toda a conta 40 do MV; 'K:40-3' = só a conta de custo 3 dentro
+    """Regras "conta do MV → conta do sistema contábil". Chave 'C:40' = toda a conta 40 do MV; 'K:40-3' = só a conta de custo 3 dentro
     dela (mais específica, vence a 'C:')."""
     return dict(db.execute('SELECT chave,debito FROM notas_mv_contas_v363 WHERE company_id=?', (cid,)))
 
@@ -383,7 +383,7 @@ def _conta_da_linha(r, cmv):
 
 
 def _aplicar_contas_mv(n, cmv):
-    """v3.0.63: cada linha do rateio vai para a conta da Domínio do seu estoque no MV, com o seu setor. Linha sem regra usa a
+    """v3.0.63: cada linha do rateio vai para a conta do sistema contábil do seu estoque no MV, com o seu setor. Linha sem regra usa a
     conta do fornecedor. Só entra em vigor quando ao menos uma linha da nota tem regra."""
     if not cmv:
         return
@@ -455,7 +455,7 @@ def _ctx(req, company_id, gravar=False):
 
 
 def aceita_cc(plano, conta):
-    """v3.0.63: a Domínio recusa centro de custo em conta patrimonial ("A conta 38 não permite rateio de centro de custo"):
+    """v3.0.63: o sistema contábil recusa centro de custo em conta patrimonial ("A conta 38 não permite rateio de centro de custo"):
     estoque, imobilizado, fornecedores, impostos a recolher. Centro de custo só em conta de resultado — classificação que
     não começa por 1 (ativo) nem 2 (passivo). Conta sem classificação conhecida: mantém o centro de custo."""
     cls = str((plano.get(conta) or {}).get('class_code') or '').strip()
@@ -466,8 +466,8 @@ MODOS_CC = {'nao': 'não enviar', 'resultado': 'só em contas de resultado', 'to
 
 
 def modo_cc(db, cid, pedido=''):
-    """Centro de custo no TXT da Domínio, por empresa: 'nao' | 'resultado' (padrão) | 'todas'. Depende de como as contas
-    estão cadastradas na Domínio (conta sem centro de custo habilitado recusa o lote). O pedido grava a escolha."""
+    """Centro de custo no TXT do sistema contábil, por empresa: 'nao' | 'resultado' (padrão) | 'todas'. Depende de como as contas
+    estão cadastradas no sistema contábil (conta sem centro de custo habilitado recusa o lote). O pedido grava a escolha."""
     _tabelas(db)
     if pedido:
         if pedido not in MODOS_CC:
@@ -479,7 +479,7 @@ def modo_cc(db, cid, pedido=''):
 
 
 def contas_sem_cc(db, cid, pedido=None):
-    """v3.0.97: contas que NÃO aceitam centro de custo na Domínio (cadastradas lá sem "permite rateio"), por empresa.
+    """v3.0.97: contas que NÃO aceitam centro de custo no sistema contábil (cadastradas lá sem "permite rateio"), por empresa.
     Ex.: conta de despesa criada pelo TXT de Contas novas. pedido (texto "1196, 1201") grava a lista."""
     db.execute('CREATE TABLE IF NOT EXISTS notas_sem_cc_v3097 (company_id TEXT PRIMARY KEY, contas TEXT, em TEXT)')
     if pedido is not None:
@@ -491,7 +491,7 @@ def contas_sem_cc(db, cid, pedido=None):
 
 
 def tirar_cc_patrimonial(ls, plano, modo='resultado', sem=frozenset()):
-    """Remove o centro de custo das linhas que a Domínio recusaria ('nao' = todas; 'resultado' = contas de ativo/passivo;
+    """Remove o centro de custo das linhas que o sistema contábil recusaria ('nao' = todas; 'resultado' = contas de ativo/passivo;
     'todas' = nenhuma; e sempre as contas da lista 'sem centro de custo' da empresa); devolve quantas linhas mudaram."""
     n = 0
     for l in ls or []:
@@ -571,7 +571,7 @@ def rota_lista(company_id: str, req: Request):
 
 @router.delete('/company/{company_id}/notas-mv/{sha}')
 def rota_excluir(company_id: str, sha: str, req: Request):
-    """v3.0.60: exclui um relatório importado (regras, setores, retenções e o controle do que já foi para a Domínio ficam)."""
+    """v3.0.60: exclui um relatório importado (regras, setores, retenções e o controle do que já foi para o sistema contábil ficam)."""
     cid, _db = _ctx(req, company_id, True)
     with _db() as db:
         _tabelas(db)
@@ -627,8 +627,8 @@ def rota_fornecedor(company_id: str, sha: str, cod: str, req: Request, so_nfe: i
 
 def _estoques(ns, cmv, plano):
     """v3.0.63: para onde o MV mandou as notas deste fornecedor (conta contábil + conta de custo do rateio), com o total,
-    a conta da Domínio já definida e a SUGESTÃO quando o código do MV existe no plano com o mesmo começo de nome
-    (o MV costuma usar o código reduzido da Domínio). Nada é gravado sem o usuário."""
+    a conta do sistema contábil já definida e a SUGESTÃO quando o código do MV existe no plano com o mesmo começo de nome
+    (o MV costuma usar o código reduzido do sistema contábil). Nada é gravado sem o usuário."""
     agg = {}
     for n in ns:
         for r in n['rateio']:
@@ -674,7 +674,7 @@ async def rota_setor_novo(company_id: str, req: Request):
     code = _setor_ok(o.get('code'))
     nome = re.sub(r'\s+', ' ', str(o.get('nome') or '')).strip().upper()[:60]
     if not code or not nome:
-        raise HTTPException(422, 'Informe o código do centro de custo (como na Domínio) e o nome')
+        raise HTTPException(422, 'Informe o código do centro de custo (como no sistema contábil) e o nome')
     with _db() as db:
         mais_setores(db, cid, [])
         db.execute('INSERT OR REPLACE INTO notas_setores_v359 VALUES (?,?,?,?)', (cid, code, nome, _agora()))
@@ -693,7 +693,7 @@ def _conta_ok(db, cid, c):
     if not c:
         return ''
     if not re.fullmatch(r'\d{1,12}', c):
-        raise HTTPException(422, f'Conta "{c}": use o código reduzido da Domínio (só números)')
+        raise HTTPException(422, f'Conta "{c}": use o código reduzido do sistema contábil (só números)')
     plano = _plano(db, cid)
     if plano and not (c in plano and plano[c].get('analytical')):
         raise HTTPException(409, f'Conta {c} não é analítica no plano de contas da empresa')
@@ -702,7 +702,7 @@ def _conta_ok(db, cid, c):
 
 @router.post('/company/{company_id}/notas-mv/contas')
 async def rota_conta_mv(company_id: str, req: Request):
-    """v3.0.63: conta da Domínio para um estoque do MV — toda a conta contábil do MV ('C:40') ou só uma conta de custo dentro
+    """v3.0.63: conta do sistema contábil para um estoque do MV — toda a conta contábil do MV ('C:40') ou só uma conta de custo dentro
     dela ('K:40-3'). Vale para todas as notas do MV, de qualquer fornecedor. Débito vazio apaga."""
     cid, _db = _ctx(req, company_id, True)
     o = await req.json()
@@ -809,7 +809,7 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
         raise HTTPException(409, f'{len(pend)} nota{"s" if len(pend) > 1 else ""} do período ainda sem lançamento completo. '
                                  f'Ex.: NF {n["numero"]} {n["fornecedor"]}: {mot}.')
     if not sel:
-        raise HTTPException(409, f'Nenhuma nota de {_br_d(inicio)} a {_br_d(fim)}' + (f' que ainda não tenha ido para a Domínio ({ja} já foram; '
+        raise HTTPException(409, f'Nenhuma nota de {_br_d(inicio)} a {_br_d(fim)}' + (f' que ainda não tenha ido para o sistema contábil ({ja} já foram; '
                                  'marque "gerar de novo" se excluiu a importação).' if ja else '.'))
     body = arquivo_dominio(sel) if formato == 'csv' else planilha(sel)
     with _db() as db:

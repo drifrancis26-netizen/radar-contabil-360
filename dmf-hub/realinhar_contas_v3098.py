@@ -1,20 +1,20 @@
-"""v3.0.98 — contas novas do Saldovera × plano reimportado da Domínio: acha o que não bate e realinha.
+"""v3.0.98 — contas novas do Saldovera × plano reimportado do sistema contábil: acha o que não bate e realinha.
 
 Caso real (REDE LONGEVUS, set/2026): o Saldovera criou as contas novas 1192 a 1232 olhando o plano importado dias antes.
-Nesse meio tempo a Domínio usou esses mesmos códigos reduzidos para outras contas (fornecedores em 2.1.3.01.00.x).
+Nesse meio tempo o sistema contábil usou esses mesmos códigos reduzidos para outras contas (fornecedores em 2.1.3.01.00.x).
 O TXT das contas novas não criou nada com esses códigos e os lançamentos do TXT das provisões caíram nas contas da
 Domínio (ex.: a despesa 1201 foi parar em "DETALHE LOCAÇÃO DE TOLDOS").
 
-Depois de importar o plano atualizado da Domínio, para cada conta nova:
-- o código existe na Domínio com a mesma conta (mesmo nome)          → 'confirmada' (a classificação passa a ser a da Domínio);
-- o código existe na Domínio com OUTRA conta                           → conflito:
-    · há na Domínio uma conta com o mesmo nome (criada lá à mão), num grupo que existe no plano → 'usar' essa conta;
+Depois de importar o plano atualizado do sistema contábil, para cada conta nova:
+- o código existe no sistema contábil com a mesma conta (mesmo nome)          → 'confirmada' (a classificação passa a ser a do sistema contábil);
+- o código existe no sistema contábil com OUTRA conta                           → conflito:
+    · há no sistema contábil uma conta com o mesmo nome (criada lá à mão), num grupo que existe no plano → 'usar' essa conta;
     · senão → 'criar': novo código reduzido livre, classificação mantida se ainda livre (senão a próxima do grupo),
       e a conta volta para "a enviar" no TXT das contas novas;
-- o código ainda não veio da Domínio, mas a classificação já é de outra conta lá → 'reclassificar'.
+- o código ainda não veio do sistema contábil, mas a classificação já é de outra conta lá → 'reclassificar'.
 Aplicar troca o código em todas as regras de conta do Saldovera (provisões, notas XML, motor do banco, sócios, folha),
 tira o código antigo da lista "sem centro de custo" e guarda o histórico (de → para, quem, quando). Lançamentos já
-importados na Domínio NÃO são mexidos: o operador exclui lá e gera o TXT de novo.
+importados no sistema contábil NÃO são mexidos: o operador exclui lá e gera o TXT de novo.
 """
 from __future__ import annotations
 
@@ -97,13 +97,13 @@ def analisar(db, cid, mapa: dict | None = None) -> dict:
             if p[0] != n['class_code'] or p[1] != n['tipo']:
                 acoes.append({'acao': 'confirmada', 'de': n['code'], 'para': n['code'], 'classe_de': n['class_code'], 'classe_para': p[0],
                               'descricao': n['descricao'], 'tipo': p[1],
-                              'motivo': f'A Domínio tem a conta {n["code"]} em {p[0]}: o Saldovera passa a usar essa classificação.'})
+                              'motivo': f'O sistema contábil tem a conta {n["code"]} em {p[0]}: o Saldovera passa a usar essa classificação.'})
             continue
         if p:
-            conflito.append((n, f'Na Domínio o código {n["code"]} é {p[0]} {p[2]}'))
+            conflito.append((n, f'No sistema contábil o código {n["code"]} é {p[0]} {p[2]}'))
         elif n['class_code'] in classes_dom and classes_dom[n['class_code']] != n['code']:
             c = classes_dom[n['class_code']]
-            conflito.append((n, f'Na Domínio a classificação {n["class_code"]} é da conta {c} {dom[c][2]}'))
+            conflito.append((n, f'No sistema contábil a classificação {n["class_code"]} é da conta {c} {dom[c][2]}'))
     if not conflito:
         return {'acoes': acoes, 'conflitos': 0, 'versao': v[0]}
     usados_cod = set(dom) | cods_novas
@@ -130,7 +130,7 @@ def analisar(db, cid, mapa: dict | None = None) -> dict:
         if alvo:
             acoes.append({'acao': 'usar', 'de': n['code'], 'para': alvo, 'classe_de': n['class_code'], 'classe_para': dom[alvo][0],
                           'descricao': dom[alvo][2], 'tipo': n['tipo'],
-                          'motivo': f'{motivo}. A conta "{n["descricao"]}" já existe na Domínio como {alvo}' + (' (escolhida pelo operador)' if mapa.get(n['code']) else '') + '.'})
+                          'motivo': f'{motivo}. A conta "{n["descricao"]}" já existe no sistema contábil como {alvo}' + (' (escolhida pelo operador)' if mapa.get(n['code']) else '') + '.'})
             continue
         if n['tipo'] == 'S':
             acoes.append({'acao': 'manual', 'de': n['code'], 'para': '', 'classe_de': n['class_code'], 'classe_para': '',
@@ -149,7 +149,7 @@ def analisar(db, cid, mapa: dict | None = None) -> dict:
             proximo += 1
         acoes.append({'acao': 'criar' if novo != n['code'] else 'reclassificar', 'de': n['code'], 'para': novo,
                       'classe_de': n['class_code'], 'classe_para': cls, 'descricao': n['descricao'], 'tipo': n['tipo'],
-                      'motivo': f'{motivo}. A conta "{n["descricao"]}" vai para a Domínio como {novo} · {cls} (TXT das contas novas).'})
+                      'motivo': f'{motivo}. A conta "{n["descricao"]}" vai para o sistema contábil como {novo} · {cls} (TXT das contas novas).'})
     return {'acoes': acoes, 'conflitos': len(conflito), 'versao': v[0]}
 
 

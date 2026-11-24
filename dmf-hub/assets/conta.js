@@ -12,7 +12,7 @@
     if (!eu || eu.modo !== 'servidor') return;
     document.documentElement.dataset.modo = 'servidor';
     const onde = document.getElementById('rodapeOnde');
-    if (onde) onde.textContent = 'Os dados ficam no servidor do escritório, acessível só com login. Nada é lançado na Domínio pelo Saldovera.';
+    if (onde) onde.textContent = 'Os dados ficam no servidor do escritório, acessível só com login. Nada é lançado no sistema contábil pelo Saldovera.';
     const bar = document.getElementById('appbar'); if (!bar) return;
     const ini = (eu.nome || '?').trim().split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase();
     const box = document.createElement('div'); box.className = 'ab-conta';

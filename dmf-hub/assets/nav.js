@@ -285,7 +285,7 @@
     box.className = 'sv-find'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Buscar em todas as fontes');
     box.innerHTML = `<div class="svf-panel"><div class="svf-q"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="svfIn" type="search" autocomplete="off" placeholder="Ir para uma ferramenta, ou procurar um valor, nome, nota…" aria-label="Buscar"><kbd>Esc</kbd></div>
-      <div class="svf-chips" id="svfChips"></div><div class="svf-list" id="svfList"><p class="svf-hint">Procura no extrato, no financeiro, nas notas da Domínio, no Razão e no Balancete desta empresa.<br>Valor acha o valor exato, com ou sem sinal; texto precisa ter todas as palavras.</p></div></div>`;
+      <div class="svf-chips" id="svfChips"></div><div class="svf-list" id="svfList"><p class="svf-hint">Procura no extrato, no financeiro, nas notas do sistema contábil, no Razão e no Balancete desta empresa.<br>Valor acha o valor exato, com ou sem sinal; texto precisa ter todas as palavras.</p></div></div>`;
     document.body.appendChild(box);
     const inp = box.querySelector('#svfIn'), list = box.querySelector('#svfList'), chips = box.querySelector('#svfChips');
     let last = null, filtro = '', seq = 0, tt;

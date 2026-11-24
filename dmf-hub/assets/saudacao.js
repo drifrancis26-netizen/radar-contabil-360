@@ -5,6 +5,9 @@
 (function () {
   if (window.__svSaud) return; window.__svSaud = 1;
   if (/^\/(entrar|ativar|redefinir)/.test(location.pathname)) return;
+  // v3.0.191: só nas telas de entrada (lista de empresas e painel). Nas telas de trabalho ela cobria linhas da tabela;
+  //   quem entra direto numa delas recebe o cumprimento quando voltar ao painel.
+  if (!/^\/(|inicio|empresa|empresas|carteira)$/.test(location.pathname)) return;
   let nome = null, hoje = new Date().toISOString().slice(0, 10);
   try {
     const v = sessionStorage.getItem('sv.saudar');               // gravado pela tela de entrar
@@ -26,13 +29,13 @@
   .sv-saud{position:fixed;top:72px;right:24px;z-index:9000;display:flex;align-items:center;gap:12px;max-width:min(380px,calc(100vw - 32px));
     padding:12px 16px 12px 12px;border-radius:14px;background:var(--surface,#fff);color:var(--ink,#1d2b2b);border:1px solid var(--line,#e5e1d8);
     box-shadow:0 12px 32px rgba(0,0,0,.18);cursor:pointer;font:inherit;text-align:left;
-    animation:svSaudIn .55s cubic-bezier(.2,.9,.3,1.3) both}
+    animation:svSaudIn .28s cubic-bezier(.2,.7,.2,1) both}
   .sv-saud.sai{animation:svSaudOut .35s ease-in both}
   @media (max-width:760px){.sv-saud{top:auto;bottom:16px;right:16px;left:16px;max-width:none}}   /* v3.0.150: no celular não cobre o título */
-  .sv-saud img{width:38px;height:38px;flex:none;animation:svSaudAceno 1.4s ease-in-out .5s 2}
+  .sv-saud img{width:38px;height:38px;flex:none}
   .sv-saud b{display:block;font-size:1.02rem;letter-spacing:-.01em}
   .sv-saud span{display:block;font-size:.88rem;color:var(--ink-2,#5b6666);margin-top:2px}
-  @keyframes svSaudIn{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
+  @keyframes svSaudIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
   @keyframes svSaudOut{to{opacity:0;transform:translateY(-10px)}}
   @keyframes svSaudAceno{0%,100%{transform:rotate(0)}25%{transform:rotate(-12deg)}75%{transform:rotate(10deg)}}
   @media (prefers-reduced-motion:reduce){.sv-saud,.sv-saud img,.sv-saud.sai{animation:none}}

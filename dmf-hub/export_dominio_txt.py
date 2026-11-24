@@ -1,7 +1,7 @@
-"""Exportação de lançamentos para a Domínio — TXT de largura fixa, registros 01/02/03.
+"""Exportação de lançamentos para o sistema contábil — TXT de largura fixa, registros 01/02/03.
 
 Implementa as REGRAS TÉCNICAS informadas pelo escritório (modelo com importação bem-
-sucedida no Domínio). Não vale automaticamente para outros leiautes.
+sucedida no sistema contábil). Não vale automaticamente para outros leiautes.
 
   01  54 caracteres   cabeçalho: tipo, código da empresa (7), CNPJ (14), data inicial,
                       data final (DD/MM/AAAA), controle (11, reproduz o modelo validado)
@@ -15,7 +15,7 @@ Ordem: 01, depois pares 02/03 (exatamente um 03 para cada 02). Sem registro 99.
 Quebras CRLF, sem linhas vazias. Toda falha de validação BLOQUEIA o arquivo (nunca gera
 um TXT que o Domínio recusaria ou importaria errado).
 
-Conferido contra um arquivo importado com sucesso no Domínio (outra empresa, 1.761
+Conferido contra um arquivo importado com sucesso no sistema contábil (outra empresa, 1.761
 lançamentos), que fixou o que as regras escritas deixavam "conforme modelo":
 - controle do cabeçalho (pos. 44–54) = "N0500000117";
 - numeração contínua: cada registro tem o seu número (02=1, 03=2, 02=3, 03=4…);
@@ -89,7 +89,7 @@ def gerar(codigo_empresa, cnpj, inicio, fim, lancamentos, contas_validas, *,
     if len(cnpj_d) != 14:
         erros.append('CNPJ da empresa deve ter 14 dígitos')
     if not re.sub(r'\D', '', str(codigo_empresa or '')):
-        erros.append('Informe o código da empresa na Domínio (até 7 dígitos)')
+        erros.append('Informe o código da empresa no sistema contábil (até 7 dígitos)')
     if len(str(controle_cabecalho or '')) > 11:
         erros.append('Campo de controle do cabeçalho tem no máximo 11 caracteres')
     if not lancamentos:

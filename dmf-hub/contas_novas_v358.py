@@ -1,10 +1,10 @@
-"""v3.0.58: contas contábeis criadas no Saldovera (ainda não existem na Domínio) → TXT de importação do plano na Domínio.
+"""v3.0.58: contas contábeis criadas no Saldovera (ainda não existem no sistema contábil) → TXT de importação do plano no sistema contábil.
 
-Leiaute (o mesmo do plano exportado pela Domínio):  reduzido;classificação;S|A;descrição;;
+Leiaute (o mesmo do plano exportado pelo sistema contábil):  reduzido;classificação;S|A;descrição;;
 Regras: o código reduzido e a classificação não podem repetir nenhuma conta do plano nem outra conta nova; a conta fica
 debaixo de uma sintética que já existe (no plano ou criada aqui antes) e o último nível segue a largura dos irmãos.
 A conta analítica criada vale na hora em todo o Saldovera (entra no plano ativo e na tabela de contas incluídas), e o
-arquivo é para importar na Domínio ANTES dos lançamentos que a usam.
+arquivo é para importar no sistema contábil ANTES dos lançamentos que a usam.
 """
 import re
 from datetime import datetime, timezone
@@ -147,7 +147,7 @@ def rota_apagar(company_id: str, code: str, req: Request):
         if not r:
             raise HTTPException(404, 'Conta nova não encontrada')
         if r[0]:
-            raise HTTPException(409, 'Esta conta já foi para a Domínio: exclua lá e reimporte o plano')
+            raise HTTPException(409, 'Esta conta já foi para o sistema contábil: exclua lá e reimporte o plano')
         filhos = db.execute("SELECT code FROM contas_novas_v358 WHERE company_id=? AND class_code LIKE (SELECT class_code FROM contas_novas_v358 "
                             "WHERE company_id=? AND code=?) || '.%'", (cid, cid, code)).fetchone()
         if filhos:
@@ -167,7 +167,7 @@ def rota_txt(company_id: str, req: Request, todas: int = 0):
     with _db() as db:
         cs = [c for c in novas(db, cid) if todas or not c['exportada_em']]
         if not cs:
-            raise HTTPException(409, 'Nenhuma conta nova para enviar à Domínio' + ('' if todas else ' (as criadas já foram; marque "todas" para gerar de novo)'))
+            raise HTTPException(409, 'Nenhuma conta nova para enviar ao sistema contábil' + ('' if todas else ' (as criadas já foram; marque "todas" para gerar de novo)'))
         cs.sort(key=lambda c: [int(p) for p in c['class_code'].split('.')])
         body = ''.join(f"{c['code']};{c['class_code']};{c['tipo']};{c['descricao']};;\r\n" for c in cs).encode('cp1252', errors='replace')
         db.executemany('UPDATE contas_novas_v358 SET exportada_em=? WHERE company_id=? AND code=?', [(_agora(), cid, c['code']) for c in cs])

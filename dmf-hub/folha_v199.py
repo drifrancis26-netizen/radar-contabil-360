@@ -1,5 +1,5 @@
 """v1.9.9 — Documentos adicionais da Conciliação: relatório de líquidos da folha (salário, férias, rescisão, 13º,
-adiantamento), exportado da Domínio Folha.
+adiantamento), exportado do sistema de folha.
 
 Para que serve: a saída de salário no banco pode vir funcionário a funcionário (PIX/TED para cada um) ou num lote só
 (valor cheio da folha). Com o relatório de líquidos, o motor reconhece as duas formas e sugere a contrapartida da folha

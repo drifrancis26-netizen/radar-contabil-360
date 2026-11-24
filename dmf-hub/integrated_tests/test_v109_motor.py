@@ -399,7 +399,7 @@ def test_usuario_da_dominio_no_arquivo(client):
     from hub_api import _db
     with _db() as db:
         usados = [r[0] for r in db.execute("SELECT rationale FROM motor_audit_v109 WHERE action='EXPORTADO_DOMINIO' ORDER BY reviewed_at")]
-    assert usados == ['Arquivo da Domínio com usuário GERENTE', 'Arquivo da Domínio com usuário ADRIANA.SOUZA']
+    assert usados == ['Arquivo do sistema contábil com usuário GERENTE', 'Arquivo do sistema contábil com usuário ADRIANA.SOUZA']
 
 
 def test_exportar_duas_vezes_nao_duplica(client):

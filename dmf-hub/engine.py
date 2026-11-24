@@ -468,7 +468,7 @@ def html_report(result:dict)->str:
 <p>Competências/grupos pendentes: <b>{data['pendencias']}</b>. Um resultado conciliado não substitui validação documental e de critérios.</p>
 <table><thead><tr><th>Competência</th><th>Grupo</th><th>Fiscal</th><th>Contábil</th><th>Diferença</th><th>Status</th></tr></thead><tbody>{''.join(lines)}</tbody></table>
 <h3>Proveniência</h3><ul>{source_rows}</ul><p class="small">Gerado em {e(data['gerado_em_utc'])}. Hash dos parâmetros {e(data['parametros_sha256'])}.</p>
-<p class="small">Sem lançamentos, ajustes de valores, exclusão automática ou acesso direto ao Domínio/MV. A comparação documental é indicativa.</p></html>'''
+<p class="small">Sem lançamentos, ajustes de valores, exclusão automática ou acesso direto ao sistema contábil/MV. A comparação documental é indicativa.</p></html>'''
 
 
 GRAOS_PRESET = [

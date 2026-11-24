@@ -1,6 +1,6 @@
 """v1.9.8 — Auditoria da ECD (Escrituração Contábil Digital, leiaute 9) antes do programa oficial (PGE).
 
-Lê o TXT da ECD exportado pela Domínio (ou por qualquer sistema), confere as regras do leiaute que dá para provar só
+Lê o TXT da ECD exportado pelo sistema contábil (ou por qualquer sistema), confere as regras do leiaute que dá para provar só
 com o arquivo e cruza com o que o Saldovera já tem da empresa (Balancete importado, extratos). Cada apontamento diz
 o que é, onde está (registro, linha do arquivo, conta, lançamento, período), a evidência (os números) e como investigar.
 
@@ -296,10 +296,10 @@ def auditar(raw: bytes, empresa=None):
     for n, t in E['formato'][:200]:
         A.add('erro', 'EST-FORMATO', 'Linha fora do formato |REG|campo|…|', regra='Leiaute: cada linha começa e termina com "|"', linha=n, evidencia=t,
               investigar='Abra o TXT num editor e veja a linha indicada: quebra de linha no meio de um histórico ou caractere de controle.',
-              corrigir='Corrija o histórico na Domínio (sem quebras de linha nem "|") e gere o arquivo de novo.')
+              corrigir='Corrija o histórico no sistema contábil (sem quebras de linha nem "|") e gere o arquivo de novo.')
     for n, reg in E['desconhecidos'][:200]:
         A.add('erro', 'EST-REGISTRO', 'Registro que não existe no leiaute da ECD', linha=n, evidencia=f'REG = "{reg}"',
-              investigar='Normalmente é sujeira de outro arquivo ou texto colado no histórico.', corrigir='Gere o arquivo de novo pela Domínio.')
+              investigar='Normalmente é sujeira de outro arquivo ou texto colado no histórico.', corrigir='Gere o arquivo de novo pelo sistema contábil.')
     for n, reg, campo, val in E['campos_ruins'][:300]:
         A.add('erro', 'EST-NUMERO', f'Valor numérico fora do padrão em {reg}.{campo}', regra='Leiaute: número sem separador de milhar, vírgula decimal, até 2 casas',
               linha=n, evidencia=f'"{val}"', investigar='O leiaute aceita só dígitos e vírgula (ex.: 1234,56).', corrigir='Gere o arquivo novamente; não edite valores à mão.', chave=('EST-NUMERO', reg, campo))
@@ -313,7 +313,7 @@ def auditar(raw: bytes, empresa=None):
         n, q = E['r9999']
         if q != str(total):
             A.add('erro', 'EST-9999', 'Quantidade de linhas do arquivo (9999) não confere', regra='9999.QTD_LIN = total de linhas', linha=n,
-                  evidencia=f'9999 informa {q}; o arquivo tem {total} linhas', investigar='Arquivo editado depois de gerado ou cortado no envio.', corrigir='Gere o arquivo novamente na Domínio, sem editar.')
+                  evidencia=f'9999 informa {q}; o arquivo tem {total} linhas', investigar='Arquivo editado depois de gerado ou cortado no envio.', corrigir='Gere o arquivo novamente no sistema contábil, sem editar.')
     else:
         A.add('erro', 'EST-9999', 'Registro 9999 (encerramento do arquivo) ausente', investigar='O arquivo provavelmente veio cortado.')
     for bloco, (n, q) in E['r990'].items():
@@ -338,7 +338,7 @@ def auditar(raw: bytes, empresa=None):
         A.add('erro', 'ABR-PERIODO', 'Período do arquivo inválido (0000.DT_INI / DT_FIN)', regra='Datas no mesmo ano e início antes do fim', linha=r0['linha'],
               evidencia=f'{_fmt_data(r0["dt_ini"])} a {_fmt_data(r0["dt_fin"])}', corrigir='Ajuste o período na geração da ECD.')
     if not _cnpj_ok(r0['cnpj']):
-        A.add('erro', 'ABR-CNPJ', 'CNPJ do 0000 inválido', linha=r0['linha'], evidencia=r0['cnpj'], corrigir='Confira o cadastro da empresa na Domínio.')
+        A.add('erro', 'ABR-CNPJ', 'CNPJ do 0000 inválido', linha=r0['linha'], evidencia=r0['cnpj'], corrigir='Confira o cadastro da empresa no sistema contábil.')
     if empresa and empresa.get('cnpj') and re.sub(r'\D', '', r0['cnpj']) != empresa['cnpj']:
         A.add('erro', 'ABR-EMPRESA', 'O arquivo é de outra empresa (CNPJ diferente do cadastro no Saldovera)', linha=r0['linha'],
               evidencia=f'ECD: {r0["cnpj"]} · Saldovera: {empresa["cnpj"]}', investigar='Confira se escolheu a empresa certa.')
@@ -354,12 +354,12 @@ def auditar(raw: bytes, empresa=None):
         A.add('erro', 'ABR-I010', 'Registro I010 (forma de escrituração) ausente')
     elif E['i010']['cod_ver'] != LEIAUTE_ATUAL:
         A.add('alerta', 'ABR-LEIAUTE', f'Versão do leiaute diferente de {LEIAUTE_ATUAL}', linha=E['i010']['linha'], evidencia=f'I010.COD_VER_LC = {E["i010"]["cod_ver"]}',
-              investigar='O leiaute 9 (código 9.00) vale para os anos-calendário desde 2020. Confira a versão da Domínio usada na geração.')
+              investigar='O leiaute 9 (código 9.00) vale para os anos-calendário desde 2020. Confira a versão do sistema contábil usada na geração.')
 
     # ---------------- plano de contas
     contas = E['contas']
     for n, cod in E['contas_dup']:
-        A.add('erro', 'PLC-DUP', 'Conta duplicada no plano (I050)', regra='REGRA_COD_CTA_DUPLICADO', linha=n, conta=cod, corrigir='Plano de contas da empresa na Domínio.')
+        A.add('erro', 'PLC-DUP', 'Conta duplicada no plano (I050)', regra='REGRA_COD_CTA_DUPLICADO', linha=n, conta=cod, corrigir='Plano de contas da empresa no sistema contábil.')
     for c in contas.values():
         if c['nat'] not in NATUREZAS:
             A.add('erro', 'PLC-NAT', 'Natureza da conta inválida', regra='REGRA_TABELA_NATUREZA', linha=c['linha'], conta=c['cod'], evidencia=f'COD_NAT = "{c["nat"]}"')
@@ -399,7 +399,7 @@ def auditar(raw: bytes, empresa=None):
             if c['ind'] == 'A' and c['nat'] in ('01', '02', '03', '04') and not c['ref']:
                 A.add('erro', 'PLC-SEMREF', 'Conta analítica sem mapeamento para o plano referencial (I051)', regra='REGRA_I051_OBRIGATORIO', linha=c['linha'],
                       conta=f'{c["cod"]} {c["nome"]}', investigar='Com o plano referencial informado no 0000, toda conta analítica de ativo, passivo, PL e resultado precisa do I051.',
-                      corrigir='Mapeamento referencial do plano de contas na Domínio.')
+                      corrigir='Mapeamento referencial do plano de contas no sistema contábil.')
 
     # ---------------- saldos periódicos
     per = sorted([p for p in E['periodos'] if p['ini'] and p['fin']], key=lambda p: p['ini'])
@@ -454,7 +454,7 @@ def auditar(raw: bytes, empresa=None):
             if abs(ini + s['deb'] - s['cred'] - fin) > TOL:
                 A.add('erro', 'SLD-EQUACAO', 'Saldo final ≠ saldo inicial + débitos − créditos', regra='REGRA_VALIDACAO_SALDO_FINAL', linha=s['linha'], conta=cta, periodo=rot,
                       evidencia=f'{_dc(ini)} + {_br(s["deb"])} − {_br(s["cred"])} = {_dc(ini + s["deb"] - s["cred"])}, informado {_dc(fin)}',
-                      corrigir='Recalcule os saldos na Domínio (há lançamento alterado depois do cálculo) e gere de novo.')
+                      corrigir='Recalcule os saldos no sistema contábil (há lançamento alterado depois do cálculo) e gere de novo.')
             if s['ini'] == 0 and s['deb'] == 0 and s['cred'] == 0 and s['fin'] == 0:
                 A.add('erro', 'SLD-ZERO', 'Saldo periódico todo zerado', regra='REGRA_CAMPOS_SALDOS_PERIODICOS_DIFERENTE_ZERO', linha=s['linha'], conta=cta, periodo=rot,
                       investigar='Conta sem saldo e sem movimento não deve ir para o I155.')
@@ -516,7 +516,7 @@ def auditar(raw: bytes, empresa=None):
         if ind_esc != 'A' and L['vl'] is not None:
             if abs(L['deb'] - L['vl']) > TOL or abs(L['cred'] - L['vl']) > TOL:
                 A.add('erro', 'LAN-SOMA', 'Valor do lançamento ≠ soma dos débitos ou dos créditos das partidas', regra='REGRA_VALIDACAO_VL_LCTO_DEB / _CRED', linha=L['linha'], lancamento=rot,
-                      evidencia=f'I200 {_br(L["vl"])} · débitos {_br(L["deb"])} · créditos {_br(L["cred"])}', corrigir='Abra o lote na Domínio: falta uma partida ou o valor foi digitado diferente.')
+                      evidencia=f'I200 {_br(L["vl"])} · débitos {_br(L["deb"])} · créditos {_br(L["cred"])}', corrigir='Abra o lote no sistema contábil: falta uma partida ou o valor foi digitado diferente.')
         if L['sem_hist']:
             A.add('erro', 'LAN-HIST', 'Partida sem histórico (HIST e COD_HIST_PAD vazios)', regra='REGRA_HISTORICO_OBRIGATORIO', linha=L['linha'], lancamento=rot,
                   evidencia=f'{plur(L["sem_hist"], "partida", "partidas")}', corrigir='Complete o histórico do lançamento.')
@@ -548,7 +548,7 @@ def auditar(raw: bytes, empresa=None):
     lanc_e = [L for L in E['lanc'].values() if L['ind'] == 'E']
     if E['i350'] and not lanc_e and completa:
         A.add('erro', 'RES-SEMENC', 'Há saldos antes do encerramento (I350) mas nenhum lançamento de encerramento (tipo E)', regra='REGRA_REGISTRO_OBRIGATORIO_I350',
-              linha=E['i350'][0]['linha'], corrigir='Faça o encerramento do exercício na Domínio ou marque o lançamento de zeramento como tipo E.')
+              linha=E['i350'][0]['linha'], corrigir='Faça o encerramento do exercício no sistema contábil ou marque o lançamento de zeramento como tipo E.')
     for i350 in E['i350']:
         # REGRA_VALIDACAO_SALDO_CONTA: os lançamentos de encerramento (E) da data, invertidos, = saldo antes do encerramento (I355)
         for (cta, ccus), s in i350['contas'].items():
@@ -560,7 +560,7 @@ def auditar(raw: bytes, empresa=None):
                 A.add('erro', 'RES-ZERAMENTO', 'Encerramento (lançamentos E) não zera o saldo da conta informado no I355', regra='REGRA_VALIDACAO_SALDO_CONTA', linha=s['linha'],
                       conta=f'{cta} {contas.get(cta, {}).get("nome", "")}', periodo=_fmt_data(i350['dt']),
                       evidencia=f'I355 {_dc(antes)} · encerramento {_dc(zerou)} · diferença {_br(antes - zerou)}',
-                      investigar='Lançamento de resultado feito depois do encerramento, ou encerramento parcial.', corrigir='Refaça o encerramento do exercício na Domínio.')
+                      investigar='Lançamento de resultado feito depois do encerramento, ou encerramento parcial.', corrigir='Refaça o encerramento do exercício no sistema contábil.')
         for (cta, ccus), s in i350['contas'].items():
             c = contas.get(cta)
             if c and c['nat'] != '04':
@@ -852,13 +852,13 @@ def obter(req: Request, cid: str, aid: str):
 
 @router.get('/ecd/lacunas')
 def lacunas(req: Request):
-    """O que falta para o Saldovera GERAR a ECD (em vez de só auditar a da Domínio)."""
+    """O que falta para o Saldovera GERAR a ECD (em vez de só auditar a do sistema contábil)."""
     _local(req, False)
     return {'etapas': [
-        {'etapa': 1, 'titulo': 'Auditar o TXT da Domínio', 'situacao': 'pronto', 'detalhe': 'Esta tela.'},
+        {'etapa': 1, 'titulo': 'Auditar o TXT do sistema contábil', 'situacao': 'pronto', 'detalhe': 'Esta tela.'},
         {'etapa': 2, 'titulo': 'Cruzar com o que o Saldovera já sabe', 'situacao': 'pronto', 'detalhe': 'Balancete importado (saldo por conta) e saldo final dos extratos.'},
         {'etapa': 3, 'titulo': 'Gerar a ECD pelo Saldovera', 'situacao': 'depende de dados', 'detalhe': 'O Saldovera só tem os lançamentos que nascem da conciliação bancária. Faltam: '
          'todos os demais lançamentos do ano (folha, fiscal, depreciação, provisões, encerramento) com histórico e número do lote; plano com natureza, nível e '
          'mapeamento referencial (I051) e aglutinação (I052); saldos de abertura do ano; termo de abertura (NIRE, data de arquivamento, número do livro); '
-         'signatários com CRC e certidão; demonstrações (Balanço, DRE, DLPA/DMPL). Caminho: importar o Razão completo/lançamentos da Domínio ou o próprio TXT da ECD '
+         'signatários com CRC e certidão; demonstrações (Balanço, DRE, DLPA/DMPL). Caminho: importar o Razão completo/lançamentos do sistema contábil ou o próprio TXT da ECD '
          'e gerar a partir dele — sem inventar nada que não venha da escrituração.'}]}

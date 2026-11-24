@@ -180,7 +180,7 @@
   async function cadastrar(id) {
     const e = S.d.empresas.find(x => x.id === id); if (!e) return;
     const reg = /REAL/.test(e.regime) ? 'Lucro Real' : /PRESUM/.test(e.regime) ? 'Lucro Presumido' : /SIMPLES/.test(e.regime) ? 'Simples Nacional' : 'Outro / confirmar';
-    if (!confirm(`Cadastrar ${e.nome} (CNPJ ${fmtDoc(e.doc)}) no Saldovera, ${reg}${e.cod && /^\d+$/.test(e.cod) ? `, código Domínio ${e.cod}` : ''}?`)) return;
+    if (!confirm(`Cadastrar ${e.nome} (CNPJ ${fmtDoc(e.doc)}) no Saldovera, ${reg}${e.cod && /^\d+$/.test(e.cod) ? `, código contábil ${e.cod}` : ''}?`)) return;
     try { await api('/api/v4/company/upsert', { method: 'POST', json: { company_id: 'company_' + e.doc, cnpj: e.doc, name: e.nome, tax_regime: reg, dominio_company_code: /^\d+$/.test(e.cod) ? e.cod : '' } });
       toast('Empresa cadastrada no Saldovera.'); await carregar(); } catch (x) { toast(x.message, true); }
   }
@@ -204,7 +204,7 @@
       <div class="cw-form">
         <label class="w2">Razão social<input name="nome" required maxlength="160" value="${esc(e.nome)}"></label>
         <label>CNPJ / CPF<input name="doc" inputmode="numeric" value="${esc(fmtDoc(e.doc))}"></label>
-        <label>Código Domínio<input name="cod" value="${esc(e.cod)}"></label>
+        <label>Código contábil<input name="cod" value="${esc(e.cod)}"></label>
         <label>Grupo<input name="grupo" list="dlg" value="${esc(e.grupo)}"></label>
         <label>Matriz/Filial<select name="mf"><option${e.mf === 'Matriz' ? ' selected' : ''}>Matriz</option><option${e.mf === 'Filial' ? ' selected' : ''}>Filial</option></select></label>
         <label>Responsável<select name="responsavel">${[...new Set([...S.d.config.equipe.map(p => p.nome), e.responsavel].filter(Boolean))].map(n => `<option value="${esc(n)}"${n === e.responsavel ? ' selected' : ''}>${esc(cap(n))}</option>`).join('')}</select></label>

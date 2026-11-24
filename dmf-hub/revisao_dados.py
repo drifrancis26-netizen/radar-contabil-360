@@ -187,9 +187,9 @@ def _com_revisao(db, cid, conta, rev, importado_em):
     return dict(rev, mudou=mudou, motivo=motivo)
 
 
-SITUACOES = {'cliente': 'Aguardando o cliente', 'analise': 'Em análise', 'ajuste': 'Ajustar na Domínio', 'justificado': 'Justificado, permanece'}
+SITUACOES = {'cliente': 'Aguardando o cliente', 'analise': 'Em análise', 'ajuste': 'Ajustar no sistema contábil', 'justificado': 'Justificado, permanece'}
 # quem age em cada situação (a anotação do Razão não guarda nome de responsável; a situação diz de quem é a vez)
-COM_QUEM = {'cliente': 'Cliente', 'analise': 'Escritório', 'ajuste': 'Escritório (Domínio)', 'justificado': '—'}
+COM_QUEM = {'cliente': 'Cliente', 'analise': 'Escritório', 'ajuste': 'Escritório (sistema contábil)', 'justificado': '—'}
 
 
 def pendencias_anotadas(db, cid, contas=None, hoje=''):

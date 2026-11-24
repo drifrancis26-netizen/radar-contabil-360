@@ -4,7 +4,7 @@ Quando a empresa usa centro de custo nas contas de resultado (Provisões › mod
   - ao aprovar um movimento cuja contrapartida é conta de resultado (classe 3 ou 4), o Saldovera pede o centro de custo
     (409 CENTRO_CUSTO com a lista do que falta e a sugestão: último CC usado na mesma conta);
   - os já aprovados recebem o CC depois, sem desaprovar (rota /motor/centro-custo);
-  - o arquivo para a Domínio sai no MESMO leiaute das provisões e da folha (11758, lote com CC débito/crédito).
+  - o arquivo para o sistema contábil sai no MESMO leiaute das provisões e da folha (11758, lote com CC débito/crédito).
 O CC vai só no lado da conta de resultado; banco, fornecedor e impostos ficam sem CC. Nada é lançado sozinho.
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ def aplicar(lines, ccs, plan):
         if not cc:
             continue
         if not re.fullmatch(r'\d{1,9}', cc):
-            raise HTTPException(422, f'Centro de custo "{cc}": use o código numérico da Domínio')
+            raise HTTPException(422, f'Centro de custo "{cc}": use o código numérico do sistema contábil')
         if e_resultado(plan, ln.get('debit')):
             ln['cc_debit'] = cc
         if e_resultado(plan, ln.get('credit')):
@@ -108,7 +108,7 @@ def pendentes_de_cc(itens, plan):
 
 
 def arquivo_lote_cc(lancs) -> bytes:
-    """Leiaute 11758 da Domínio (o mesmo das provisões e da folha): Data;Débito;Crédito;Valor;Cód.Hist;Complemento;
+    """Leiaute 11758 do sistema contábil (o mesmo das provisões e da folha): Data;Débito;Crédito;Valor;Cód.Hist;Complemento;
     Inicia lote;Matriz/Filial;CC débito;CC crédito — cada lançamento numa linha que abre o próprio lote."""
     linhas = []
     limpa = lambda t: re.sub(r'\s+', ' ', re.sub(r'[;\r\n\t]+', ' ', str(t or ''))).strip()[:200]

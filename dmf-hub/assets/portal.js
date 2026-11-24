@@ -175,7 +175,7 @@
       <div class="pt-kpis">${r.saldo_anterior == null ? '' : k('Saldo anterior', r.saldo_anterior)}${k('Débitos', r.debitos)}${k('Créditos', r.creditos)}${r.saldo_final == null ? '' : k('Saldo final', r.saldo_final)}</div>
       <div class="pt-scroll pt-lc"><table class="pt-t"><thead><tr><th>Data</th><th>Histórico</th>${S.cc ? '' : '<th>Contrapartida</th>'}<th>Débito</th><th>Crédito</th></tr></thead><tbody>
       ${ls.length ? ls.map(l => `<tr><td class="pt-dt">${dt(l[0])}</td><th>${esc(l[3])}</th>${S.cc ? '' : `<td class="pt-cp">${esc(l[4])}</td>`}<td>${l[1] === 'D' ? brl(l[2]) : ''}</td><td>${l[1] === 'C' ? brl(l[2]) : ''}</td></tr>`).join('') : `<tr><td colspan="5" class="pt-vazio">${r.total ? 'Nenhum lançamento com esse texto.' : 'Sem lançamentos do Razão neste período. O saldo pode vir só do Balancete.'}</td></tr>`}</tbody></table></div>
-      <p class="pt-dica">${r.total} lançamento${r.total === 1 ? '' : 's'}${r.truncado ? ` · mostrando os ${r.lanc.length} mais recentes` : ''}. Fonte: ${esc(r.origem)} da Domínio, só meses publicados pelo escritório.</p>`;
+      <p class="pt-dica">${r.total} lançamento${r.total === 1 ? '' : 's'}${r.truncado ? ` · mostrando os ${r.lanc.length} mais recentes` : ''}. Fonte: ${esc(r.origem)} do sistema contábil, só meses publicados pelo escritório.</p>`;
   }
 
   /* ---------- aplicação ---------- */

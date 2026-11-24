@@ -1,7 +1,7 @@
-"""v3.0.122: "Lançamentos" da Domínio (relação de lançamentos de um período já escriturado) como FONTE de natureza para a
+"""v3.0.122: "Lançamentos" do sistema contábil (relação de lançamentos de um período já escriturado) como FONTE de natureza para a
 conciliação, quando o período vai ser refeito.
 
-Caso: o período foi importado na Domínio com erros (valores duplicados etc.) e será apagado e refeito pelo extrato. Muitos
+Caso: o período foi importado no sistema contábil com erros (valores duplicados etc.) e será apagado e refeito pelo extrato. Muitos
 lançamentos antigos estão certos — a natureza foi perguntada ao cliente. Este módulo lê a relação de lançamentos e, para
 cada movimento do EXTRATO, procura o lançamento antigo que movimentou a MESMA conta do banco, no mesmo sentido, com o
 MESMO valor e a mesma data (ou até 3 dias de diferença). Achado, a sugestão herda a contrapartida e o histórico.
@@ -54,7 +54,7 @@ def ler(raw: bytes) -> dict:
     from bancos_v3031 import texto_paginas
     pages = texto_paginas(raw)
     if not pages or not eh_lancamentos('\n'.join(pages[:1])):
-        raise ValueError('Não é a relação de "Lançamentos" da Domínio (colunas Data, Débito, Crédito, Valor, Débito-Crédito, Histórico, Usuário)')
+        raise ValueError('Não é a relação de "Lançamentos" do sistema contábil (colunas Data, Débito, Crédito, Valor, Débito-Crédito, Histórico, Usuário)')
     txt = '\n'.join(pages)
     cnpj = re.search(r'(\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2})', txt)
     per = re.search(r'Período:\s*(\d{2}/\d{2}/\d{4})\s*-\s*(\d{2}/\d{2}/\d{4})', txt)
@@ -158,7 +158,7 @@ async def rota_importar(company_id: str, req: Request):
     try:
         f = form.get('file')
         if not f:
-            raise HTTPException(422, 'Selecione o PDF "Lançamentos" da Domínio')
+            raise HTTPException(422, 'Selecione o PDF "Lançamentos" do sistema contábil')
         raw = await f.read(80 * 1024 * 1024 + 1)
         nome = f.filename or 'lancamentos.pdf'
         salvar = str(form.get('salvar') or '') in ('1', 'true', 'sim')
@@ -308,7 +308,7 @@ def _herdar_varios(s, lts, conta_banco):
                      'partidas': [p for lt in lts for p in lt['p']], 'historico': ' | '.join(lt.get('h', '') for lt in lts), 'varios': len(lts)}
     s.update(contra=linhas[0]['credit' if entrada else 'debit'], layer='ANTERIOR', confidence='MEDIA', status='SUGERIDO',
              history=' / '.join(dict.fromkeys(lt.get('h', '') for lt in lts))[:250], lines=linhas,
-             reason=(f'O banco juntou {len(lts)} lançamentos anteriores da Domínio ({", ".join(d[8:10] + "/" + d[5:7] for d in datas)}) que somam '
+             reason=(f'O banco juntou {len(lts)} lançamentos anteriores do sistema contábil ({", ".join(d[8:10] + "/" + d[5:7] for d in datas)}) que somam '
                      'exatamente este valor — é a única combinação possível. Desmembrado como estava, cada parte com o seu histórico. '
                      'Valor total e data são os do extrato.'))
     _partes(s, linhas, entrada)
@@ -327,7 +327,7 @@ def _herdar(s, lt, conta_banco, outros_bancos, transitoria, n_cands):
     contras = [p for p in lt['p'] if p[0] != conta_banco]
     entrada = Decimal(str(s['amount'])) > 0
     d = lt['data']
-    origem = f'Lançamento anterior na Domínio de {d[8:10]}/{d[5:7]}/{d[:4]}' + (f' ({lt["u"]})' if lt.get('u') else '')
+    origem = f'Lançamento anterior no sistema contábil de {d[8:10]}/{d[5:7]}/{d[:4]}' + (f' ({lt["u"]})' if lt.get('u') else '')
     partidas = ' + '.join(f'{"D" if p[1] == "D" else "C"} {p[0]}' for p in lt['p'])
     antes = s.get('layer') if s.get('layer') not in (None, '', 'PENDENTE') else ''
     hist = (lt.get('h') or s.get('history') or '')[:250]

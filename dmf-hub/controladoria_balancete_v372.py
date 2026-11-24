@@ -1,19 +1,19 @@
-"""v3.0.72 — Balancete da Domínio na Controladoria: saldos da Domínio, composição pelo Saldovera, centro de custo e grupos.
+"""v3.0.72 — Balancete do sistema contábil na Controladoria: saldos do sistema contábil, composição pelo Saldovera, centro de custo e grupos.
 
 Regra (AGENTS.md / ACCOUNTING_RULES): o Balancete é a fonte de SALDO. Por isso esta visão parte do balancete que o
-usuário importou da Domínio (Radar 360 › Balancete, .xlsx) e NUNCA soma nada por cima dele:
+usuário importou do sistema contábil (Radar 360 › Balancete, .xlsx) e NUNCA soma nada por cima dele:
 
-  saldo anterior + débitos − créditos = saldo atual          ← números da Domínio, como vieram (conferidos na leitura)
+  saldo anterior + débitos − créditos = saldo atual          ← números do sistema contábil, como vieram (conferidos na leitura)
   movimento (débitos − créditos) = explicado + outros         ← composição
     explicado: o que o Saldovera já classificou nessa conta no período (provisões do MV e dos XML, conciliação aprovada,
                folha configurada), por origem e por centro de custo;
-    outros:    a diferença — lançamentos feitos direto na Domínio (ou que o Saldovera ainda não tem).
+    outros:    a diferença — lançamentos feitos direto no sistema contábil (ou que o Saldovera ainda não tem).
 
-Centro de custo: o balancete da Domínio não traz centro de custo; ele vem do que o Saldovera sabe (setor da nota/rateio,
+Centro de custo: o balancete do sistema contábil não traz centro de custo; ele vem do que o Saldovera sabe (setor da nota/rateio,
 centro de custo da folha). O que não tem centro de custo identificado aparece como "sem centro de custo", nunca rateado.
 
 Grupos gerenciais: o usuário arrasta contas (ou uma conta sintética inteira, com as filhas) para grupos que ele cria
-(ex.: "Custos assistenciais", "Despesas administrativas"). Só muda a apresentação; os números continuam os da Domínio.
+(ex.: "Custos assistenciais", "Despesas administrativas"). Só muda a apresentação; os números continuam os do sistema contábil.
 """
 from __future__ import annotations
 
@@ -29,8 +29,8 @@ router = APIRouter()
 API = '/api/v22/company/{company_id}/controladoria/balancete-dominio'
 Z = Decimal('0')
 SEM_CC = '(sem centro de custo)'
-OUTROS = 'Outros lançamentos na Domínio'
-RAZAO = 'Lançamentos da Domínio (Razão)'
+OUTROS = 'Outros lançamentos no sistema contábil'
+RAZAO = 'Lançamentos do sistema contábil (Razão)'
 MAX_GRUPOS = 60
 
 
@@ -47,7 +47,7 @@ RADAR = 'a:'     # v3.0.100: balancete importado pelo Radar 360 (tabela analysis
 
 
 def balancetes(db, cid):
-    """Balancetes da Domínio importados: [{'id', 'inicio', 'fim', 'nome', 'contas'}], o mais recente primeiro.
+    """Balancetes do sistema contábil importados: [{'id', 'inicio', 'fim', 'nome', 'contas'}], o mais recente primeiro.
     v3.0.100: inclui o balancete importado no Radar 360 (PDF ou Excel) — antes só o da tabela uploads aparecia e a
     Controladoria pedia para importar de novo."""
     out = []
@@ -153,7 +153,7 @@ def _e_res(classe):
 
 def aplicar_filtro_cc(db, cid, b, linhas, filtro):
     """v3.0.140: recorta as contas de RESULTADO do balancete pelo centro de custo (lançamentos do leiaute 11758 importados).
-    O balancete da Domínio não tem centro de custo; para cada conta de resultado:
+    O balancete do sistema contábil não tem centro de custo; para cada conta de resultado:
         resíduo = movimento do Balancete − soma de todos os CCs do arquivo  (conta como "sem centro de custo")
         filtrado = soma dos CCs que passam no filtro (+ resíduo, se "sem" passa)
     Assim "todos exceto 70" = Balancete − centro 70, e "só 70" = o que o arquivo tem no 70. Contas patrimoniais não se
@@ -349,15 +349,15 @@ def montar(db, cid, uid='', filtro=None):
         'contas_fora_do_balancete': fora,
         'cc_nomes': _nomes_cc(db, cid),
         'filtro_cc': ({'modo': filtro['modo'], 'centros': sorted(filtro['centros']), 'aplicado': ccmap is not None} if filtro else None),
-        'avisos': [f'Saldos e movimento da Domínio ({b["inicio"][8:]}/{b["inicio"][5:7]}/{b["inicio"][:4]} a {b["fim"][8:]}/{b["fim"][5:7]}/{b["fim"][:4]}). '
+        'avisos': [f'Saldos e movimento do sistema contábil ({b["inicio"][8:]}/{b["inicio"][5:7]}/{b["inicio"][:4]} a {b["fim"][8:]}/{b["fim"][5:7]}/{b["fim"][:4]}). '
                    + ('O Saldovera não soma nada por cima: ele explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha); '
                       f'a diferença aparece como "{OUTROS}".' if usa_sv else
-                      'Composição só pela Domínio: Balancete (saldos) e Razão (lançamentos). Os relatórios do MV e o que o Saldovera classificou '
+                      'Composição só pelo sistema contábil: Balancete (saldos) e Razão (lançamentos). Os relatórios do MV e o que o Saldovera classificou '
                       'não entram nesta visão; centro de custo vem das regras de natureza por conta.')]
                   + ([f'{len(fora)} conta(s) com lançamento no Saldovera no período não estão neste balancete ({", ".join(fora[:6])}): '
-                      'confira se o balancete é do mesmo plano ou se faltou importar na Domínio.'] if fora else [])
+                      'confira se o balancete é do mesmo plano ou se faltou importar no sistema contábil.'] if fora else [])
                   + ((fcc or {}).get('avisos') or [])
-                  + ([] if td == tc or ccmap is not None else ['Débitos e créditos das contas analíticas não fecham neste balancete: confira o arquivo da Domínio.']),
+                  + ([] if td == tc or ccmap is not None else ['Débitos e créditos das contas analíticas não fecham neste balancete: confira o arquivo do sistema contábil.']),
     }
 
 
@@ -378,7 +378,7 @@ def rota_composicao(company_id: str, req: Request, conta: str = '', bal: str = '
     with _db() as db:
         bs = balancetes(db, cid)
         if not bs:
-            raise HTTPException(404, 'Nenhum balancete da Domínio importado')
+            raise HTTPException(404, 'Nenhum balancete do sistema contábil importado')
         b = next((x for x in bs if x['id'] == bal), bs[0])
         meses = set(_meses(b['inicio'] or b['fim'], b['fim']))
         import controladoria_natureza_v3099 as N

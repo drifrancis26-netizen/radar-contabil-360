@@ -1,7 +1,7 @@
 """v1.9.7 — Pergunte ao Saldovera ("Vero"). v1.9.10: interpretador bem mais esperto.
 
 Perguntas em português sobre os dados da empresa, SOMENTE LEITURA. A resposta sempre sai de consultas locais
-(lançamentos do mês, pendências, saldos, contas, notas da Domínio, indicadores, busca geral, comparação entre meses);
+(lançamentos do mês, pendências, saldos, contas, notas do sistema contábil, indicadores, busca geral, comparação entre meses);
 a IA, quando ligada, só escolhe quais consultas fazer e escreve a resposta a partir dos números que elas devolveram.
 
 Sem IA (o padrão), o interpretador por regras entende:
@@ -10,7 +10,7 @@ Sem IA (o padrão), o interpretador por regras entende:
 - faixa de valor ("acima de 100 mil", "entre 1.000 e 5.000"); valor exato ("onde aparece 4.725,00");
 - pendências ("o que falta conciliar"), saldos, resumo do mês, comparação entre meses, ranking;
 - continuação ("e em julho?", "e de entrada?", "só no itaú") usando a consulta anterior;
-- perguntas de uso do Saldovera ("como exporto para a Domínio?", "como ligo a IA?").
+- perguntas de uso do Saldovera ("como exporto para o sistema contábil?", "como ligo a IA?").
 """
 from __future__ import annotations
 
@@ -429,7 +429,7 @@ def c_indicadores(d, **_):
     except HTTPException:
         return {'consulta': 'indicadores', 'erro': 'O plano de contas ainda não foi importado.'}
     if not r.get('balancete'):
-        return {'consulta': 'indicadores', 'erro': 'Os indicadores (liquidez, margens, lucro) vêm do Balancete da Domínio. Importe-o no Radar 360 e pergunte de novo.'}
+        return {'consulta': 'indicadores', 'erro': 'Os indicadores (liquidez, margens, lucro) vêm do Balancete do sistema contábil. Importe-o no Radar 360 e pergunte de novo.'}
     res = resumo_para_analista(r)
     return {'consulta': 'indicadores', 'periodo': res['balancete_periodo'], 'indicadores': res['indicadores'], 'dre_acumulada': res['dre_acumulada'],
             'pontos': leitura_automatica(res)[:8]}
@@ -450,10 +450,10 @@ AJUDA = {
         '- "compare agosto com julho" · "pagamentos acima de 100 mil"\n'
         '- "onde aparece 4.725,00?" · "notas do fornecedor X" · "como está a liquidez?"\n'
         'Depois, continue: "e em julho?", "e de entrada?", "só no bradesco". Eu só leio: não aprovo nem altero nada.'),
-    'exportar': ('Gerar o arquivo da Domínio',
+    'exportar': ('Gerar o arquivo do sistema contábil',
         'Na Conciliação, aprove os lançamentos (individualmente, "Aprovar todos com conta" ou pela tecla A). Depois clique em '
-        '"Arquivo Domínio": sai o TXT no leiaute de importação de lançamentos, só com o que foi aprovado. Antes, informe o código '
-        'da empresa na Domínio no passo 1 da configuração. A "Prova do arquivo" mostra se o saldo da conta na Domínio vai bater com o banco.'),
+        '"Arquivo contábil": sai o TXT no leiaute de importação de lançamentos, só com o que foi aprovado. Antes, informe o código '
+        'da empresa no sistema contábil no passo 1 da configuração. A "Prova do arquivo" mostra se o saldo da conta no sistema contábil vai bater com o banco.'),
     'ia': ('Ligar a IA (opcional)',
         'A IA vem desligada. Para ligar: abra a tela Agentes (no menu de cima da empresa; em tela pequena, dentro de "Mais"), escolha '
         'Claude (Anthropic) e cole a chave da API, ou um modelo local, salve e clique em Testar conexão (a chave fica só neste computador). '
@@ -461,7 +461,7 @@ AJUDA = {
         '"Sugerir contas (IA)" propõe contrapartidas para o que ficou sem conta (você aprova); "Mensagem ao cliente" redige a pergunta '
         'sobre os movimentos sem explicação; no Radar 360 o Analista escreve o parecer; e eu passo a entender perguntas livres.'),
     'importar': ('Importar extrato e financeiro',
-        'Na Conciliação, solte os arquivos do mês (extrato do banco em PDF/OFX/CSV e o relatório financeiro da Domínio) na área de '
+        'Na Conciliação, solte os arquivos do mês (extrato do banco em PDF/OFX/CSV e o relatório financeiro do sistema contábil) na área de '
         'importação ou use "Importar vários": o Saldovera identifica o banco, a conta e o período, mostra a prévia e só grava depois '
         'que você confere. Pelo Controle de documentos, os arquivos que chegam do cliente também já entram na base da empresa.'),
     'aprovar': ('Aprovar lançamentos',
@@ -469,7 +469,7 @@ AJUDA = {
         'selecione e aprove (A), troque a conta (C) ou desfaça (Ctrl+Z). "Aprovar todos com conta" aprova de uma vez só o que já tem '
         'contrapartida. O que fica sem conta pode ir para a planilha de pendências do cliente.'),
     'folha': ('Relatório de líquidos da folha',
-        'Na configuração da Conciliação, passo 6 "Documentos adicionais", importe o relatório de líquidos da Domínio Folha (PDF, CSV ou '
+        'Na configuração da Conciliação, passo 6 "Documentos adicionais", importe o relatório de líquidos do sistema de folha (PDF, CSV ou '
         'XLSX) e informe a conta da folha. Saídas iguais ao líquido de um funcionário, ou ao total da folha paga em lote, recebem a '
         'sugestão "Folha". Pode excluir o relatório quando quiser.'),
     'controle': ('Controle de documentos',
@@ -508,7 +508,7 @@ DESCRICAO = """Consultas disponíveis (use só estas; mes sempre "AAAA-MM"):
 - resumo {mes?, conta_bancaria?} → entradas, saídas e líquido do mês (sem transferências entre contas próprias)
 - comparar {meses: "AAAA-MM,AAAA-MM", texto?, tema?, sentido?, conta_bancaria?} → mesmos filtros em vários meses
 - contas {mes?} → cada conta bancária: fecha com o banco?, diferença, lançamentos, aprovados
-- notas {pessoa?, tipo?: "entradas"|"saidas", mes?} → notas fiscais da Domínio (entradas = compras, saídas = vendas)
+- notas {pessoa?, tipo?: "entradas"|"saidas", mes?} → notas fiscais do sistema contábil (entradas = compras, saídas = vendas)
 - indicadores {} → liquidez, endividamento, margens, DRE acumulada e pontos de atenção (Balancete)
 - buscar {q} → procura um valor (ex.: 4.725,00) ou texto em extratos, financeiros, notas, razão e balancete
 - normas {q, em?: "AAAA-MM-DD"} → trechos de normas (leis, LC 214/2025 da Reforma Tributária, CPC, convenções) importados na base interna, na versão vigente na data; use para perguntas sobre o que a norma diz, crédito, alíquota, incidência, vigência
@@ -986,7 +986,7 @@ def sugestoes_para(plano, resultados, meses):
     if f == 'normas':
         return ['Essa nota dá crédito de IBS?', 'Quando começa a CBS?', 'Serviços de saúde têm redução?', 'O que falta conciliar?']
     if f == 'ajuda':
-        return ['O que você sabe fazer?', 'Como ligo a IA?', 'Como exporto para a Domínio?', 'O que falta conciliar?']
+        return ['O que você sabe fazer?', 'Como ligo a IA?', 'Como exporto para o sistema contábil?', 'O que falta conciliar?']
     return padrao
 
 

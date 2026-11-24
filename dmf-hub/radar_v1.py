@@ -7,7 +7,7 @@ from hub_imports import dec,_pdf_text
 MONEY=r'(?:\d{1,3}(?:[ .]\d{3})*|\d+),\d{2}[DC]?'
 
 def _linhas_em_ordem(chars):
-    """{texto da linha sem espaços (ordem visual): texto refeito por blocos}. A Domínio escreve cada campo de uma
+    """{texto da linha sem espaços (ordem visual): texto refeito por blocos}. O sistema contábil escreve cada campo de uma
     vez (o nome inteiro, cada valor); um novo bloco começa quando o caractere seguinte volta para a esquerda ou
     salta mais de 1,5 pt, e os blocos são postos na ordem da coluna (borda esquerda)."""
     grupos=[]

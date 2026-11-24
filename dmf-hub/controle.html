@@ -36,7 +36,7 @@
   </header>
 
   <div class="ct-filtros" id="filtros">
-    <label class="ct-busca"><span class="sr-only">Buscar</span><input type="search" id="fQ" placeholder="Empresa, CNPJ, código Domínio ou grupo" autocomplete="off"></label>
+    <label class="ct-busca"><span class="sr-only">Buscar</span><input type="search" id="fQ" placeholder="Empresa, CNPJ, código contábil ou grupo" autocomplete="off"></label>
     <select id="fEquipe" aria-label="Equipe"><option value="">Todas as equipes</option></select>
     <select id="fResp" aria-label="Responsável"><option value="">Todos os responsáveis</option></select>
     <select id="fGrupo" aria-label="Grupo"><option value="">Todos os grupos</option></select>
@@ -67,7 +67,7 @@
 <dialog class="dialog wide" id="dImport">
   <form method="dialog" id="fImport">
     <h2>Importar planilha da carteira</h2>
-    <p class="muted">Lê a aba com as colunas <b>Empresa</b> e <b>CNPJ / CPF</b> (e, se houver, código Domínio, equipe, responsável, grupo, regime, contabilizado até, situação, observação), as abas <b>Pendências</b> e <b>Observações</b> e o quadro de evolução do <b>Painel gerencial</b>. Primeiro mostra o que vai mudar; nada é gravado antes de você confirmar. O que já foi registrado no Saldovera não é sobrescrito.</p>
+    <p class="muted">Lê a aba com as colunas <b>Empresa</b> e <b>CNPJ / CPF</b> (e, se houver, código contábil, equipe, responsável, grupo, regime, contabilizado até, situação, observação), as abas <b>Pendências</b> e <b>Observações</b> e o quadro de evolução do <b>Painel gerencial</b>. Primeiro mostra o que vai mudar; nada é gravado antes de você confirmar. O que já foi registrado no Saldovera não é sobrescrito.</p>
     <p class="small"><a href="/api/v20/controle/modelo" download>Baixar a planilha-modelo</a> — colunas Empresa e CNPJ / CPF obrigatórias; as outras são opcionais e podem vir em qualquer ordem.</p>
     <label class="fld">Planilha (.xlsx)<input type="file" id="iFile" accept=".xlsx"></label>
     <div id="iPrev"></div>

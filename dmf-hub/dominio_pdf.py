@@ -101,7 +101,7 @@ def _fiscal(doc,name,digest):
         raise ValidationError('Layout do Resumo por Acumulador diferente do homologado')
     text=p.extract_text(x_tolerance=1,y_tolerance=1) or ''
     if not all(k in text for k in ('RESUMO POR ACUMULADOR','ENTRADAS','SAÍDAS')):
-        raise ValidationError('O documento não é o Resumo por Acumulador do Domínio')
+        raise ValidationError('O documento não é o Resumo por Acumulador do sistema contábil')
     cnpj,company,start,end,scope=_meta(p,'fiscal')
     words=_words(p); lines=[]
     for w in words:
@@ -244,7 +244,7 @@ def _accounting(doc,name,digest):
             t0=''
         if 'COMPARATIVO DE MOVIMENTO' in t0 and 'DESCRI' in t0 and 'CLASSIFICA' not in t0:
             raise ValidationError('este Comparativo foi emitido sem as colunas Código e Classificação, e sem elas não dá para ligar '
-                                  'cada linha à conta do plano. Na Domínio, emita de novo marcando a opção que imprime o código e a '
+                                  'cada linha à conta do plano. No sistema contábil, emita de novo marcando a opção que imprime o código e a '
                                   'classificação das contas')
         raise ValidationError('Nenhuma conta contábil reconhecida')
     if len(entries)!=len({(e['codigo'],e['competencia']) for e in entries}):
@@ -267,7 +267,7 @@ def parse_dominio_pdf(data:bytes,filename:str,expected_kind:str)->ParsedPDF:
             if not 1<=len(doc.pages)<=MAX_PDF_PAGES:
                 raise ValidationError(f'PDF fora do limite de 1 a {MAX_PDF_PAGES} páginas')
             if not any(p.chars for p in doc.pages):
-                raise ValidationError('PDF digitalizado sem camada de texto: exporte PDF nativo do Domínio')
+                raise ValidationError('PDF digitalizado sem camada de texto: exporte PDF nativo do sistema contábil')
             digest=hashlib.sha256(data).hexdigest()
             return _fiscal(doc,safe_name,digest) if expected_kind=='fiscal' else _accounting(doc,safe_name,digest)
     except ValidationError:
@@ -288,7 +288,7 @@ def present(pdf:ParsedPDF)->dict:
 
 
 def somar_fiscais(docs):
-    """v1.9.9 — um Resumo por Acumulador por filial (a Domínio não consolida esse relatório).
+    """v1.9.9 — um Resumo por Acumulador por filial (o sistema contábil não consolida esse relatório).
     Soma os acumuladores de vários PDFs da mesma empresa (mesma raiz de CNPJ) e do mesmo período.
     O documento somado fica com o CNPJ da matriz (o menor sufixo), para conferir com o Comparativo consolidado."""
     docs=[d for d in docs if d]
@@ -330,6 +330,6 @@ def somar_fiscais(docs):
                      cnpj=cnpjs[0],company=base.company,start=base.start,end=base.end,scope='SOMA DE ESTABELECIMENTOS',
                      entries=entries,totals=totais,pages=sum(d.pages for d in docs))
     aviso=(f'Resumo por Acumulador somado de {len(docs)} estabelecimento(s): '+', '.join(cnpjs)+
-           '. A Domínio não consolida este relatório; a soma foi feita pelo Saldovera, acumulador por acumulador, '
+           '. O sistema contábil não consolida este relatório; a soma foi feita pelo Saldovera, acumulador por acumulador, '
            'e confere com os totais impressos de cada arquivo.')
     return somado,[aviso]

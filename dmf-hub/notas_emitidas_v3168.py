@@ -1,5 +1,5 @@
 """v3.0.168 — Notas EMITIDAS pela empresa (NF-e e NFS-e Nacional), baixadas do SIEG, para a Conciliação reconhecer o
-CLIENTE de um recebimento no extrato (como o Acompanhamento de Saídas da Domínio faz).
+CLIENTE de um recebimento no extrato (como o Acompanhamento de Saídas do sistema contábil faz).
 
 Só identifica: nome e CNPJ/CPF do cliente, número, data e valor. Nada é lançado nem provisionado.
 Nota cancelada (evento no mesmo pacote) não entra. A nota precisa ter a própria empresa como emitente.

@@ -64,7 +64,7 @@
   function desenhar() {
     const d = S.d;
     if (!d.base) {
-      view.innerHTML = `<div class="cb-vazio"><h2>Nenhum balancete importado</h2><p>Importe o Balancete da Domínio (PDF, CSV ou XLSX) do mês que você está fechando. As contas analíticas aparecem aqui para marcar uma a uma.</p>
+      view.innerHTML = `<div class="cb-vazio"><h2>Nenhum balancete importado</h2><p>Importe o Balancete do sistema contábil (PDF, CSV ou XLSX) do mês que você está fechando. As contas analíticas aparecem aqui para marcar uma a uma.</p>
         <label class="btn primary">Importar balancete<input type="file" id="cbFile" accept=".pdf,.csv,.xlsx,.xls" hidden></label><p class="small muted" id="cbSt"></p></div>`;
       ligarImport(); return;
     }

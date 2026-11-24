@@ -1,0 +1,32 @@
+"""v3.0.191: guia visual (doc 54). O produto é universal: as telas dizem "sistema contábil"; o leitor de relatórios
+continua reconhecendo os arquivos pelo texto que eles trazem."""
+import re
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+TELAS = [p for p in list(RAIZ.glob('*.html')) + list((RAIZ / 'assets').glob('*.js'))
+         if p.name not in ('cadastros.html', 'index.html', 'app.js', 'app360.js')]
+
+
+def test_telas_nao_citam_o_sistema_de_um_fornecedor():
+    ruins = []
+    for p in TELAS:
+        for n, linha in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+            if re.match(r'\s*(//|/\*|\*)', linha):
+                continue
+            if re.search(r"\b(n[ao]|d[ao]|à|ao|pel[ao]|para [ao]) Domínio\b|Arquivo Domínio|[Cc]ódigo Domínio", linha):
+                ruins.append(f'{p.name}:{n}')
+    assert not ruins, ruins[:10]
+
+
+def test_leitor_continua_reconhecendo_o_relatorio():
+    assert 'Layout Balancete Domínio não identificado' in (RAIZ / 'assets' / 'app360.js').read_text(encoding='utf-8')
+
+
+def test_lancamentos_viram_cartoes_em_tela_estreita_e_avisos_nao_cobrem_a_tabela():
+    css = (RAIZ / 'assets' / 'conciliar.css').read_text(encoding='utf-8')
+    assert '@media (max-width:700px){\n  table.lanc{display:block' in css and 'grid-template-areas:"sel d d v"' in css
+    saud = (RAIZ / 'assets' / 'saudacao.js').read_text(encoding='utf-8')
+    assert '1.3)' not in saud and "(|inicio|empresa|empresas|carteira)" in saud       # sem quique; só nas telas de entrada
+    assert 'na-barra' in (RAIZ / 'assets' / 'ajuda.js').read_text(encoding='utf-8')
+    assert '--shadow-card:none' in (RAIZ / 'assets' / 'padrao.css').read_text(encoding='utf-8')   # borda OU sombra

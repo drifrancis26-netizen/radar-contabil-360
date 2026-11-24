@@ -492,7 +492,7 @@ async def dominio_inspect(request: Request):
         if not isinstance(up, UploadFile):
             raise ValidationError('Arquivo PDF não recebido')
         if not (up.filename or '').lower().endswith('.pdf'):
-            raise ValidationError('Envie um PDF nativo do Domínio')
+            raise ValidationError('Envie um PDF nativo do sistema contábil')
         raw = await up.read(MAX_UPLOAD_BYTES+1)
         if len(raw)>MAX_UPLOAD_BYTES:
             raise ValidationError('PDF acima de 15 MB')
@@ -514,7 +514,7 @@ async def dominio_run(request: Request):
         if not isinstance(f, UploadFile) or not isinstance(c, UploadFile):
             raise ValidationError('Os dois PDFs são obrigatórios')
         if not (f.filename or '').lower().endswith('.pdf') or not (c.filename or '').lower().endswith('.pdf'):
-            raise ValidationError('Use dois PDFs nativos do Domínio')
+            raise ValidationError('Use dois PDFs nativos do sistema contábil')
         raw_f=await f.read(MAX_UPLOAD_BYTES+1)
         raw_c=await c.read(MAX_UPLOAD_BYTES+1)
         if max(len(raw_f),len(raw_c))>MAX_UPLOAD_BYTES:

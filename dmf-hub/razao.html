@@ -45,9 +45,9 @@
   <main class="rz">
     <section id="empty" class="rz-empty" hidden>
       <h2>Débitos de um lado, créditos do outro</h2>
-      <p>Importe o <b>Razão em PDF ou Excel</b> de uma conta exportado da Domínio — clientes, fornecedores, adiantamentos, uma conta transitória. O Saldovera separa débitos e créditos, concilia sozinho o que tem <b>mesma data e mesmo valor</b> sem nenhuma dúvida, sugere os pares de mesmo valor em datas próximas e deixa você juntar vários lançamentos de um lado com um ou vários do outro — por exemplo, dois recebimentos de R$ 1.000,00 e R$ 500,00 contra a venda de R$ 1.500,00.</p>
+      <p>Importe o <b>Razão em PDF ou Excel</b> de uma conta exportado do sistema contábil — clientes, fornecedores, adiantamentos, uma conta transitória. O Saldovera separa débitos e créditos, concilia sozinho o que tem <b>mesma data e mesmo valor</b> sem nenhuma dúvida, sugere os pares de mesmo valor em datas próximas e deixa você juntar vários lançamentos de um lado com um ou vários do outro — por exemplo, dois recebimentos de R$ 1.000,00 e R$ 500,00 contra a venda de R$ 1.500,00.</p>
       <ol class="how">
-        <li>Na Domínio: <b>Relatórios › Contabilidade › Razão</b>, escolha uma conta e o período, e salve em PDF. Não marque “Omitir coluna Saldo Exercício”: é com ela que a leitura é conferida.</li>
+        <li>No sistema contábil: <b>Relatórios › Contabilidade › Razão</b>, escolha uma conta e o período, e salve em PDF. Não marque “Omitir coluna Saldo Exercício”: é com ela que a leitura é conferida.</li>
         <li>Importe aqui. A leitura confere cada lançamento com o saldo do relatório; se não fechar, nada é gravado.</li>
         <li>O que fica em aberto é a composição do saldo — sai em Excel para conferir ou enviar ao cliente.</li>
       </ol>
@@ -74,10 +74,10 @@
           <button type="button" role="radio" aria-checked="true" data-v="open">Em aberto</button>
           <button type="button" role="radio" aria-checked="false" data-v="done">Conciliados</button>
           <button type="button" role="radio" aria-checked="false" data-v="all">Todos</button>
-          <button type="button" role="radio" aria-checked="false" data-v="entre" title="Só o que foi conciliado com lançamento de outra conta (reclassificar na Domínio)">Entre contas</button>
+          <button type="button" role="radio" aria-checked="false" data-v="entre" title="Só o que foi conciliado com lançamento de outra conta (reclassificar no sistema contábil)">Entre contas</button>
         </div>
         <select id="selMes" aria-label="Mês"></select>
-        <select id="selSit" aria-label="Situação"><option value="">Todas as situações</option><option value="*">Com anotação</option><option value="-">Sem anotação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar na Domínio</option><option value="justificado">Justificado, permanece</option></select>
+        <select id="selSit" aria-label="Situação"><option value="">Todas as situações</option><option value="*">Com anotação</option><option value="-">Sem anotação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar no sistema contábil</option><option value="justificado">Justificado, permanece</option></select>
         <input type="search" id="q" placeholder="Buscar nos dois lados: histórico, número ou valor" aria-label="Buscar nos dois lados">
         <button type="button" class="btn ghost" id="btnPes" title="Saldo em aberto agrupado por cliente ou fornecedor, com a idade">Por pessoa</button>
         <button type="button" class="btn ghost sug-btn" id="btnSug"><span>Sugestões</span><b id="sugN">0</b></button>
@@ -119,7 +119,7 @@
 <dialog id="dlgImport" class="dialog" aria-labelledby="impT">
   <form method="dialog">
     <h2 id="impT">Importar Razão</h2>
-    <p class="muted small">Razão da Domínio em PDF ou Excel (.xls/.xlsx), de uma ou mais contas. Pode escolher vários arquivos de uma vez (ex.: Fornecedores e Adiantamento a Fornecedores). Reimportar a mesma conta com um período maior mantém tudo o que já foi conciliado.</p>
+    <p class="muted small">Razão do sistema contábil em PDF ou Excel (.xls/.xlsx), de uma ou mais contas. Pode escolher vários arquivos de uma vez (ex.: Fornecedores e Adiantamento a Fornecedores). Reimportar a mesma conta com um período maior mantém tudo o que já foi conciliado.</p>
     <label class="drop" id="drop"><input type="file" accept=".pdf,.xls,.xlsx" id="file" multiple><b>Escolher os arquivos</b><span>A leitura confere o saldo linha a linha; arquivos grandes levam até um minuto.</span><em id="impStatus"></em></label>
     <section class="imp-arqs" id="impArqs" hidden aria-label="Razões já importados"></section>
     <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
@@ -148,7 +148,7 @@
 <dialog id="dlgCruz" class="dialog wide" aria-labelledby="cruzT">
   <form method="dialog">
     <h2 id="cruzT">Cruzar com outras contas</h2>
-    <p class="muted small">Mesma nota em aberto em outra conta importada, do lado oposto, do mesmo fornecedor e com a mesma soma. As marcadas <span class="tagname fraca">nome diferente</span> têm nota e valor iguais, mas o nome não confere (ex.: compra por marketplace): vêm desmarcadas para você conferir. Exemplo: pagamento lançado no Adiantamento × nota provisionada na conta do fornecedor. Aceito, o par fica conciliado <b>nas duas contas</b> como “entre contas” e marcado para reclassificar na Domínio. Nada é lançado.</p>
+    <p class="muted small">Mesma nota em aberto em outra conta importada, do lado oposto, do mesmo fornecedor e com a mesma soma. As marcadas <span class="tagname fraca">nome diferente</span> têm nota e valor iguais, mas o nome não confere (ex.: compra por marketplace): vêm desmarcadas para você conferir. Exemplo: pagamento lançado no Adiantamento × nota provisionada na conta do fornecedor. Aceito, o par fica conciliado <b>nas duas contas</b> como “entre contas” e marcado para reclassificar no sistema contábil. Nada é lançado.</p>
     <div class="cruz-filtro"><label class="fld">Só com estas contas <small class="muted">(códigos separados por vírgula; vazio = todas as importadas)</small><input id="cruzCom" inputmode="numeric" placeholder="Ex.: 1630, 1631"></label><button type="button" class="btn ghost" id="cruzBusca">Procurar</button></div>
     <p class="small" id="cruzResumo"></p>
     <div class="sug-tools"><label class="tg"><input type="checkbox" id="cruzAll"> Marcar todas</label><span class="muted small" id="cruzSel"></span></div>
@@ -181,7 +181,7 @@
   <form method="dialog" id="fAnn">
     <h2 id="annT">Anotação do lançamento</h2>
     <p class="muted small" id="annWhat"></p>
-    <label class="fld">Situação<select id="annSit"><option value="">Sem situação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar na Domínio</option><option value="justificado">Justificado, permanece</option></select></label>
+    <label class="fld">Situação<select id="annSit"><option value="">Sem situação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar no sistema contábil</option><option value="justificado">Justificado, permanece</option></select></label>
     <label class="fld">Observação<textarea id="annTxt" rows="3" maxlength="500" placeholder="Ex.: cliente vai enviar o comprovante; recebimento em outra conta…"></textarea></label>
     <p class="muted small">Vai para a coluna "Situação / observação" do Excel em aberto.</p>
     <div class="dialog-actions"><button type="button" class="btn ghost danger" id="annDel">Remover anotação</button><button value="close" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn brand">Salvar</button></div>

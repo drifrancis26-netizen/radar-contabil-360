@@ -9,7 +9,7 @@ sem ter de ir a cada tela. Regras:
   registro da empresa o usa);
 - o Plano de Contas em uso (o mais recente) não é excluído: importe o correto antes; versões
   antigas podem sair;
-- nada é lançado na Domínio. Cada exclusão fica registrada com quando, arquivo e motivo.
+- nada é lançado no sistema contábil. Cada exclusão fica registrada com quando, arquivo e motivo.
 """
 from __future__ import annotations
 

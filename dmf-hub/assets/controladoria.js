@@ -366,15 +366,15 @@
         <span class="ct-selo ${b.fecha ? 'ok' : 'bad'}">${b.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'} · ${money(D(b.debitos))}</span><button type="button" class="btn ghost small" id="balCsv">Baixar CSV</button></div>
       <div class="ct-avisos">${b.avisos.map(a => `<p>${esc(a)}</p>`).join('')}
         ${b.pendentes && b.pendentes.notas ? `<p class="warn">Fora do balancete: ${b.pendentes.notas} nota${b.pendentes.notas === 1 ? '' : 's'} ainda sem classificação completa (${money(D(b.pendentes.valor))}, todos os meses) — classifique em Provisões.</p>` : ''}
-        ${D(b.folha_fora) ? `<p class="warn">Fora do balancete: ${money(D(b.folha_fora))} da folha de ${nomeMes(m)} em naturezas sem conta configurada — defina débito e crédito em <a href="#fontes" data-ir="fontes">Fontes › Encargos e contas da folha</a> (ou deixe de fora, se a folha já chega pela integração da Domínio).</p>` : ''}</div>
+        ${D(b.folha_fora) ? `<p class="warn">Fora do balancete: ${money(D(b.folha_fora))} da folha de ${nomeMes(m)} em naturezas sem conta configurada — defina débito e crédito em <a href="#fontes" data-ir="fontes">Fontes › Encargos e contas da folha</a> (ou deixe de fora, se a folha já chega pela integração do sistema contábil).</p>` : ''}</div>
       ${ls.length ? `<div class="ct-scroll"><table class="ct-t ct-bal"><thead><tr><th>Conta</th><th>Nome</th><th class="v">Abertura</th><th class="v">Débitos</th><th class="v">Créditos</th><th class="v">Movimento</th><th class="v">Saldo</th><th class="v">Mov. × mês ant.</th></tr></thead><tbody>${corpo}</tbody>
         <tfoot><tr class="pe"><th colspan="2">Total</th><td class="v num">${money(sm(ls, 'abertura'))}</td><td class="v num">${money(sm(ls, 'debito'))}</td><td class="v num">${money(sm(ls, 'credito'))}</td><td class="v num">${money(sm(ls, 'movimento'))}</td><td class="v num tot">${money(sm(ls, 'saldo'))}</td><td></td></tr></tfoot></table></div>
         <p class="muted small ct-info">Saldo positivo = devedor; negativo = credor. Clique numa conta para ver a composição do movimento do mês.</p>`
         : '<p class="muted ct-info">Nada classificado neste mês ainda. O balancete gerencial se forma com as provisões (MV e XML) com conta definida e a conciliação aprovada.</p>'}`;
   }
 
-  /* ---------- Balancete da Domínio (v3.0.72): saldos da Domínio, composição pelo Saldovera, centro de custo, grupos arrastáveis ---------- */
-  const SEMCC = '(sem centro de custo)', OUTROS = 'Outros lançamentos na Domínio';
+  /* ---------- Balancete do sistema contábil (v3.0.72): saldos do sistema contábil, composição pelo Saldovera, centro de custo, grupos arrastáveis ---------- */
+  const SEMCC = '(sem centro de custo)', OUTROS = 'Outros lançamentos no sistema contábil';
   const cobre = (item, l) => item.includes('.') || l.classe === item ? (l.classe === item || l.classe.startsWith(item + '.')) : (l.conta === item || l.classe === item || l.classe.startsWith(item + '.'));
   function atribuir(bd) {        // cada conta analítica vai para o grupo do item MAIS específico que a cobre (sem contar duas vezes)
     const an = bd.linhas.filter(l => l.analitica), dono = new Map();
@@ -415,7 +415,7 @@
       S.bd = await api(A() + '/balancete-dominio' + (qs.toString() ? '?' + qs : '')); S.bd._bal = chave; }
     const fcc = S.bd.filtro_cc && S.bd.filtro_cc.aplicado;
     const bd = vistaNat(S.bd);
-    if (!bd.balancetes.length) return `<div class="ct-vazio"><h2>Importe o balancete da Domínio</h2><p>Esta visão parte do <b>balancete da Domínio</b> (Excel ou PDF), que é a fonte dos saldos. O Saldovera explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha) e separa por centro de custo. Importe o balancete no <b>Radar 360 › Balancete</b>.</p>
+    if (!bd.balancetes.length) return `<div class="ct-vazio"><h2>Importe o balancete do sistema contábil</h2><p>Esta visão parte do <b>balancete do sistema contábil</b> (Excel ou PDF), que é a fonte dos saldos. O Saldovera explica o movimento de cada conta pelo que já classificou (provisões, conciliação, folha) e separa por centro de custo. Importe o balancete no <b>Radar 360 › Balancete</b>.</p>
       <p><a class="btn primary" href="/radar?c=${enc(S.cid)}">Ir para o Radar 360</a> <button type="button" class="btn ghost" id="bdPrevia">Ver a prévia do que o Saldovera já classificou</button></p></div>`;
     const b = bd.balancete, q = (S.bdBusca || '').toLowerCase().trim(), cc = !!S.bdCc, visao = S.bdVisao || 'grupos';
     const an = bd.linhas.filter(l => l.analitica), mov = an.reduce((s, l) => s + Math.abs(D(l.movimento)), 0), exp = an.reduce((s, l) => s + Math.min(Math.abs(D(l.explicado)), Math.abs(D(l.movimento))), 0);
@@ -428,13 +428,13 @@
         ${fcc ? `<span class="ct-selo cc" title="Com filtro de centro de custo só as contas de resultado são recortadas; débitos e créditos deixam de fechar nesta visão">Filtro: ${esc(ccRotulo(S.cc))}</span>`
           : `<span class="ct-selo ${bd.fecha ? 'ok' : 'bad'}">${bd.fecha ? '✓ débitos = créditos' : '⚠ débitos ≠ créditos'}</span>`}
         <button type="button" class="btn ghost small" id="bdCsv">Baixar CSV</button>${bd.usa_saldovera ? '<button type="button" class="btn link" id="bdPrevia">Prévia do Saldovera</button>' : ''}</div>
-      <div class="bd-kpis"><div><small>Período (Domínio)</small><b>${per}</b></div><div><small>Débitos</small><b class="num">${money(D(bd.debitos))}</b></div><div><small>Créditos</small><b class="num">${money(D(bd.creditos))}</b></div>
+      <div class="bd-kpis"><div><small>Período (sistema contábil)</small><b>${per}</b></div><div><small>Débitos</small><b class="num">${money(D(bd.debitos))}</b></div><div><small>Créditos</small><b class="num">${money(D(bd.creditos))}</b></div>
         ${bd.usa_saldovera ? `<div title="Quanto do movimento das contas analíticas o Saldovera já explica com lançamentos próprios (provisões, conciliação, folha)"><small>Explicado pelo Saldovera</small><b class="num">${pct}%</b><span class="bd-meter"><i style="width:${pct}%"></i></span></div>`
           : (() => { const cm = an.filter(l => D(l.debito) || D(l.credito)), cr = cm.filter(l => l.razao).length, p2 = cm.length ? Math.round(cr / cm.length * 100) : 0;
-              return `<div title="Contas com movimento no período que têm o Razão da Domínio importado"><small>Contas com Razão</small><b class="num">${cr} de ${cm.length}</b><span class="bd-meter"><i style="width:${p2}%"></i></span></div>`; })()}</div>
+              return `<div title="Contas com movimento no período que têm o Razão do sistema contábil importado"><small>Contas com Razão</small><b class="num">${cr} de ${cm.length}</b><span class="bd-meter"><i style="width:${p2}%"></i></span></div>`; })()}</div>
       <label class="ck small bd-fonte"${bd.usa_saldovera ? '' : ' hidden'}><input type="checkbox" id="bdFonte"${bd.usa_saldovera ? ' checked' : ''}> Usar também o que o Saldovera classificou (provisões do MV/XML, conciliação, folha)${bd.fonte_auto ? ' <span class="muted">· automático: desligado quando há Razão importado</span>' : ''}</label>
       ${natBarra(bd)}
-      <div class="ct-avisos">${bd.avisos.map(a => `<p>${esc(a)}</p>`).join('')}${bd.razao_contas ? '' : '<p>Importe o <b>Razão</b> da Domínio do mesmo período (tela Razão) para ver, ao clicar numa conta, os lançamentos que formam o saldo.</p>'}</div>`;
+      <div class="ct-avisos">${bd.avisos.map(a => `<p>${esc(a)}</p>`).join('')}${bd.razao_contas ? '' : '<p>Importe o <b>Razão</b> do sistema contábil do mesmo período (tela Razão) para ver, ao clicar numa conta, os lançamentos que formam o saldo.</p>'}</div>`;
     return topo + (visao === 'plano' ? bdPlano(bd, q, cc) : visao === 'imob' ? bdImob(bd, q) : bdGrupos(bd, q, cc));
   }
   function bdGrupos(bd, q, cc) {
@@ -461,7 +461,7 @@
       <div class="bd-board">${bd.grupos.map(card).join('')}
         <section class="bd-g sem" data-gi="-1"><header><h3>Sem grupo</h3></header><div class="bd-tot"><span class="tot"><small>saldo atual</small>${money(somaL(sem, 'atual'))}</span></div>
         <ul class="bd-lista">${sem.map(l => chip(l.classe, [l], -1)).join('') || '<li class="bd-vazio">Todas as contas estão em algum grupo</li>'}</ul></section></div>
-      <p class="muted small ct-info">Arraste uma conta (ou uma conta sintética inteira, com as filhas) para outro grupo, ou use "mover…". Os números são os da Domínio; o grupo só muda a apresentação.</p>`;
+      <p class="muted small ct-info">Arraste uma conta (ou uma conta sintética inteira, com as filhas) para outro grupo, ou use "mover…". Os números são os do sistema contábil; o grupo só muda a apresentação.</p>`;
   }
   /* v3.0.100: imobilizado (classe 1.3 / "IMOBILIZADO" no plano): saldo, adições e baixas; clique abre o Razão e os produtos da nota */
   function bdImob(bd, q) {
@@ -495,17 +495,17 @@
         <td class="v bd-exp">${mv ? `<span class="bd-meter s" title="${money(ex)} de ${money(mv)} explicados pelo Saldovera"><i style="width:${p}%"></i></span><small class="muted"> ${p}%</small>` : ''}</td>
         ${cs.map(c => `<td class="v num">${(l.cc || {})[c] ? money(D(l.cc[c])) : '<span class="z">—</span>'}</td>`).join('')}</tr>`; }).join('');
     return `<div class="ct-scroll bd-plano"><table class="ct-t ct-bal"><thead><tr><th>Conta</th><th class="v">Saldo anterior</th><th class="v">Débitos</th><th class="v">Créditos</th><th class="v">Saldo atual</th><th class="v">Explicado</th>${cs.map(c => `<th class="v bd-cch" title="${esc(ccTxt(c) || c)}">${esc(ccTxt(c) || c)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="muted small ct-info">Saldo positivo = devedor; negativo = credor. ${cc ? 'Colunas de centro de custo: movimento do período; o que a Domínio tem e o Saldovera não identificou fica em "sem centro de custo". ' : ''}Clique numa conta para a composição.</p>`;
+      <p class="muted small ct-info">Saldo positivo = devedor; negativo = credor. ${cc ? 'Colunas de centro de custo: movimento do período; o que o sistema contábil tem e o Saldovera não identificou fica em "sem centro de custo". ' : ''}Clique numa conta para a composição.</p>`;
   }
   async function bdComposicao(titulo, ls) {
     const bd = S.bd, mv = somaL(ls, 'movimento'), org = {}, cc = somaCc(ls);
     ls.forEach(l => Object.entries(l.origens || {}).forEach(([k, v]) => { org[k] = (org[k] || 0) + D(v); }));
     const barras = (o, cls) => { const it = Object.entries(o).filter(([, v]) => v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), mx = Math.max(1, ...it.map(([, v]) => Math.abs(v)));
       return it.length ? `<ul class="ct-bars bd-bars">${it.map(([k, v]) => `<li${cls ? ` data-cc="${esc(k)}"` : ''}><span class="b-n">${esc(cls ? ccTxt(k) || k : k)}</span><span class="b-t"><i class="${k === OUTROS || k === SEMCC ? 'outro' : ''}" style="width:${Math.max(1, Math.abs(v) / mx * 100)}%"></i></span><span class="b-v num${v < 0 ? ' neg' : ''}">${money(v)}</span></li>`).join('')}</ul>` : '<p class="muted small">Sem movimento no período.</p>'; };
-    $('detTit').textContent = titulo; $('detSub').textContent = `Balancete da Domínio de ${dataBr(bd.balancete.inicio)} a ${dataBr(bd.balancete.fim)}`;
+    $('detTit').textContent = titulo; $('detSub').textContent = `Balancete do sistema contábil de ${dataBr(bd.balancete.inicio)} a ${dataBr(bd.balancete.fim)}`;
     $('detCorpo').innerHTML = `<div class="bd-ponte"><span><small>Saldo anterior</small><b class="num">${money(somaL(ls, 'anterior'))}</b></span><span class="op">+</span><span><small>Débitos</small><b class="num">${money(somaL(ls, 'debito'))}</b></span><span class="op">−</span><span><small>Créditos</small><b class="num">${money(somaL(ls, 'credito'))}</b></span><span class="op">=</span><span class="tot"><small>Saldo atual</small><b class="num">${money(somaL(ls, 'atual'))}</b></span></div>
       <div class="bd-cols"><section><h4>De onde vem o movimento (${money(mv)})</h4>${barras(org)}</section><section><h4>Por centro de custo</h4>${barras(cc, true)}</section></div>
-      <h4>Lançamentos da Domínio (Razão)</h4><div id="bdRazao" class="small muted">carregando…</div>
+      <h4>Lançamentos do sistema contábil (Razão)</h4><div id="bdRazao" class="small muted">carregando…</div>
       ${bd.usa_saldovera ? '<h4>Lançamentos do Saldovera nesta composição</h4><div id="bdLanc" class="small muted">carregando…</div>' : '<div id="bdLanc" hidden></div>'}`;
     $('dlgDet').showModal();
     try {
@@ -513,25 +513,25 @@
       razaoHtml(r.razao, ls, r);
       $('bdLanc').className = '';
       $('bdLanc').innerHTML = r.quantidade ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Origem</th><th>Conta</th><th>Centro de custo</th><th>Natureza</th><th>Doc.</th><th>Histórico</th><th class="v">Valor</th></tr></thead><tbody>${r.lancamentos.map(x => `<tr><td>${dataBr(x.data)}</td><td>${esc(x.origem)}</td><td>${esc(x.conta)}</td><td>${esc(x.centro)}</td><td>${esc(x.natureza || '')}</td><td>${esc(x.doc)}</td><td class="small">${esc(x.historico)}</td><td class="v num${D(x.valor) < 0 ? ' neg' : ''}">${money(D(x.valor))}</td></tr>`).join('')}</tbody></table>`
-        : '<p class="muted small">O Saldovera não tem lançamentos nestas contas no período: todo o movimento veio de lançamentos feitos direto na Domínio.</p>';
-      $('detTot').textContent = bd.usa_saldovera ? `${r.quantidade.toLocaleString('pt-BR')} lançamento(s) do Saldovera · ${money(D(r.total))} · diferença para a Domínio: ${money(mv - D(r.total))}`
-        : `${(r.razao && r.razao.lancamentos.length || 0).toLocaleString('pt-BR')} lançamento(s) do Razão da Domínio`;
+        : '<p class="muted small">O Saldovera não tem lançamentos nestas contas no período: todo o movimento veio de lançamentos feitos direto no sistema contábil.</p>';
+      $('detTot').textContent = bd.usa_saldovera ? `${r.quantidade.toLocaleString('pt-BR')} lançamento(s) do Saldovera · ${money(D(r.total))} · diferença para o sistema contábil: ${money(mv - D(r.total))}`
+        : `${(r.razao && r.razao.lancamentos.length || 0).toLocaleString('pt-BR')} lançamento(s) do Razão do sistema contábil`;
       $('detCsv').onclick = () => baixar(`composicao_${titulo.replace(/[^\w À-ÿ-]+/g, ' ').trim().slice(0, 40)}.csv`, [['Data', 'Origem', 'Conta', 'Centro de custo', 'Documento', 'Histórico', 'Valor'], ...r.lancamentos.map(x => [dataBr(x.data), x.origem, x.conta, x.centro, x.doc, x.historico, x.valor.replace('.', ',')])]);
     } catch (e) { $('bdLanc').textContent = e.message; }
   }
-  /* v3.0.142: centro de custo de cada lançamento, com troca na própria Controladoria (a Domínio é corrigida à mão) */
+  /* v3.0.142: centro de custo de cada lançamento, com troca na própria Controladoria (o sistema contábil é corrigido à mão) */
   const ccDe = x => x.centro === undefined ? null : (x.centro || 'sem');
   function ccPassaJs() { const f = S.dom && S.cc; if (!f) return null; const st = new Set(f.centros); return f.modo === 'exceto' ? k => !st.has(k) : k => st.has(k); }
   function ccSel(x, i, nomes) {
     const cs = Object.keys(nomes).sort((a, b) => (+a || 0) - (+b || 0)), atual = ccDe(x);
     if (atual !== 'sem' && !cs.includes(atual)) cs.push(atual);
-    const aj = x.ajuste, tag = !aj ? '' : aj.estado === 'pendente' ? `<small class="bd-ajtag" title="Trocado aqui em ${esc((aj.em || '').slice(0, 10))}${aj.por ? ' por ' + esc(aj.por) : ''}. Na Domínio ainda está ${esc(aj.de || 'sem centro')}.">alterado aqui · falta na Domínio</small>`
-      : aj.estado === 'feito' ? '<small class="bd-ajtag ok">já corrigido na Domínio</small>' : aj.estado === 'diferente' ? `<small class="bd-ajtag" title="A Domínio tem outro centro; vale a Domínio">Domínio tem outro centro</small>` : '';
+    const aj = x.ajuste, tag = !aj ? '' : aj.estado === 'pendente' ? `<small class="bd-ajtag" title="Trocado aqui em ${esc((aj.em || '').slice(0, 10))}${aj.por ? ' por ' + esc(aj.por) : ''}. No sistema contábil ainda está ${esc(aj.de || 'sem centro')}.">alterado aqui · falta no sistema contábil</small>`
+      : aj.estado === 'feito' ? '<small class="bd-ajtag ok">já corrigido no sistema contábil</small>' : aj.estado === 'diferente' ? `<small class="bd-ajtag" title="O sistema contábil tem outro centro; vale o sistema contábil">Domínio tem outro centro</small>` : '';
     return `<select class="bd-ccsel" data-cci="${i}" aria-label="Centro de custo do lançamento"><option value="sem"${atual === 'sem' ? ' selected' : ''}>Sem centro de custo</option>${cs.map(c => `<option value="${esc(c)}"${c === atual ? ' selected' : ''}>${esc(c + (nomes[c] ? ' · ' + nomes[c] : ''))}</option>`).join('')}</select>${tag}`;
   }
   function razaoHtml(rz, ls, comp) {
     const el = $('bdRazao'); if (!el) return;
-    if (!rz || !rz.lancamentos) { el.innerHTML = '<p class="muted small">Razão da Domínio não importado para estas contas. Importe o Razão do período na tela <a href="/razao?c=' + enc(S.cid) + '">Razão</a> para ver aqui os lançamentos que formam o saldo.</p>'; return; }
+    if (!rz || !rz.lancamentos) { el.innerHTML = '<p class="muted small">Razão do sistema contábil não importado para estas contas. Importe o Razão do período na tela <a href="/razao?c=' + enc(S.cid) + '">Razão</a> para ver aqui os lançamentos que formam o saldo.</p>'; return; }
     const nomes = (comp && comp.cc_nomes) || {}, temCc = rz.lancamentos.some(x => x.centro !== undefined), passa = temCc ? ccPassaJs() : null;
     const dentro = x => !passa || passa(ccDe(x) || 'sem');
     const bal = Object.fromEntries(S.bd.linhas.filter(l => l.analitica).map(l => [l.conta, l]));
@@ -545,9 +545,9 @@
     el.className = '';
     const temNf = x => /\b(NFS-?e|NF-?e|NFe|NF|CT-?e)\s*\d/i.test(x.historico);
     const fora = passa ? rz.lancamentos.filter(x => !dentro(x)).length : 0;
-    el.innerHTML = `${rz.fonte === 'centro_custo' ? '<p class="small muted">Lançamentos do Razão por centro de custo (o Razão desta conta não foi importado na tela Razão).</p>' : ''}${rz.repetidos ? `<p class="warn small">⚠ ${rz.repetidos} lançamento(s) a mais aparecem repetidos no Razão (mesmo dia, conta, valor e histórico), somando ${money(D(rz.repetidos_valor))} em excesso: possível duplicidade na Domínio (ou Razão emitido antes de excluir um lote). Estão marcados abaixo.</p>` : ''}<p class="${todos ? 'bd-ok' : 'warn'} small">${todos ? `✓ O Razão confere com o balancete (débitos e créditos do período${passa ? ', só os centros do filtro' : ''}).` : '⚠ O Razão não bate com o balancete em: ' + conf.filter(k => !k.ok).map(k => `${esc(k.c)} (Razão D ${money(D(k.x.debito))} C ${money(D(k.x.credito))} × balancete D ${money(D(k.b.debito || 0))} C ${money(D(k.b.credito || 0))})`).join('; ') + '. Confira se o Razão é do mesmo período.'}${faltam ? ` ${faltam} conta(s) sem Razão importado.` : ''}</p>
+    el.innerHTML = `${rz.fonte === 'centro_custo' ? '<p class="small muted">Lançamentos do Razão por centro de custo (o Razão desta conta não foi importado na tela Razão).</p>' : ''}${rz.repetidos ? `<p class="warn small">⚠ ${rz.repetidos} lançamento(s) a mais aparecem repetidos no Razão (mesmo dia, conta, valor e histórico), somando ${money(D(rz.repetidos_valor))} em excesso: possível duplicidade no sistema contábil (ou Razão emitido antes de excluir um lote). Estão marcados abaixo.</p>` : ''}<p class="${todos ? 'bd-ok' : 'warn'} small">${todos ? `✓ O Razão confere com o balancete (débitos e créditos do período${passa ? ', só os centros do filtro' : ''}).` : '⚠ O Razão não bate com o balancete em: ' + conf.filter(k => !k.ok).map(k => `${esc(k.c)} (Razão D ${money(D(k.x.debito))} C ${money(D(k.x.credito))} × balancete D ${money(D(k.b.debito || 0))} C ${money(D(k.b.credito || 0))})`).join('; ') + '. Confira se o Razão é do mesmo período.'}${faltam ? ` ${faltam} conta(s) sem Razão importado.` : ''}</p>
       ${fora ? `<p class="small muted">${fora} lançamento(s) de outros centros aparecem apagados e fora do saldo: o filtro de centro de custo está ligado. Troque o centro na coluna se ele estiver errado.</p>` : ''}
-      ${temCc ? '<p class="small muted">Centro de custo errado? Troque na coluna: muda aqui na hora (filtros, painel e balancete). Depois corrija na Domínio; a lista fica em <b>Centro de custo › Ajustes para a Domínio</b>.</p>' : ''}
+      ${temCc ? '<p class="small muted">Centro de custo errado? Troque na coluna: muda aqui na hora (filtros, painel e balancete). Depois corrija no sistema contábil; a lista fica em <b>Centro de custo › Ajustes para o sistema contábil</b>.</p>' : ''}
       <div class="bd-meses small">${Object.entries(meses).sort().map(([m, v]) => `<span>${nomeMes(m)} <b class="num${v < 0 ? ' neg' : ''}">${money(v)}</b></span>`).join('')}</div>
       <table class="ct-t ct-det"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th>${temCc ? '<th>Centro de custo</th>' : ''}<th>C. part.</th><th class="v">Débito</th><th class="v">Crédito</th><th class="v">Saldo</th></tr></thead><tbody>
       <tr class="muted"><td></td><td></td><td>Saldo anterior</td>${temCc ? '<td></td>' : ''}<td></td><td></td><td></td><td class="v num">${money(sd)}</td></tr>
@@ -567,7 +567,7 @@
         nova.firstElementChild.classList.remove('muted');
       } catch (e) { nova.firstElementChild.textContent = e.message; }
     });
-    $('bdRzCsv').onclick = () => baixar('razao_composicao.csv', [['Data', 'Conta', 'Histórico', ...(temCc ? ['Centro de custo', 'Centro na Domínio'] : []), 'Contrapartida', 'Débito', 'Crédito'], ...rz.lancamentos.map(x => [dataBr(x.data), x.conta, x.historico, ...(temCc ? [ccTxt(ccDe(x) || ''), ccTxt(x.centro_fonte === undefined ? '' : (x.centro_fonte || 'sem'))] : []), x.contrapartida, x.lado === 'D' ? x.valor.replace('.', ',') : '', x.lado === 'C' ? x.valor.replace('.', ',') : ''])]);
+    $('bdRzCsv').onclick = () => baixar('razao_composicao.csv', [['Data', 'Conta', 'Histórico', ...(temCc ? ['Centro de custo', 'Centro no sistema contábil'] : []), 'Contrapartida', 'Débito', 'Crédito'], ...rz.lancamentos.map(x => [dataBr(x.data), x.conta, x.historico, ...(temCc ? [ccTxt(ccDe(x) || ''), ccTxt(x.centro_fonte === undefined ? '' : (x.centro_fonte || 'sem'))] : []), x.contrapartida, x.lado === 'D' ? x.valor.replace('.', ',') : '', x.lado === 'C' ? x.valor.replace('.', ',') : ''])]);
     el.querySelectorAll('[data-cci]').forEach(sel => sel.onchange = async () => {
       const x = rz.lancamentos[+sel.dataset.cci], antes = ccDe(x), novo = sel.value; sel.disabled = true;
       try {
@@ -575,26 +575,26 @@
         x.centro = novo === 'sem' ? '' : novo;
         if (r.removido) delete x.ajuste; else x.ajuste = { de: r.de, para: r.para, estado: 'pendente', em: new Date().toISOString(), por: '' };
         S.ccSujo = true;
-        toast(r.removido ? 'Ajuste desfeito: voltou ao centro que está na Domínio.' : `Centro de custo trocado na Controladoria: ${ccTxt(novo)}. Corrija também na Domínio (Centro de custo › Ajustes para a Domínio).`);
+        toast(r.removido ? 'Ajuste desfeito: voltou ao centro que está no sistema contábil.' : `Centro de custo trocado na Controladoria: ${ccTxt(novo)}. Corrija também no sistema contábil (Centro de custo › Ajustes para o sistema contábil).`);
         razaoHtml(rz, ls, comp);
       } catch (e) { toast(e.message, true); sel.value = antes; sel.disabled = false; }
     });
   }
   const ccTxt = k => k === 'sem' || k === SEMCC ? 'Sem centro de custo' : !k ? '' : k + ((S.bd && S.bd.cc_nomes || {})[k] ? ' · ' + S.bd.cc_nomes[k] : '');
-  /* v3.0.142: lista do que foi trocado aqui e falta fazer na Domínio */
+  /* v3.0.142: lista do que foi trocado aqui e falta fazer no sistema contábil */
   async function abrirAjustes() {
     let r; try { r = await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/ajustes'); } catch (e) { toast(e.message, true); return; }
     const nm = k => !k ? 'Sem centro de custo' : k + (r.nomes[k] ? ' · ' + r.nomes[k] : '');
-    const EST = { pendente: 'Falta fazer na Domínio', feito: 'Já corrigido na Domínio', diferente: 'Domínio tem outro centro (vale a Domínio)', sumiu: 'Lançamento não está mais no Razão' };
+    const EST = { pendente: 'Falta fazer no sistema contábil', feito: 'Já corrigido no sistema contábil', diferente: 'O sistema contábil tem outro centro (vale o dele)', sumiu: 'Lançamento não está mais no Razão' };
     const desenha = () => {
-      $('detTit').textContent = 'Ajustes de centro de custo para a Domínio';
-      $('detSub').textContent = r.ajustes.length ? `${r.pendentes} para fazer na Domínio. Depois de corrigir lá e importar o Razão de novo, o Saldovera marca como corrigido sozinho.` : '';
-      $('detCorpo').innerHTML = r.ajustes.length ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th><th class="v">Valor</th><th>Na Domínio</th><th>Trocar para</th><th>Situação</th><th></th></tr></thead><tbody>
+      $('detTit').textContent = 'Ajustes de centro de custo para o sistema contábil';
+      $('detSub').textContent = r.ajustes.length ? `${r.pendentes} para fazer no sistema contábil. Depois de corrigir lá e importar o Razão de novo, o Saldovera marca como corrigido sozinho.` : '';
+      $('detCorpo').innerHTML = r.ajustes.length ? `<table class="ct-t ct-det"><thead><tr><th>Data</th><th>Conta</th><th>Histórico</th><th class="v">Valor</th><th>No sistema contábil</th><th>Trocar para</th><th>Situação</th><th></th></tr></thead><tbody>
         ${r.ajustes.map((a, i) => `<tr class="${a.estado === 'pendente' ? '' : 'bd-fora'}"><td>${dataBr(a.data)}</td><td>${esc(a.conta)}</td><td class="small">${esc(a.historico)}${a.motivo ? `<br><small class="muted">${esc(a.motivo)}</small>` : ''}</td><td class="v num">${money(D(a.valor))} ${a.lado}</td><td>${esc(nm(a.de))}</td><td><b>${esc(nm(a.para))}</b></td><td class="small">${EST[a.estado] || a.estado}${a.por ? `<br><small class="muted">${esc(a.por)} · ${esc(a.em.slice(0, 10))}</small>` : ''}</td><td><button type="button" class="btn link small" data-desf="${i}">${a.estado === 'pendente' ? 'Desfazer' : 'Tirar da lista'}</button></td></tr>`).join('')}</tbody></table>
-        ${r.ajustes.some(a => a.estado !== 'pendente') ? '<p><button type="button" class="btn ghost small" id="ajLimpa">Tirar da lista os que a Domínio já tem</button></p>' : ''}`
+        ${r.ajustes.some(a => a.estado !== 'pendente') ? '<p><button type="button" class="btn ghost small" id="ajLimpa">Tirar da lista os que o sistema contábil já tem</button></p>' : ''}`
         : '<p class="muted">Nenhum centro de custo trocado na Controladoria. Para trocar: Balancete › clique numa conta › coluna Centro de custo.</p>';
       $('detTot').textContent = '';
-      $('detCsv').onclick = () => baixar('ajustes_centro_de_custo_para_dominio.csv', [['Data', 'Conta', 'Histórico', 'Valor', 'D/C', 'Centro na Domínio', 'Trocar para', 'Situação', 'Motivo'],
+      $('detCsv').onclick = () => baixar('ajustes_centro_de_custo_para_dominio.csv', [['Data', 'Conta', 'Histórico', 'Valor', 'D/C', 'Centro no sistema contábil', 'Trocar para', 'Situação', 'Motivo'],
         ...r.ajustes.map(a => [dataBr(a.data), a.conta, a.historico, a.valor.replace('.', ','), a.lado, nm(a.de), nm(a.para), EST[a.estado] || a.estado, a.motivo])]);
       const limpa = async body => { try { await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/ajustes/limpar', { method: 'POST', json: body }); S.ccSujo = true;
         r = await api('/api/v13/company/' + enc(S.cid) + '/dre-cc/ajustes'); desenha(); } catch (e) { toast(e.message, true); } };
@@ -646,7 +646,7 @@
     bdSalvar(); desenhar();
   }
   function ligaBalancete(root) {
-    if (S.bdPrevia) { ligaPrevia(root); if ($('balMes')) root.querySelector('.ct-barra').insertAdjacentHTML('beforeend', '<button type="button" class="btn link" id="bdVoltar">Balancete da Domínio →</button>');
+    if (S.bdPrevia) { ligaPrevia(root); if ($('balMes')) root.querySelector('.ct-barra').insertAdjacentHTML('beforeend', '<button type="button" class="btn link" id="bdVoltar">Balancete do sistema contábil →</button>');
       if ($('bdVoltar')) $('bdVoltar').onclick = () => { S.bdPrevia = false; desenhar(); }; return; }
     if ($('bdPrevia')) $('bdPrevia').onclick = () => { S.bdPrevia = true; desenhar(); };
     if (!S.bd || !S.bd.balancetes.length) return;
@@ -724,7 +724,7 @@
       <section class="ct-card wide"><header><div><h3>O que já está disponível</h3><small>linhas por fonte e mês — a controladoria só enxerga o que foi importado</small></div></header>
         <div class="ct-scroll"><table class="ct-t"><thead><tr><th>Fonte</th>${ms.map(m => `<th class="v">${nomeMes(m)}</th>`).join('')}<th>De onde vem</th></tr></thead><tbody>
         ${f.fontes.map(x => `<tr><th>${esc(x.nome)}</th>${ms.map(m => `<td class="v num">${x.por_mes[m] ? x.por_mes[m].toLocaleString('pt-BR') : '<span class="z">—</span>'}</td>`).join('')}<td class="small muted">${esc(ONDE[x.chave] || '')}</td></tr>`).join('')}</tbody></table></div></section>
-      <section class="ct-card"><header><div><h3>Folha por centro de custo</h3><small>Domínio Folha › Relatórios › Movimentos, com quebra por centro de custo (PDF). Um arquivo por competência; reimportar substitui.</small></div></header>
+      <section class="ct-card"><header><div><h3>Folha por centro de custo</h3><small>sistema de folha › Relatórios › Movimentos, com quebra por centro de custo (PDF). Um arquivo por competência; reimportar substitui.</small></div></header>
         <label class="ct-drop" id="folhaDrop"><input type="file" id="folhaArq" accept=".pdf" multiple hidden><b>Escolher ou soltar o PDF da folha</b><span>o arquivo só entra se os totais de cada empregado, centro de custo e da empresa fecharem</span></label>
         <div id="folhaMsg" class="small"></div>
         ${f.folhas.length ? `<table class="ct-t"><thead><tr><th>Competência</th><th class="v">Pessoas</th><th class="v">Centros</th><th class="v">Proventos</th><th class="v">FGTS</th><th class="v">Custo gerencial</th><th></th></tr></thead><tbody>
@@ -739,7 +739,7 @@
       <div class="ct-cfg-pct">${Object.entries(c.encargos_nomes).map(([k, n]) => `<label>${esc(n.replace(/ \(estimad[oa]\)/, ''))}<span><input type="text" inputmode="decimal" data-pct="${k}" value="${D(c.encargos[k]) ? esc(String(c.encargos[k]).replace('.', ',')) : ''}" placeholder="0"> %</span></label>`).join('')}
         <label class="ck"><input type="checkbox" id="cfgSobreProv"${c.encargos_sobre_provisoes ? ' checked' : ''}> Encargos (INSS + RAT + terceiros + FGTS 8%) também sobre as provisões</label></div>
       <details${Object.keys(c.contas_folha).length ? ' open' : ''}><summary>Levar a folha ao balancete gerencial (contas por natureza)</summary>
-        <p class="muted small">Só as naturezas com débito <b>e</b> crédito entram no balancete gerencial. Se a folha já chega pela integração da Domínio, deixe em branco para não contar duas vezes.</p>
+        <p class="muted small">Só as naturezas com débito <b>e</b> crédito entram no balancete gerencial. Se a folha já chega pela integração do sistema contábil, deixe em branco para não contar duas vezes.</p>
         ${contas}<div class="ct-scroll"><table class="ct-t ct-cfg"><thead><tr><th>Natureza</th><th>Débito</th><th>Crédito</th></tr></thead><tbody>
         ${c.naturezas.map(n => { const m = c.contas_folha[n] || {}; return `<tr data-nat="${esc(n)}"><th>${esc(n)}</th>${['debito', 'credito'].map(l => `<td><input list="ctContas" data-lado="${l}" value="${esc(m[l] || '')}" placeholder="conta" aria-label="${esc(n)} — ${l}"><small class="muted">${esc(nomeConta(m[l] || ''))}</small></td>`).join('')}</tr>`; }).join('')}
         </tbody></table></div></details>
@@ -848,7 +848,7 @@
     document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
     try {
       main.className = 'ct-main t-' + S.tab;
-      if (S.dom && S.tab !== 'balancete') {          // v3.0.105: base só Balancete + Razão da Domínio
+      if (S.dom && S.tab !== 'balancete') {          // v3.0.105: base só Balancete + Razão do sistema contábil
         main.innerHTML = S.dom.render(S.tab); S.dom.liga(S.tab, main, desenhar);
         main.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => ir(b.dataset.ir));
         return;
@@ -869,7 +869,7 @@
       if (f === 'financeiro' || f === 'extratos') rs = rs.filter(r => r[IX.valor] < 0);
       detalhe(rot(dim, k), `${t} · ${nomeMes(S.mes)}`, f, rs); }; li.onclick = abre; li.onkeydown = e => { if (e.key === 'Enter') abre(); }; });
   }
-  /* v3.0.105: com Razão/Balancete da Domínio importado (e sem pedir a visão antiga), a Controladoria inteira usa só essa base */
+  /* v3.0.105: com Razão/Balancete do sistema contábil importado (e sem pedir a visão antiga), a Controladoria inteira usa só essa base */
   async function modoDominio() {
     if (!window.CTDom) return false;
     const dom = window.CTDom({ api, A, esc, money, curto, nomeMes, dataBr, baixar, toast, $, cid: () => S.cid });
@@ -888,7 +888,7 @@
     if ($('pBook')) { $('pBook').hidden = !window.CTBook; $('pBook').onclick = () => {
       const e = ((window.DMF && window.DMF.empresas) || []).find(x => x.id === S.cid) || {};
       try { window.CTBook.abrir({ D: dom.D, esc, money, nomeMes, empresa: e.name || S.cid, cnpj: e.cnpj || '' }); } catch (err) { toast(err.message, true); } }; }
-    // v3.0.141: aceita o Razão da Domínio com quebra por centro de custo (PDF), o cadastro "Centros de Custos" (PDF) e o TXT
+    // v3.0.141: aceita o Razão do sistema contábil com quebra por centro de custo (PDF), o cadastro "Centros de Custos" (PDF) e o TXT
     // de lote; vários de uma vez (o cadastro entra primeiro e o Razão recusado por falta dele é tentado de novo)
     $('pCCfile').onchange = async e => {
       const fs = [...e.target.files]; e.target.value = ''; if (!fs.length) return;
@@ -946,7 +946,7 @@
         <ul id="ccUl">${lista('')}</ul>
         <p class="small muted ct-ccinfo" id="ccInfo"></p>
         <p class="small muted ct-ccinfo" id="ccEntrada"></p>
-        <footer class="ct-ccfoot"><button type="button" class="btn link" data-ac="ajustes" title="Centros trocados aqui que faltam corrigir na Domínio">Ajustes${S.ccAjPend ? ` (${S.ccAjPend})` : ''}</button><label class="btn link" title="Razão da Domínio com quebra por centro de custo (PDF), relatório Centros de Custos (PDF) ou arquivo de lote (.txt)">Importar Razão por CC<input type="file" accept=".pdf,.txt,.csv" multiple hidden data-ccimp></label><span class="esp"></span><button type="button" class="btn ghost small" data-ac="cancela">Cancelar</button><button type="button" class="btn primary small" data-ac="aplica">Aplicar</button></footer>`;
+        <footer class="ct-ccfoot"><button type="button" class="btn link" data-ac="ajustes" title="Centros trocados aqui que faltam corrigir no sistema contábil">Ajustes${S.ccAjPend ? ` (${S.ccAjPend})` : ''}</button><label class="btn link" title="Razão do sistema contábil com quebra por centro de custo (PDF), relatório Centros de Custos (PDF) ou arquivo de lote (.txt)">Importar Razão por CC<input type="file" accept=".pdf,.txt,.csv" multiple hidden data-ccimp></label><span class="esp"></span><button type="button" class="btn ghost small" data-ac="cancela">Cancelar</button><button type="button" class="btn primary small" data-ac="aplica">Aplicar</button></footer>`;
       info(); liga();
     };
     const info = () => { const n = marc.size; $('ccInfo').textContent = !modo ? 'Mostrando todos os centros de custo (sem filtro).'
@@ -968,7 +968,7 @@
     };
     desenha();
     api('/api/v21/entrada').then(e => { const el = $('ccEntrada'); if (!el) return; const u = (e.eventos || [])[0];
-      el.innerHTML = `<b>Pasta de entrada</b>: salve ali o PDF do Razão, Balancete ou Centros de Custos da Domínio e o Saldovera importa sozinho.<br><code>${esc(e.pasta)}</code>${u ? `<br>Último: ${esc(u.arquivo)} · ${u.ok ? 'importado' : 'recusado: ' + esc(u.mensagem)}` : ''}`; }).catch(() => {});
+      el.innerHTML = `<b>Pasta de entrada</b>: salve ali o PDF do Razão, Balancete ou Centros de Custos do sistema contábil e o Saldovera importa sozinho.<br><code>${esc(e.pasta)}</code>${u ? `<br>Último: ${esc(u.arquivo)} · ${u.ok ? 'importado' : 'recusado: ' + esc(u.mensagem)}` : ''}`; }).catch(() => {});
     const r = $('pCC').getBoundingClientRect();
     p.style.top = (r.bottom + 6) + 'px'; p.style.left = Math.max(8, Math.min(r.left, innerWidth - 380)) + 'px';
     p.hidden = false; $('pCC').setAttribute('aria-expanded', 'true'); $('ccBusca').focus();

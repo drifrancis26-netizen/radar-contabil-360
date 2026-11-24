@@ -80,7 +80,7 @@
 
     // centros de custo: gastos (grupo 4, D−C) por centro no mês, mês anterior e período
     const cc = D.base.cc, nomesCC = Object.fromEntries(((cc && cc.centros) || []).map(x => [x.cc, x.nome]));
-    let ccHtml = '<p class="vazio">Sem Razão por centro de custo importado para o período.<br>Importe o Razão da Domínio emitido com quebra por centro de custo.</p>', maiorCC = '';
+    let ccHtml = '<p class="vazio">Sem Razão por centro de custo importado para o período.<br>Importe o Razão do sistema contábil emitido com quebra por centro de custo.</p>', maiorCC = '';
     if (cc && cc.lanc && cc.lanc.length) {
       const t = {};
       for (const l of cc.lanc) { const m = l[0].slice(0, 7); if (m < ms[0] || m > M || (C(l[1]).c || '')[0] !== '4') continue;
@@ -118,7 +118,7 @@
     const frases = tops.map((r, i) => `<li><span class="n">${i + 1}</span><div><b>${esc(r.name)}</b><p>${r.change.delta > 0 ? 'Aumento' : 'Redução'} de R$ ${R(Math.abs(r.change.delta))} contra ${esc(nomeMes(P))} (${pc(r.current, r.previous)}), de ${R(r.previous)} para ${R(r.current)}.</p></div></li>`).join('');
     const per = nomeMes(ms[0]) + (ms.length > 1 ? ' a ' + nomeMes(M) : ''), hoje = new Date().toLocaleDateString('pt-BR'), filtro = D.ccRot && D.ccRot !== 'Todos' ? D.ccRot : '';
     const base = location.origin, secs = [];
-    const rod = n => `<footer><span><b>${esc(empresa)}</b> · Book de Resultados · ${esc(per)}${filtro ? ' · ' + esc(filtro) : ''}</span><span>Fonte: Balancete e Razão da Domínio · ${hoje}</span><span class="pg">${String(n).padStart(2, '0')}</span></footer>`;
+    const rod = n => `<footer><span><b>${esc(empresa)}</b> · Book de Resultados · ${esc(per)}${filtro ? ' · ' + esc(filtro) : ''}</span><span>Fonte: Balancete e Razão do sistema contábil · ${hoje}</span><span class="pg">${String(n).padStart(2, '0')}</span></footer>`;
     const slide = (rot, titulo, sub, corpo, coment) => { const n = secs.push(rot) + 1;
       return `<section class="s" data-k="${rot === 'Demonstração do resultado' ? 'dre' : 's' + n}"><aside><b>${String(n).padStart(2, '0')}</b><span>${esc(rot)}</span></aside><div class="pg-c"><header><h2>${titulo}</h2>${sub ? `<p>${sub}</p>` : ''}</header><div class="c">${corpo}</div>${coment ? '<div class="obs" contenteditable="true" data-ph="Comentário da controladoria (opcional — clique para escrever)"></div>' : ''}</div>${rod(n)}</section>`; };
     const tituloSum = rM === null ? 'Resumo do mês' : `${rM < 0 ? 'Resultado negativo' : 'Resultado'} de R$ ${esc(curto(Math.abs(rM)))} em ${esc(nomeMes(M))}` + (rP !== null && rP !== 0 ? `, ${rM >= rP ? 'acima' : 'abaixo'} de ${esc(nomeMes(P))}` : '');
@@ -165,7 +165,7 @@ footer b{color:var(--ink);font-weight:600}footer .pg{font:500 13px var(--ser);co
 .kpi small{display:block;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
 .kpi b{display:block;font:500 33px/1.1 var(--ser);letter-spacing:-.015em;margin:9px 0 8px;font-variant-numeric:tabular-nums lining-nums;color:var(--pet);white-space:nowrap}
 .kpi b i{font:600 12px Inter,sans-serif;color:var(--mut);letter-spacing:0;vertical-align:9px}.kpi b.neg{color:var(--neg)}
-.kpis{gap:10px;border:0}.kpi,.kpi:first-child{padding:13px 16px 11px;background:var(--pap);border:1px solid var(--ln);border-top:3px solid var(--pet2);border-radius:8px}
+.kpis{gap:10px;border:0}.kpi,.kpi:first-child{padding:13px 16px 11px;background:var(--pap);border:1px solid var(--ln);border-top:3px solid var(--pet2);border-radius:0}
 .kpi.kn{border-top-color:var(--neg);background:#FDF8F6}.kpi.vz{border-top-color:#CFC8BA}.kpi.vz b{color:#B5BBBE}
 .dest ol{gap:6mm}.dest li{padding:12px 14px;border:1px solid var(--ln);border-radius:8px;background:#fff}
 .t tbody tr:nth-child(even):not(.tot):not(.fim) th,.t tbody tr:nth-child(even):not(.tot):not(.fim) td:not(.foco):not(.com){background:#FCFBF8}
@@ -221,7 +221,7 @@ footer b{color:var(--ink);font-weight:600}footer .pg{font:500 13px var(--ser);co
 <section class="s capa"><svg class="arte" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="g" cx="82%" cy="18%" r="75%"><stop offset="0" stop-color="#17647A"/><stop offset=".55" stop-color="#0A3440"/><stop offset="1" stop-color="#072730"/></radialGradient></defs><rect width="1280" height="720" fill="url(#g)"/>
 ${Array.from({ length: 9 }, (_, i) => `<circle cx="1090" cy="150" r="${90 + i * 62}" fill="none" stroke="#fff" stroke-opacity="${(0.11 - i * 0.01).toFixed(3)}"/>`).join('')}<circle cx="1090" cy="150" r="90" fill="none" stroke="#F2A541" stroke-opacity=".9" stroke-width="2" stroke-dasharray="141 424" transform="rotate(-90 1090 150)"/><circle cx="1090" cy="150" r="5" fill="#F2A541"/></svg>
 <div class="in"><div class="selo">Book de Resultados</div><h1>${esc(empresa)}</h1><p class="mes">${esc(per)}</p>
-<dl>${cnpj ? `<div><dt>CNPJ</dt><dd>${esc(fmtCnpj(cnpj))}</dd></div>` : ''}<div><dt>Recorte</dt><dd>${esc(filtro || 'Todos os centros de custo')}</dd></div><div><dt>Base</dt><dd>Balancete e Razão da Domínio</dd></div><div><dt>Emissão</dt><dd>${hoje}</dd></div></dl></div></section>
+<dl>${cnpj ? `<div><dt>CNPJ</dt><dd>${esc(fmtCnpj(cnpj))}</dd></div>` : ''}<div><dt>Recorte</dt><dd>${esc(filtro || 'Todos os centros de custo')}</dd></div><div><dt>Base</dt><dd>Balancete e Razão do sistema contábil</dd></div><div><dt>Emissão</dt><dd>${hoje}</dd></div></dl></div></section>
 ${corpo}
 <div class="cp" id="cp" hidden role="dialog" aria-modal="true" aria-labelledby="cpT"><div class="cp-c"><header><div><small>Composição pelas contas</small><h3 id="cpT"></h3></div><button type="button" id="cpX" aria-label="Fechar">×</button></header><div id="cpL"></div></div></div>
 <script>(${runtime.toString()})(${JSON.stringify({ ct: CT, nm: NM, x: X, ms, M, P, chave: 'svbook:' + (String(cnpj || '').replace(/\D/g, '') || empresa) }).replace(/</g, '\\u003c')});</script>
@@ -254,7 +254,7 @@ ${corpo}
       $('cpT').textContent = t;
       $('cpL').innerHTML = l.length ? '<table class="t"><thead><tr><th>Conta</th><th>Valor</th><th>%</th></tr></thead><tbody>' + l.map(function (x) {
         return '<tr><th>' + e(x[1]) + '<small>' + e(x[0]) + '</small></th><td class="' + (x[2] < 0 ? 'neg' : '') + '">' + Rs(x[2]) + '</td><td>' + (tot ? (x[2] / tot * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '') + '</td></tr>'; }).join('') +
-        '<tr class="tot"><th>Total (' + l.length + (l.length === 1 ? ' conta' : ' contas') + ')</th><td>' + Rs(tot) + '</td><td></td></tr></tbody></table><p class="nota">Receitas positivas; custos e despesas negativos (efeito no resultado). Fonte: Balancete/Razão da Domínio.</p>'
+        '<tr class="tot"><th>Total (' + l.length + (l.length === 1 ? ' conta' : ' contas') + ')</th><td>' + Rs(tot) + '</td><td></td></tr></tbody></table><p class="nota">Receitas positivas; custos e despesas negativos (efeito no resultado). Fonte: Balancete/Razão do sistema contábil.</p>'
         : '<p class="vazio sm" style="padding:16px 0">Nenhuma conta com valor neste recorte. O valor “—” indica que não há informação de origem.</p>';
       $('cp').hidden = false; $('cpX').focus(); }
     d.addEventListener('click', function (ev) {

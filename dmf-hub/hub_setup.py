@@ -1,5 +1,5 @@
 """Módulo local v0.7: cadastro de bancos, plano de contas com prévia e uploads auditáveis.
-Sem conexão SIEG ou lançamentos no Domínio. Não publicar na rede.
+Sem conexão SIEG ou lançamentos no sistema contábil. Não publicar na rede.
 """
 from __future__ import annotations
 from starlette.concurrency import run_in_threadpool as _rtp
@@ -119,7 +119,7 @@ def normalize_plan(records, src):
         if rep[x['class_code']]>1 and has_children:
             raise ValueError(f"Classificação {x['class_code']} repetida em contas que têm subcontas: "
                              + ', '.join(f"{y['code']} {y['description']}" for y in out if y['class_code']==x['class_code'])
-                             + '. Corrija na Domínio e exporte o plano de novo.')
+                             + '. Corrija no sistema contábil e exporte o plano de novo.')
         if x['declared_analytic'] is True and has_children:raise ValueError('Conta declarada analítica contém subcontas: '+x['code'])
         x['analytical']=(not has_children) if x['declared_analytic'] is None else x['declared_analytic']
         x.pop('declared_analytic')
@@ -135,7 +135,7 @@ def parse_plan(raw:bytes,filename:str):
         if len(pages)>200:raise ValueError('PDF do plano acima de 200 páginas')
         text='\n'.join(pages)
         if 'PLANO DE CONTAS' not in stripped(text).upper():
-            raise ValueError('PDF não identificado como Plano de Contas: envie o relatório nativo do Domínio')
+            raise ValueError('PDF não identificado como Plano de Contas: envie o relatório nativo do sistema contábil')
         matched=[]
         # Layout conservador: codigo + classificacao + descricao; evita inferir códigos em páginas não estruturadas.
         rx=re.compile(r'^\s*(\d{1,12})\s+(\d+(?:\.\d+){1,12})\s+(.{3,180}?)(?:\s+(ANAL[IÍ]TICA|SINT[EÉ]TICA))?\s*$',re.I)
@@ -214,7 +214,7 @@ async def bank_create(company_id:str,req:Request):
     dominio=str(o.get('dominio_code','')).strip()
     if len(name)<3 or len(name)>110 or (compe and not re.fullmatch(r'\d{3}',compe)) or (branch and not re.fullmatch(r'[\dXx.-]{1,20}',branch)) or (number and not re.fullmatch(r'[\dXx.-]{1,35}',number)):
         raise HTTPException(422,'Informe o nome do banco e revise os campos opcionais')
-    if not re.fullmatch(r'\d{1,12}',dominio):raise HTTPException(422,'Código reduzido do Domínio é obrigatório e deve ser numérico')
+    if not re.fullmatch(r'\d{1,12}',dominio):raise HTTPException(422,'Código reduzido do sistema contábil é obrigatório e deve ser numérico')
     if account_type not in ('corrente','poupanca','aplicacao','outro'):raise HTTPException(422,'Tipo de conta inválido')
     with _db() as db:
         make_tables(db);company_record(db,id)

@@ -9,7 +9,7 @@ relatório do SoulMV e dos extratos, fica na pasta do hospital (SALDOVERA_HOSPIT
 Documents › HCRSF). Ao abrir a ferramenta, o servidor lê o pacote mais novo e grava no banco da Saldovera
 (arquivos.db) se ele mudou (mesmo hash = nada a fazer). Nada é importado à mão.
 Edições do usuário (esperado aprovado, situação das tratativas, do lote 21 e do fechamento) ficam em
-hosp_estado_v330, com quem e quando. Nada é lançado, baixado ou alterado no MV ou na Domínio.
+hosp_estado_v330, com quem e quando. Nada é lançado, baixado ou alterado no MV ou no sistema contábil.
 """
 from __future__ import annotations
 

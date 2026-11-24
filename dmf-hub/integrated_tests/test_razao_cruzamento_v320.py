@@ -174,7 +174,7 @@ def test_dois_razoes_em_excel_e_cruzamento_completo(client):
 
     a = t.get('/api/v14/company/a/razao/557').json()
     entre = [m for m in a['conciliacoes'] if m['tipo'] == 'entre_contas']
-    assert len(entre) == 3 and all('reclassificar na Domínio' in m['nota'] for m in entre)
+    assert len(entre) == 3 and all('reclassificar no sistema contábil' in m['nota'] for m in entre)
     res = a['resumo']
     # saldo final = saldo anterior + (aberto D − aberto C) + diferenças das conciliações (cada lado entre contas)
     assert Decimal(res['saldo_final']) == (Decimal(res['saldo_anterior']) + Decimal(res['diferenca_aberta'])
@@ -205,7 +205,7 @@ def test_dois_razoes_em_excel_e_cruzamento_completo(client):
     assert 'Conciliado com outras contas' in rotulos
     assert wb['Resumo'].cell(rotulos['Conciliado com outras contas'], 2).value == 1750      # 1500 + 250 (a 2002 foi desfeita)
     tipos = {c.value for c in wb['Conciliações']['B'] if c.value}
-    assert 'Entre contas (reclassificar na Domínio)' in tipos
+    assert 'Entre contas (reclassificar no sistema contábil)' in tipos
     # relatório da empresa: um par por linha, com a reclassificação (débito no fornecedor, crédito no adiantamento)
     e = t.get('/api/v14/company/a/razao-entre-contas.xlsx')
     assert e.status_code == 200

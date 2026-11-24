@@ -32,16 +32,16 @@ MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'a
 ITENS = [
     ('extrato', 'Extrato do mês importado', 'auto'),
     ('financeiro', 'Financeiro do mês importado', 'auto'),
-    ('notas', 'Notas de entrada e saída da Domínio', 'auto'),
+    ('notas', 'Notas de entrada e saída do sistema contábil', 'auto'),
     ('conciliacao', 'Movimentos do extrato com decisão', 'auto'),
     ('provisoes', 'Notas do mês (XML) classificadas e exportadas', 'auto'),       # v3.0.162
-    ('contas_novas', 'Contas novas enviadas à Domínio antes dos lançamentos', 'auto'),  # v3.0.162
+    ('contas_novas', 'Contas novas enviadas ao sistema contábil antes dos lançamentos', 'auto'),  # v3.0.162
     ('balancete', 'Balancete do mês importado', 'auto'),
     ('plano', 'Balancete sem conta fora do plano do Saldovera', 'auto'),            # v3.0.162
     ('saldo_banco', 'Saldo do banco confere com o Balancete', 'auto'),
     ('transitorias', 'Contas transitórias e de pendências zeradas', 'auto'),        # v3.0.162
     ('razao', 'Razão de clientes e fornecedores revisado', 'auto'),
-    ('txt', 'Arquivo importado na Domínio', 'manual'),
+    ('txt', 'Arquivo importado no sistema contábil', 'manual'),
     ('apuracao', 'Apuração dos impostos conferida', 'manual'),   # v3.0.106: entra no critério de fechado da Carteira da equipe
     ('entrega', 'Demonstrativos conferidos e enviados ao cliente', 'manual'),
 ]
@@ -156,7 +156,7 @@ def conferencia_saldo(db, cid, extrato, bals=None, bancos=None):
         return out
     out.update(data_extrato=data, saldo_extrato=_s(saldo))
     if not banco or not banco[0]:
-        out['detalhe'] = 'A conta bancária não tem código reduzido da Domínio cadastrado.'
+        out['detalhe'] = 'A conta bancária não tem código reduzido do sistema contábil cadastrado.'
         return out
     bals = bals if bals is not None else _balancetes(db, cid)
     cands = [b for b in bals if b['end'][:7] == data[:7] and b['end'] >= data]
@@ -266,7 +266,7 @@ def _auto(db, cid, comp):
     except Exception:
         cn, todas_cn = [], 0
     if cn:
-        st['contas_novas'] = ('pendente', f'{plur(len(cn), "conta nova ainda não enviada", "contas novas ainda não enviadas")} à Domínio: '
+        st['contas_novas'] = ('pendente', f'{plur(len(cn), "conta nova ainda não enviada", "contas novas ainda não enviadas")} ao sistema contábil: '
                               + ', '.join(f'{c["code"]} {c["descricao"]}' for c in cn[:5]) + ('…' if len(cn) > 5 else '')
                               + '. Gere o TXT de contas novas e importe antes dos lançamentos.')
     else:
@@ -279,7 +279,7 @@ def _auto(db, cid, comp):
         st['plano'] = ('divergente' if fora else 'ok',
                        (f'{plur(len(fora), "conta do Balancete não está", "contas do Balancete não estão")} no plano do Saldovera: '
                         + ', '.join(f'{r.get("codigo")} {r.get("descricao", "")[:40]}' for r in fora[:5]) + ('…' if len(fora) > 5 else '')
-                        + '. Importe o plano atualizado da Domínio e o Balancete de novo.') if fora else 'Todas as contas do Balancete estão no plano.')
+                        + '. Importe o plano atualizado do sistema contábil e o Balancete de novo.') if fora else 'Todas as contas do Balancete estão no plano.')
         trans = []
         for r in bm[0]['rows']:
             nome = unicodedata.normalize('NFD', str(r.get('descricao') or '')).encode('ascii', 'ignore').decode().upper()

@@ -125,7 +125,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const st = lado === 'f' ? $('stF') : $('stC');
     const arquivos = lista && lista.length ? [...lista] : (file ? [file] : []);
     if (!arquivos.length) return;
-    if (arquivos.some(f => !/\.pdf$/i.test(f.name))) { st.textContent = 'Escolha PDFs exportados da Domínio.'; st.className = 'err'; if (lado === 'c') S.files.c = null; state(); return; }
+    if (arquivos.some(f => !/\.pdf$/i.test(f.name))) { st.textContent = 'Escolha PDFs exportados do sistema contábil.'; st.className = 'err'; if (lado === 'c') S.files.c = null; state(); return; }
     if (lado === 'f') {
       for (const f of arquivos) if (!S.fiscais.some(x => x.name === f.name && x.size === f.size)) S.fiscais.push(f);
       S.files.f = S.fiscais[0] || null; marcarF(); return;

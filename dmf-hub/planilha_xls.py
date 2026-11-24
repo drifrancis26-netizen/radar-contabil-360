@@ -1,6 +1,6 @@
 """v3.0.20: leitor mínimo de planilha Excel 97-2003 (.xls, BIFF8) só com a biblioteca padrão.
 
-Feito para os relatórios que a Domínio exporta em Excel (Razão, por exemplo), sem acrescentar dependência
+Feito para os relatórios que o sistema contábil exporta em Excel (Razão, por exemplo), sem acrescentar dependência
 ao Saldovera. Lê a PRIMEIRA aba de planilha e devolve uma grade (lista de linhas, cada linha uma lista de
 valores): texto (str), número (float), data (datetime.date, quando o formato da célula é de data) ou None.
 

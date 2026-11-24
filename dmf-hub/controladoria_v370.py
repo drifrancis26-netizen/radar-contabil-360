@@ -10,7 +10,7 @@ partir do que o Saldovera já guarda — nada é digitado nem duplicado:
   contabil    lançamentos já classificados: provisões (MV e XML) + conciliação aprovada
 
 A tela (Explorar) cruza essas linhas do jeito que o operador quiser; o Painel e o Balancete gerencial são leituras
-prontas das mesmas linhas. Tudo é leitura: nada é lançado, aprovado ou enviado à Domínio daqui.
+prontas das mesmas linhas. Tudo é leitura: nada é lançado, aprovado ou enviado ao sistema contábil daqui.
 Valores trafegam em centavos inteiros (soma exata no navegador).
 """
 from __future__ import annotations
@@ -425,7 +425,7 @@ def balancete(db, cid, mes):
             'saldo_anterior_de': ant_data, 'pendentes': getattr(fatos_contabil, 'pendentes', {'notas': 0, 'valor': '0'}),
             'folha_fora': folha_sem,
             'avisos': ['Balancete GERENCIAL: soma o que o Saldovera já classificou (provisões do MV e dos XML + conciliação aprovada). '
-                       'Não substitui o balancete da Domínio: o que ainda não foi classificado e os lançamentos manuais não estão aqui; '
+                       'Não substitui o balancete do sistema contábil: o que ainda não foi classificado e os lançamentos manuais não estão aqui; '
                        'a folha só entra nas naturezas com contas configuradas (e os encargos, quando informados, são ESTIMADOS).']
                       + ([f'Saldo de abertura: balancete importado que termina em {ant_data[8:]}/{ant_data[5:7]}/{ant_data[:4]}.'] if ant_data
                          else ['Sem balancete anterior importado: os saldos mostram só o movimento do mês.'])}

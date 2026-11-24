@@ -320,7 +320,7 @@ def test_nfe_que_ja_foi_pelo_mv_nao_entra_de_novo_v357(db):
     assert not x.get('ignorada') and any('também está no relatório do MV' in a for a in x['avisos'])
     db.execute('INSERT INTO notas_mv_exportados_v353 VALUES (?,?,?)', (CID, 'mv-1', ''))
     x = _por_numero(db)['9001']
-    assert x['ignorada'] and x['motivo_fora'] == 'Já foi para a Domínio pelo relatório do MV'
+    assert x['ignorada'] and x['motivo_fora'] == 'Já foi para o sistema contábil pelo relatório do MV'
 
 
 def test_setor_sugerido_pela_mesma_nota_no_mv(db):

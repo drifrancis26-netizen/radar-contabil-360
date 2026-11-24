@@ -1,7 +1,7 @@
 """v3.0.27/v3.0.28 — Provisões do SPED Fiscal (EFD ICMS/IPI) para a contabilidade.
 
-Caso: o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal. Esta ferramenta
-lê o SPED e gera os lançamentos no TXT de importação da Domínio (export_dominio_txt):
+Caso: o fiscal é feito em outra unidade e o sistema contábil da contabilidade não enxerga o módulo fiscal. Esta ferramenta
+lê o SPED e gera os lançamentos no TXT de importação do sistema contábil (export_dominio_txt):
 - ENTRADAS: débito na conta do CFOP (estoque, despesa, imobilizado...) × crédito no participante (fornecedor);
 - SAÍDAS: débito no participante (clientes/caixa) × crédito na conta do CFOP (receita, devolução...);
 - ICMS: o ICMS destacado nas saídas (ICMS s/ vendas × ICMS a recolher) e os ajustes da apuração (E111),
@@ -800,7 +800,7 @@ def rota_txt(company_id: str, sha: str, req: Request, usuario: str = ''):
         _schema(db)
         cfg = _export_settings(db, cid)
         if not cfg.get('dominio_company_code'):
-            raise HTTPException(409, 'Informe o código da empresa na Domínio (Conciliação › Configuração da exportação).')
+            raise HTTPException(409, 'Informe o código da empresa no sistema contábil (Conciliação › Configuração da exportação).')
         if usuario:
             cfg['usuario'] = _usuario_dominio(usuario)
     lancs = [{'date': l['date'], 'debit': l['debit'], 'credit': l['credit'], 'value': str(l['value']), 'history': l['history']}

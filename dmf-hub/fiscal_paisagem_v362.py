@@ -1,4 +1,4 @@
-"""v3.0.62: Acompanhamento de Entradas/Saídas da Domínio no layout paisagem (com Data Emissão, Data Entrada e
+"""v3.0.62: Acompanhamento de Entradas/Saídas do sistema contábil no layout paisagem (com Data Emissão, Data Entrada e
 CNPJ/CPF do fornecedor). Neste layout o nome do fornecedor é impresso por cima do CNPJ e o texto da página sai
 misturado ("EDINETE3 0D.A18 C3O..."); os campos são lidos pelos blocos contínuos do PDF (cada campo é desenhado
 de uma vez) e cada coluna é localizada pelo cabeçalho da própria página. Somas conferidas por fornecedor e pelo
@@ -152,7 +152,7 @@ def parse(paginas, tipo, cnpj, per, nome):
         'start': _iso(per[0]), 'end': _iso(per[1]), 'count': len(notas), 'zeradas': sum(1 for n in notas if n['zerada']),
         'total_geral': str(total_geral), 'soma_notas': str(soma), 'blocos_conferidos': len(blocos_tot), 'linhas_sobrepostas': 0,
         'layout': 'paisagem (Data Emissão, Data Entrada e CNPJ do fornecedor)',
-        'warnings': ['Layout paisagem da Domínio: o nome do fornecedor é impresso por cima do CNPJ; os campos foram lidos um a um e conferidos pelos totais impressos.',
-                     'Data = data de entrada/saída lançada na Domínio; não é a data de emissão nem de pagamento.',
+        'warnings': ['Layout paisagem do sistema contábil: o nome do fornecedor é impresso por cima do CNPJ; os campos foram lidos um a um e conferidos pelos totais impressos.',
+                     'Data = data de entrada/saída lançada no sistema contábil; não é a data de emissão nem de pagamento.',
                      'Relatório fiscal comprova a operação, não a liquidação. Vínculo com o financeiro é sugestão.'],
         'requires_review': True}}

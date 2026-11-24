@@ -1,8 +1,8 @@
-"""v3.0.127: prévia do balancete antes de gerar o arquivo da Domínio.
+"""v3.0.127: prévia do balancete antes de gerar o arquivo do sistema contábil.
 
 Pergunta que responde: "se eu importar estes lançamentos, como ficam as contas?" — antes de importar.
 
-Base: o Balancete da Domínio mais recente desta empresa que TERMINA ANTES do período do arquivo (Balancete é fonte de
+Base: o Balancete do sistema contábil mais recente desta empresa que TERMINA ANTES do período do arquivo (Balancete é fonte de
 saldo). Em cima dele entram os lançamentos APROVADOS no Saldovera depois da data do balancete até o fim do período:
 os deste arquivo e os das outras contas bancárias da empresa (o mesmo movimento de extratos reimportados conta uma vez).
 
@@ -205,10 +205,10 @@ def calcular(db, cid, out, plan, inicio, fim):
         elif situ == 'invertida_nova':
             alertas.append({'tipo': situ, 'conta': c, 'texto': f'{c} {nome}: passa a ficar {"credora" if nat == "D" else "devedora"} '
                                                               f'({_fmt(depois)}) por causa destes lançamentos. Confira a conta ou se falta '
-                                                              f'a provisão do mês na Domínio.'})
+                                                              f'a provisão do mês no sistema contábil.'})
         elif situ == 'participante_invertido':
             alertas.append({'tipo': situ, 'conta': c, 'texto': f'{c} {nome}: fica {"credor" if nat == "D" else "devedor"} ({_fmt(depois)}). '
-                                                              f'Confira se a nota já está lançada na Domínio ou se o pagamento/recebimento é de outro participante.'})
+                                                              f'Confira se a nota já está lançada no sistema contábil ou se o pagamento/recebimento é de outro participante.'})
     # conta do banco x extrato
     banco = None
     f = out.get('fechamento') or {}
@@ -240,8 +240,8 @@ def calcular(db, cid, out, plan, inicio, fim):
                        'deveria_zerar': sum(1 for x in contas if x['situacao'] == 'deveria_zerar')},
             'lacuna_dias': lacuna,
             'aviso': (f'O Balancete-base termina {lacuna} dias antes do período. Entraram só os lançamentos aprovados no Saldovera nesse '
-                      f'intervalo; o que foi lançado direto na Domínio (notas, folha, ajustes) não aparece. Importe o Balancete do mês '
-                      f'anterior ao período para uma prévia completa.') if base and lacuna > 0 else None if base else 'Nenhum Balancete da Domínio desta empresa termina antes do período: a prévia mostra só o '
+                      f'intervalo; o que foi lançado direto no sistema contábil (notas, folha, ajustes) não aparece. Importe o Balancete do mês '
+                      f'anterior ao período para uma prévia completa.') if base and lacuna > 0 else None if base else 'Nenhum Balancete do sistema contábil desta empresa termina antes do período: a prévia mostra só o '
                                        'movimento destes lançamentos por conta. Importe o Balancete do mês anterior para ver os saldos.'}
 
 

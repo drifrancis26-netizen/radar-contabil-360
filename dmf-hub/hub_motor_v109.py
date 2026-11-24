@@ -1,5 +1,5 @@
-"""v1.0.9 — Motor contábil: parametrização da empresa, notas da Domínio, lançamentos
-sugeridos por movimento do extrato, aprovação humana e exportação para a Domínio.
+"""v1.0.9 — Motor contábil: parametrização da empresa, notas do sistema contábil, lançamentos
+sugeridos por movimento do extrato, aprovação humana e exportação para o sistema contábil.
 
 Rotas em /api/v11. Regras do projeto preservadas:
 - nada é aprovado sozinho: a sugestão só vira linha exportável após decisão humana
@@ -274,7 +274,7 @@ def del_rule(company_id: str, rule_id: str, req: Request):
 
 @router.post('/company/{company_id}/motor/plan/accounts')
 async def add_plan_account(company_id: str, req: Request):
-    """Inclui no plano do Hub uma conta analítica que já existe na Domínio mas não veio no
+    """Inclui no plano do Hub uma conta analítica que já existe no sistema contábil mas não veio no
     plano importado. Fica no plano ativo e numa tabela própria (auditável e preservada
     se um novo plano for importado sem ela)."""
     _local(req); cid = only(company_id); ensure_plan(cid)
@@ -285,7 +285,7 @@ async def add_plan_account(company_id: str, req: Request):
     if not code or len(code) > 7:
         raise HTTPException(422, 'Código reduzido: só números, até 7 dígitos')
     if not desc:
-        raise HTTPException(422, 'Informe a descrição da conta (como está na Domínio)')
+        raise HTTPException(422, 'Informe a descrição da conta (como está no sistema contábil)')
     with _db() as db:
         _schema(db)
         v = db.execute('SELECT id FROM plan_versions WHERE company_id=? ORDER BY created_at DESC LIMIT 1', (cid,)).fetchone()
@@ -295,7 +295,7 @@ async def add_plan_account(company_id: str, req: Request):
         if atual and not atual.get('extra'):
             if atual['analytical']:
                 raise HTTPException(409, f'A conta {code} já existe no plano: {atual["description"]}')
-            raise HTTPException(409, f'A conta {code} existe no plano como sintética ({atual["description"]}); corrija na Domínio e reimporte o plano')
+            raise HTTPException(409, f'A conta {code} existe no plano como sintética ({atual["description"]}); corrija no sistema contábil e reimporte o plano')
         db.execute('INSERT OR REPLACE INTO motor_plan_extra_v109 VALUES (?,?,?,?,?)', (cid, code, cls, desc, _now()))
         db.execute('INSERT OR REPLACE INTO plan_accounts VALUES (?,?,?,?,?,?)', (v[0], cid, code, cls, desc, 1))
         db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, '', 0,
@@ -311,7 +311,7 @@ def _usuario_dominio(v):
     """v3.0.1: usuário gravado no registro 02 do TXT (até 30 caracteres, letras, números, ponto, hífen)."""
     u = str(v or '').strip()
     if not USUARIO_DOMINIO.match(u):
-        raise HTTPException(422, 'Usuário da Domínio: de 1 a 30 caracteres, só letras, números, espaço, ponto, hífen ou sublinhado')
+        raise HTTPException(422, 'Usuário do sistema contábil: de 1 a 30 caracteres, só letras, números, espaço, ponto, hífen ou sublinhado')
     return u.upper()
 
 
@@ -356,7 +356,7 @@ async def save_export_settings(company_id: str, req: Request):
     obj = await req.json()
     code = re.sub(r'\D', '', str(obj.get('dominio_company_code') or ''))
     if not code or len(code) > 7:
-        raise HTTPException(422, 'Código da empresa na Domínio: só números, até 7 dígitos')
+        raise HTTPException(422, 'Código da empresa no sistema contábil: só números, até 7 dígitos')
     ctrl = str(obj.get('controle_cabecalho') or '')
     if len(ctrl) > 11:
         raise HTTPException(422, 'Controle do cabeçalho: no máximo 11 caracteres')
@@ -433,7 +433,7 @@ _PARTES_CACHE = {}       # v3.0.125: índice de participantes (Partes) por assin
 
 def _indices_partes(sig_fiscal, clientes, fornecedores, n_cli, n_for):
     """Partes(clientes), Partes(fornecedores) reaproveitados enquanto as notas não mudam.
-    A assinatura junta os relatórios da Domínio (id + data de importação, por estabelecimento) e o conteúdo das notas que
+    A assinatura junta os relatórios do sistema contábil (id + data de importação, por estabelecimento) e o conteúdo das notas que
     vêm do SPED/provisões (filtradas pelo período, por isso entram inteiras na assinatura). Partes é só leitura."""
     from classifier_v109 import Partes
     extra = json.dumps([clientes[n_cli:], fornecedores[n_for:]], sort_keys=True, default=str, ensure_ascii=False)
@@ -459,7 +459,7 @@ def _parse_fiscal_cache(raw):
     import omie_titulos_v3119 as _OMIE                    # v3.0.119: Contas a Pagar/Receber do Omie (Excel)
     if raw.startswith(b'PK\x03\x04'):
         if not _OMIE.eh_omie(raw):
-            raise ValueError('Planilha não reconhecida: aqui entram o PDF de Acompanhamento da Domínio ou o Contas a Pagar/Receber do Omie em Excel')
+            raise ValueError('Planilha não reconhecida: aqui entram o PDF de Acompanhamento do sistema contábil ou o Contas a Pagar/Receber do Omie em Excel')
         parsed = _OMIE.ler(raw)
     else:
         parsed = parse_fiscal_dominio(raw)
@@ -481,7 +481,7 @@ _ONDE = {
     'payroll': ('os líquidos da folha', 'na Conciliação › Documentos adicionais'),
     'folha_cc': ('a folha por centro de custo', 'na Controladoria › Fontes'),
     'sped': ('um SPED', 'em Provisões › SPED'),
-    'lanc_anteriores': ('lançamentos da Domínio de período anterior', 'na Conciliação › Lançamentos anteriores'),
+    'lanc_anteriores': ('lançamentos do sistema contábil de período anterior', 'na Conciliação › Lançamentos anteriores'),
     'diario_titulos': ('o Diário de Títulos', 'na Conciliação › Documentos adicionais'),
 }
 
@@ -495,7 +495,7 @@ def _outro_relatorio(raw, filename):
     if k not in _ONDE:
         return ''
     o_que, onde = _ONDE[k]
-    return (f'Este arquivo é {o_que}, outro relatório: aqui entra o Acompanhamento de Entradas, Saídas ou Serviços da Domínio. '
+    return (f'Este arquivo é {o_que}, outro relatório: aqui entra o Acompanhamento de Entradas, Saídas ou Serviços do sistema contábil. '
             f'Ele entra {onde}. Nada foi gravado.')
 
 
@@ -504,7 +504,7 @@ async def _read_fiscal(req, cid):
     try:
         f = form.get('file')
         if not f:
-            raise HTTPException(422, 'Selecione o PDF de Acompanhamento de Entradas, Saídas ou Serviços da Domínio')
+            raise HTTPException(422, 'Selecione o PDF de Acompanhamento de Entradas, Saídas ou Serviços do sistema contábil')
         raw = await f.read(FISCAL_MAX_BYTES + 1)
         if len(raw) > FISCAL_MAX_BYTES:
             raise HTTPException(413, 'Arquivo excede 150 MB. Exporte o relatório em partes (por trimestre, por exemplo).')
@@ -586,7 +586,7 @@ def _pdfs_do_lote(raw, filename):
         return out
     if raw[:5] == b'%PDF-':
         return [(filename or 'relatorio.pdf', raw)]
-    raise HTTPException(422, 'Envie o .zip com os relatórios de Acompanhamento de Entradas/Saídas da Domínio (ou um PDF)')
+    raise HTTPException(422, 'Envie o .zip com os relatórios de Acompanhamento de Entradas/Saídas do sistema contábil (ou um PDF)')
 
 
 def _lote_ler(cid, raw, filename):
@@ -819,7 +819,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
     bmeta = json.loads(up[0])
     bank = db.execute('SELECT dominio_code,name,account_number FROM bank_accounts WHERE company_id=? AND id=?', (cid, bmeta.get('bank_id'))).fetchone()
     if not bank or not bank[0]:
-        raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido da Domínio cadastrado')
+        raise HTTPException(409, 'A conta bancária do extrato não tem código reduzido do sistema contábil cadastrado')
     braw = json.loads(db.execute('SELECT rows_json FROM extractions WHERE company_id=? AND upload_id=?', (cid, bid)).fetchone()[0])
     # v3.0.128: OFX sem o remetente + PDF do mesmo extrato: o nome/CNPJ vem do movimento gêmeo (só em memória)
     try:
@@ -1039,7 +1039,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
 
 
 def _marcar_ajustes(sugs, info):
-    """Anota no lançamento o que veio do extrato (v1.9.5) e o que não pode ir para a Domínio."""
+    """Anota no lançamento o que veio do extrato (v1.9.5) e o que não pode ir para o sistema contábil."""
     aj, fora, base = info.get('ajustes', {}), info.get('fora', set()), info.get('base')
     for s in sugs:
         i = s['bank_row']
@@ -1054,7 +1054,7 @@ def _marcar_ajustes(sugs, info):
         if i in fora:
             s['fora_do_banco'] = True
             s['status'] = 'PENDENTE'
-            s['reason'] = 'Este lançamento do financeiro não aparece no extrato do banco no período: não vai para a Domínio. Confira com o cliente (duplicidade, data ou ainda não compensado).'
+            s['reason'] = 'Este lançamento do financeiro não aparece no extrato do banco no período: não vai para o sistema contábil. Confira com o cliente (duplicidade, data ou ainda não compensado).'
         d = s.get('decision') or {}
         if d.get('status') == 'APROVADO':
             if i in fora:
@@ -1139,7 +1139,7 @@ async def decision(company_id: str, req: Request):
                     raise HTTPException(404, f'Movimento {row} não pertence a este extrato')
                 if action == 'APROVAR' and s.get('fora_do_banco'):
                     raise HTTPException(409, f'O lançamento de {_br(s["date"])} ({s["amount"]}) não aparece no extrato do banco: '
-                                             'não pode ir para a Domínio. Rejeite-o ou confira com o cliente.')
+                                             'não pode ir para o sistema contábil. Rejeite-o ou confira com o cliente.')
                 if action == 'APROVAR':
                     c = Decimal(s['amount'])
                     hist = re.sub(r'[|\r\n]', ' ', str(it.get('history') or s['history']))[:512]
@@ -1179,7 +1179,7 @@ async def decision(company_id: str, req: Request):
                            (secrets.token_urlsafe(14), cid, bid, row, action, json.dumps(lines), rationale, now, 'OPERADOR_LOCAL'))
                 n += 1
         return {'saved': True, 'count': n, 'action': action,
-                'scope': 'Aprovação de lançamento sugerido para exportação; nada foi lançado na Domínio.'}
+                'scope': 'Aprovação de lançamento sugerido para exportação; nada foi lançado no sistema contábil.'}
     from starlette.concurrency import run_in_threadpool
     return await run_in_threadpool(_corpo)
 
@@ -1372,8 +1372,8 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
     aprovados = [s for s in no_periodo if repetir == 1 or _chave_exp(out, s) not in ja]
     if not aprovados:
         raise HTTPException(409, f'Nenhum lançamento aprovado de {_br(ini)} a {_br(fim_)}' + (
-            f' que ainda não tenha ido para a Domínio: os {len(ja)} desse período já foram (último em {_br(max(ja.values())[:10])}). '
-            'Se você excluiu essa importação na Domínio, marque "Gerar de novo tudo do período".' if ja else ''))
+            f' que ainda não tenha ido para o sistema contábil: os {len(ja)} desse período já foram (último em {_br(max(ja.values())[:10])}). '
+            'Se você excluiu essa importação no sistema contábil, marque "Gerar de novo tudo do período".' if ja else ''))
     alertas = [s for s in aprovados if s.get('alerta')]
     if alertas:
         a = alertas[0]
@@ -1410,7 +1410,7 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
                            [(cid, _chave_exp(out, x), out['bank_upload_id'], str(x['date'])[:10], agora) for x in aprovados])
             db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, out['bank_upload_id'], -1,
                        'EXPORTADO_DOMINIO', json.dumps({'lancamentos': len(lancs), 'leiaute': '11758 lote com centro de custo', 'inicio': ini, 'fim': fim_}),
-                       'Arquivo da Domínio no leiaute de lote com centro de custo', agora, quem))
+                       'Arquivo do sistema contábil no leiaute de lote com centro de custo', agora, quem))
         return Response(body, media_type='text/plain; charset=windows-1252',
                         headers={'Content-Disposition': f'attachment; filename="{base}_LOTE_CC.txt"', 'X-DMF-Lancamentos': str(len(lancs)),
                                  'X-DMF-Ja-Exportados': str(0 if repetir else len(ja)), 'X-DMF-Periodo': f'{ini}|{fim_}', 'X-DMF-Leiaute': 'lote_cc'})
@@ -1436,7 +1436,7 @@ def export(company_id: str, req: Request, bank_upload_id: str = '', finance_sour
                        [(cid, _chave_exp(out, x), out['bank_upload_id'], str(x['date'])[:10], agora) for x in aprovados])
         db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, out['bank_upload_id'], -1,
                    'EXPORTADO_DOMINIO', json.dumps({'lancamentos': info['lancamentos'], 'usuario_dominio': cfg['usuario'], 'inicio': ini, 'fim': fim_}),
-                   f'Arquivo da Domínio com usuário {cfg["usuario"]}', _now(), quem))
+                   f'Arquivo do sistema contábil com usuário {cfg["usuario"]}', _now(), quem))
     return Response(body, media_type='text/plain; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{base}.txt"', 'X-DMF-Usuario-Dominio': cfg['usuario'],
                              'X-DMF-Lancamentos': str(info['lancamentos']), 'X-DMF-Ja-Exportados': str(0 if repetir else len(ja)),

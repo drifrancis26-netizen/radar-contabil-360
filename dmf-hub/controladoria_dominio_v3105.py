@@ -1,6 +1,6 @@
-"""v3.0.105 — Controladoria com base só na Domínio: Balancete (saldos) e Razão (lançamentos).
+"""v3.0.105 — Controladoria com base só no sistema contábil: Balancete (saldos) e Razão (lançamentos).
 
-Quando a empresa tem Razão ou Balancete da Domínio importado e não pediu para somar o que o Saldovera classificou, a
+Quando a empresa tem Razão ou Balancete do sistema contábil importado e não pediu para somar o que o Saldovera classificou, a
 Controladoria inteira (Painel, Resultado, Lançamentos, Conferência, Fontes) sai DESTA base — nada de relatórios do MV,
 XML, extratos ou folha. Os meses da tela são só os que o Razão e os balancetes cobrem.
 
@@ -10,7 +10,7 @@ XML, extratos ou folha. Os meses da tela são só os que o Razão e os balancete
      - balancete com débitos ≠ créditos;
      - conta em que o Razão não bate com o balancete no mês;
      - lançamento repetido no Razão (mesmo dia, conta, lado, valor e histórico);
-     - lançamento cujo outro lado não aparece no Razão: em relatório emitido com filtro de centros de custo, a Domínio
+     - lançamento cujo outro lado não aparece no Razão: em relatório emitido com filtro de centros de custo, o sistema contábil
        deixa de fora o lado de resultado que está SEM centro de custo — é a lista do que falta classificar;
      - conta analítica sem grupo (sintética) acima dela no plano.
 Valores trafegam em centavos inteiros. Só leitura.

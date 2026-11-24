@@ -44,7 +44,7 @@
       <div class="lookup"><button type="button" class="btn ghost" id="btnLookup">Buscar dados pelo CNPJ</button><small id="lookupMsg" class="muted">Consulta pública (BrasilAPI); precisa de internet.</small></div>
       <label class="fld span2">Razão social<input id="nName" required maxlength="250"></label>
       <label class="fld">Regime tributário<select id="nTax"><option>Lucro Real</option><option>Lucro Presumido</option><option>Simples Nacional</option><option>Outro / confirmar</option></select></label>
-      <label class="fld">Código na Domínio<span class="opt">opcional</span><input id="nCode" inputmode="numeric" maxlength="7" placeholder="ex.: 546"></label>
+      <label class="fld">Código no sistema contábil<span class="opt">opcional</span><input id="nCode" inputmode="numeric" maxlength="7" placeholder="ex.: 546"></label>
       <label class="fld" id="nEscL" hidden>Escritório<select id="nEsc"><option value="">Sem escritório</option></select></label>
       <p class="err" id="newErr" hidden></p>
       <div class="new-actions"><button type="button" class="btn ghost" id="btnCancel">Cancelar</button><button class="btn primary">Cadastrar e entrar</button></div>
@@ -60,7 +60,7 @@
   <ul class="companies" id="list" aria-label="Empresas cadastradas"></ul>
 
   <footer class="s-foot">
-    <span id="rodapeOnde">Tudo fica neste computador. Nada é lançado na Domínio pelo Saldovera.</span>
+    <span id="rodapeOnde">Tudo fica neste computador. Nada é lançado no sistema contábil pelo Saldovera.</span>
     <span class="s-foot-links"><button type="button" class="btn link small" id="btnEsc">Dados do escritório</button> · <button type="button" class="btn link small" id="btnEscs">Separar por escritório</button> · <a href="/api/v5/backup" download>Baixar backup de todas as empresas</a></span>
   </footer>
 </main>

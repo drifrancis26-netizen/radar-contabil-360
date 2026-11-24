@@ -37,7 +37,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('coId').innerHTML = ['CNPJ ' + esc(cnpj(co.cnpj)), regime && esc(regime), p && p.municipio && esc(cap(p.municipio) + '/' + p.uf),
       p && anos !== null && (anos >= 1 ? `desde ${esc(p.inicio_atividade.slice(0, 4))} (${anos} ${anos === 1 ? 'ano' : 'anos'})` : `desde ${esc(br(p.inicio_atividade))}`),
       p && p.situacao && p.situacao.toUpperCase() !== 'ATIVA' && `<span class="warn">Situação: ${esc(cap(p.situacao))}</span>`].filter(Boolean).join('<span class="sep">·</span>');
-    const nota = semPlano ? ' <span class="next">Para começar, importe o <b>plano de contas da Domínio</b>: ele é a base de todas as ferramentas.</span>' : '';
+    const nota = semPlano ? ' <span class="next">Para começar, importe o <b>plano de contas do sistema contábil</b>: ele é a base de todas as ferramentas.</span>' : '';
     if (!p) {
       $('lead').innerHTML = nota.trim();   // v2.0: sem frase sobre o que ainda não existe; o link abaixo consulta
       $('pfMeta').innerHTML = `<button type="button" class="link" id="pfAct">Consultar atividade (CNAE)</button><span id="pfMsg" class="pf-msg"></span>`;
@@ -219,11 +219,11 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       <select id="apSel" aria-label="Forma de apuração do Lucro Real"><option value="">${apCfg && apCfg.forma ? 'Alterar' : 'Escolher'}</option>${Object.entries(FORMAS).map(([k, v]) => `<option value="${k}"${apCfg && apCfg.forma === k ? ' disabled' : ''}>${esc(v)}</option>`).join('')}</select></li>` : '';
     $('checks').innerHTML = [
       regItem, apItem,
-      item(!!plan, 'Plano de contas', plan ? `${plan.count} contas · importado em ${br(String(plan.created_at).slice(0, 10))}` : 'PDF, CSV ou XLSX exportado da Domínio.', '/conciliar' + q, plan ? 'Atualizar' : 'Importar'),
+      item(!!plan, 'Plano de contas', plan ? `${plan.count} contas · importado em ${br(String(plan.created_at).slice(0, 10))}` : 'PDF, CSV ou XLSX exportado do sistema contábil.', '/conciliar' + q, plan ? 'Atualizar' : 'Importar'),
       item(banks.length > 0, 'Contas bancárias', banks.length ? banks.map(b => esc(`${b.name} ${b.account_number || ''} → ${b.dominio_code}`)).join('<br>') : 'Banco e conta no plano (código reduzido).', '/conciliar' + q, banks.length ? 'Editar' : 'Cadastrar'),
-      item(fiscal.length > 0, 'Notas da Domínio', fiscal.length ? `${plur(fiscal.length, 'relatório', 'relatórios')} de Entradas/Saídas` : 'Entradas e Saídas: o motor reconhece clientes e fornecedores.', '/conciliar' + q, 'Importar'),
+      item(fiscal.length > 0, 'Notas do sistema contábil', fiscal.length ? `${plur(fiscal.length, 'relatório', 'relatórios')} de Entradas/Saídas` : 'Entradas e Saídas: o motor reconhece clientes e fornecedores.', '/conciliar' + q, 'Importar'),
       item(!!(p && p.saved), 'Contrapartidas padrão', p && p.saved ? `Clientes ${esc(p.client_account || 'por conta')} · fornecedores ${esc(p.supplier_account || 'por conta')}` : 'Contas de clientes, fornecedores e transitória.', '/conciliar' + q, 'Definir'),
-      item(!!code, 'Código na Domínio', code ? `Empresa ${esc(code)} no arquivo de importação` : 'Necessário para gerar o arquivo TXT.', '/conciliar' + q, code ? 'Alterar' : 'Informar'),
+      item(!!code, 'Código no sistema contábil', code ? `Empresa ${esc(code)} no arquivo de importação` : 'Necessário para gerar o arquivo TXT.', '/conciliar' + q, code ? 'Alterar' : 'Informar'),
     ].join('');
 
     $('regSel').onchange = async e => {

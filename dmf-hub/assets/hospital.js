@@ -1,6 +1,6 @@
 /* Saldovera v3.0.30 — Controladoria hospitalar (Rede Longevus · Hospital Casa de Retiro São Francisco).
    Dados: pacote do hospital gravado no banco pelo servidor (hospital_v330.py). Valores em centavos.
-   Regras: ausência de dado nunca vira zero; fontes não se somam; nada é lançado no MV ou na Domínio. */
+   Regras: ausência de dado nunca vira zero; fontes não se somam; nada é lançado no MV ou no sistema contábil. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -360,7 +360,7 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
       ['Posição de Contas a Pagar por data de vencimento (R_CON_APAGAR_POSICAO)', 'Data-base 31/08/2026, 30/09/2026 e 31/10/2026 (um PDF por data). <b>Período de vencimento amplo</b>: 01/01/2020 a 31/12/2030. Analítico, Tp.Doc: Todos, Previsão: NÃO.', 'Hoje a posição de 31/08 só tem vencimentos de agosto. Com o período amplo, o saldo por fornecedor fecha com as contas de fornecedores do balancete.'],
       ['Posição de Estoque Consolidado (R_POS_EST_CONSO)', 'Competências 09/2026 e 10/2026, depois da consolidação do mês. Qtd. final zerada: Sim; todos os estoques e espécies.', 'Estoque por data de corte de cada mês, para confrontar com 1.1.5.03.01.'],
       ['Balancete geral PL_001', '08/2026 (reemitido após o lote 21), 09/2026 e 10/2026, em PDF.', 'Saldo atual de cada conta no confronto, por mês.'],
-      ['Razão analítico (Domínio ou MV)', 'Contas 2.1.1.03.01.005 a .009, 1.1.2.03.08.001, 1.1.5.03.01 e 1.1.1.02.01.001, de 01/08 a 31/10.', 'Explicar título a título a diferença entre posição e balancete.'],
+      ['Razão analítico (sistema contábil ou MV)', 'Contas 2.1.1.03.01.005 a .009, 1.1.2.03.08.001, 1.1.5.03.01 e 1.1.1.02.01.001, de 01/08 a 31/10.', 'Explicar título a título a diferença entre posição e balancete.'],
       ['Log e exportação do lote financeiro 21', 'R_LOG_CONTABIL atualizado e exportação por ID dos movimentos 104–115, com status e reprocessamentos (com Rafael Bispo, T.I.).', 'Fechar a diferença D–C de R$ 114.144,65.'],
       ['Extrato Itaú de outubro e da conta do P.A.', 'Ag. 2443 c/c 99483-1 (01/10 a 31/10) e a conta do P.A. (obras), agosto a outubro.', 'Fechar outubro e separar obra de operação.'],
       ['Composição do SISPAG', 'Relação de pagamentos de cada lote SISPAG de setembro (R$ 1.046.152,76 agrupados), com favorecido e título.', 'Explicar os R$ 201.720,42 de saídas que o banco tem e o MV não.'],

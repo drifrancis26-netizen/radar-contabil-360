@@ -11,7 +11,7 @@ tem par, então o Adiantamento cresce e o fornecedor continua "em aberto". O cru
 
 Tudo é SUGESTÃO. Aceito pelo contador, vira uma conciliação "entre contas" em CADA conta, ligadas entre si
 (razao_v320_cruzamentos). Desfazer de qualquer lado desfaz as duas. O par fica marcado como reclassificação a fazer
-na Domínio (D fornecedor / C adiantamento); nada é lançado aqui.
+no sistema contábil (D fornecedor / C adiantamento); nada é lançado aqui.
 
 Conferência de espelho (não concilia nada): lançamento de uma conta cuja contrapartida é outra conta importada
 precisa aparecer no Razão da outra com o mesmo número, valor e lado oposto. São as duas pernas do MESMO lançamento,
@@ -346,8 +346,8 @@ async def aceitar_cruzamento(company_id: str, conta: str, req: Request):
                 recusados.append(i); continue
             nota = re.sub(r'\s+', ' ', str(p.get('nota') or '')).strip()[:60]
             valor = sum((Decimal(x['valor']) for x in xa), Z)
-            texto_a = f'Entre contas: {conta_b} {b["nome"]}' + (f' · {nota}' if nota else '') + ' · reclassificar na Domínio'
-            texto_b = f'Entre contas: {conta} {a["nome"]}' + (f' · {nota}' if nota else '') + ' · reclassificar na Domínio'
+            texto_a = f'Entre contas: {conta_b} {b["nome"]}' + (f' · {nota}' if nota else '') + ' · reclassificar no sistema contábil'
+            texto_b = f'Entre contas: {conta} {a["nome"]}' + (f' · {nota}' if nota else '') + ' · reclassificar no sistema contábil'
             deb_a, cre_a = (ka, []) if xa[0]['lado'] == 'D' else ([], ka)
             deb_b, cre_b = (kb, []) if xb[0]['lado'] == 'D' else ([], kb)
             # diferença de cada lado = débitos − créditos daquela conta: o resumo da conta continua fechando
@@ -407,7 +407,7 @@ def excel_entre_contas(company_id: str, req: Request, conta: str = ''):
     det = wb.create_sheet('Lançamentos')
     tit = Font(name='Arial', bold=True, size=13); neg = Font(name='Arial', bold=True); base = Font(name='Arial', size=10)
     ws['A1'] = seguro(f'Conciliações entre contas · {nome_emp}'); ws['A1'].font = tit
-    ws['A2'] = f'CNPJ {cnpj} · {len(pares)} pares · reclassificar na Domínio (nada foi lançado pelo Saldovera)'; ws['A2'].font = base
+    ws['A2'] = f'CNPJ {cnpj} · {len(pares)} pares · reclassificar no sistema contábil (nada foi lançado pelo Saldovera)'; ws['A2'].font = base
     cab = ['Nº', 'Nota', 'Valor', 'Conta (lançamentos)', 'Nome da conta', 'Data(s)', 'Histórico', 'Outra conta', 'Nome da outra conta',
            'Data(s) na outra', 'Histórico na outra', 'Reclassificar: débito', 'Reclassificar: crédito', 'Aceito em (UTC)']
     ws.append([]); ws.append(cab)

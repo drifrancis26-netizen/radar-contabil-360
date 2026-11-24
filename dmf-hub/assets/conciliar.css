@@ -452,13 +452,13 @@ table.lanc.grp{width:100%}
 .del-file{font-weight:600;color:var(--ink);word-break:break-all}
 .del-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm);color:var(--ink-2)}
 .btn.danger{background:var(--neg);color:var(--on-neg);border-color:var(--neg)}
-.btn.danger:hover{filter:brightness(.92)}
+.btn.danger:hover{background:var(--neg);border-color:var(--neg);color:var(--on-neg);filter:brightness(.92)}  /* v3.0.191: o hover herdava fundo claro do padrão geral (texto branco em 1,2:1) */
 .btn.danger:disabled{opacity:.6}
 
 /* v1.9.5 — prova do arquivo (saldo inicial + lançamentos = saldo do banco) e marcas do extrato */
 .tag.bad{background:var(--neg-soft);color:var(--neg)}
-.prova{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:var(--r-md);background:var(--surface);display:grid;gap:8px}
-.prova.ok{border-left-color:var(--pos)}
+.prova{margin:0 0 14px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-radius:var(--r-md);background:color-mix(in srgb,var(--warn) 6%,var(--surface));display:grid;gap:8px}
+.prova.ok{border-color:color-mix(in srgb,var(--pos) 45%,var(--line));background:color-mix(in srgb,var(--pos) 6%,var(--surface))}  /* v3.0.191: borda inteira e fundo tingido, sem barra lateral */
 .prova small{color:var(--muted);font-size:var(--fs-xs)}
 .pa-head{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .pa-head span{color:var(--ink-2)}
@@ -821,3 +821,47 @@ table.lanc td.desc{min-width:200px}
 .emitir-dom>summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}
 .emitir-dom ol{margin:0 0 6px;padding-left:20px;display:grid;gap:4px}
 .emitir-dom[open]>summary{border-bottom:1px solid var(--line);margin-bottom:8px}
+
+/* v3.0.191 — Lançamentos em telas estreitas (até 700 px): cada lançamento vira um cartão de leitura
+   linha 1: data e valor · linha 2: movimento · linha 3: débito e crédito · linha 4: por quê / situação e Aprovar.
+   Só aparência: as mesmas células, os mesmos botões e a mesma ordem de leitura para o leitor de tela. */
+@media (max-width:700px){
+  table.lanc{display:block;overflow:visible;border:0;min-width:0!important;width:100%}
+  table.lanc>tbody{display:grid;gap:10px}
+  table.lanc>thead{display:block;position:static}
+  table.lanc>thead tr{display:flex;align-items:center;gap:8px;padding:0 4px 6px}
+  table.lanc>thead th{display:none;position:static!important;box-shadow:none!important;background:none!important}
+  table.lanc>thead th:first-child{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:12px}
+  table.lanc>thead th:first-child:has(input)::after{content:"Selecionar todos";font-weight:500;color:var(--ink-2)}
+  table.lanc>tbody>tr{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) auto;
+    grid-template-areas:"sel d d v" "sel desc desc desc" "sel dr cr cr" "sel why why act";
+    gap:6px 10px;align-items:start;padding:12px 12px 12px 10px;border:1px solid var(--line);border-radius:var(--r-tile,12px);background:var(--surface)}
+  table.lanc>tbody>tr.is-done{background:var(--surface-2)}
+  table.lanc>tbody>tr>td{display:block;padding:0!important;border:0!important;background:none!important;min-width:0!important;max-width:none!important;box-shadow:none!important}
+  table.lanc>tbody>tr>td.sel{grid-area:sel;padding-top:2px!important}
+  table.lanc>tbody>tr>td.d{grid-area:d;font-size:12px;color:var(--muted)}
+  table.lanc>tbody>tr>td.desc{grid-area:desc;white-space:normal}
+  table.lanc>tbody>tr>td.v{grid-area:v;text-align:right;font-weight:600;white-space:nowrap}
+  table.lanc>tbody>tr>td.acc{white-space:normal;font-size:13px}
+  table.lanc>tbody>tr>td.acc:nth-of-type(4){grid-area:dr}
+  table.lanc>tbody>tr>td.acc:nth-of-type(5){grid-area:cr}
+  table.lanc>tbody>tr>td.acc::before{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+  table.lanc>tbody>tr>td.acc:nth-of-type(4)::before{content:"Débito"}
+  table.lanc>tbody>tr>td.acc:nth-of-type(5)::before{content:"Crédito"}
+  table.lanc>tbody>tr>td.acc small{max-width:none}
+  table.lanc>tbody>tr>td.why,table.lanc>tbody>tr>td.g-st{grid-area:why}
+  table.lanc>tbody>tr>td.why small{-webkit-line-clamp:3}
+  table.lanc>tbody>tr>td.act{grid-area:act;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+  table.lanc>tbody>tr>td.act .btn.small{min-height:36px}
+  /* Agrupado: a linha do grupo (abrir/fechar fica embaixo da seleção) */
+  table.lanc.grp>tbody>tr.g-row{grid-template-areas:"sel desc desc v" "tog dr dr dr" "tog why why act"}
+  table.lanc.grp>tbody>tr.g-row>td.g-tog{grid-area:tog;width:auto}
+  table.lanc.grp>tbody>tr.g-row>td.acc{grid-area:dr}
+  table.lanc.grp>tbody>tr.g-row>td.acc::before{content:none}
+  table.lanc.grp>tbody>tr.g-child{margin-left:14px}
+  table.lanc.grp>tbody>tr.g-child>td:first-child{box-shadow:none!important}
+  table.lanc>tbody>tr>td[colspan]:only-child,table.lanc>tbody>tr>td.empty{grid-column:1/-1}
+}
+
+/* v3.0.191: "Por quê" usa a largura que sobra e mostra duas linhas em tela larga; o texto inteiro continua no title */
+@media (min-width:1200px){table.lanc td.why{max-width:none;width:24%}table.lanc td.why small{-webkit-line-clamp:2}}

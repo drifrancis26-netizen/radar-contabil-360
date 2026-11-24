@@ -802,7 +802,7 @@ function Audit({ notify }) {
                             " Escolher Balancete PDF / XLSX / CSV / JSON",
                             React.createElement("input", { type: "file", accept: ".csv,.xls,.xlsx,.json,.pdf", className: "hidden", onChange: e => read(e.target.files?.[0]) })),
                         React.createElement("div", { className: "text-xs text-slate-500 mt-3" }, file ? file.name : 'Nenhum arquivo selecionado'),
-                        React.createElement("div", { className: "text-[11px] mt-2 text-slate-400" }, rows ? `${num(rows.length)} registros prontos para validação` : 'O leitor reconhece o XLSX do Domínio. PDF de Balancete exige layout homologado.'),
+                        React.createElement("div", { className: "text-[11px] mt-2 text-slate-400" }, rows ? `${num(rows.length)} registros prontos para validação` : 'O leitor reconhece o XLSX do sistema contábil. PDF de Balancete exige layout homologado.'),
                         loadError && React.createElement("div", { className: "mt-3 text-xs text-rose-700" }, loadError)),
                     React.createElement("div", null,
                         React.createElement(Label, null, "Compet\u00EAncia padr\u00E3o"),

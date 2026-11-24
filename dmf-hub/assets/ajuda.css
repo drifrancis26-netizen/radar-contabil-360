@@ -57,3 +57,11 @@
 /* o "?" não pode empurrar abas para o "Mais": até 1600px o Buscar vira só a lupa (Ctrl K continua valendo) */
 @media (max-width:1600px){.ab-find kbd,.ab-find span{display:none}.ab-find{width:34px;padding:0;justify-content:center}}
 @media (max-width:1440px){.ab-empresa .ab-co{flex-basis:132px;max-width:132px}}
+
+/* v3.0.191: convite dentro da barra de cima (não cobre a área de trabalho); no celular vira só um ponto âmbar no "?" */
+.sv-ajuda-convite.na-barra{position:static;margin-left:auto;flex:none;padding:3px 4px 3px 12px;box-shadow:none;background:var(--night-2);color:var(--night-ink);border:1px solid var(--night-3);border-radius:var(--r-pill);font-size:12.5px;white-space:nowrap;transition:opacity .25s}
+.sv-ajuda-convite.na-barra.sai{transform:none}
+.sv-ajuda-convite.na-barra .aj-c-ok{padding:4px 10px;border-radius:var(--r-pill);font-size:12.5px}
+.sv-ajuda-convite.na-barra+.ab-ajuda{margin-left:6px}
+.ab-ajuda.convida{position:relative;border-color:var(--accent)}
+.ab-ajuda.convida::after{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--night)}

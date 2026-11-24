@@ -9,7 +9,7 @@ Regras:
 - decisões ligadas ao extrato (aprovações, confronto, respostas do cliente) saem junto, porque deixam de
   ter a que se referir; a trilha de auditoria registra a exclusão com quem/quando/quantos;
 - excluir um financeiro também exclui o "extrato virtual" do modo só financeiro feito a partir dele;
-- nada é lançado na Domínio aqui. O que já foi exportado e importado na Domínio continua lá.
+- nada é lançado no sistema contábil aqui. O que já foi exportado e importado no sistema contábil continua lá.
 """
 from __future__ import annotations
 

@@ -459,7 +459,7 @@ def identify_document(raw,filename):
         import lanc_anteriores_v3122 as _LA
         from bancos_v3031 import texto_paginas as _tp
         if _LA.eh_lancamentos('\n'.join(_tp(raw,1))):
-            return {'kind':'lanc_anteriores','name':'Lançamentos da Domínio (período anterior)','confidence':'CABEÇALHO'}
+            return {'kind':'lanc_anteriores','name':'Lançamentos do sistema contábil (período anterior)','confidence':'CABEÇALHO'}
     except Exception:pass
     import bancos_coop_v3119 as _COOP                 # v3.0.119: SICOOB e SICREDI
     try:_id=_COOP.identificar(raw)
@@ -507,9 +507,9 @@ def identify_document(raw,filename):
     if ('INTERNET BANKING EMPRESARIAL' in text and ('SANTANDER' in text or ('IBPJ' in text and 'CONTA:' in text))) or ('BANCO DO BRASIL' in text and 'EXTRATO DE CONTA CORRENTE' in text):
         return {'kind':'bank','name':'Extrato bancário PDF','confidence':'CABEÇALHO'}
     if re.search(r'\bRAZÃO\b',text) and 'CTA.C.PART' in text.replace(' ',''):
-        return {'kind':'razao','name':'Razão da Domínio','confidence':'CABEÇALHO'}
+        return {'kind':'razao','name':'Razão do sistema contábil','confidence':'CABEÇALHO'}
     if 'ACOMPANHAMENTO DE ENTRADAS' in text or 'ACOMPANHAMENTO DE SAÍDAS' in text or 'ACOMPANHAMENTO DE SAIDAS' in text:
-        return {'kind':'notas','name':'Notas da Domínio (Acompanhamento de Entradas/Saídas)','confidence':'CABEÇALHO'}
+        return {'kind':'notas','name':'Notas do sistema contábil (Acompanhamento de Entradas/Saídas)','confidence':'CABEÇALHO'}
     if 'EXTRATO DE MOVIMENTAÇÃO FINANCEIRA' in text and 'GERENTE MAX' in text:
         return {'kind':'finance','name':'Gerente MAX - Extrato de Movimentação Financeira','confidence':'LAYOUT HOMOLOGADO'}
     if 'RELAÇÃO GERAL DOS LÍQUIDOS' in text or 'RELACAO GERAL DOS LIQUIDOS' in text:return {'kind':'payroll','name':'Líquidos da folha PDF','confidence':'CABEÇALHO'}
@@ -723,7 +723,7 @@ _NOMES_TIPO={'bank':('um extrato bancário','extrato bancário'),'finance':('um 
             'payroll':('a folha (líquidos)','folha'),'fiscal':('um relatório fiscal','relatório fiscal'),
             'movement':('o Comparativo de Movimento','Comparativo de Movimento'),'balancete':('um balancete','balancete'),
             'plan':('um plano de contas','plano de contas'),'folha_cc':('a folha por centro de custo','folha'),
-            'diario_titulos':('o Diário de Títulos','Diário de Títulos'),'razao':('o Razão','Razão'),'notas':('notas da Domínio','notas')}
+            'diario_titulos':('o Diário de Títulos','Diário de Títulos'),'razao':('o Razão','Razão'),'notas':('notas do sistema contábil','notas')}
 _ONDE_TIPO={'bank':'no quadro "Extrato"','finance':'no quadro "Financeiro"','folha_cc':'em Controladoria › Fontes',
             'diario_titulos':'solto na tela da Conciliação (fora dos quadros)','balancete':'no Radar 360','plan':'em Cadastro › Plano de contas'}
 class TipoErrado(ValueError):

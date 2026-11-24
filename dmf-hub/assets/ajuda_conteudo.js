@@ -6,14 +6,14 @@ window.SV_AJUDA = {
 
   conciliar: {
     titulo: 'Conciliação e lançamentos',
-    serve: 'Transforma o extrato do banco em **lançamentos contábeis prontos para a Domínio**. O Saldovera confronta o extrato com o relatório financeiro, sugere a contrapartida de cada movimento (cliente, fornecedor, regra, folha…) e você aprova. Só o que você aprova vai para o arquivo.',
+    serve: 'Transforma o extrato do banco em **lançamentos contábeis prontos para o sistema contábil**. O Saldovera confronta o extrato com o relatório financeiro, sugere a contrapartida de cada movimento (cliente, fornecedor, regra, folha…) e você aprova. Só o que você aprova vai para o arquivo.',
     passos: [
-      'Na primeira vez, faça a **Configuração da empresa**: plano de contas, contas bancárias, notas da Domínio e contrapartidas padrão.',
+      'Na primeira vez, faça a **Configuração da empresa**: plano de contas, contas bancárias, notas do sistema contábil e contrapartidas padrão.',
       'Escolha a **conta bancária** e o **mês**.',
       'Importe o **extrato** e o **relatório financeiro** do mês (ou use **Importar arquivos do mês** para vários de uma vez).',
       'Confira o **Fechamento**: saldo inicial + movimento tem de dar o saldo do banco.',
       'Na aba **Lançamentos**, revise as sugestões, escolha a conta do que ficou sem contrapartida e **aprove**.',
-      'Baixe o **Arquivo Domínio** e importe na Domínio.'
+      'Baixe o **Arquivo contábil** e importe no sistema contábil.'
     ],
     regras: [
       'Nada é aprovado sozinho: toda sugestão (cliente, fornecedor, regra, memória, folha, sócio, IA) só entra no arquivo depois de **Aprovar**.',
@@ -39,7 +39,7 @@ window.SV_AJUDA = {
         { nome: 'Avisos do leitor', sel: '#slot-bank details.more, #slot-finance details.more', quando: 'quando o leitor tem algo a dizer sobre o arquivo', texto: 'Observações da leitura do arquivo (linhas ignoradas, estornos, período). Vale abrir quando algo não bater.' }
       ] },
       { titulo: 'Fechamento do mês', itens: [
-        { nome: 'Prova do arquivo', sel: '#closing', quando: 'depois de importar extrato e financeiro', texto: 'Saldo inicial + movimento do mês = saldo do banco. Se a diferença não for zero, o arquivo da Domínio não fecha.' },
+        { nome: 'Prova do arquivo', sel: '#closing', quando: 'depois de importar extrato e financeiro', texto: 'Saldo inicial + movimento do mês = saldo do banco. Se a diferença não for zero, o arquivo do sistema contábil não fecha.' },
         { nome: 'Barra colorida', sel: '#meter', quando: 'depois de importar extrato e financeiro', texto: 'Quanto do mês já tem contrapartida, por origem: transferência, cliente/fornecedor, regra ou memória, folha/sócio/IA, escolhida por você e sem contrapartida (cinza).' },
         { nome: 'Investigar a diferença', sel: '#btnInvestigar', quando: 'quando o extrato e o financeiro não fecham', texto: 'O agente compara financeiro e extrato e aponta data trocada, sinal invertido, valor digitado errado e lançamentos agrupados.' }
       ] },
@@ -49,7 +49,7 @@ window.SV_AJUDA = {
         { nome: 'Filtros', sel: '[data-lf]', quando: 'na aba Lançamentos', texto: '**Sem contrapartida**: falta escolher a conta. **Confiança alta**: sugestões mais seguras. **Sugeridos a aprovar**: têm conta, faltam você aprovar. **Aprovados**: já vão para o arquivo.' },
         { nome: 'Agrupado / Linha a linha', sel: '[data-view]', quando: 'na aba Lançamentos', texto: '**Agrupado** junta movimentos parecidos (mesma pessoa ou histórico) para aprovar vários de uma vez. **Linha a linha** mostra um por um.' },
         { nome: 'Por quê', sel: 'td.why .tag', quando: 'na aba Lançamentos', texto: 'De onde veio a sugestão: Cliente, Fornecedor, Regra, Memória (você já aprovou igual antes), Transferência, Folha, Sócio, IA ou Sem contrapartida. Ao lado, a confiança.' },
-        { nome: 'Campo Conta', sel: 'input[id^="ct"][data-acct]', quando: 'em lançamento sem contrapartida', texto: 'Digite o código reduzido ou o nome da conta e escolha na lista. **Enter** aprova. Se a conta foi criada na Domínio e não está no plano, a lista oferece incluí-la.' },
+        { nome: 'Campo Conta', sel: 'input[id^="ct"][data-acct]', quando: 'em lançamento sem contrapartida', texto: 'Digite o código reduzido ou o nome da conta e escolha na lista. **Enter** aprova. Se a conta foi criada no sistema contábil e não está no plano, a lista oferece incluí-la.' },
         { nome: 'Aprovar', sel: '[data-one], [data-save]', quando: 'em lançamento ainda não aprovado', texto: 'Aprova o lançamento com a conta mostrada. Depois de mudar a conta, o Saldovera oferece usar a mesma conta nos parecidos e criar uma regra.' },
         { nome: 'Desmembrar', sel: '[data-split]', quando: 'em lançamento ainda não aprovado', texto: 'Divide um movimento em várias contas, sempre contra o banco. Ex.: guia de 10.000 = 8.000 de INSS + 2.000 de IRRF. Só aprova quando a soma fecha com o banco.' },
         { nome: 'Desaprovar', sel: '[data-unapprove]', quando: 'em lançamento aprovado', texto: 'Tira o lançamento do arquivo e volta para a sugestão do motor.' },
@@ -59,7 +59,7 @@ window.SV_AJUDA = {
         { nome: 'Regras da empresa', sel: 'details.rules-box', quando: 'na aba Lançamentos', texto: 'Regras criadas ao aprovar ("TARIFA" → Despesas bancárias…). Valem para os próximos meses; dá para apagar aqui.' }
       ] },
       { titulo: 'Exportar e falar com o cliente', itens: [
-        { nome: 'Arquivo Domínio', sel: '[data-export="dominio"]', quando: 'na aba Lançamentos', texto: 'Baixa o TXT dos lançamentos aprovados no leiaute de importação da Domínio. Antes, pergunta o **usuário** que vai nos lotes: o padrão da empresa (GERENTE) ou o seu usuário da Domínio, para a auditoria saber quem lançou. Lançamento aprovado com alerta precisa ser revisto antes.' },
+        { nome: 'Arquivo contábil', sel: '[data-export="dominio"]', quando: 'na aba Lançamentos', texto: 'Baixa o TXT dos lançamentos aprovados no leiaute de importação do sistema contábil. Antes, pergunta o **usuário** que vai nos lotes: o padrão da empresa (GERENTE) ou o seu usuário do sistema contábil, para a auditoria saber quem lançou. Lançamento aprovado com alerta precisa ser revisto antes.' },
         { nome: 'Planilha dos aprovados (CSV)', sel: '[data-export="csv"]', quando: 'na aba Lançamentos', texto: 'Os mesmos lançamentos em planilha, para conferir ou arquivar.' },
         { nome: 'Planilha para o cliente', sel: '[data-export="pendencias"]', quando: 'quando há lançamentos sem contrapartida', texto: 'Gera um Excel com o que ficou sem contrapartida. O cliente preenche as colunas em amarelo e devolve.' },
         { nome: 'Importar resposta', sel: 'label:has(#clientReply)', quando: 'quando há lançamentos sem contrapartida', texto: 'Lê a planilha devolvida pelo cliente: a descrição dele aparece em cada lançamento. Você ainda escolhe a conta.' },
@@ -67,10 +67,10 @@ window.SV_AJUDA = {
         { nome: 'Sugerir contas (IA) e Revisar', sel: '[data-ag="classificar"], [data-ag="revisar"]', quando: 'na aba Lançamentos, com IA configurada em Agentes', texto: '**Sugerir contas** pede à IA a conta dos grupos sem contrapartida (você aprova). **Revisar** aponta o que parece errado antes de exportar.' }
       ] },
       { titulo: 'Configuração da empresa', texto: 'Feita uma vez por empresa. Os passos concluídos ganham um ✓.', itens: [
-        { nome: '1. Empresa', sel: '[data-step="empresa"]', abrir: '#btnCfg', texto: 'CNPJ, razão social e os dados do arquivo da Domínio (código da empresa na Domínio, usuário).' },
-        { nome: '2. Plano de contas', sel: '[data-step="plano"]', abrir: '#btnCfg', texto: 'Importe o plano da Domínio (PDF, CSV ou XLSX), confira e salve. Só contas analíticas recebem lançamento.' },
+        { nome: '1. Empresa', sel: '[data-step="empresa"]', abrir: '#btnCfg', texto: 'CNPJ, razão social e os dados do arquivo do sistema contábil (código da empresa no sistema contábil, usuário).' },
+        { nome: '2. Plano de contas', sel: '[data-step="plano"]', abrir: '#btnCfg', texto: 'Importe o plano do sistema contábil (PDF, CSV ou XLSX), confira e salve. Só contas analíticas recebem lançamento.' },
         { nome: '3. Contas bancárias', sel: '[data-step="bancos"]', abrir: '#btnCfg', texto: 'Cada conta com banco, agência, número e o **código reduzido** da conta contábil do banco.' },
-        { nome: '4. Notas da Domínio', sel: '[data-step="notas"]', abrir: '#btnCfg', texto: 'Acompanhamento de Entradas, Saídas e Serviços: é com eles que o motor sabe quem é cliente e quem é fornecedor. Pode ser o ano inteiro.' },
+        { nome: '4. Notas do sistema contábil', sel: '[data-step="notas"]', abrir: '#btnCfg', texto: 'Acompanhamento de Entradas, Saídas e Serviços: é com eles que o motor sabe quem é cliente e quem é fornecedor. Pode ser o ano inteiro.' },
         { nome: '5. Contrapartidas padrão', sel: '[data-step="contas"]', abrir: '#btnCfg', texto: 'Conta de clientes, de fornecedores (única ou uma por pessoa) e a conta transitória para transferências entre contas da empresa.' },
         { nome: '6. Documentos adicionais', sel: '[data-step="folha"]', abrir: '#btnCfg', texto: 'Relatório de líquidos da folha: a saída do banco que bate com um funcionário ou com o total da folha recebe a sugestão "Folha".' },
         { nome: '7. Sócios', sel: '[data-step="socios"]', abrir: '#btnCfg', texto: 'PIX ou TED com um sócio vira sugestão "Sócio". Defina a conta de entrada e de saída de cada um.' }
@@ -80,9 +80,9 @@ window.SV_AJUDA = {
 
   razao: {
     titulo: 'Conciliador de Razão',
-    serve: 'Concilia uma conta do Razão da Domínio (clientes, fornecedores, adiantamentos, transitória): **débitos de um lado, créditos do outro**. O que sobra em aberto é a composição do saldo, que sai em Excel para conferir ou mandar ao cliente.',
+    serve: 'Concilia uma conta do Razão do sistema contábil (clientes, fornecedores, adiantamentos, transitória): **débitos de um lado, créditos do outro**. O que sobra em aberto é a composição do saldo, que sai em Excel para conferir ou mandar ao cliente.',
     passos: [
-      'Na Domínio: **Relatórios › Contabilidade › Razão**, escolha a conta e o período e salve em PDF. Pode deixar **Totalizar por conta** e **Omitir coluna Saldo** marcados; só **não omita a coluna Saldo Exercício**: é com ela que a leitura é conferida linha a linha.',
+      'No sistema contábil: **Relatórios › Contabilidade › Razão**, escolha a conta e o período e salve em PDF. Pode deixar **Totalizar por conta** e **Omitir coluna Saldo** marcados; só **não omita a coluna Saldo Exercício**: é com ela que a leitura é conferida linha a linha.',
       'Clique em **Importar Razão**. A leitura confere cada lançamento com o saldo do relatório; se não fechar, nada é gravado.',
       'O Saldovera concilia sozinho: **a mesma nota dos dois lados** ("nf 15" na venda e na baixa) quando a soma fecha, e o que tem **mesma data e mesmo valor**. Depois veja as **Sugestões** (mesmo valor em datas próximas).',
       'Para o resto, marque lançamentos dos dois lados e clique em **Conciliar**.',
@@ -91,7 +91,7 @@ window.SV_AJUDA = {
     regras: [
       'Conciliação automática só com **mesma nota e mesma soma** dos dois lados, ou **mesma data e mesmo valor**; nota baixada em parte fica em aberto. O resto é sugestão ou escolha sua.',
       'Conciliar com diferença exige uma justificativa (desconto, juros, tarifa…).',
-      'Nada aqui altera a Domínio: é conferência do saldo da conta.'
+      'Nada aqui altera o sistema contábil: é conferência do saldo da conta.'
     ],
     secoes: [
       { titulo: 'Topo da tela', itens: [
@@ -102,13 +102,13 @@ window.SV_AJUDA = {
         { nome: 'Mais', sel: '#btnMore', quando: 'depois de importar um Razão', texto: '**Conciliar automáticos de novo**, **Desfazer conciliações automáticas**, **Marcar conta como revisada**, **Histórico desta conta** e **Excluir este Razão**.' }
       ] },
       { titulo: 'Resumo da conta', itens: [
-        { nome: 'Saldo anterior, Débitos, Créditos, Saldo final', sel: '#nAnt', quando: 'depois de importar um Razão', texto: 'Os números do próprio relatório da Domínio.' },
+        { nome: 'Saldo anterior, Débitos, Créditos, Saldo final', sel: '#nAnt', quando: 'depois de importar um Razão', texto: 'Os números do próprio relatório do sistema contábil.' },
         { nome: 'Saldo em aberto', sel: '#nOpen', quando: 'depois de importar um Razão', texto: 'O que ainda não foi conciliado: saldo anterior não abatido + débitos em aberto − créditos em aberto. Quando a conta está toda conciliada, é igual ao saldo final.' },
         { nome: 'Barra de andamento', sel: '.lh-prog', quando: 'depois de importar um Razão', texto: 'Quantos lançamentos já foram conciliados.' }
       ] },
       { titulo: 'Filtros e busca', itens: [
         { nome: 'Em aberto / Conciliados / Todos', sel: '#segShow', quando: 'depois de importar um Razão', texto: 'Escolhe o que aparece nas duas listas.' },
-        { nome: 'Período e situação', sel: '#selMes, #selSit', quando: 'depois de importar um Razão', texto: 'Mostra só um mês, ou só os lançamentos com certa anotação (aguardando o cliente, em análise, ajustar na Domínio, justificado).' },
+        { nome: 'Período e situação', sel: '#selMes, #selSit', quando: 'depois de importar um Razão', texto: 'Mostra só um mês, ou só os lançamentos com certa anotação (aguardando o cliente, em análise, ajustar no sistema contábil, justificado).' },
         { nome: 'Buscar nos dois lados', sel: '#q', quando: 'depois de importar um Razão', texto: 'Palavras do histórico, número ou valor. **1.500,00** acha o valor exato; **1500** acha de 1.500,00 a 1.500,99; **>5000**, **<100** e **1000-2000** são faixas. Atalho: tecla **/**.' },
         { nome: 'Busca de cada lado', sel: '#qD, #qC', quando: 'depois de importar um Razão', texto: 'A mesma busca, só nos débitos ou só nos créditos.' },
         { nome: 'Por pessoa', sel: '#btnPes', quando: 'depois de importar um Razão', texto: 'Saldo em aberto agrupado por cliente ou fornecedor (lido do histórico), com a idade. Clique numa pessoa para filtrar.' },
@@ -122,25 +122,25 @@ window.SV_AJUDA = {
         { nome: 'Barra de seleção', sel: '#tray', quando: 'quando há lançamentos marcados', texto: 'Soma dos débitos e dos créditos marcados e a diferença. **Conciliar** junta os dois lados (Enter); com diferença, pede a justificativa. **Limpar** desmarca (Esc).' },
         { nome: 'Procurar combinação', sel: '#btnComb', quando: 'quando há lançamentos marcados de um lado só', texto: 'Marcou um lado só? O Saldovera procura do outro lado os lançamentos que somam o mesmo valor (ex.: 1.000 + 500 contra 1.500).' },
         { nome: 'Lançamento conciliado', sel: '.row.done', quando: 'com "Conciliados" ou "Todos"', texto: 'Clique para ver com quem foi conciliado e, se preciso, **Desfazer conciliação**.' },
-        { nome: 'Anotar', sel: 'button.ann', quando: 'em lançamento em aberto (passe o mouse no valor)', texto: 'Situação (aguardando o cliente, em análise, ajustar na Domínio, justificado) e uma observação. Sai no Excel em aberto.' }
+        { nome: 'Anotar', sel: 'button.ann', quando: 'em lançamento em aberto (passe o mouse no valor)', texto: 'Situação (aguardando o cliente, em análise, ajustar no sistema contábil, justificado) e uma observação. Sai no Excel em aberto.' }
       ] }
     ]
   },
   provisao: {
     titulo: 'Provisões (SPED Fiscal e notas de entrada do MV)',
-    serve: 'Para quando o fiscal é feito em outra unidade e a Domínio da contabilidade não enxerga o módulo fiscal: lê o **SPED Fiscal (.txt)** e gera os lançamentos de **entradas, saídas e ICMS** no TXT da Domínio.',
+    serve: 'Para quando o fiscal é feito em outra unidade e o sistema contábil da contabilidade não enxerga o módulo fiscal: lê o **SPED Fiscal (.txt)** e gera os lançamentos de **entradas, saídas e ICMS** no TXT do sistema contábil.',
     passos: [
       'Clique em **Importar SPED (.txt)**. O recibo **.REC** não serve: ele não traz as notas.',
       'Abra **Contas padrão**: conta de fornecedores, conta de clientes/caixa e a data das entradas (entrada ou emissão).',
       'Clique em cada CFOP da lista: **Provisionar** (com a conta) ou **Não lançar**, e como lançar: documento a documento, por dia ou no mês.',
       'Em **ICMS**, informe ICMS s/ vendas e ICMS a recolher para lançar o ICMS das saídas e os ajustes da apuração.',
-      'Quando o rodapé mostrar tudo conferido, clique em **Gerar TXT da Domínio**.'
+      'Quando o rodapé mostrar tudo conferido, clique em **Gerar TXT do sistema contábil**.'
     ],
     regras: [
       'O arquivo é conferido inteiro e cada nota precisa fechar com a soma dos CFOPs; se não fechar, nada é importado.',
       'O CNPJ do SPED precisa ser o da empresa aberta.',
       'Nada é lançado sem a sua regra: CFOP sem regra ou conta inexistente no plano trava o TXT.',
-      'Período fechado na Domínio recusa o lançamento: confira a data antes de importar.'
+      'Período fechado no sistema contábil recusa o lançamento: confira a data antes de importar.'
     ],
     secoes: [
       { titulo: 'Tela', itens: [
@@ -157,7 +157,7 @@ window.SV_AJUDA = {
     titulo: 'Radar 360',
     serve: 'Lê o **Balancete** da empresa e mostra a DRE mês a mês, variações, patrimônio e índices financeiros, prontos para apresentar ao cliente.',
     passos: [
-      'Importe o Balancete da Domínio (PDF) do período.',
+      'Importe o Balancete do sistema contábil (PDF) do período.',
       'Veja os alertas de cada conta e a evolução mês a mês.',
       'Use os índices e os gráficos na conversa com o cliente.'
     ],
@@ -196,18 +196,18 @@ window.SV_AJUDA = {
     passos: [
       'Importe o resumo fiscal e o Comparativo de Movimento do mesmo período.',
       'Veja as diferenças por acumulador e por conta.',
-      'Investigue cada diferença na Domínio.'
+      'Investigue cada diferença no sistema contábil.'
     ],
     regras: ['A conferência é por total do período; diferença é ponto para investigar, não erro certo.']
   },
 
   ecd: {
     titulo: 'Auditoria da ECD',
-    serve: 'Lê o **TXT da ECD** exportado pela Domínio e confere as regras do leiaute antes do programa da Receita, cruzando com o Balancete e os extratos já importados.',
+    serve: 'Lê o **TXT da ECD** exportado pelo sistema contábil e confere as regras do leiaute antes do programa da Receita, cruzando com o Balancete e os extratos já importados.',
     passos: [
-      'Exporte a ECD da Domínio e importe o TXT aqui.',
+      'Exporte a ECD do sistema contábil e importe o TXT aqui.',
       'Veja os **erros** (o arquivo viola uma regra), os **alertas** (ponto que costuma virar problema) e o que **não foi verificado**.',
-      'Corrija na Domínio e audite de novo.'
+      'Corrija no sistema contábil e audite de novo.'
     ],
     regras: ['Nada é alterado no arquivo. Passar aqui não dispensa a validação oficial no PGE.']
   },

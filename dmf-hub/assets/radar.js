@@ -105,7 +105,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const c = C(), b = B();
     $('period').textContent = periodTxt() ? `Período ${periodTxt()}` : '';
     if (!c && !b) {
-      showState('Traga os números da empresa', 'Importe o <b>Comparativo de Movimento</b> (movimento mês a mês) e o <b>Balancete</b> do mesmo período, exportados da Domínio em PDF. O Radar monta a DRE mensal, as variações, o patrimônio e os índices financeiros — prontos para apresentar ao cliente.',
+      showState('Traga os números da empresa', 'Importe o <b>Comparativo de Movimento</b> (movimento mês a mês) e o <b>Balancete</b> do mesmo período, exportados do sistema contábil em PDF. O Radar monta a DRE mensal, as variações, o patrimônio e os índices financeiros — prontos para apresentar ao cliente.',
         '<button type="button" class="btn brand" id="stImport">Importar relatórios</button>');
       $('stImport').onclick = openImport; return;
     }
@@ -592,17 +592,17 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const local = onde[1] ? ` (página ${onde[1]}${onde[2] ? ', conta ' + onde[2] : ''})` : '';
       const casos = [
         [/CNPJ/, 'O CNPJ do relatório não é o desta empresa.', 'Confira se o arquivo é desta empresa e importe de novo.'],
-        [/protegido|senha/i, 'O PDF está protegido por senha.', 'Exporte de novo da Domínio sem senha.'],
-        [/digitalizado|camada de texto/i, 'O PDF é uma imagem (escaneado), sem texto para ler.', 'Exporte o relatório da Domínio direto em PDF.'],
+        [/protegido|senha/i, 'O PDF está protegido por senha.', 'Exporte de novo do sistema contábil sem senha.'],
+        [/digitalizado|camada de texto/i, 'O PDF é uma imagem (escaneado), sem texto para ler.', 'Exporte o relatório do sistema contábil direto em PDF.'],
         [/soma dos meses/, 'Em uma linha, a soma dos meses não bate com o saldo acumulado' + local + '.', 'Exporte o relatório de novo. Se repetir, o arquivo pode estar cortado.'],
         [/valores lidos para|fora da coluna|não isolado|ilegível/, 'As colunas de valores não estão como o esperado' + local + '.', 'Não precisa fazer nada no arquivo: é um formato que o Saldovera ainda vai aprender.'],
         [/meses fora de sequência|colunas mensais|competências/, 'Os meses do cabeçalho não estão em sequência' + local + '.', 'Exporte o relatório com meses seguidos (ex.: agosto a outubro).'],
-        [/paisagem|cabeçalho do Comparativo|Envie Comparativo/, 'Este arquivo não parece ser o ' + nome + ' da Domínio em PDF.', 'Confira se escolheu o relatório certo.'],
+        [/paisagem|cabeçalho do Comparativo|Envie Comparativo/, 'Este arquivo não parece ser o ' + nome + ' do sistema contábil em PDF.', 'Confira se escolheu o relatório certo.'],
         [/15 MB/, 'O arquivo passa de 15 MB.', 'Exporte um período menor.'],
         [/plano de contas/i, 'A empresa ainda não tem plano de contas importado.', 'Importe o plano de contas e depois este relatório.'],
       ];
       const c = casos.find(x => x[0].test(bruto));
-      const oque = c ? c[1] : bruto, fazer = c ? c[2] : 'Exporte de novo da Domínio em PDF, do mesmo período do Balancete.';
+      const oque = c ? c[1] : bruto, fazer = c ? c[2] : 'Exporte de novo do sistema contábil em PDF, do mesmo período do Balancete.';
       em.className = 'imp-err';
       em.innerHTML = `<b>Não consegui ler este ${esc(nome)}.</b><span>${esc(oque)}</span><span class="imp-dica"><i>O que fazer:</i> ${esc(fazer)}</span>`
         + (ped ? `<span class="imp-ped">O arquivo já ficou registrado para ajuste (pedido ${esc(ped[1])}). Você não precisa enviar de novo: aparece um aviso no topo da tela quando estiver pronto.</span>` : '')

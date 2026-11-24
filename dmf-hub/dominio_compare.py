@@ -1,4 +1,4 @@
-"""Comparação por TOTAL DO PERÍODO dos PDFs nativos do Domínio.
+"""Comparação por TOTAL DO PERÍODO dos PDFs nativos do sistema contábil.
 
 Fiscal Resumo por Acumulador NÃO contém meses. Nunca gera totais mensais inventados.
 Comparação só via confirmação explícita de regras, CNPJ e equivalência de escopo.
@@ -134,7 +134,7 @@ def reconcile_total_period(fiscal:ParsedPDF,contabil:ParsedPDF,*, confirmed_rule
         z.writestr('05_fora_regras_fiscal.csv',csv_bytes(excluded_fiscal,['fonte','codigo','secao','valor','pagina','motivo']))
         z.writestr('03_manifesto_pdf_dominio.json',json.dumps(manifest,ensure_ascii=False,indent=2).encode())
         trs=''.join('<tr>'+''.join('<td>'+escape(str(r[x]))+'</td>' for x in ['category','fiscal','accounting','difference','status'])+'</tr>' for r in rows)
-        html=f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>DMF Hub · Total do período</title><style>body{{font:14px Arial;max-width:990px;margin:40px auto;color:#1e293b}}td,th{{padding:9px;border-bottom:1px solid #ddd;text-align:right}}td:first-child,th:first-child{{text-align:left}}table{{width:100%;border-collapse:collapse}}</style><h1>Conferência total do período — PDFs do Domínio</h1><p>CNPJ {escape(fiscal.cnpj)} · {fiscal.start} a {fiscal.end}</p><strong>ATENÇÃO: sem conciliação mensal; escopo consolidado confirmado pelo operador, não verificado automaticamente.</strong><table><tr><th>Grupo</th><th>Fiscal</th><th>Contábil</th><th>Diferença</th><th>Status</th></tr>{trs}</table><p>Sem lançamento automático. Veja hashes e rastreabilidade no ZIP.</p></html>'
+        html=f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>DMF Hub · Total do período</title><style>body{{font:14px Arial;max-width:990px;margin:40px auto;color:#1e293b}}td,th{{padding:9px;border-bottom:1px solid #ddd;text-align:right}}td:first-child,th:first-child{{text-align:left}}table{{width:100%;border-collapse:collapse}}</style><h1>Conferência total do período — PDFs do sistema contábil</h1><p>CNPJ {escape(fiscal.cnpj)} · {fiscal.start} a {fiscal.end}</p><strong>ATENÇÃO: sem conciliação mensal; escopo consolidado confirmado pelo operador, não verificado automaticamente.</strong><table><tr><th>Grupo</th><th>Fiscal</th><th>Contábil</th><th>Diferença</th><th>Status</th></tr>{trs}</table><p>Sem lançamento automático. Veja hashes e rastreabilidade no ZIP.</p></html>'
         z.writestr('04_relatorio_total_periodo.html',html.encode())
     resp={'rows':rows,'warnings':warnings,'ignored_count':len(excluded_fiscal),'manifest':manifest,'documentCount':0,
           'records':len(fiscal.entries)+len(contabil.entries),'sourceNames':{'fiscal':fiscal.file,'contabil':contabil.file},

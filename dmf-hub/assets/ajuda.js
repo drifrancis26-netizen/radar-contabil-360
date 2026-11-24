@@ -100,9 +100,13 @@
     const c = document.createElement('div');
     c.className = 'sv-ajuda-convite'; c.id = 'svAjudaConvite'; c.setAttribute('role', 'status');
     c.innerHTML = `<span>Primeira vez aqui?</span><button type="button" class="aj-c-ok">Ver o que faz cada botão</button><button type="button" class="aj-c-x" aria-label="Dispensar">×</button>`;
-    document.body.appendChild(c);
+    // v3.0.191: o convite mora na barra de cima, à esquerda do "?" (antes flutuava sobre a tabela)
+    const bAj = document.getElementById('abAjuda');
+    if (bAj && bAj.parentNode && innerWidth > 900) { c.classList.add('na-barra'); bAj.before(c); bAj.classList.add('convida'); }
+    else if (bAj) { bAj.classList.add('convida'); setTimeout(() => bAj.classList.remove('convida'), 7000); return; }
+    else document.body.appendChild(c);
     c.querySelector('.aj-c-ok').onclick = () => abrir(true);
     c.querySelector('.aj-c-x').onclick = () => { store('sv.ajuda.visto.' + tela, '1'); store('sv.ajuda.convite.off', '1'); c.remove(); };
-    setTimeout(() => { if (c.isConnected) c.classList.add('sai'); setTimeout(() => c.remove(), 600); }, 7000);
+    setTimeout(() => { if (c.isConnected) c.classList.add('sai'); setTimeout(() => { c.remove(); const b = document.getElementById('abAjuda'); if (b) b.classList.remove('convida'); }, 600); }, 7000);
   }
 })();

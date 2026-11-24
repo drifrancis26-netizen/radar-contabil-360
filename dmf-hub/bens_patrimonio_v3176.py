@@ -1,12 +1,12 @@
-"""v3.0.176 — Bens do imobilizado para o Patrimônio da Domínio (Cadastro de Bens - Tabela PMBEM 1.1, leiaute 111).
+"""v3.0.176 — Bens do imobilizado para o Patrimônio do sistema contábil (Cadastro de Bens - Tabela PMBEM 1.1, leiaute 111).
 
 Lista os itens das notas (XML) do período que foram classificados em conta do imobilizado e gera:
   - o TXT de bens no leiaute PMBEM (81 campos, ponto e vírgula, decimal com vírgula, datas dd/mm/aaaa, Windows-1252, CRLF),
-    um bem por unidade física, igual ao arquivo já importado na Domínio;
+    um bem por unidade física, igual ao arquivo já importado no sistema contábil;
   - a planilha de conferência (bem a bem e total por conta, para bater com o Razão).
 
 Nada é lançado. O que é imobilizado vem da classificação feita nas Provisões; quais contas contam, e para qual conta
-patrimonial da Domínio cada uma vai, é configuração da empresa (não há conta fixa no código).
+patrimonial do sistema contábil cada uma vai, é configuração da empresa (não há conta fixa no código).
 """
 import io
 import json
@@ -232,7 +232,7 @@ def gerar_txt(db, cid, inicio, fim, repetir=False):
     r = coletar(db, cid, inicio, fim)
     cfg = r['config']
     if not cfg['empresa']:
-        raise HTTPException(422, 'Informe o código da empresa na Domínio (configuração dos bens).')
+        raise HTTPException(422, 'Informe o código da empresa no sistema contábil (configuração dos bens).')
     if not cfg['contas']:
         raise HTTPException(422, 'Informe quais contas são do imobilizado e a conta patrimonial de cada uma.')
     novos = [b for b in r['bens'] if repetir or not b['gerado']]

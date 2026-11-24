@@ -134,4 +134,4 @@ def test_apagar_respeita_filhas_e_exportadas(db):
     C.rota_txt(CID, _Req())
     with pytest.raises(HTTPException) as e:
         C.rota_apagar(CID, '600', _Req())
-    assert 'já foi para a Domínio' in e.value.detail
+    assert 'já foi para o sistema contábil' in e.value.detail

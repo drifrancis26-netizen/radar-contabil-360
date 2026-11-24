@@ -7,11 +7,11 @@ Natureza gerencial
   O que não casa vai para a natureza padrão. Só entram na conta as contas de "gasto" (escopo: começos de classificação,
   padrão 4 = custos e despesas e 1.3 = investimentos/imobilizado) ou as citadas numa regra de conta. Caixa, bancos,
   fornecedores, impostos a pagar não são gasto e ficam fora (senão a obra contaria duas vezes: na despesa e no passivo).
-  O movimento da conta vem da Domínio (balancete); o centro de custo vem do que o Saldovera classificou; a parte que a
+  O movimento da conta vem do sistema contábil (balancete); o centro de custo vem do que o Saldovera classificou; a parte que a
   Domínio tem e o Saldovera não identificou ("sem centro de custo") segue a regra da conta ou a padrão. Só apresentação.
 
 Composição pelo Razão
-  Com o Razão da Domínio importado (tela Razão), clicar numa conta do balancete mostra os lançamentos da própria Domínio
+  Com o Razão do sistema contábil importado (tela Razão), clicar numa conta do balancete mostra os lançamentos da própria Domínio
   no período, com a conferência: saldo anterior + débitos − créditos do Razão = números do balancete.
 """
 from __future__ import annotations
@@ -46,7 +46,7 @@ def config(db, cid) -> dict:
 
 def usa_saldovera(cfg, tem_razao) -> bool:
     """v3.0.100: de onde vem a composição. 'saldovera' True/False é escolha do usuário; sem escolha (None), com o Razão
-    da Domínio importado a composição é só Balancete + Razão (relatórios do MV e classificações do Saldovera ficam fora)."""
+    do sistema contábil importado a composição é só Balancete + Razão (relatórios do MV e classificações do Saldovera ficam fora)."""
     v = cfg.get('saldovera')
     return (not tem_razao) if v is None else bool(v)
 
@@ -90,7 +90,7 @@ def aplicar(cfg, linhas):
 
 
 def razao_da_conta(db, cid, contas, inicio, fim):
-    """Lançamentos do Razão da Domínio importado, no período do balancete. inicio/fim em AAAA-MM-DD."""
+    """Lançamentos do Razão do sistema contábil importado, no período do balancete. inicio/fim em AAAA-MM-DD."""
     out, resumo = [], {}
     try:
         rows = db.execute('SELECT conta,inicio,fim,saldo_anterior,total_debito,total_credito,saldo_final,lancamentos_json,filename '

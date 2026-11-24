@@ -188,7 +188,7 @@ async def classificar(company_id: str, req: Request):
             regras_txt = '\n'.join(f'- "{r["pattern"]}" ({"entrada" if r["sign"] == "+" else "saída" if r["sign"] == "-" else "ambos"}) → {r["account"]}' for r in rules[:60])
             ex_txt = '\n'.join(f'- {h} → D {d} / C {c}' for h, d, c in exemplos)
             sistema = ('Você é um contador brasileiro sênior que classifica movimentos bancários de uma empresa no plano de contas '
-                       'da Domínio. Para cada grupo, escolha UMA conta analítica do plano (pelo código reduzido) que deve ser a '
+                       'do sistema contábil. Para cada grupo, escolha UMA conta analítica do plano (pelo código reduzido) que deve ser a '
                        'contrapartida do banco. Siga o critério do escritório mostrado nos exemplos e regras. Entradas no banco '
                        'normalmente creditam receita, cliente, empréstimo recebido ou transferência; saídas debitam despesa, custo, '
                        'fornecedor, imposto ou adiantamento. Se não houver conta adequada ou faltar informação, use null. '
@@ -360,7 +360,7 @@ def hipoteses_diferenca(faltam, sobram):
     resto_s = [s for i, s in enumerate(sobram) if i not in usados_s]
     tar = [f for f in resto_f if re.search(r'TAR|TARIFA|IOF|JUROS|RENTAB|REND|APLIC|RESGATE|CESTA|MANUT', str(f.get('descricao', '')).upper())]
     if tar:
-        hip.append({'tipo': 'banco', 'texto': f'{plur(len(tar), "movimento típico", "movimentos típicos")} do banco (tarifa, rendimento, IOF, aplicação) que o financeiro não registra, somando R$ {_br_num(sum((Decimal(str(x["valor"])) for x in tar), Z))}. Com o extrato importado eles já entram no arquivo da Domínio.',
+        hip.append({'tipo': 'banco', 'texto': f'{plur(len(tar), "movimento típico", "movimentos típicos")} do banco (tarifa, rendimento, IOF, aplicação) que o financeiro não registra, somando R$ {_br_num(sum((Decimal(str(x["valor"])) for x in tar), Z))}. Com o extrato importado eles já entram no arquivo do sistema contábil.',
                     'banco': tar[:10]})
     outros = [f for f in resto_f if f not in tar]
     if outros:

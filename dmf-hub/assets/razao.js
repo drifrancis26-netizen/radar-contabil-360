@@ -13,7 +13,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const val = x => x.anterior ? x.restante : x.valor;      // saldo anterior vale pelo que ainda não foi abatido
   const antSel = () => ['D', 'C'].map(l => [...S.sel[l]].map(k => S.byK[k]).find(x => x && x.anterior)).find(Boolean);
   const dt = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
-  const SIT = { cliente: 'Aguardando o cliente', analise: 'Em análise', ajuste: 'Ajustar na Domínio', justificado: 'Justificado' };
+  const SIT = { cliente: 'Aguardando o cliente', analise: 'Em análise', ajuste: 'Ajustar no sistema contábil', justificado: 'Justificado' };
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const S = { csrf: '', cid: '', contas: [], conta: '', d: null, byK: {}, matches: {}, show: 'open', mes: '', q: '', sel: { D: new Set(), C: new Set() }, last: { D: null, C: null }, origem: 'manual', focus: null, sugChecked: new Set(), qs: { D: '', C: '' }, sort: { D: { col: '', dir: 1 }, C: { col: '', dir: 1 } }, sit: '' };
   let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
@@ -96,7 +96,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('nOpen').title = 'Saldo anterior ainda não abatido + débitos em aberto − créditos em aberto' + (Number(r.diferencas_justificadas) ? ' + diferenças justificadas' : '') + (Number(r.entre_contas) ? ' + conciliado com outras contas' : '');
     $('pTxt').innerHTML = `<b>${done.toLocaleString('pt-BR')}</b> de ${r.itens.toLocaleString('pt-BR')} lançamentos conciliados (${pct.toLocaleString('pt-BR')}%)` +
       (Number(r.diferencas_justificadas) ? ` · diferenças justificadas ${sld(r.diferencas_justificadas)}` : '') +
-      (Number(r.entre_contas) ? ` · com outras contas ${sld(r.entre_contas)} (reclassificar na Domínio)` : '');
+      (Number(r.entre_contas) ? ` · com outras contas ${sld(r.entre_contas)} (reclassificar no sistema contábil)` : '');
     $('sugN').textContent = S.d.sugestoes.length; $('btnSug').disabled = !S.d.sugestoes.length;
     $('btnSug').classList.toggle('tem', S.d.sugestoes.length > 0);   // v3.0.1: com sugestões, é a próxima ação da tela
     // v3.0.83: próximo passo da conta, no mesmo desenho do Painel (a ação principal da tela em uma linha)
@@ -115,7 +115,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     })();
     const o = S.d.orfas || [];
     $('orfas').hidden = !o.length;
-    $('orfas').textContent = o.length ? `${plur(o.length, 'conciliação feita antes refere', 'conciliações feitas antes referem')}-se a lançamentos que não estão neste Razão (período menor ou lançamento alterado na Domínio). Elas ficam guardadas e voltam se o lançamento reaparecer.` : '';
+    $('orfas').textContent = o.length ? `${plur(o.length, 'conciliação feita antes refere', 'conciliações feitas antes referem')}-se a lançamentos que não estão neste Razão (período menor ou lançamento alterado no sistema contábil). Elas ficam guardadas e voltam se o lançamento reaparecer.` : '';
   }
 
   function months() {

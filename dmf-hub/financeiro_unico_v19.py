@@ -12,7 +12,7 @@ Regras do projeto preservadas:
   está só no banco (tarifas, rendimentos, IOF, transferências que o financeiro não registra).
 
 Implementação: grava um "extrato virtual" (uploads kind='bank', metadata.origem='financeiro') com as
-linhas do financeiro. Assim decisões, memória, exportação para a Domínio e fechamento continuam
+linhas do financeiro. Assim decisões, memória, exportação para o sistema contábil e fechamento continuam
 funcionando sem nenhuma rota nova de lançamentos. O vínculo linha a linha com o financeiro é
 direto (a linha i do extrato virtual é a linha i do financeiro).
 """
@@ -121,7 +121,7 @@ def extrato_de_conferencia(db, cid, meta):
 
 
 def movimentos_do_virtual(db, cid, meta, braw, fin_rows):
-    """v1.9.5 — com o extrato do banco importado para conferir, o arquivo da Domínio passa a fechar com o banco:
+    """v1.9.5 — com o extrato do banco importado para conferir, o arquivo do sistema contábil passa a fechar com o banco:
       * par com diferença de centavos: o lançamento leva o VALOR DO BANCO (o do financeiro fica anotado);
       * movimento que só o banco tem (tarifa, rendimento, IOF): entra como lançamento novo, no fim da lista;
       * lançamento que só o financeiro tem: marcado "fora do banco" e não pode ser aprovado.

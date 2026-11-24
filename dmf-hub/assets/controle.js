@@ -339,7 +339,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
           <button type="button" class="btn ghost small" data-a="editar">Detalhar documentos esperados</button></div>`;
     }
     const msgNota = m.mes ? m.mes.obs : '';
-    $('dw').innerHTML = `<header class="dw-h"><div><h2>${esc(e.nome)}</h2><p class="muted small">${esc(docFmt(e.documento))}${e.codigo_dominio ? ' · Domínio ' + esc(e.codigo_dominio) : ''} · ${esc(e.regime || 'regime não informado')}${e.regime_do_cadastro ? ' <span class="ct-sv" title="Veio do cadastro da empresa no Saldovera">do cadastro</span>' : ''}${e.contabilizado_ate ? ' · contabilizado até ' + esc(rotMes(e.contabilizado_ate)) : ''}</p>
+    $('dw').innerHTML = `<header class="dw-h"><div><h2>${esc(e.nome)}</h2><p class="muted small">${esc(docFmt(e.documento))}${e.codigo_dominio ? ' · sistema contábil ' + esc(e.codigo_dominio) : ''} · ${esc(e.regime || 'regime não informado')}${e.regime_do_cadastro ? ' <span class="ct-sv" title="Veio do cadastro da empresa no Saldovera">do cadastro</span>' : ''}${e.contabilizado_ate ? ' · contabilizado até ' + esc(rotMes(e.contabilizado_ate)) : ''}</p>
         <p class="small">${esc(e.equipe || 'sem equipe')}${e.responsavel ? ' · ' + esc(e.responsavel) : ''}${e.grupo ? ` · grupo <b>${esc(e.grupo)}</b>` : ''}</p>${e.observacao ? `<p class="dw-nota-emp">${esc(e.observacao)}</p>` : ''}</div>
         <button type="button" class="icon-btn" data-a="fechar" aria-label="Fechar">×</button></header>
       <div class="dw-sit"><div><span class="muted small">${esc(MES_LONGO[+S.comp.slice(5, 7) - 1])} de ${S.comp.slice(0, 4)}</span>${badge(m.situacao)}</div>
@@ -558,7 +558,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       <div class="ct-cad">
         <label class="fld">CNPJ ou CPF<input id="kDoc" value="${e ? esc(docFmt(e.documento)) : ''}" required inputmode="numeric" maxlength="18"></label>
         <label class="fld span2">Nome<input id="kNome" value="${v('nome')}" required maxlength="250"></label>
-        <label class="fld">Código Domínio<input id="kCod" value="${v('codigo_dominio')}" maxlength="10"></label>
+        <label class="fld">Código contábil<input id="kCod" value="${v('codigo_dominio')}" maxlength="10"></label>
         <label class="fld">Equipe<input id="kEq" value="${v('equipe')}" list="lEq" maxlength="80"></label>
         <label class="fld">Responsável<input id="kResp" value="${v('responsavel')}" list="lResp" maxlength="80"></label>
         <label class="fld">Grupo<input id="kGrp" value="${v('grupo')}" list="lGrp" maxlength="80"></label>

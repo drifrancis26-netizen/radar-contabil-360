@@ -7,7 +7,7 @@ const steps=[
  {key:'finance',title:'Relatórios financeiros',short:'Financeiro',description:'Importe o relatório com movimentos de entrada e saída; confira a data de pagamento, valores e documentos.'},
  {key:'payroll',title:'Líquidos da folha',short:'Folha',description:'Fonte auxiliar por competência. O valor líquido não prova a data efetiva do pagamento.'},
  {key:'support',title:'Comprovantes e notas',short:'Documentos',description:'Preserve os comprovantes para revisão; o SIEG permanece desconectado até autorização.'},
- {key:'dominio',title:'Entradas e saídas do Domínio',short:'Domínio fiscal',description:'Importe Acompanhamento de Entradas e, após homologação do layout, Saídas. São notas fiscais, não movimentações bancárias.'},
+ {key:'dominio',title:'Entradas e saídas do sistema contábil',short:'Notas fiscais',description:'Importe Acompanhamento de Entradas e, após homologação do layout, Saídas. São notas fiscais, não movimentações bancárias.'},
  {key:'match',title:'Confronto e pendências',short:'Confronto',description:'Selecione extrato e financeiro da mesma conta e período e execute a comparação preliminar.'}
 ];
 const kinds={bank:'Extrato bancário',finance:'Relatório financeiro',payroll:'Líquidos da folha',support:'Documento comprobatório'};

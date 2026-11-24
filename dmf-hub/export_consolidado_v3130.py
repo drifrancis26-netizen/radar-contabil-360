@@ -1,8 +1,8 @@
-"""v3.0.130: um arquivo da Domínio com TODAS as contas bancárias da empresa no período (um ou vários meses).
+"""v3.0.130: um arquivo do sistema contábil com TODAS as contas bancárias da empresa no período (um ou vários meses).
 
 Para refazer um período (ex.: junho a setembro, três bancos) num TXT só, em vez de um arquivo por banco e por mês.
 Para cada conta bancária e cada mês do período usa o mesmo par extrato + financeiro da tela "Contas do mês" (o mais
-recente do mês). Regras de sempre: só aprovados, só dentro do período, nada do que já foi para a Domínio (salvo
+recente do mês). Regras de sempre: só aprovados, só dentro do período, nada do que já foi para o sistema contábil (salvo
 "gerar de novo"), aprovação com ponto de revisão bloqueia, o mesmo movimento de extratos reimportados entra uma vez.
 Empresa com centro de custo nas contas de resultado gera por conta (leiaute de lote com CC).
 """
@@ -113,11 +113,11 @@ def export_consolidado(company_id: str, req: Request, inicio: str = '', fim: str
                                  f'exportar. Ex.: {out.get("bank_name", "")} {_br(s["date"])} {s["amount"]}: {s["alerta"]}')
     if not itens:
         raise HTTPException(409, f'Nenhum lançamento aprovado de {_br(inicio)} a {_br(fim)}' + (
-            f' que ainda não tenha ido para a Domínio: os {len(ja)} desse período já foram. Se você excluiu essa importação na '
-            'Domínio, marque "Gerar de novo tudo do período".' if ja else '') + (
+            f' que ainda não tenha ido para o sistema contábil: os {len(ja)} desse período já foram. Se você excluiu essa importação no '
+            'sistema contábil, marque "Gerar de novo tudo do período".' if ja else '') + (
             f' ({plur(len(fora), "conta/mês ficou", "contas/meses ficaram")} de fora: {fora[0][2]}).' if fora else ''))
     if not cfg.get('dominio_company_code'):
-        raise HTTPException(409, 'Informe o código da empresa na Domínio na configuração da exportação')
+        raise HTTPException(409, 'Informe o código da empresa no sistema contábil na configuração da exportação')
     if usuario:
         cfg['usuario'] = _usuario_dominio(usuario)
     from export_dominio_txt import gerar
@@ -139,7 +139,7 @@ def export_consolidado(company_id: str, req: Request, inicio: str = '', fim: str
         db.execute('INSERT INTO motor_audit_v109 VALUES (?,?,?,?,?,?,?,?,?)', (secrets.token_urlsafe(14), cid, 'consolidado', -1,
                    'EXPORTADO_DOMINIO', json.dumps({'lancamentos': info['lancamentos'], 'usuario_dominio': cfg['usuario'], 'inicio': inicio,
                                                     'fim': fim, 'bancos': bancos, 'consolidado': True}),
-                   f'Arquivo da Domínio consolidado ({len(bancos)} contas) com usuário {cfg["usuario"]}', agora, quem))
+                   f'Arquivo do sistema contábil consolidado ({len(bancos)} contas) com usuário {cfg["usuario"]}', agora, quem))
     base = nome_arquivo(nome, 'TODAS_AS_CONTAS', inicio, fim)
     return Response(body, media_type='text/plain; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{base}.txt"', 'X-DMF-Usuario-Dominio': cfg['usuario'],

@@ -7,7 +7,7 @@
   const enc = encodeURIComponent;
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = v => (v === null || v === undefined || v === '') ? '—' : BRL.format(Math.abs(Number(v)));
-  // saldo contábil: valor e lado (D/C), como na Domínio
+  // saldo contábil: valor e lado (D/C), como no sistema contábil
   const saldo = v => { if (v === null || v === undefined || v === '') return '—'; const n = Number(v); return n === 0 ? '0,00' : BRL.format(Math.abs(n)) + (n > 0 ? ' D' : ' C'); };
   const dataBR = iso => iso && iso.length >= 10 ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : (iso || '');
   const S = { csrf: '', cid: '', d: null, tab: 'contas', grupo: '', pend: 'abertas' };
@@ -120,14 +120,14 @@
   }
 
   // ---------------------------------------------------------------- pendências anotadas no Conciliador de Razão
-  const FILTROS = [['abertas', 'Em aberto'], ['cliente', 'Aguardando o cliente'], ['ajuste', 'Ajustar na Domínio'], ['analise', 'Em análise'], ['justificado', 'Justificadas'], ['todas', 'Todas']];
+  const FILTROS = [['abertas', 'Em aberto'], ['cliente', 'Aguardando o cliente'], ['ajuste', 'Ajustar no sistema contábil'], ['analise', 'Em análise'], ['justificado', 'Justificadas'], ['todas', 'Todas']];
   function renderPend() {
     const p = S.d.pendencias || { itens: [], resumo: {} }, r = p.resumo || {};
     $('pendResumo').textContent = p.itens.length
       ? `${r.abertas} em aberto (${r.com_cliente} com o cliente)${r.mais_antiga_dias ? `, a mais antiga anotada há ${r.mais_antiga_dias} dias` : ''}; ${r.justificadas} ${r.justificadas === 1 ? 'justificada' : 'justificadas'}.`
         + (r.fora_do_razao ? ` ${r.fora_do_razao} ${r.fora_do_razao === 1 ? 'anotação ficou' : 'anotações ficaram'} sem o lançamento no Razão atual (reimportação).` : '')
         + ' As anotações são feitas no Razão, em cada lançamento.'
-      : 'Nenhuma anotação ainda. No Razão, anote o lançamento (aguardando o cliente, ajustar na Domínio, em análise ou justificado) e ele aparece aqui.';
+      : 'Nenhuma anotação ainda. No Razão, anote o lançamento (aguardando o cliente, ajustar no sistema contábil, em análise ou justificado) e ele aparece aqui.';
     $('segPend').innerHTML = FILTROS.map(([k, n]) => `<button type="button" role="radio" aria-checked="${k === S.pend}" data-v="${k}">${esc(n)}</button>`).join('');
     $('segPend').hidden = !p.itens.length;
     const lista = p.itens.filter(x => S.pend === 'todas' || (S.pend === 'abertas' ? x.situacao !== 'justificado' : x.situacao === S.pend));

@@ -1,7 +1,7 @@
 """v3.0.114 — DRE por centro de custo (caso da Rede Longevus, mas vale para qualquer empresa que use CC no resultado).
 
-O Balancete da Domínio não traz centro de custo. A fonte com CC é o arquivo de lançamentos em lote (leiaute 11758:
-data;débito;crédito;valor;;histórico;inicia lote;;CC débito;CC crédito) — o mesmo que vai para a Domínio. Aqui ele é
+O Balancete do sistema contábil não traz centro de custo. A fonte com CC é o arquivo de lançamentos em lote (leiaute 11758:
+data;débito;crédito;valor;;histórico;inicia lote;;CC débito;CC crédito) — o mesmo que vai para o sistema contábil. Aqui ele é
 importado, conferido (cada lote fecha; conta existe no plano) e usado só para abrir o resultado por centro de custo.
 O saldo continua vindo do Balancete: a conferência mostra, conta a conta, se a soma dos centros de custo bate com o
 movimento do Balancete do período. Nada é lançado; o arquivo original fica guardado."""
@@ -108,7 +108,7 @@ def _linhas_brutas(db, cid, ini_iso, fim_iso):
 
 def _linhas_periodo(db, cid, ini_iso, fim_iso):
     """Lançamentos com centro de custo do período, já com os ajustes feitos na Controladoria (v3.0.142). Um ajuste só vale
-    enquanto a fonte (Razão/lote) ainda traz o centro antigo; quando a Domínio já tem o novo, ou outro, vale a Domínio."""
+    enquanto a fonte (Razão/lote) ainda traz o centro antigo; quando o sistema contábil já tem o novo, ou outro, vale o sistema contábil."""
     ls = _linhas_brutas(db, cid, ini_iso, fim_iso)
     aj = _ajustes(db, cid)
     if not aj:
@@ -151,8 +151,8 @@ def _ajustes(db, cid):
 
 
 def _estado(a, fonte_cc):
-    """pendente: a Domínio ainda tem o centro antigo (vale o ajuste) · feito: a Domínio já tem o novo · diferente: a Domínio
-    tem um terceiro centro (vale a Domínio) · sumiu: o lançamento não está mais no Razão importado."""
+    """pendente: o sistema contábil ainda tem o centro antigo (vale o ajuste) · feito: o sistema contábil já tem o novo · diferente: o sistema contábil
+    tem um terceiro centro (vale o sistema contábil) · sumiu: o lançamento não está mais no Razão importado."""
     if fonte_cc is None:
         return 'sumiu'
     return 'pendente' if fonte_cc == a['de'] else 'feito' if fonte_cc == a['para'] else 'diferente'
@@ -184,7 +184,7 @@ def listar_ajustes(db, cid):
 
 
 def ajustar(db, cid, chave, para, motivo='', por=''):
-    """Troca o centro de custo de UM lançamento na Controladoria (não lança nada na Domínio). Voltar ao centro da fonte
+    """Troca o centro de custo de UM lançamento na Controladoria (não lança nada no sistema contábil). Voltar ao centro da fonte
     apaga o ajuste. ValueError se o lançamento não existir ou o centro não estiver no cadastro."""
     para = '' if str(para or '').strip().lower() in ('', 'sem') else str(para).strip()
     linha = next((l for k, l in chaves(_linhas_brutas(db, cid, '0000-00-00', '9999-12-31')) if k == chave), None)
@@ -192,7 +192,7 @@ def ajustar(db, cid, chave, para, motivo='', por=''):
         raise ValueError('lançamento não encontrado no Razão/lote importado (reimportado depois de aberto?)')
     if para and _tem(db, 'notas_setores_v359') and \
             not db.execute('SELECT 1 FROM notas_setores_v359 WHERE company_id=? AND code=?', (cid, para)).fetchone():
-        raise ValueError(f'centro de custo {para} não está no cadastro (importe o relatório Centros de Custos da Domínio)')
+        raise ValueError(f'centro de custo {para} não está no cadastro (importe o relatório Centros de Custos do sistema contábil)')
     _schema_aj(db)
     de = linha[4] or ''
     if para == de:
@@ -210,13 +210,13 @@ def _norm(t):
 
 
 def ler_cadastro(raw: bytes) -> list:
-    """v3.0.141: relatório "Centros de Custos" da Domínio (PDF): [{'code', 'nome', 'depto'}]. Confere com o total impresso
+    """v3.0.141: relatório "Centros de Custos" do sistema contábil (PDF): [{'code', 'nome', 'depto'}]. Confere com o total impresso
     ("Total de centros de custos listados: N"). ValueError se não for esse relatório ou se a contagem não bater."""
     import razao_dominio as RD
     linhas = [ln for pg in RD.paginas(raw) for ln in pg]
     textos = [' '.join(t for _, _, t in ln['runs']) for ln in linhas]
     if not any(t.strip().upper() == 'CENTROS DE CUSTOS' for t in textos):
-        raise ValueError('não é o relatório "Centros de Custos" da Domínio')
+        raise ValueError('não é o relatório "Centros de Custos" do sistema contábil')
     out, total = [], None
     for ln, t in zip(linhas, textos):
         m = re.search(r'Total de centros de custos listados:\s*(\d+)', t)
@@ -234,7 +234,7 @@ def ler_cadastro(raw: bytes) -> list:
 
 
 def gravar_cadastro(db, cid, cad):
-    """Grava o cadastro no mesmo lugar dos setores (Provisões/Conciliação usam a mesma lista). O nome da Domínio prevalece."""
+    """Grava o cadastro no mesmo lugar dos setores (Provisões/Conciliação usam a mesma lista). O nome do sistema contábil prevalece."""
     import notas_mv_v353 as NM
     NM.mais_setores(db, cid, [])
     for c in cad:
@@ -243,7 +243,7 @@ def gravar_cadastro(db, cid, cad):
 
 
 def gravar_razao(db, cid, lido, nome, sha):
-    """v3.0.141: Razão da Domínio emitido com quebra por centro de custo → lançamentos com CC das contas de resultado (3 e 4),
+    """v3.0.141: Razão do sistema contábil emitido com quebra por centro de custo → lançamentos com CC das contas de resultado (3 e 4),
     no mesmo formato do arquivo de lote 11758. O nome do centro no Razão é casado com o cadastro (sem acento/maiúsculas);
     nome sem código no cadastro recusa o arquivo (nada é gravado). "Sem Centro de Custo" fica sem código."""
     import razao_dominio as RD
@@ -276,7 +276,7 @@ def gravar_razao(db, cid, lido, nome, sha):
     if faltam or ambiguos:
         raise ValueError(('centros do Razão sem código no cadastro: ' + ', '.join(sorted(faltam)) + '. ' if faltam else '')
                          + ('centros com o mesmo nome no cadastro: ' + ', '.join(sorted(ambiguos)) + '. ' if ambiguos else '')
-                         + 'Importe o relatório "Centros de Custos" da Domínio (mesmo botão) e depois o Razão de novo')
+                         + 'Importe o relatório "Centros de Custos" do sistema contábil (mesmo botão) e depois o Razão de novo')
     ini, fim = _iso(lido['metadata']['inicio']), _iso(lido['metadata']['fim'])
     if not ini or not fim:
         raise ValueError('o Razão não traz o período')
@@ -486,7 +486,7 @@ async def importar(company_id: str, req: Request):
 
 
 def _importar_pdf(cid, raw, nome):
-    """v3.0.141: PDF da Domínio — relatório "Centros de Custos" (cadastro) ou "Razão" emitido com quebra por centro de custo."""
+    """v3.0.141: PDF do sistema contábil — relatório "Centros de Custos" (cadastro) ou "Razão" emitido com quebra por centro de custo."""
     import razao_dominio as RD
     sha = hashlib.sha256(raw).hexdigest()
     try:
@@ -503,7 +503,7 @@ def _importar_pdf(cid, raw, nome):
     try:
         lido = RD.ler(raw)
     except Exception:
-        raise HTTPException(422, 'PDF não reconhecido. Use o relatório "Razão" da Domínio emitido com quebra por centro de custo '
+        raise HTTPException(422, 'PDF não reconhecido. Use o relatório "Razão" do sistema contábil emitido com quebra por centro de custo '
                                  'ou o relatório "Centros de Custos". Nada foi gravado.')
     with _db() as db:
         cnpj, _ = company_record(db, cid)
@@ -558,7 +558,7 @@ def rota_ajustes(company_id: str, req: Request):
 
 @router.post('/company/{company_id}/dre-cc/ajustes')
 async def rota_ajustar(company_id: str, req: Request):
-    """{chave, centro, motivo}: troca o centro de custo de um lançamento só na Controladoria. Nada vai para a Domínio."""
+    """{chave, centro, motivo}: troca o centro de custo de um lançamento só na Controladoria. Nada vai para o sistema contábil."""
     _local(req); cid = only(company_id)
     o = await req.json()
     with _db() as db:
@@ -570,7 +570,7 @@ async def rota_ajustar(company_id: str, req: Request):
 
 @router.post('/company/{company_id}/dre-cc/ajustes/limpar')
 async def rota_limpar(company_id: str, req: Request):
-    """{chaves: [...]} desfaz esses ajustes; {feitos: true} apaga os que a Domínio já tem (feito/diferente/sumiu)."""
+    """{chaves: [...]} desfaz esses ajustes; {feitos: true} apaga os que o sistema contábil já tem (feito/diferente/sumiu)."""
     _local(req); cid = only(company_id)
     o = await req.json()
     with _db() as db:

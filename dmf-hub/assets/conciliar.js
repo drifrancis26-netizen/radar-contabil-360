@@ -247,10 +247,10 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const linha = /^ct(\d+)$/.exec(inp.id || ''), xr = linha && S.motor && S.motor.items.find(i => i.bank_row === +linha[1]);
     if (!q && xr && xr.party) { const pn = pessoaDe(xr); pop.insertAdjacentHTML('afterbegin', `<button type="button" class="acct-busca" data-busca="${esc(pn)}">Procurar pelo nome: <b>${esc(pn)}</b></button>`); }
     if (/^\d{1,7}$/.test(q) && !Pop.items.some(a => a.code === q))
-      pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add" data-add="${esc(q)}">+ Incluir a conta ${esc(q)} no plano (já criada na Domínio)</button>`);
+      pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add" data-add="${esc(q)}">+ Incluir a conta ${esc(q)} no plano (já criada no sistema contábil)</button>`);
     // v3.0.139: criar conta nova direto daqui, como nas Provisões; em destaque quando nada parecido existe
     if (window.SVContasNovas && !/^\d+$/.test(q) && (q.length >= 3 || xr))
-      pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add acct-nova${Pop.modo === 'nenhuma' || (Pop.modo === 'parecidas') ? ' forte' : ''}" data-nova="1">+ Criar conta nova${q ? ` “${esc(q.slice(0, 60))}”` : ''} <small>ainda não existe na Domínio</small></button>`);
+      pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add acct-nova${Pop.modo === 'nenhuma' || (Pop.modo === 'parecidas') ? ' forte' : ''}" data-nova="1">+ Criar conta nova${q ? ` “${esc(q.slice(0, 60))}”` : ''} <small>ainda não existe no sistema contábil</small></button>`);
     pop.hidden = false;
     const busca = pop.querySelector('[data-busca]');
     if (busca) busca.onmousedown = e => { e.preventDefault(); inp.value = busca.dataset.busca; popOpen(inp); };
@@ -311,14 +311,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   window.addEventListener('scroll', () => { if (Pop.input) popRender(); }, true);
   window.addEventListener('resize', () => { if (Pop.input) popRender(); });
 
-  /* ---------------- conta que existe na Domínio mas não no plano do Saldovera ---------------- */
+  /* ---------------- conta que existe no sistema contábil mas não no plano do Saldovera ---------------- */
   const FALTA_CONTA = /conta (\d{1,7}) não existe no Plano de Contas/;
   function askAddAccount(code) {
     return new Promise(resolve => {
       const d = $('acctDialog'), f = $('acctForm'); let ok = false;
       $('adCode').value = code || ''; $('adClass').value = ''; $('adDesc').value = ''; $('adErr').hidden = true;
-      $('acctText').textContent = code ? `A conta ${code} não está no plano de contas do Saldovera. Se ela já foi criada na Domínio, inclua aqui e o trabalho continua desta tela.`
-        : 'Inclua uma conta que já existe na Domínio mas ainda não está no plano do Saldovera.';
+      $('acctText').textContent = code ? `A conta ${code} não está no plano de contas do Saldovera. Se ela já foi criada no sistema contábil, inclua aqui e o trabalho continua desta tela.`
+        : 'Inclua uma conta que já existe no sistema contábil mas ainda não está no plano do Saldovera.';
       f.onsubmit = async e => {
         if (e.submitter && e.submitter.value === 'cancel') return;
         e.preventDefault();
@@ -378,7 +378,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
           <div class="row-actions"><button class="btn primary">Cadastrar empresa</button>${S.companies.length ? '<button type="button" class="btn ghost" id="cancelNew">Cancelar</button>' : ''}</div>
         </form>` : `<p class="small">${esc(d.company?.name || '')} · CNPJ ${esc(fmtCnpj(d.company?.cnpj))}</p>${exportForm()}`),
       step('plano', 2, 'Plano de contas', st.plano, `
-        ${st.plano ? `<p class="small">Ativo: ${esc(S.cfg?.plan_count || '')} contas. Importe de novo só se o plano mudar.</p>` : '<p class="small muted">PDF "Plano de Contas" da Domínio ou do MV (SOULMV), CSV ou XLSX. As contas analíticas viram as opções de contrapartida.</p>'}
+        ${st.plano ? `<p class="small">Ativo: ${esc(S.cfg?.plan_count || '')} contas. Importe de novo só se o plano mudar.</p>` : '<p class="small muted">PDF "Plano de Contas" do sistema contábil ou do MV (SOULMV), CSV ou XLSX. As contas analíticas viram as opções de contrapartida.</p>'}
         <div class="row-actions"><label class="btn ghost">Escolher arquivo<input type="file" id="planFile" accept=".pdf,.csv,.xlsx" hidden></label><span id="planStatus" class="small muted"></span></div>`,
         S.cid ? '' : 'Cadastre a empresa primeiro.'),
       step('bancos', 3, 'Contas bancárias', st.bancos, `
@@ -386,17 +386,17 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
             <td class="act"><button type="button" class="btn link edit-link" data-bank-edit="${esc(b.id)}">Editar</button><button type="button" class="btn link" data-bank-del="${esc(b.id)}">Excluir</button></td></tr>`).join('')}</tbody></table>
           <p class="small muted">Com mais de uma conta, o motor reconhece transferências: o mesmo valor saindo de uma e entrando na outra no mesmo dia.</p>` : ''}
         ${bankForm(banks.find(b => b.id === S.bankEdit))}`, st.plano ? '' : 'Importe o plano de contas primeiro.'),
-      step('notas', 4, 'Notas da Domínio (Entradas, Saídas e Serviços)', st.notas, `
+      step('notas', 4, 'Notas do sistema contábil (Entradas, Saídas e Serviços)', st.notas, `
         <p class="small muted">Saídas e serviços prestados trazem os clientes; Entradas e serviços tomados, os fornecedores. Importe antes das contrapartidas: é com elas que o motor reconhece quem é cliente e quem é fornecedor no extrato. Pode ser o ano todo de uma vez.</p>
         <details class="emitir-dom">
-          <summary>Como emitir na Domínio: confira antes de gerar o PDF</summary>
+          <summary>Como emitir no sistema contábil: confira antes de gerar o PDF</summary>
           <ol class="small">
             <li><b>Relatório:</b> Acompanhamento de <b>Entradas</b> (fornecedores), de <b>Saídas</b> (clientes) e de <b>Serviços</b> (prestados e tomados). Um PDF para cada; pode juntar todos num .zip.</li>
             <li><b>Período:</b> o mês ou o ano inteiro.</li>
             <li><b>Agrupado por fornecedor ou cliente, com o total de cada um.</b> O Saldovera confere a soma de cada bloco.</li>
             <li><b>Com o Total Geral no fim:</b> emita todas as páginas, sem cortar o relatório.</li>
-            <li>Se a Domínio oferecer, inclua a <b>coluna CNPJ/CPF</b> do fornecedor (modelo paisagem): ajuda a reconhecer a pessoa no extrato.</li>
-            <li><b>Salve em PDF</b> direto da Domínio (não imprima nem escaneie) e confira o <b>CNPJ</b>: tem de ser o desta empresa ou de uma filial dela.</li>
+            <li>Se o sistema contábil oferecer, inclua a <b>coluna CNPJ/CPF</b> do fornecedor (modelo paisagem): ajuda a reconhecer a pessoa no extrato.</li>
+            <li><b>Salve em PDF</b> direto do sistema contábil (não imprima nem escaneie) e confira o <b>CNPJ</b>: tem de ser o desta empresa ou de uma filial dela.</li>
           </ol>
           <p class="small muted">Plano de contas, Balancete, Razão e extratos não entram aqui: cada um tem o seu passo.</p>
         </details>
@@ -415,7 +415,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
           <div class="row-actions"><button class="btn primary">Salvar contrapartidas</button></div>
         </form>`, st.bancos ? '' : 'Cadastre a conta bancária primeiro.'),
       step('folha', 6, 'Documentos adicionais (opcional)', false, `
-        <p class="small muted">Relatório de líquidos da Domínio Folha (salário, férias, rescisão, 13º, adiantamento) em PDF, CSV ou XLSX. Com ele, a saída do banco que bate com o líquido de um funcionário, ou com o total da folha paga em lote, recebe a sugestão “Folha”. Nada é aprovado sozinho, e o relatório pode ser excluído quando quiser.</p>
+        <p class="small muted">Relatório de líquidos da sistema de folha (salário, férias, rescisão, 13º, adiantamento) em PDF, CSV ou XLSX. Com ele, a saída do banco que bate com o líquido de um funcionário, ou com o total da folha paga em lote, recebe a sugestão “Folha”. Nada é aprovado sozinho, e o relatório pode ser excluído quando quiser.</p>
         <div id="folhaHost" class="folha-host"><p class="small muted">Carregando…</p></div>
 ${DARF_ATIVO ? `
         <h4 class="sub-h">DARF e Comprovante de Arrecadação</h4>
@@ -605,16 +605,16 @@ ${DARF_ATIVO ? `
     if (!S.cfg) return '';
     const e = S.cfg.export || {};
     return `<form class="grid3" id="fExport">
-      <label class="field"><span class="lbl">Código da empresa na Domínio <span class="req">obrigatório para o arquivo</span></span><input id="eCode" inputmode="numeric" maxlength="7" value="${esc(e.dominio_company_code || '')}" placeholder="ex.: 546"></label>
-      <details class="export-adv"><summary>Leiaute do arquivo de importação (reproduz o modelo validado na Domínio)</summary>
+      <label class="field"><span class="lbl">Código da empresa no sistema contábil <span class="req">obrigatório para o arquivo</span></span><input id="eCode" inputmode="numeric" maxlength="7" value="${esc(e.dominio_company_code || '')}" placeholder="ex.: 546"></label>
+      <details class="export-adv"><summary>Leiaute do arquivo de importação (reproduz o modelo validado no sistema contábil)</summary>
         <div class="grid3">
-          <label class="field"><span class="lbl">Usuário padrão no arquivo (registro 02) <span class="opt">GERENTE no modelo validado</span></span><input id="eUser" maxlength="30" value="${esc(e.usuario || 'GERENTE')}" title="Na hora de gerar o arquivo, cada pessoa pode trocar pelo próprio usuário da Domínio"></label>
+          <label class="field"><span class="lbl">Usuário padrão no arquivo (registro 02) <span class="opt">GERENTE no modelo validado</span></span><input id="eUser" maxlength="30" value="${esc(e.usuario || 'GERENTE')}" title="Na hora de gerar o arquivo, cada pessoa pode trocar pelo próprio usuário do sistema contábil"></label>
           <label class="field"><span class="lbl">Controle do cabeçalho (pos. 44–54) <span class="opt">11 caracteres</span></span><input id="eCtrl" maxlength="11" value="${esc(e.controle_cabecalho ?? 'N0500000117')}" placeholder="N0500000117"></label>
           <label class="field"><span class="lbl">Numeração dos registros 02/03</span><select id="eSeq"><option value="continua" ${e.sequencia !== 'pareada' ? 'selected' : ''}>Um número por registro: 1,2 · 3,4 (modelo validado)</option><option value="pareada" ${e.sequencia === 'pareada' ? 'selected' : ''}>02 e 03 com o mesmo número: 1,1 · 2,2</option></select></label>
           <label class="field"><span class="lbl">Codificação</span><select id="eBom"><option value="" ${e.bom ? '' : 'selected'}>Sem BOM (modelo validado)</option><option value="1" ${e.bom ? 'selected' : ''}>UTF-8 com BOM</option></select></label>
           <label class="field span"><span class="lbl">Complemento do registro 02 (pos. 51–150) <span class="opt">até 100 caracteres</span></span><input id="eComp" maxlength="100" value="${esc(e.complemento_02 || '')}" placeholder="em branco"></label>
         </div></details>
-      <div class="row-actions"><button class="btn ${e.dominio_company_code ? 'ghost' : 'primary'}">Salvar dados da Domínio</button></div>
+      <div class="row-actions"><button class="btn ${e.dominio_company_code ? 'ghost' : 'primary'}">Salvar dados do sistema contábil</button></div>
     </form>`;
   }
   function bankForm(b) {
@@ -645,7 +645,7 @@ ${DARF_ATIVO ? `
     });
     on('fExport', async () => {
       await api(M() + '/export-settings', { method: 'POST', json: { dominio_company_code: $('eCode').value.trim(), usuario: $('eUser').value, controle_cabecalho: $('eCtrl').value, complemento_02: $('eComp').value, sequencia: $('eSeq').value, bom: !!$('eBom').value } });
-      toast('Dados da Domínio salvos.'); await refreshConfig(); renderSetup(); if (S.motor) renderPanel();
+      toast('Dados do sistema contábil salvos.'); await refreshConfig(); renderSetup(); if (S.motor) renderPanel();
     });
     const cancel = $('cancelNew'); if (cancel) cancel.onclick = () => loadCompanies(recall('cid'));
     const pf = $('planFile'); if (pf) pf.onchange = () => planImport(pf.files[0]);
@@ -804,7 +804,7 @@ ${DARF_ATIVO ? `
           const fd = new FormData(); fd.append('file', f);
           const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: fd });
           if (r.omie_titulos) {
-            toast('Este é o Contas a Pagar/Receber do Omie (títulos em aberto, sem data de baixa). Ele entra em "Notas da Domínio" e identifica o fornecedor do boleto pelo valor e vencimento.');
+            toast('Este é o Contas a Pagar/Receber do Omie (títulos em aberto, sem data de baixa). Ele entra em "Notas do sistema contábil" e identifica o fornecedor do boleto pelo valor e vencimento.');
             S.setupOpen = true; renderSetup();
             const alvo = slot('fiscal'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return previewFiscal('fiscal', f);
@@ -830,7 +830,7 @@ ${DARF_ATIVO ? `
   }
   const busyBody = (kind, text) => { part(kind, 'body').innerHTML = `<div class="status-line"><span class="spinner" aria-hidden="true"></span>${esc(text)}</div>`; };
   const ACAO_ERRO = {
-    fiscal: 'Confira se o PDF é o relatório completo da Domínio (Acompanhamento de Entradas, Saídas ou Serviços) e importe de novo. Se continuar, mande o arquivo ao suporte: nada foi gravado.',
+    fiscal: 'Confira se o PDF é o relatório completo do sistema contábil (Acompanhamento de Entradas, Saídas ou Serviços) e importe de novo. Se continuar, mande o arquivo ao suporte: nada foi gravado.',
     bank: 'Confira se o extrato é desta conta e deste período e importe de novo. Nada foi gravado.',
     finance: 'Confira se é o relatório financeiro desta conta e importe de novo. Nada foi gravado.' };
   function humanizarErro(kind, msg) {
@@ -1026,14 +1026,14 @@ ${DARF_ATIVO ? `
       + omieRows(list) + anterioresRows();
     wireAnteriores(body);
   }
-  // v3.0.122: Lançamentos da Domínio de um período que será refeito — dão a natureza; o extrato manda no valor
+  // v3.0.122: Lançamentos do sistema contábil de um período que será refeito — dão a natureza; o extrato manda no valor
   function anterioresRows() {
     const L = (S.cfg && S.cfg.anteriores) || [];
-    return L.map(x => `<div class="fiscal-row"><span class="tag ok">Lançamentos anteriores</span><span>${esc(dateFull(x.start))} a ${esc(dateFull(x.end))} · ${esc(x.count)} lançamentos da Domínio · dão a natureza (conta e histórico) a cada movimento do extrato com o mesmo valor e data <button type="button" class="btn ghost small" data-del-anterior="${esc(x.id)}">Excluir</button></span></div>`).join('');
+    return L.map(x => `<div class="fiscal-row"><span class="tag ok">Lançamentos anteriores</span><span>${esc(dateFull(x.start))} a ${esc(dateFull(x.end))} · ${esc(x.count)} lançamentos do sistema contábil · dão a natureza (conta e histórico) a cada movimento do extrato com o mesmo valor e data <button type="button" class="btn ghost small" data-del-anterior="${esc(x.id)}">Excluir</button></span></div>`).join('');
   }
   function wireAnteriores(body) {
     body.querySelectorAll('[data-del-anterior]').forEach(b => b.onclick = async () => {
-      if (!confirm('Excluir estes lançamentos anteriores? As sugestões deixam de usá-los (nada é apagado na Domínio).')) return;
+      if (!confirm('Excluir estes lançamentos anteriores? As sugestões deixam de usá-los (nada é apagado no sistema contábil).')) return;
       try { await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores/' + enc(b.dataset.delAnterior), { method: 'DELETE' }); toast('Lançamentos anteriores excluídos.'); await reloadAll(); }
       catch (e) { toast(e.message, true); }
     });
@@ -1042,12 +1042,12 @@ ${DARF_ATIVO ? `
     if (ocupado('fiscal')) return; S.busy.fiscal = 'lendo';
     S.setupOpen = true; renderSetup();
     const alvo = slot('fiscal'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    busyBody('fiscal', `Lendo "${file.name}" (Lançamentos da Domínio) e conferindo os totais impressos…`);
+    busyBody('fiscal', `Lendo "${file.name}" (Lançamentos do sistema contábil) e conferindo os totais impressos…`);
     try {
       const f = new FormData(); f.append('file', file);
       const r = await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores', { method: 'POST', body: f });
       const m = r.metadata || {}, body = part('fiscal', 'body'); S.busy.fiscal = 'previa';
-      body.innerHTML = `<div class="preview"><h3>Lançamentos anteriores da Domínio: prévia (ainda não salva)</h3>
+      body.innerHTML = `<div class="preview"><h3>Lançamentos anteriores do sistema contábil: prévia (ainda não salva)</h3>
         <dl class="facts"><div><dt>Período</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Lançamentos</dt><dd>${esc(m.count)}</dd></div><div><dt>Débitos = créditos</dt><dd class="num">${esc(money(m.total_debitos))}</dd></div></dl>
         <p class="small muted">Conferido com os totais impressos. Para cada movimento do extrato, o lançamento antigo da mesma conta do banco, com o mesmo valor e data (até 3 dias), dá a conta e o histórico. O valor, a data e a quantidade vêm sempre do extrato; cada lançamento antigo serve a um só movimento (duplicados antigos não se repetem); transferência entre contas próprias vai pela conta transitória e zera. Nada é aprovado sozinho.</p>
         ${(m.warnings || []).map(w => `<p class="small warn">${esc(w)}</p>`).join('')}
@@ -1117,7 +1117,7 @@ ${DARF_ATIVO ? `
         <label class="check"><input type="checkbox" data-role="ok"> <span>Conferi empresa e total no Omie.</span></label>`
         : `<dl class="facts"><div><dt>Período</dt><dd>${esc(dateFull(m.start))} a ${esc(dateFull(m.end))}</dd></div><div><dt>Notas</dt><dd>${esc(m.count)}</dd></div><div><dt>Total geral</dt><dd class="num">${esc(money(m.total_geral))}</dd></div></dl>
         <p class="small muted">${esc(m.parties)} ${r.tipo === 'saidas' ? 'clientes' : 'fornecedores'} · a soma das notas confere com o total impresso e com ${esc(m.blocos_conferidos)} subtotais.</p>
-        <label class="check"><input type="checkbox" data-role="ok"> <span>Conferi empresa, período e total no relatório da Domínio.</span></label>`}
+        <label class="check"><input type="checkbox" data-role="ok"> <span>Conferi empresa, período e total no relatório do sistema contábil.</span></label>`}
         <div class="row-actions"><button type="button" class="btn primary" data-act="save" disabled>${m.relatorio === 'omie_titulos' ? 'Salvar títulos' : 'Salvar notas'}</button><button type="button" class="btn ghost" data-act="cancel">Descartar prévia</button></div></div>`;
       const ok = body.querySelector('[data-role=ok]'), save = body.querySelector('[data-act=save]');
       ok.onchange = () => { save.disabled = !ok.checked; };
@@ -1142,7 +1142,7 @@ ${DARF_ATIVO ? `
     const nome = imp.virtual ? 'o modo só financeiro' : tipo === 'extrato' ? 'o extrato' : 'o relatório financeiro';
     $('delTitle').textContent = `Excluir ${nome} de ${imp.periodo}?`;
     const itens = [`<li><b>${esc(imp.movimentos)}</b> ${plw(imp.movimentos, 'movimento sai', 'movimentos saem')} da Conciliação.</li>`];
-    if (imp.aprovados) itens.push(`<li><b>${esc(imp.aprovados)}</b> ${plw(imp.aprovados, 'lançamento aprovado sai', 'lançamentos aprovados saem')} do arquivo da Domínio. Se você já importou esse arquivo na Domínio, os lançamentos continuam lá.</li>`);
+    if (imp.aprovados) itens.push(`<li><b>${esc(imp.aprovados)}</b> ${plw(imp.aprovados, 'lançamento aprovado sai', 'lançamentos aprovados saem')} do arquivo do sistema contábil. Se você já importou esse arquivo no sistema contábil, os lançamentos continuam lá.</li>`);
     if (imp.respostas_cliente) itens.push(`<li><b>${esc(imp.respostas_cliente)}</b> ${plw(imp.respostas_cliente, 'resposta do cliente ligada a este extrato também sai', 'respostas do cliente ligadas a este extrato também saem')}.</li>`);
     if (imp.modo_so_financeiro && imp.modo_so_financeiro.length) itens.push(`<li>O <b>modo só financeiro</b> feito com este relatório também sai.</li>`);
     if (!imp.virtual) itens.push('<li>O arquivo original continua guardado na pasta da empresa: dá para importar de novo depois.</li>');
@@ -1295,7 +1295,7 @@ ${DARF_ATIVO ? `
     $('ledgerSF').hidden = false;
     const falt = (c.faltam || []);
     const tbl = falt.length ? `<div class="sf-scroll"><table><thead><tr><th>Data</th><th>No extrato do banco, sem lançamento no financeiro</th><th class="v">Valor</th></tr></thead><tbody>${falt.map(x => `<tr><td>${esc(dateFull(x.data))}</td><td>${esc(x.descricao)}</td><td class="v num">${money(x.valor)}</td></tr>`).join('')}</tbody></table></div>
-      <span class="small muted">Soma ${money(c.faltam_total)} · ${plur(c.faltam_qtd, 'movimento', 'movimentos')} só no banco. Eles não entram no arquivo da Domínio enquanto o financeiro não os registrar.</span>` : '';
+      <span class="small muted">Soma ${money(c.faltam_total)} · ${plur(c.faltam_qtd, 'movimento', 'movimentos')} só no banco. Eles não entram no arquivo do sistema contábil enquanto o financeiro não os registrar.</span>` : '';
     const cent = c.explicado_centavos && Math.abs(toNum(c.explicado_centavos)) > 0 ? `<span class="small muted">${money(c.explicado_centavos)} da diferença vêm de lançamentos do financeiro com centavos diferentes do banco.</span>` : '';
     const arr = c.explicado_arredondamento && Math.abs(toNum(c.explicado_arredondamento)) > 0 && c.status !== 'ok'
       ? `<span class="small muted">${money(c.explicado_arredondamento)} vêm do próprio financeiro: ${plur(c.arredondamento_linhas, 'lançamento impresso', 'lançamentos impressos')} com 1 centavo diferente do que o saldo dele andou.</span>` : '';
@@ -1475,8 +1475,8 @@ ${DARF_ATIVO ? `
     const L = S.motor.items;
     const semParam = !(S.motor.params && S.motor.params.saved);
     const fn = S.motor.fiscal_notes || {};
-    const semNotas = !fn.clientes && !fn.fornecedores ? 'Nenhum relatório de notas da Domínio importado (passo 4).'
-      : !fn.clientes ? 'Falta o relatório de Saídas da Domínio (clientes).' : !fn.fornecedores ? 'Falta o relatório de Entradas da Domínio (fornecedores).' : '';
+    const semNotas = !fn.clientes && !fn.fornecedores ? 'Nenhum relatório de notas do sistema contábil importado (passo 4).'
+      : !fn.clientes ? 'Falta o relatório de Saídas do sistema contábil (clientes).' : !fn.fornecedores ? 'Falta o relatório de Entradas do sistema contábil (fornecedores).' : '';
     const sp = fn.do_sped || {};
     const temMv = L.some(x => (x.lote_fin || []).length);
     const comp = S.review && S.review.compartilhado;
@@ -1505,20 +1505,20 @@ ${DARF_ATIVO ? `
         <div class="seg view-seg" role="radiogroup" aria-label="Visão"><button type="button" role="radio" data-view="grupos" aria-checked="${S.view === 'grupos'}">Agrupado</button><button type="button" role="radio" data-view="linhas" aria-checked="${S.view === 'linhas'}">Linha a linha</button></div>
         <div class="row-actions">
           <button type="button" class="btn primary" id="approveReady" ${prontos.length ? '' : 'disabled'} title="Aprova de uma vez todos os lançamentos deste filtro que já têm conta (sugerida ou preenchida)">Aprovar todos com conta (${prontos.length})</button>
-          <button type="button" class="btn ghost" data-export="dominio" ${appr ? '' : 'disabled'}>Arquivo Domínio (${appr})</button>
+          <button type="button" class="btn ghost" data-export="dominio" ${appr ? '' : 'disabled'}>Arquivo contábil (${appr})</button>
           <button type="button" class="btn ghost" data-ag="revisar" title="Revisor: aponta o que parece errado nos lançamentos com conta antes de exportar">Revisar</button>
           <details class="mais-acoes"><summary class="btn ghost" aria-label="Mais ações">Mais</summary><div class="ma-menu">
             <button type="button" class="btn ghost small" data-export="csv" ${appr ? '' : 'disabled'}>Planilha dos aprovados (CSV)</button>
             <button type="button" class="btn ghost small" data-ag="classificar" ${L.some(x => x.layer === 'PENDENTE' && !isDone(x)) ? '' : 'disabled'} title="Agente classificador: a IA sugere a conta dos grupos sem contrapartida (você aprova)">Sugerir contas (IA)</button>
           </div></details>
         </div></div>
-      ${semCodigo && appr ? `<div class="hint-bar"><span>Para gerar o arquivo da Domínio, informe o código da empresa na Domínio (passo 1).</span><button type="button" class="btn ghost small" data-go="empresa">Informar código</button></div>` : ''}
+      ${semCodigo && appr ? `<div class="hint-bar"><span>Para gerar o arquivo do sistema contábil, informe o código da empresa no sistema contábil (passo 1).</span><button type="button" class="btn ghost small" data-go="empresa">Informar código</button></div>` : ''}
       ${semContra || respondidos ? `<div class="client-bar" title="O cliente descreve cada operação na planilha e você importa a resposta: a descrição aparece no lançamento e entra no histórico. A conta continua sendo sua."><div><b>${semContra ? `${plur(semContra, 'lançamento', 'lançamentos')} sem contrapartida:` : 'Respostas do cliente:'}</b> <span>peça a descrição ao cliente.${respondidos ? ` <b>${plur(respondidos, 'já respondido', 'já respondidos')}.</b>` : ''}</span></div>
         <div class="row-actions"><button type="button" class="btn ghost small" data-ag="mensagem" ${semContra ? '' : 'disabled'}>Mensagem ao cliente</button><button type="button" class="btn ghost small" data-export="pendencias" ${semContra ? '' : 'disabled'}>Planilha para o cliente (${semContra})</button><label class="btn ghost small">Importar resposta<input type="file" id="clientReply" accept=".xlsx" hidden></label></div></div>` : ''}
       ${semNotas ? `<div class="hint-bar"><span>${esc(semNotas)} Sem elas o motor não reconhece clientes e fornecedores no extrato.</span><button type="button" class="btn ghost small" data-go="notas">Importar notas</button></div>` : ''}
       ${doSped ? `<div class="hint-bar"><span>${esc(doSped)}</span></div>` : ''}
       ${compTxt ? `<div class="hint-bar${comp.faltam_extratos.length ? ' warn' : ''}"><span>${esc(compTxt)}</span></div>` : ''}
-      ${S.motor && S.motor.centro_custo && S.motor.centro_custo.pendentes ? `<div class="hint-bar warn"><span>${plur(S.motor.centro_custo.pendentes, 'lançamento aprovado em conta de resultado está', 'lançamentos aprovados em conta de resultado estão')} sem centro de custo. O arquivo da Domínio só sai com o centro de custo de cada um (mesmo leiaute das provisões e da folha).</span><button type="button" class="btn primary small" id="ccAprov">Informar centro de custo</button></div>` : ''}
+      ${S.motor && S.motor.centro_custo && S.motor.centro_custo.pendentes ? `<div class="hint-bar warn"><span>${plur(S.motor.centro_custo.pendentes, 'lançamento aprovado em conta de resultado está', 'lançamentos aprovados em conta de resultado estão')} sem centro de custo. O arquivo do sistema contábil só sai com o centro de custo de cada um (mesmo leiaute das provisões e da folha).</span><button type="button" class="btn primary small" id="ccAprov">Informar centro de custo</button></div>` : ''}
       ${temMv || doProv ? `<div class="hint-bar"><span>${esc(doProv || 'Financeiro do MV com favorecido em cada pagamento.')} Veja o que foi pago e o que fica em aberto em Fornecedores.</span><button type="button" class="btn ghost small" id="fornPago">Pago × em aberto</button></div>` : ''}
       ${semParam ? `<div class="hint-bar"><span>Contrapartidas padrão ainda não definidas: clientes e fornecedores reconhecidos pelas notas ficam sem conta. Você pode escolher as contas aqui mesmo ou definir o padrão uma vez.</span><button type="button" class="btn ghost small" data-go="contas">Definir contrapartidas</button></div>` : ''}
       ${groups.length ? `<div class="rules-hint"><h3>Naturezas que se repetem</h3><p class="small muted">O motor agrupou os movimentos sem contrapartida pelo histórico. Defina a conta de um grupo: ele mostra os lançamentos que vão receber a mesma conta e oferece uma regra para os próximos meses.</p>
@@ -1528,7 +1528,7 @@ ${DARF_ATIVO ? `
         : `<table class="lanc"><thead><tr><th><input type="checkbox" id="lpAll" aria-label="Selecionar todos deste filtro" ${selectable.length && selectable.every(x => S.lpicked.has(x.bank_row)) ? 'checked' : ''}></th><th>Data</th><th>Movimento</th><th>Débito</th><th>Crédito</th><th class="v">Valor</th><th>Por quê</th><th></th></tr></thead><tbody>${vis.map(lancRow).join('')}</tbody></table>`}
       ${barraAcao(pickedOpen, pickedDone)}
       ${rulesBox()}
-      <details class="flow-note"><summary>Como funciona a exportação para a Domínio</summary><b>Só os aprovados vão para o arquivo.</b> O que não for aprovado continua aqui: com a sugestão do motor em “Sugeridos a aprovar” ou em “Sem contrapartida”, e entra na próxima vez que você abrir este extrato. <b>Desaprovar</b> tira o lançamento do arquivo e o devolve para a sugestão do motor (ou para “Sem contrapartida”, se o motor não tinha conta). Arquivo TXT de largura fixa, registros 01/02/03, no mesmo formato de um arquivo já importado com sucesso no Domínio (histórico em maiúsculas, sem acento). O Saldovera confere tamanho de cada registro, sequência, período, contas e débito = crédito antes de gerar.</details>
+      <details class="flow-note"><summary>Como funciona a exportação para o sistema contábil</summary><b>Só os aprovados vão para o arquivo.</b> O que não for aprovado continua aqui: com a sugestão do motor em “Sugeridos a aprovar” ou em “Sem contrapartida”, e entra na próxima vez que você abrir este extrato. <b>Desaprovar</b> tira o lançamento do arquivo e o devolve para a sugestão do motor (ou para “Sem contrapartida”, se o motor não tinha conta). Arquivo TXT de largura fixa, registros 01/02/03, no mesmo formato de um arquivo já importado com sucesso no sistema contábil (histórico em maiúsculas, sem acento). O Saldovera confere tamanho de cada registro, sequência, período, contas e débito = crédito antes de gerar.</details>
     </section>`;
   }
   /* ---------- v1.9.4 (protótipo) — visão agrupada ----------
@@ -1738,7 +1738,7 @@ ${DARF_ATIVO ? `
   // v1.9.5 — o que mudou por causa do extrato do banco (modo só financeiro conferido com o extrato)
   function marcasBanco(x) {
     const m = [];
-    if (x.ajuste_banco) m.push(`<span class="mk adj" title="O financeiro dizia ${esc(money(x.ajuste_banco.financeiro))}; vai para a Domínio o valor do banco">Valor do banco (financeiro ${esc(money(x.ajuste_banco.financeiro))})</span>`);
+    if (x.ajuste_banco) m.push(`<span class="mk adj" title="O financeiro dizia ${esc(money(x.ajuste_banco.financeiro))}; vai para o sistema contábil o valor do banco">Valor do banco (financeiro ${esc(money(x.ajuste_banco.financeiro))})</span>`);
     if (x.confronto) m.push(`<span class="mk ${x.confronto.tipo === 'SINAL_INVERTIDO' || x.confronto.tipo === 'DIGITACAO' ? 'bad' : 'adj'}" title="${esc(x.confronto.texto)}">${esc(x.confronto.rotulo)}</span>`);
     if (x.origem === 'extrato') m.push('<span class="mk bank">Só no extrato</span>');
     if (x.fora_do_banco) m.push('<span class="mk bad">Não aparece no extrato</span>');
@@ -1750,8 +1750,8 @@ ${DARF_ATIVO ? `
     const ce = S.motor.conferido_com_extrato;
     const ok = f.diferenca_com_tudo_aprovado != null && Math.abs(toNum(f.diferenca_com_tudo_aprovado)) < 0.005;
     const orig = { extrato: 'saldo anterior do extrato', balancete: 'Balancete', financeiro: 'saldo anterior do financeiro', informado: 'informado por você' }[f.saldo_inicial_origem] || '';
-    const conta = f.saldo_inicial == null ? '' : `<span class="pa-eq"><span>${money(f.saldo_inicial)}<small>saldo inicial · ${esc(orig)}</small></span><b>+</b><span>${money(f.movimento_total)}<small>todos os lançamentos</small></span><b>=</b><span class="${ok ? 'ok' : 'bad'}">${money(f.saldo_com_tudo_aprovado)}<small>saldo na Domínio</small></span><b>${ok ? '=' : '≠'}</b><span>${f.saldo_banco == null ? '—' : money(f.saldo_banco)}<small>saldo do banco</small></span></span>`;
-    const txt = ok ? 'Exportando todos os lançamentos, a conta fica na Domínio com o mesmo saldo do extrato.'
+    const conta = f.saldo_inicial == null ? '' : `<span class="pa-eq"><span>${money(f.saldo_inicial)}<small>saldo inicial · ${esc(orig)}</small></span><b>+</b><span>${money(f.movimento_total)}<small>todos os lançamentos</small></span><b>=</b><span class="${ok ? 'ok' : 'bad'}">${money(f.saldo_com_tudo_aprovado)}<small>saldo no sistema contábil</small></span><b>${ok ? '=' : '≠'}</b><span>${f.saldo_banco == null ? '—' : money(f.saldo_banco)}<small>saldo do banco</small></span></span>`;
+    const txt = ok ? 'Exportando todos os lançamentos, a conta fica no sistema contábil com o mesmo saldo do extrato.'
       : f.diferenca_com_tudo_aprovado != null ? `Exportando tudo, a conta fica ${money(f.diferenca_com_tudo_aprovado)} diferente do banco.` + (ce ? '' : ' Importe o extrato do mês para a ferramenta ajustar os centavos e incluir o que só o banco tem.')
       : 'Informe o saldo do banco para conferir o arquivo.';
     const det = ce ? `<small>Conferido com <b>${esc(ce.extrato)}</b>: ${plur(ce.ajustes_centavos, 'valor ajustado', 'valores ajustados')} ao banco · ${plur(ce.so_no_banco, 'movimento', 'movimentos')} só do banco ${plw(ce.so_no_banco, 'incluído', 'incluídos')} · ${plur(ce.fora_do_banco, 'lançamento', 'lançamentos')} do financeiro fora do banco (não exportados).</small>` : '';
@@ -2090,7 +2090,7 @@ ${DARF_ATIVO ? `
       dlg.onclose = () => resolve(dlg.returnValue === 'ok' ? [...$('smartList').querySelectorAll('[data-sm]:checked')].map(c => +c.dataset.sm) : []);
     });
   }
-  // v3.0.1: na hora de gerar o TXT, escolhe o usuário gravado nos lotes (padrão da empresa ou o próprio usuário da Domínio)
+  // v3.0.1: na hora de gerar o TXT, escolhe o usuário gravado nos lotes (padrão da empresa ou o próprio usuário do sistema contábil)
   async function escolherUsuario() {
     const dlg = $('usrDialog'), padrao = ((S.cfg && S.cfg.export) || {}).usuario || 'GERENTE';
     let meu = '';
@@ -2118,7 +2118,7 @@ ${DARF_ATIVO ? `
         if (ev.submitter && ev.submitter.value === 'cancel') { resolve(null); return; }
         ev.preventDefault();
         const m = dlg.querySelector('[name=usrModo]:checked').value, v = $('usrMeu').value.trim().toUpperCase();
-        if (m === 'meu' && !/^[A-Z0-9][A-Z0-9 ._-]{0,29}$/.test(v)) { $('usrErr').textContent = 'Informe seu usuário da Domínio: até 30 caracteres, letras e números.'; $('usrErr').hidden = false; $('usrMeu').focus(); return; }
+        if (m === 'meu' && !/^[A-Z0-9][A-Z0-9 ._-]{0,29}$/.test(v)) { $('usrErr').textContent = 'Informe seu usuário do sistema contábil: até 30 caracteres, letras e números.'; $('usrErr').hidden = false; $('usrMeu').focus(); return; }
         try { localStorage.setItem('sv.dominio.usuario.modo', m); } catch (_) {}
         if (m === 'meu' && $('usrGuardar').checked && v !== meu) { try { await api('/api/v11/meu-usuario-dominio', { method: 'POST', json: { usuario: v } }); } catch (_) {} }
         if (!$('expIni').value || !$('expFim').value || $('expFim').value < $('expIni').value) { $('usrErr').textContent = 'Informe o período: a data final não pode ser antes da inicial.'; $('usrErr').hidden = false; $('expIni').focus(); return; }
@@ -2142,7 +2142,7 @@ ${DARF_ATIVO ? `
     catch (e) { corpo.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
     const d = s => String(s || '').slice(0, 10).split('-').reverse().join('/');
     $('previaBase').textContent = r.base
-      ? `Base: Balancete da Domínio até ${d(r.base.fim)} (${r.base.arquivo}) + ${plur(r.lancamentos_deste_arquivo, 'lançamento aprovado deste arquivo', 'lançamentos aprovados deste arquivo')}` +
+      ? `Base: Balancete do sistema contábil até ${d(r.base.fim)} (${r.base.arquivo}) + ${plur(r.lancamentos_deste_arquivo, 'lançamento aprovado deste arquivo', 'lançamentos aprovados deste arquivo')}` +
         (r.lancamentos_outras_contas ? ` + ${plur(r.lancamentos_outras_contas, 'aprovado', 'aprovados')} das outras contas desde o balancete` : '') + ` · período ${d(r.periodo.inicio)} a ${d(r.periodo.fim)}.`
       : `Período ${d(r.periodo.inicio)} a ${d(r.periodo.fim)} · ${plur(r.lancamentos_deste_arquivo, 'lançamento aprovado', 'lançamentos aprovados')}.`;
     const render = () => {
@@ -2182,7 +2182,7 @@ ${DARF_ATIVO ? `
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : r.headers.get('x-dmf-leiaute') === 'lote_cc' ? `Arquivo da Domínio gerado no leiaute de lote com centro de custo (o mesmo das provisões e da folha): ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}.` : `Arquivo da Domínio gerado${todas ? ` com ${plur(r.headers.get('x-dmf-contas') || '', 'conta bancária', 'contas bancárias')}${+r.headers.get('x-dmf-fora') ? ` (${plur(r.headers.get('x-dmf-fora'), 'conta/mês sem extrato ou financeiro ficou', 'contas/meses sem extrato ou financeiro ficaram')} de fora)` : ''}` : ''}: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para a Domínio ficou fora', 'lançamentos que já tinham ido para a Domínio ficaram fora') + ' (sem duplicar).' : ''}`);
+      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : r.headers.get('x-dmf-leiaute') === 'lote_cc' ? `Arquivo do sistema contábil gerado no leiaute de lote com centro de custo (o mesmo das provisões e da folha): ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}.` : `Arquivo do sistema contábil gerado${todas ? ` com ${plur(r.headers.get('x-dmf-contas') || '', 'conta bancária', 'contas bancárias')}${+r.headers.get('x-dmf-fora') ? ` (${plur(r.headers.get('x-dmf-fora'), 'conta/mês sem extrato ou financeiro ficou', 'contas/meses sem extrato ou financeiro ficaram')} de fora)` : ''}` : ''}: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para o sistema contábil ficou fora', 'lançamentos que já tinham ido para o sistema contábil ficaram fora') + ' (sem duplicar).' : ''}`);
     } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {
@@ -2255,10 +2255,10 @@ ${DARF_ATIVO ? `
 
   /* ---------------- v1.9.4 (protótipo) — soltar arquivos em qualquer lugar da tela ----------------
      O Saldovera lê o cabeçalho de cada arquivo (sem gravar nada) e abre a prévia no quadro certo:
-     extrato, financeiro ou notas da Domínio. Outros relatórios dizem em que ferramenta entram. */
+     extrato, financeiro ou notas do sistema contábil. Outros relatórios dizem em que ferramenta entram. */
   const dropAll = document.createElement('div');
   dropAll.className = 'drop-all'; dropAll.hidden = true;
-  dropAll.innerHTML = '<div class="da-box"><b>Solte para importar</b><span>Extrato (PDF ou OFX), financeiro e notas de Entradas/Saídas da Domínio. Pode soltar vários de uma vez: cada um vai para o quadro certo, sempre com prévia.</span></div>';
+  dropAll.innerHTML = '<div class="da-box"><b>Solte para importar</b><span>Extrato (PDF ou OFX), financeiro e notas de Entradas/Saídas do sistema contábil. Pode soltar vários de uma vez: cada um vai para o quadro certo, sempre com prévia.</span></div>';
   document.body.appendChild(dropAll);
   let dragN = 0;
   const temArquivo = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
@@ -2271,7 +2271,7 @@ ${DARF_ATIVO ? `
     if (e.target.closest && e.target.closest('.slot')) return;            // soltou em cima de um quadro: o quadro cuida
     importarVarios([...e.dataTransfer.files]);
   });
-  const OUTRA_TELA = { razao: ['Razão da Domínio', 'Razão', '/razao'], balancete: ['Balancete', 'Demonstrativos (botão Relatórios)', '/demonstrativos'],
+  const OUTRA_TELA = { razao: ['Razão do sistema contábil', 'Razão', '/razao'], balancete: ['Balancete', 'Demonstrativos (botão Relatórios)', '/demonstrativos'],
     movement: ['Comparativo de Movimento', 'Radar 360 (botão Relatórios)', '/radar'], fiscal: ['Resumo por Acumulador', 'Fiscal × Contábil', '/fiscal'],
     plan: ['Plano de contas', 'Configuração da empresa, passo 2', ''], payroll: ['Relação de líquidos da folha', 'Configuração da empresa, passo 6 (Documentos adicionais)', ''],
     sped: ['SPED EFD ICMS/IPI', 'Provisões', '/provisao'], folha_cc: ['Folha por centro de custo', 'Controladoria › Fontes', '/controladoria'] };
@@ -2446,7 +2446,7 @@ ${DARF_ATIVO ? `
         : `${usar.length} de ${plur(L.length, 'arquivo', 'arquivos')} serão importados${L.some(x => x.encaminhar) ? ` e ${plur(L.filter(x => x.encaminhar).length, 'vai', 'vão')} para o quadro certo (notas ou lançamentos anteriores) com prévia` : ''}. Confira a conta de cada um.`);
       const temFin = usar.some(x => x.r.tipo === 'finance');
       $('loteModo').innerHTML = temFin ? `<fieldset class="seg-radio"><legend class="small">Como trabalhar estas contas</legend>
-        <label><input type="radio" name="loteModo" value="sofin" ${S.loteModo !== 'ambos' ? 'checked' : ''}> <b>Só o financeiro</b><small>Os lançamentos vêm do financeiro; o extrato, quando vier junto, serve para conferir o saldo e acertar o arquivo da Domínio.</small></label>
+        <label><input type="radio" name="loteModo" value="sofin" ${S.loteModo !== 'ambos' ? 'checked' : ''}> <b>Só o financeiro</b><small>Os lançamentos vêm do financeiro; o extrato, quando vier junto, serve para conferir o saldo e acertar o arquivo do sistema contábil.</small></label>
         <label><input type="radio" name="loteModo" value="ambos" ${S.loteModo === 'ambos' ? 'checked' : ''}> <b>Extrato + financeiro</b><small>Os lançamentos vêm do extrato, com a pessoa do financeiro.</small></label></fieldset>` : '';
       $('loteModo').querySelectorAll('input').forEach(i => i.onchange = () => { S.loteModo = i.value; });
       $('loteTab').innerHTML = `<table class="mini"><thead><tr><th>Arquivo</th><th>Tipo</th><th>Conta</th><th>Período</th><th>Situação</th></tr></thead><tbody>${L.map((x, i) => {

@@ -1,9 +1,9 @@
-"""v3.0.20: Razão da Domínio exportado em Excel (.xls ou .xlsx) → mesma estrutura de razao_dominio.ler (PDF).
+"""v3.0.20: Razão do sistema contábil exportado em Excel (.xls ou .xlsx) → mesma estrutura de razao_dominio.ler (PDF).
 
 Layout (Domínio › Relatórios › Razão › Excel): cabeçalho com "Empresa:", "C.N.P.J.:", "Período:"; linha de títulos
 "Data | Número | Histórico | Cta.C.Part. | [Filial] | Débito | Crédito | Saldo-Exercício"; para cada conta,
 "Conta: <código> <classificação> <nome>", "SALDO ANTERIOR <valor>", os lançamentos e "Total da conta: <débito> <crédito>".
-As colunas são achadas pelo título (a Domínio usa células mescladas e a posição muda entre versões).
+As colunas são achadas pelo título (o sistema contábil usa células mescladas e a posição muda entre versões).
 
 Regras conservadoras (iguais às do PDF):
 - valores em Decimal, ao centavo; valor com mais de 2 casas é aviso (nada é arredondado em silêncio);
@@ -89,7 +89,7 @@ _MOJIBAKE = re.compile('[\u00c2\u00c3][\u0080-\u00bf]')
 
 
 def texto_limpo(t: str) -> str:
-    """Acentuação quebrada do Excel da Domínio ("tÃ\u00adtulo" → "título"): só os pares UTF-8 lidos como Latin-1 são
+    """Acentuação quebrada do Excel do sistema contábil ("tÃ\u00adtulo" → "título"): só os pares UTF-8 lidos como Latin-1 são
     trocados; o resto do texto (inclusive acento certo) fica igual. O arquivo original continua guardado como veio."""
     if not t or not _MOJIBAKE.search(t):
         return t
@@ -196,9 +196,9 @@ def ler_grade(linhas: list[list]) -> dict:
         if c['lancamentos'] and not any(e['saldo_exercicio'] is not None for e in c['lancamentos']) and len(tot) < 2:
             avisos.append(f"Conta {c['codigo']}: sem Saldo-Exercício por linha nem Total da conta para conferir a leitura.")
     if col is None:
-        avisos.append('Não achei a linha de títulos (Data, Débito, Crédito): o arquivo não parece um Razão da Domínio.')
+        avisos.append('Não achei a linha de títulos (Data, Débito, Crédito): o arquivo não parece um Razão do sistema contábil.')
     elif not contas:
-        avisos.append('Nenhuma conta encontrada: o arquivo não parece um Razão da Domínio.')
+        avisos.append('Nenhuma conta encontrada: o arquivo não parece um Razão do sistema contábil.')
     if not meta['inicio']:
         avisos.append('Período do relatório não encontrado no cabeçalho.')
     return {'metadata': meta, 'contas': contas, 'avisos': avisos, 'conferido': not avisos}

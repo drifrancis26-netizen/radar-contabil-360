@@ -1,7 +1,7 @@
 """v3.0.1: Plano de Contas do MV (SOULMV - Sistema de Contabilidade), relatório "Plano de Contas em ordem de código contábil".
 
 Colunas do relatório: Código Contábil (a classificação, ex.: 1.1.1.02.01.001) · Grau · Código Reduzido · Tipo de Conta
-(Sintética/Analítica) · Descrição da Conta. O Saldovera trabalha pelo código reduzido, como na Domínio.
+(Sintética/Analítica) · Descrição da Conta. O Saldovera trabalha pelo código reduzido, como no sistema contábil.
 
 Regras conservadoras:
 - toda linha que começa com uma classificação precisa ser lida; se alguma não for, nada é importado;
