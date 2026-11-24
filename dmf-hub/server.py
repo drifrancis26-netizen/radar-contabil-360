@@ -828,6 +828,8 @@ import sieg_auto_v3180 as _SIEGA   # v3.0.180: busca automática diária no SIEG
 app.include_router(_SIEGA.router)
 import recusas_v3180 as _RECUSAS   # v3.0.180: importações recusadas para o administrador
 app.include_router(_RECUSAS.router)
+import visoes_v3196 as _VISOES   # v3.0.196: visões da empresa (conjuntos de dados lado a lado, sem um apagar o outro)
+app.include_router(_VISOES.router)
 import rtc_v3154 as _RTC   # v3.0.154: tabelas oficiais IBS/CBS da Receita (consulta; conferência nas notas XML)
 app.include_router(_RTC.router)
 import reforma_v3153 as _REFORMA   # v3.0.153: simulador IBS/CBS (parâmetros do usuário, memória de cálculo)

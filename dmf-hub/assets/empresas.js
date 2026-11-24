@@ -80,7 +80,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('casaOla').textContent = (h < 5 ? 'Boa madrugada.' : h < 12 ? 'Bom dia.' : h < 18 ? 'Boa tarde.' : 'Boa noite.');
     $('casaData').textContent = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
     const base = all.filter(noEsc), n = k => base.filter(c => situacao(c) === k).length;
-    const itens = [[base.length, base.length === 1 ? 'empresa' : 'empresas', 'todas']];
+    const qt = base.filter(c => !visoes.visoes[c.id]).length;   // v3.0.196: a visão de uma empresa não conta como outra empresa
+    const itens = [[qt, qt === 1 ? 'empresa' : 'empresas', 'todas']];
     if (pronto && base.length) {
       if (n('dif')) itens.push([n('dif'), 'com diferença', 'dif', 'alerta']);
       if (n('andamento')) itens.push([n('andamento'), 'em andamento', 'andamento']);
@@ -94,6 +95,11 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       : 'Sua carteira, do extrato à prova do saldo.';
   }
 
+  // v3.0.196: visões da empresa — etiqueta com o nome da visão em cada cadastro que faz parte de uma família de visões
+  let visoes = { visoes: {}, principais: {} };
+  const visTag = c => { const v = visoes.visoes[c.id], p = visoes.principais[c.id]; return v || p ? ` <em class="co-tag co-tag-vis">visão: ${esc(v ? v.nome : p)}</em>` : ''; };
+  (function carregarVisoes(n) { if (!window.SVVisoes) { if (n < 40) setTimeout(() => carregarVisoes(n + 1), 150); return; }
+    window.SVVisoes.mapa().then(m => { visoes = m; if (Object.keys(m.visoes).length) render(); }); })(0);
   function render() {
     const q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
     barraEsc(); chips(); casa();
@@ -108,12 +114,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const u = c.id === ultima && all.length > 1;
       return `<li class="co-row${u ? ' co-ultima' : ''}" data-id="${esc(c.id)}" tabindex="0" role="button" aria-label="Entrar em ${esc(c.name)}">
         <span class="co-ini" aria-hidden="true">${esc(ini)}</span>
-        <span class="co-name"><b title="${esc(c.name)}">${realce(c.name, qd ? '' : q)}</b><span>CNPJ ${esc(cnpjFmt(c.cnpj))}${u ? ' <em class="co-tag">última aberta</em>' : ''}${!escSel && escDe(c) ? ` <em class="co-tag co-tag-esc">${esc(escNome(escDe(c)))}</em>` : ''}</span></span>
+        <span class="co-name"><b title="${esc(c.name)}">${realce(c.name, qd ? '' : q)}</b><span>CNPJ ${esc(cnpjFmt(c.cnpj))}${u ? ' <em class="co-tag">última aberta</em>' : ''}${visTag(c)}${!escSel && escDe(c) ? ` <em class="co-tag co-tag-esc">${esc(escNome(escDe(c)))}</em>` : ''}</span></span>
         <span class="co-meta">${esc(c.tax_regime || 'Regime não informado')}<br>${c.plan_count ? `Plano com ${c.plan_count} contas` : '<span class="warn">Plano de contas pendente</span>'}</span>
         ${fech(c)}
-        <span class="co-acts"><button type="button" class="co-del" data-del="${esc(c.id)}" title="Excluir empresa" aria-label="Excluir ${esc(c.name)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><span class="btn ghost">Entrar</span></span></li>`;
+        <span class="co-acts"><button type="button" class="co-del co-vis" data-vis="${esc(c.id)}" title="Criar outra visão desta empresa (outro conjunto de dados, sem apagar o atual)" aria-label="Criar visão de ${esc(c.name)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg></button><button type="button" class="co-del" data-del="${esc(c.id)}" title="Excluir empresa" aria-label="Excluir ${esc(c.name)}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button><span class="btn ghost">Entrar</span></span></li>`;
     }).join('') : `<li class="empty-start">${all.length ? `<b>Nenhuma empresa neste recorte</b>${q ? 'Confira o nome ou o CNPJ digitado.' : 'Escolha outro recorte acima.'} <button type="button" class="btn ghost" id="limpar" style="margin-top:14px">Mostrar todas</button>` : '<img src="/assets/brand/saldovera-simbolo.svg" width="88" height="88" alt=""><b>Bem-vindo ao Saldovera</b>Cadastre a primeira empresa em <b style="display:inline;font:inherit;color:var(--ink)">Nova empresa</b> para começar.'}</li>`;
     const lp = $('limpar'); if (lp) lp.onclick = () => { $('q').value = ''; filtro = 'todas'; render(); $('q').focus(); };
+    $('list').querySelectorAll('[data-vis]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); if (window.SVVisoes) window.SVVisoes.criar(b.dataset.vis); }; b.onkeydown = ev => ev.stopPropagation(); });
     $('list').querySelectorAll('[data-del]').forEach(b => { b.onclick = ev => { ev.stopPropagation(); excluir(all.find(c => c.id === b.dataset.del)); }; b.onkeydown = ev => ev.stopPropagation(); });
     $('list').querySelectorAll('.co-row').forEach(r => { r.onclick = () => enter(r.dataset.id); r.onkeydown = e => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(r.dataset.id); }

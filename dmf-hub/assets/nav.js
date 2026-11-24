@@ -417,6 +417,8 @@
     const c = (d.companies || []).find(x => x.id === cid);
     if (!c) { location.replace('/'); return; }
     window.DMF.companyName = c.name; window.DMF.empresas = d.companies || [];
+    // v3.0.196: visões da empresa (seletor ao lado do nome, só quando há mais de uma)
+    if (!document.querySelector('script[src="/assets/visoes.js"]')) { const sv = document.createElement('script'); sv.src = '/assets/visoes.js'; sv.defer = true; document.head.appendChild(sv); }
     const co = document.getElementById('abCo');
     if (co) { co.textContent = c.name; co.title = c.name + ' · clique para trocar de empresa';
       if ((d.companies || []).length > 1) { co.classList.add('ab-co-troca'); co.setAttribute('role', 'button'); co.tabIndex = 0;

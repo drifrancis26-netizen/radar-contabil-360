@@ -412,3 +412,18 @@ progress{accent-color:var(--brand)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
   ::view-transition-old(root),::view-transition-new(root){animation:none}}
 @media print{main,main>*{animation:none!important}}
+
+/* v3.0.196: visões da empresa — seletor na barra superior (só aparece quando a empresa tem mais de uma visão) */
+.ab-visao{position:relative;flex:0 0 auto;margin-left:10px}
+.ab-visao-b{display:inline-flex;align-items:baseline;gap:7px;max-width:240px;padding:5px 10px;border:1px solid var(--night-3);border-radius:var(--r-pill);background:transparent;color:#fff;font:600 13px/1.2 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;transition:background-color .15s}
+.ab-visao-b small{font:500 11px/1 inherit;letter-spacing:.04em;text-transform:uppercase;color:var(--night-muted)}
+.ab-visao-b:hover,.ab-visao-b[aria-expanded="true"]{background:rgba(255,255,255,.10)}
+.ab-visao-b:focus-visible,.ab-visao-m button:focus-visible{outline:2px solid var(--focus,#7FD1E0);outline-offset:2px}
+.ab-visao-m{position:absolute;top:calc(100% + 8px);left:0;z-index:60;min-width:240px;display:flex;flex-direction:column;padding:6px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);box-shadow:var(--shadow-pop)}
+.ab-visao-m[hidden]{display:none}
+.ab-visao-m button{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 10px;border:0;border-radius:var(--r-sm);background:none;color:var(--ink);font:500 14px/1.2 inherit;text-align:left;cursor:pointer}
+.ab-visao-m button:hover{background:var(--surface-3)}
+.ab-visao-m button[aria-checked="true"]{font-weight:700;background:var(--surface-2)}
+.ab-visao-m em{font:500 11px/1 inherit;font-style:normal;color:var(--muted)}
+.ab-visao-m hr{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}
+@media (max-width:1100px){.ab-visao-b small{display:none}}

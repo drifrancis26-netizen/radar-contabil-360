@@ -1,0 +1,104 @@
+"""v3.0.196 — visões da empresa: outro conjunto de dados da mesma empresa, lado a lado, sem apagar o que já existe."""
+import pytest
+from fastapi.testclient import TestClient
+
+CID = 'company_11222333000181'
+
+
+@pytest.fixture(scope='module')
+def amb(tmp_path_factory):
+    import hub_api, hub_setup, server
+    d = tmp_path_factory.mktemp('visoes') / 'data'
+    d.mkdir()
+    antes = (hub_api.STORE, hub_api.DB, hub_setup.STORE)
+    hub_api.STORE, hub_api.DB, hub_setup.STORE = d, d / 'arquivos.db', d
+    server._SESSIONS.clear()
+    c = TestClient(server.app, base_url='http://127.0.0.1', raise_server_exceptions=False)
+    h = {'x-dmf-csrf': c.get('/api/bootstrap').json()['csrf']}
+    assert c.post('/api/v4/company/upsert', json={'company_id': CID, 'cnpj': '11.222.333/0001-81', 'name': 'EMPRESA DAS VISOES LTDA',
+                                                  'tax_regime': 'Lucro Real', 'dominio_company_code': '546'}, headers=h).status_code == 200
+    with hub_api._db() as db:   # plano de contas e um arquivo já importado na visão principal
+        db.execute("INSERT INTO plan_versions VALUES ('pv1',?,'h1','plano.txt','2026-01-01',2,'empresa')", (CID,))
+        db.execute("INSERT INTO plan_accounts VALUES ('pv1',?,'504','1.1.1.02.01.001','BANCO',1)", (CID,))
+        db.execute("INSERT INTO plan_accounts VALUES ('pv1',?,'17','1.1.2.03.06.003','ADIANTAMENTO',1)", (CID,))
+        db.execute("INSERT INTO uploads VALUES ('u1',?,'razao','sha','razao.pdf',10,'2026-11-01','{}')", (CID,))
+        import demonstrativos_v1 as DM
+        DM._schema(db)
+        db.execute("INSERT INTO dre_map_v1 VALUES (?,'17','ativo','2026-11-01')", (CID,))
+    yield c, h, hub_api
+    server._SESSIONS.clear()
+    hub_api.STORE, hub_api.DB, hub_setup.STORE = antes
+
+
+def test_empresa_sem_visao_fica_como_estava(amb):
+    c, h, _ = amb
+    r = c.get(f'/api/v3196/company/{CID}/visoes').json()
+    assert r['base'] == CID and [v['nome'] for v in r['visoes']] == ['Principal']
+    assert c.get('/api/v3196/visoes').json() == {'visoes': {}, 'principais': {}}
+
+
+def test_criar_exige_csrf_e_nome(amb):
+    c, h, _ = amb
+    assert c.post(f'/api/v3196/company/{CID}/visoes', json={'nome': 'Sistema do cliente'}).status_code in (401, 403)
+    assert c.post(f'/api/v3196/company/{CID}/visoes', json={'nome': 'x'}, headers=h).status_code == 422
+    assert c.post(f'/api/v3196/company/{CID}/visoes', content=b'nao e json', headers=h).status_code == 422
+    assert c.post('/api/v3196/company/nao_existe/visoes', json={'nome': 'Qualquer'}, headers=h).status_code == 404
+
+
+def test_visao_nova_nasce_vazia_com_plano_e_nao_mexe_na_principal(amb):
+    c, h, hub_api = amb
+    r = c.post(f'/api/v3196/company/{CID}/visoes', json={'nome': '  Sistema do   cliente '}, headers=h)
+    assert r.status_code == 200, r.text
+    novo = r.json()['id']
+    assert novo == CID + '_v2' and r.json()['nome'] == 'Sistema do cliente'
+    with hub_api._db() as db:
+        assert db.execute('SELECT cnpj,name FROM companies WHERE company_id=?', (novo,)).fetchone() == ('11222333000181', 'EMPRESA DAS VISOES LTDA')
+        assert db.execute('SELECT tax_regime,dominio_company_code FROM v08_company_meta WHERE company_id=?', (novo,)).fetchone() == ('Lucro Real', '546')
+        assert db.execute('SELECT COUNT(*) FROM plan_accounts WHERE company_id=?', (novo,)).fetchone()[0] == 2
+        assert db.execute('SELECT COUNT(*) FROM uploads WHERE company_id=?', (novo,)).fetchone()[0] == 0          # nasce sem movimento
+        assert db.execute('SELECT line FROM dre_map_v1 WHERE company_id=?', (novo,)).fetchall() == [('ativo',)]   # mesma configuração da DRE
+        assert db.execute('SELECT COUNT(*) FROM uploads WHERE company_id=?', (CID,)).fetchone()[0] == 1           # principal intacta
+        assert db.execute('SELECT COUNT(*) FROM plan_accounts WHERE company_id=?', (CID,)).fetchone()[0] == 2
+    # as duas enxergam a mesma família, de qualquer lado
+    for cid in (CID, novo):
+        f = c.get(f'/api/v3196/company/{cid}/visoes').json()
+        assert f['base'] == CID and [(v['id'], v['nome'], v['principal']) for v in f['visoes']] == [(CID, 'Principal', True), (novo, 'Sistema do cliente', False)]
+    m = c.get('/api/v3196/visoes').json()
+    assert m['visoes'] == {novo: {'base': CID, 'nome': 'Sistema do cliente'}} and m['principais'] == {CID: 'Principal'}
+    # a lista de empresas mostra os dois cadastros e a visão tem o plano
+    emp = {e['id']: e for e in c.get('/api/v13/companies').json()['companies']}
+    assert emp[novo]['plan_count'] == 2 and emp[novo]['tax_regime'] == 'Lucro Real'
+
+
+def test_nome_repetido_e_renomear(amb):
+    c, h, _ = amb
+    novo = CID + '_v2'
+    assert c.post(f'/api/v3196/company/{CID}/visoes', json={'nome': 'sistema do CLIENTE'}, headers=h).status_code == 409
+    assert c.post(f'/api/v3196/company/{novo}/visoes', json={'nome': 'Principal'}, headers=h).status_code == 409
+    assert c.post(f'/api/v3196/company/{CID}/visao/nome', json={'nome': 'Consolidado'}, headers=h).status_code == 200
+    assert c.post(f'/api/v3196/company/{novo}/visao/nome', json={'nome': 'Consolidado'}, headers=h).status_code == 409
+    assert c.post(f'/api/v3196/company/{novo}/visao/nome', json={'nome': 'Só o sistema'}, headers=h).status_code == 200
+    # visão criada a partir de outra visão continua ligada à principal
+    r = c.post(f'/api/v3196/company/{novo}/visoes', json={'nome': 'Terceira'}, headers=h).json()
+    assert r['id'] == CID + '_v3' and r['base'] == CID
+    assert [v['nome'] for v in c.get(f'/api/v3196/company/{CID}/visoes').json()['visoes']] == ['Consolidado', 'Só o sistema', 'Terceira']
+
+
+def test_excluir_a_visao_nao_toca_na_principal(amb):
+    c, h, hub_api = amb
+    alvo = CID + '_v3'
+    r = c.post(f'/api/v13/company/{alvo}/excluir', json={'confirmacao': 'EMPRESA DAS VISOES LTDA'}, headers=h)
+    assert r.status_code == 200, r.text
+    assert [v['id'] for v in c.get(f'/api/v3196/company/{CID}/visoes').json()['visoes']] == [CID, CID + '_v2']
+    with hub_api._db() as db:
+        assert db.execute('SELECT COUNT(*) FROM uploads WHERE company_id=?', (CID,)).fetchone()[0] == 1
+        assert db.execute('SELECT COUNT(*) FROM plan_accounts WHERE company_id=?', (CID,)).fetchone()[0] == 2
+
+
+def test_telas_carregam_o_seletor():
+    import pathlib
+    raiz = pathlib.Path(__file__).resolve().parent.parent
+    assert '/assets/visoes.js' in (raiz / 'assets' / 'nav.js').read_text(encoding='utf-8')
+    assert '/assets/visoes.js' in (raiz / 'empresas.html').read_text(encoding='utf-8')
+    js = (raiz / 'assets' / 'visoes.js').read_text(encoding='utf-8')
+    assert 'window.confirm' not in js and 'prompt(' not in js      # v3.0.193: sem diálogos do navegador

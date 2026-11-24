@@ -165,3 +165,7 @@ main.start{max-width:1180px}
 :root[data-theme="dark"] .casa{background:radial-gradient(900px 340px at 88% -30%,rgba(242,165,65,.16),transparent 62%),linear-gradient(118deg,#12414E,#0C2E38 60%,#0A242C)}
 :root[data-theme="dark"] .companies .co-row.co-ultima{background:linear-gradient(90deg,var(--brand-soft),var(--surface) 42%)}
 main.start::before{display:none}
+
+/* v3.0.196: visões da empresa — botão "criar visão" (mesmo comportamento discreto do excluir) e etiqueta */
+.co-vis:hover{color:var(--brand,var(--ink));border-color:var(--line-strong);background:var(--surface-3)}
+.co-tag-vis{background:var(--surface-3);color:var(--ink-2)}
