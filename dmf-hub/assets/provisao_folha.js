@@ -1,0 +1,170 @@
+/* Saldovera v3.0.199 — Provisões › Folha de pagamento. Relatórios do sistema de folha (Movimentos, Resumo por centro de custo,
+   Provisão de férias e de 13º) viram os lotes de lançamento com centro de custo. A parametrização (rubrica → conta, centro de
+   custo da folha → contábil, contas fixas) fica guardada por empresa. Rubrica nova ou conta fora do plano impedem o arquivo. */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const enc = encodeURIComponent;
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const nomeMes = c => `${MESES[+c.slice(5, 7) - 1]}/${c.slice(0, 4)}`;
+  const S = { csrf: '', cid: '', est: null, comp: '', prev: null, contas: [], ativo: false };
+  const ACAO = { debito: 'Débito numa conta', credito: 'Crédito numa conta', par: 'Débito e crédito', ignorar: 'Ignorar' };
+  const TIPO = { P: 'Provento', D: 'Desconto', I: 'Informativa' };
+  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3800); };
+  const B = () => '/api/v22/company/' + enc(S.cid) + '/folha-lanc';
+
+  async function api(path, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    if (opts.method && opts.method !== 'GET') headers['x-dmf-csrf'] = S.csrf;
+    if (opts.json !== undefined) { headers['content-type'] = 'application/json'; opts = { ...opts, body: JSON.stringify(opts.json) }; }
+    const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...opts, headers });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'A sessão expirou. Aperte F5 para recarregar a página (o que já foi salvo continua salvo).'
+      : (typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir a operação'));
+    return b;
+  }
+  const nomeConta = c => { if (!c) return ''; const x = S.contas.find(k => k.code === String(c)); return x ? x.description : '⚠ não está no plano'; };
+
+  function modo(m) {
+    const on = m === 'folha';
+    document.body.classList.toggle('modo-folha', on);
+    $('flArea').hidden = !on;
+    if (on) { try { localStorage.setItem('sv.provisao.modo', 'folha'); } catch (_) {} boot().catch(e => toast(e.message, true)); }
+  }
+  $('pvModo').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { modo(b.dataset.v); if (b.dataset.v === 'folha') document.querySelectorAll('#pvModo button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); } });
+
+  async function boot() {
+    S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
+    S.cid = window.DMF && window.DMF.cid; if (!S.cid) return;
+    try { S.contas = (await api('/api/v22/company/' + enc(S.cid) + '/sped-provisao')).contas || []; } catch (_) { S.contas = []; }
+    if (!$('contas').options.length) $('contas').innerHTML = S.contas.map(c => `<option value="${esc(c.code)}">${esc(c.class_code)} · ${esc(c.description)}</option>`).join('');
+    await carregar();
+  }
+
+  async function carregar(comp) {
+    S.est = await api(B());
+    const cs = S.est.competencias;
+    $('flVazio').hidden = cs.length > 0;
+    $('flComp').hidden = !cs.length;
+    $('flComp').innerHTML = cs.map(c => `<option value="${c.competencia}">Folha de ${nomeMes(c.competencia)}</option>`).join('');
+    S.comp = comp && cs.some(c => c.competencia === comp) ? comp : (cs[0] || {}).competencia || '';
+    $('flComp').value = S.comp;
+    if (!S.comp) { $('flDocs').hidden = $('flKpis').hidden = $('flCorpo').hidden = true; $('flTxt').hidden = true; return; }
+    await previa();
+  }
+  $('flComp').addEventListener('change', () => { S.comp = $('flComp').value; previa().catch(e => toast(e.message, true)); });
+
+  function docs() {
+    const c = S.est.competencias.find(x => x.competencia === S.comp) || { docs: {} };
+    const arqs = S.est.arquivos;
+    $('flDocs').innerHTML = Object.entries(S.est.tipos).map(([t, nome]) => {
+      const a = arqs.find(x => x.tipo === t && x.competencias.includes(S.comp));
+      return a ? `<div class="fl-doc"><span class="chip prov">ok</span><b>${esc(nome)}</b><span class="muted">${esc(a.nome)}</span>
+          <button type="button" class="btn link small" data-del="${a.sha}" title="Excluir esta importação">excluir</button></div>`
+        : `<div class="fl-doc falta"><span class="chip">falta</span><b>${esc(nome)}</b></div>`;
+    }).join('');
+    $('flDocs').hidden = false;
+    $('flDocs').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Excluir esta importação? O PDF original sai do Saldovera; a parametrização continua.')) return;
+      try { await api(B() + '/' + b.dataset.del, { method: 'DELETE' }); toast('Importação excluída'); await carregar(S.comp); } catch (e) { toast(e.message, true); }
+    }));
+    return c;
+  }
+
+  async function previa() {
+    docs();
+    const p = S.prev = await api(B() + '/previa?comp=' + enc(S.comp));
+    const t = p.totais;
+    const k = (v, r) => v ? `<div class="kpi"><b>${esc(v)}</b><span>${r}</span></div>` : '';
+    $('flKpis').innerHTML = k(t.proventos, 'proventos') + k(t.descontos, 'descontos') + k(t.liquido, 'líquido a pagar') + k(t.informativas, 'FGTS e informativas')
+      + k(t.encargos, 'INSS da empresa, RAT e terceiros') + k(t.ferias, 'provisão de férias + encargos') + k(t.decimo, 'provisão de 13º + encargos')
+      + `<div class="kpi"><b>${esc(p.debitos)} = ${esc(p.creditos)}</b><span>débitos = créditos · ${p.lotes.length} lote(s) em ${esc(p.data)}</span></div>`;
+    $('flKpis').hidden = false;
+    const pend = p.pendencias;
+    let h = '';
+    if (pend.length) h += `<section class="fl-box pend"><h3>Antes do arquivo: ${pend.length} pendência(s)</h3><ul>${pend.map(x => `<li>${esc(x.texto)}</li>`).join('')}</ul>
+      <p class="small muted">Rubricas: escolha a ação e a conta na tabela abaixo. Centros de custo e contas fixas: botão "Contas e centros de custo".</p></section>`;
+    if (p.avisos.length || p.conferencias.length) h += `<section class="fl-box"><h3>Conferência</h3><ul>${p.conferencias.map(x => `<li>✓ ${esc(x)}</li>`).join('')}${p.avisos.map(x => `<li>⚠ ${esc(x)}</li>`).join('')}</ul></section>`;
+    if (p.rubricas.length) h += `<section class="fl-box"><h3>Rubricas de ${nomeMes(S.comp)}</h3>
+      <p class="small muted">A conta vale para todos os meses. Proventos vão a débito, descontos a crédito; informativas (como o FGTS) com débito e crédito, ou ignoradas.
+        O líquido de cada centro de custo vai para a conta de líquido a pagar e fecha o lote.</p>
+      <div class="tbl-wrap"><table class="tbl fl-rub"><thead><tr><th>Rubrica</th><th>Tipo</th><th class="n">Valor no mês</th><th>O que fazer</th><th>Débito</th><th>Crédito</th><th>Histórico</th><th></th></tr></thead><tbody>
+      ${p.rubricas.map(r => {
+        const a = r.acao || r.sugestao;
+        return `<tr class="${r.problema ? 'novo' : ''}" data-r="${esc(r.rubrica)}"><td>${esc(r.rubrica)} · ${esc(r.nome)}${r.problema ? `<span class="s dv">${esc(r.problema)}</span>` : ''}</td>
+          <td>${TIPO[r.tipo] || r.tipo}</td><td class="n">${esc(r.valor)}</td>
+          <td><select data-c="acao">${Object.entries(ACAO).map(([v, n]) => `<option value="${v}"${v === a ? ' selected' : ''}>${n}</option>`).join('')}</select></td>
+          <td><input data-c="debito" list="contas" value="${esc(r.debito)}" ${a === 'debito' || a === 'par' ? '' : 'disabled'} aria-label="Conta de débito"><span class="nm">${esc(nomeConta(r.debito))}</span></td>
+          <td><input data-c="credito" list="contas" value="${esc(r.credito)}" ${a === 'credito' || a === 'par' ? '' : 'disabled'} aria-label="Conta de crédito"><span class="nm">${esc(nomeConta(r.credito))}</span></td>
+          <td><input class="h" data-c="historico" value="${esc(r.historico)}" placeholder="${esc(r.nome)}" maxlength="80" aria-label="Histórico (opcional)"></td>
+          <td><button type="button" class="btn ghost small" data-salvar>Salvar</button></td></tr>`;
+      }).join('')}</tbody></table></div></section>`;
+    if (p.lotes.length) h += `<section class="fl-box"><h3>Lotes do arquivo</h3>${p.lotes.map(lt => `<details class="fl-lote"><summary><span>${esc(lt.nome)}</span><span>CC contábil ${esc(lt.cc_contabil)}</span><span>${esc(lt.total)}</span></summary>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Conta</th><th class="n">Valor</th><th>CC</th><th>Histórico</th></tr></thead><tbody>
+      ${lt.linhas.map(l => `<tr><td>${l.lado}</td><td>${esc(l.conta)} · ${esc(nomeConta(l.conta))}</td><td class="n">${esc(l.valor)}</td><td>${esc(l.cc)}</td><td>${esc(l.hist)}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</section>`;
+    $('flCorpo').innerHTML = h; $('flCorpo').hidden = false;
+    $('flTxt').hidden = false; $('flTxt').disabled = !p.pode_gerar;
+    $('flTxt').title = p.pode_gerar ? '' : 'Resolva as pendências acima';
+    $('flCorpo').querySelectorAll('tr[data-r]').forEach(tr => {
+      const sel = tr.querySelector('[data-c="acao"]');
+      sel.addEventListener('change', () => { const a = sel.value; tr.querySelector('[data-c="debito"]').disabled = !(a === 'debito' || a === 'par'); tr.querySelector('[data-c="credito"]').disabled = !(a === 'credito' || a === 'par'); });
+      tr.querySelectorAll('input[list]').forEach(i => i.addEventListener('change', () => { i.nextElementSibling.textContent = nomeConta(i.value.trim()); }));
+      tr.querySelector('[data-salvar]').addEventListener('click', () => salvarRubrica(tr));
+    });
+  }
+
+  async function salvarRubrica(tr) {
+    const v = c => (tr.querySelector(`[data-c="${c}"]`).value || '').trim();
+    const r = { acao: v('acao'), debito: v('debito'), credito: v('credito'), historico: v('historico') };
+    try { await api(B() + '/cfg', { method: 'POST', json: { rubricas: { [tr.dataset.r]: r } } }); toast(`Rubrica ${tr.dataset.r} salva para os próximos meses`); await carregar(S.comp); }
+    catch (e) { toast(e.message, true); }
+  }
+
+  $('flFile').addEventListener('change', async ev => {
+    const fs = [...ev.target.files]; ev.target.value = '';
+    let ult = '';
+    for (const f of fs) {
+      const fd = new FormData(); fd.append('file', f);
+      try { const r = await api(B() + '/ler', { method: 'POST', body: fd }); ult = r.competencias[r.competencias.length - 1]; toast(`${f.name}: ${r.tipo_nome} conferido (${r.competencias.map(nomeMes).join(', ')})`); }
+      catch (e) { toast(`${f.name}: ${e.message}`, true); }
+    }
+    try { await carregar(ult || S.comp); } catch (e) { toast(e.message, true); }
+  });
+
+  $('flTxt').addEventListener('click', async () => {
+    try {
+      const r = await fetch(B() + '/txt?comp=' + enc(S.comp), { credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf } });
+      if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.detail || 'Não foi possível gerar o arquivo'); }
+      const blob = await r.blob();
+      const nome = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'FOLHA_LOTE_CC.txt';
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+      toast(`Arquivo gerado: ${r.headers.get('x-dmf-lotes')} lote(s), total ${r.headers.get('x-dmf-total')}. Importe no sistema contábil e confira.`);
+    } catch (e) { toast(e.message, true); }
+  });
+
+  // contas fixas e centros de custo
+  $('flCfgBtn').addEventListener('click', () => {
+    const cfg = S.est.cfg, ccs = (S.prev && S.prev.centros) || [];
+    $('flFixas').innerHTML = S.est.fixas.map(f => `<div class="fl-fixa" data-f="${f.chave}"><span>${esc(f.rotulo)}</span>
+      ${['debito', 'credito'].map(l => f.lados.includes(l) ? `<input data-l="${l}" list="contas" placeholder="${l === 'debito' ? 'débito' : 'crédito'}" value="${esc(((cfg.contas || {})[f.chave] || {})[l] || '')}" aria-label="${esc(f.rotulo)} ${l}">` : '<span></span>').join('')}</div>`).join('');
+    const todos = [...new Map([...ccs.map(c => [c.cc, c.nome]), ...Object.keys(cfg.cc || {}).map(c => [c, (ccs.find(x => x.cc === c) || {}).nome || ''])]).entries()]
+      .sort((a, b) => +a[0] - +b[0]);
+    $('flCcs').innerHTML = todos.length ? todos.map(([c, n]) => `<div class="fl-cc" data-cc="${esc(c)}"><span>${esc(c)} · ${esc(n)}</span><input inputmode="numeric" value="${esc((cfg.cc || {})[c] || '')}" placeholder="CC contábil" aria-label="Centro de custo contábil de ${esc(c)}"></div>`).join('')
+      : '<p class="small muted">Importe o Movimentos para listar os centros de custo da folha.</p>';
+    $('flDlgE').hidden = true; $('flDlg').showModal();
+  });
+  $('flDlgOk').addEventListener('click', async () => {
+    const contas = {}, cc = {};
+    $('flFixas').querySelectorAll('[data-f]').forEach(d => { const o = {}; let tem = false; d.querySelectorAll('input').forEach(i => { o[i.dataset.l] = i.value.trim(); if (o[i.dataset.l]) tem = true; }); if (tem) contas[d.dataset.f] = o; });
+    $('flCcs').querySelectorAll('[data-cc]').forEach(d => { cc[d.dataset.cc] = d.querySelector('input').value.trim(); });
+    try { await api(B() + '/cfg', { method: 'POST', json: { contas, cc } }); $('flDlg').close(); toast('Contas e centros de custo salvos'); await carregar(S.comp); }
+    catch (e) { $('flDlgE').textContent = e.message; $('flDlgE').hidden = false; }
+  });
+
+  let m0 = ''; try { m0 = location.hash === '#folha' ? 'folha' : (localStorage.getItem('sv.provisao.modo') || ''); } catch (_) {}
+  if (m0 === 'folha') {
+    const ir = () => { document.querySelectorAll('#pvModo button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === 'folha'))); modo('folha'); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ir); else ir();
+  }
+})();

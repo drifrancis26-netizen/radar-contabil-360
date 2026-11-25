@@ -225,3 +225,10 @@ Telas `/saude/glosas`, `/saude/retorno`, `/saude/caixa`, `/saude/relatorio` (`sa
   Saldo do caixa = `saldo_final` do metadata dos extratos (`uploads` kind='bank'), último por conta.
 - `saude_rotas_v3190.py`: `/api/v3190/company/{id}/…`. As páginas são servidas por `_pagina_saude()` em `server.py` (sem parâmetro vindo do endereço).
 
+
+## Provisões › Folha de pagamento (v3.0.199)
+- `folha_lanc_v3199.py` (`/api/v22/company/{id}/folha-lanc`): lê Movimentos (via `folha_cc_v370.ler`), Resumo por centro de custo
+  com as bases, Provisão de férias e de 13º (analíticos). Originais em `STORE/folha_lanc/<empresa>/<sha>.pdf`; leitura em
+  `folha_lanc_docs_v3199`; parametrização (rubricas, de-para de CC, contas fixas) em `folha_lanc_cfg_v3199`; arquivos gerados em
+  `folha_lanc_exp_v3199`. `gerar()` monta os lotes e as pendências; `arquivo()` escreve o leiaute de lote com CC.
+- Tela: modo "Folha de pagamento" em `provisao.html`, `assets/provisao_folha.js`.

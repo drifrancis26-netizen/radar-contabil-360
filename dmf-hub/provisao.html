@@ -18,7 +18,7 @@
   <header class="topline tl-2">
     <h1 class="tl">Provisões</h1>
     <span class="tl-quebra" aria-hidden="true"></span>
-    <div class="seg pv-modo" id="pvModo" role="group" aria-label="Origem das notas"><button type="button" data-v="sped" aria-pressed="true">SPED Fiscal</button><button type="button" data-v="mv" aria-pressed="false">Relatório do MV</button><button type="button" data-v="xml" aria-pressed="false">XML (serviços e mercadorias)</button></div>
+    <div class="seg pv-modo" id="pvModo" role="group" aria-label="Origem das notas"><button type="button" data-v="sped" aria-pressed="true">SPED Fiscal</button><button type="button" data-v="mv" aria-pressed="false">Relatório do MV</button><button type="button" data-v="xml" aria-pressed="false">XML (serviços e mercadorias)</button><button type="button" data-v="folha" aria-pressed="false">Folha de pagamento</button></div>
     <select id="selArq" aria-label="SPED importado" hidden></select>
     <div class="pv-busca" role="search">
       <input type="search" id="buscaNota" autocomplete="off" placeholder="Buscar nota em todos os meses: valor, número ou fornecedor" aria-label="Buscar nota em todos os SPEDs importados" aria-controls="buscaRes">
@@ -85,6 +85,43 @@
     <section class="pv-det" id="mvDet" aria-live="polite"></section>
   </div>
 </section>
+<section id="flArea" hidden>
+  <div class="mv-top">
+    <select id="flComp" aria-label="Competência da folha" hidden></select>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="flCfgBtn" title="Contas fixas e centros de custo desta empresa">Contas e centros de custo</button>
+      <label class="btn ghost">Importar relatórios da folha (.pdf)<input type="file" id="flFile" accept=".pdf" multiple hidden></label>
+      <button type="button" class="btn primary" id="flTxt" hidden>Gerar TXT do sistema contábil</button>
+    </div>
+  </div>
+  <section class="pv-vazio" id="flVazio">
+    <h2>Relatórios da folha viram os lançamentos da contabilidade</h2>
+    <p>Importe os PDF do sistema de folha (pode soltar vários de uma vez). O Saldovera confere cada relatório pelos totais impressos.</p>
+    <ul>
+      <li><b>Movimentos</b> — por empregado, com quebra por centro de custo: proventos, descontos e FGTS de cada rubrica.</li>
+      <li><b>Resumo Mensal</b> — "Totalizar: Por Centro de Custo" e, em Opções, "Emitir resumo das bases": INSS da empresa, RAT e terceiros de cada centro de custo.</li>
+      <li><b>Provisão de Férias</b> e <b>Provisão de 13º</b> — modelo Analítico, ordem por centro de custo: valor do mês, INSS e FGTS.</li>
+    </ul>
+    <p class="muted">Você diz uma vez a conta de cada rubrica e o centro de custo contábil de cada centro da folha; vale para os próximos meses.
+      Rubrica nova aparece para você decidir antes do arquivo. Nada é lançado sozinho.</p>
+  </section>
+  <div id="flDocs" class="fl-docs" hidden></div>
+  <div class="pv-kpis" id="flKpis" hidden></div>
+  <div id="flCorpo" class="fl-corpo" hidden></div>
+</section>
+<dialog id="flDlg" class="dialog fl-dlg" aria-labelledby="flDlgT">
+  <form method="dialog" id="flDlgF">
+    <h2 id="flDlgT">Contas e centros de custo da folha</h2>
+    <p class="small muted">Valem para todos os meses desta empresa. Use o código reduzido das contas do sistema contábil.</p>
+    <h3>Contas fixas</h3>
+    <div id="flFixas"></div>
+    <h3>Centro de custo da folha → centro de custo contábil</h3>
+    <p class="small muted">O sistema de folha costuma ter outra numeração. O centro de custo vai só nas contas que o aceitam (mesma regra das notas).</p>
+    <div id="flCcs"></div>
+    <p id="flDlgE" class="err small" hidden></p>
+    <div class="dialog-actions"><button value="cancel" class="btn ghost" formnovalidate>Fechar</button><button type="button" class="btn primary" id="flDlgOk">Salvar</button></div>
+  </form>
+</dialog>
 <template id="mvVazioXml">
     <h2>Notas de entrada pelo XML viram a provisão no sistema contábil</h2>
     <p>Importe os <b>XML</b> das notas recebidas (um .zip com vários ou os .xml soltos): NFS-e (padrão Nacional e ABRASF), CT-e e NF-e.
@@ -179,6 +216,7 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/provisao.js"></script>
 <script src="/assets/provisao_mv.js"></script>
+<script src="/assets/provisao_folha.js"></script>
 <script src="/assets/contas_novas.js"></script>
 <script src="/assets/conta_pop.js"></script>
 </body>

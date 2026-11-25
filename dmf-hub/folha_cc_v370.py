@@ -16,7 +16,7 @@ import re
 from decimal import Decimal
 
 Z = Decimal('0')
-VAL = r'\d{1,3}(?: \d{3})*,\d{2}'
+VAL = r'\d{1,3}(?:[ .]\d{3})*,\d{2}'   # v3.0.199: milhar com espaço ou com ponto
 INF = rf'(?:{VAL}|\d+:\d{{2}})'            # valor informado também vem em horas ("120:00")
 _RUB = re.compile(rf'^(\d+) (.+?) (\d{{2}}/\d{{4}}) ({VAL}) ({INF}) ([PDI]) (\S+)(?: (.+))?$')
 _EMP = re.compile(r'^(\d+) - (.+)$')
@@ -86,7 +86,7 @@ def ler(raw: bytes, paginas=None) -> dict:
     comp = re.search(r'Competência:\s*(\d{2})/(\d{4})', cab)
     if not comp:
         raise ValueError('Folha por centro de custo sem competência no cabeçalho: nada foi importado.')
-    linhas, erros = [], []
+    linhas, erros, so_inf = [], [], []
     cc = vinculo = empregado = None
     soma_emp = soma_cc = soma_total = Z
     inf_emp = inf_cc = inf_total = Z
@@ -108,18 +108,24 @@ def ler(raw: bytes, paginas=None) -> dict:
             if t:
                 v, inf = _d(t.group(2)), _d(t.group(3))
                 if t.group(1) == 'do Empregado':
-                    if v != soma_emp or inf != inf_emp:
+                    if v != soma_emp:
                         erros.append(f'{empregado}: total impresso {t.group(2)} x soma das rubricas {_br(soma_emp)} (página {pi})')
+                    elif inf != inf_emp:
+                        so_inf.append(f'{empregado}: valor informado impresso {t.group(3)} x soma {_br(inf_emp)} (página {pi})')
                     soma_emp = inf_emp = Z
                     empregado = None
                 elif t.group(1) == 'do Centro de Custo':
-                    if v != soma_cc or inf != inf_cc:
+                    if v != soma_cc:
                         erros.append(f'{cc}: total impresso {t.group(2)} x soma {_br(soma_cc)} (página {pi})')
+                    elif inf != inf_cc:
+                        so_inf.append(f'{cc}: valor informado impresso {t.group(3)} x soma {_br(inf_cc)} (página {pi})')
                     soma_cc = inf_cc = Z
                 else:
                     total_impresso = v
-                    if v != soma_total or inf != inf_total:
+                    if v != soma_total:
                         erros.append(f'total da empresa impresso {t.group(2)} x soma {_br(soma_total)}')
+                    elif inf != inf_total:
+                        so_inf.append(f'total da empresa: valor informado impresso {t.group(3)} x soma {_br(inf_total)}')
                 continue
             r = _RUB.match(ln)
             if r and cc and empregado:
@@ -145,6 +151,12 @@ def ler(raw: bytes, paginas=None) -> dict:
                 erros.append(f'linha com valor fora do layout (página {pi}): "{ln[:70]}"')
     if total_impresso is None:
         raise ValueError('A folha não chega ao "Total da empresa": arquivo incompleto, nada foi importado.')
+    # v3.0.199: com o Windows em pt-BR (milhar com ponto), o sistema de folha imprime o total do "valor informado" sem as
+    # rubricas acima de mil (ex.: 2.500,11 some da soma). O valor calculado — o que vira lançamento — continua provado
+    # linha a linha; a divergência só no valor informado vira aviso. No milhar com espaço (como antes) continua bloqueando.
+    ponto = any(re.search(r'\d\.\d{3},\d{2}', p) for p in paginas)
+    if so_inf and not ponto:
+        erros.extend(so_inf)
     if erros:
         raise ValueError(f'A folha por centro de custo não confere ({len(erros)} divergência(s)); nada foi importado. Ex.: {erros[0]}')
     if not linhas:
@@ -158,5 +170,7 @@ def ler(raw: bytes, paginas=None) -> dict:
             'hash': hashlib.sha256(raw).hexdigest(),
             'avisos': [f'Folha conferida: {len(linhas)} rubricas de {len(pessoas)} pessoas em {len(centros)} centros de custo '
                        f'fecham com os totais impressos (empresa: {_br(total_impresso)}).',
+                       *([f'O total do "valor informado" impresso não confere em {len(so_inf)} ponto(s) (limitação do relatório com milhar '
+                          'com ponto); o valor calculado confere em todos.'] if so_inf else []),
                        'Custo gerencial = proventos + FGTS. INSS patronal, RAT/terceiros e provisões de férias e 13º não vêm '
                        'neste relatório.']}

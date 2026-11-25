@@ -15,7 +15,7 @@ from datetime import datetime
 from decimal import Decimal
 
 Z = Decimal('0')
-NUM = r'\d{1,3}(?: \d{3})*,\d{2}'
+NUM = r'\d{1,3}(?:[ .]\d{3})*,\d{2}'   # v3.0.199: milhar com espaço (Windows em pt-PT) ou com ponto (pt-BR)
 LINHA = re.compile(rf'^(\d{{1,7}}) (\d+(?:\.\d+)*) (.+?) ({NUM}[DC]?) ({NUM}) ({NUM}) ({NUM}[DC]?)$')
 # nome comprido que invade a coluna do saldo anterior: os algarismos do saldo saem misturados às letras ("BRAS0I,L0 0-")
 MISTA = re.compile(rf'^(\d{{1,7}}) (\d+(?:\.\d+)*) (.+?) ({NUM}) ({NUM}) ({NUM}[DC]?)$')
@@ -26,7 +26,7 @@ def _desmistura(desc, deb, cred, atual):
     for ini in range(len(desc) - 1, -1, -1):
         cauda = desc[ini:]
         num = ''.join(ch for ch in cauda if ch.isdigit() or ch in ',DC')
-        if not re.fullmatch(rf'{NUM}[DC]?', num.replace(' ', '')) or not re.fullmatch(r'\d+,\d{2}[DC]?', num):
+        if not re.fullmatch(rf'{NUM}[DC]?', num.replace(' ', '').replace('.', '')) or not re.fullmatch(r'\d+,\d{2}[DC]?', num):
             continue
         if _v(num) + deb - cred == atual:
             resto = desc[:ini] + ''.join(ch for ch in cauda if not (ch.isdigit() or ch in ','))
@@ -37,7 +37,7 @@ def _desmistura(desc, deb, cred, atual):
 def _v(t):
     s = t.strip()
     sinal = -1 if s.endswith('C') else 1
-    return sinal * Decimal(s.rstrip('DC').replace(' ', '').replace(',', '.'))
+    return sinal * Decimal(s.rstrip('DC').replace(' ', '').replace('.', '').replace(',', '.'))
 
 
 def _br(v):

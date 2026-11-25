@@ -29,7 +29,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter(prefix='/api/v3122')
 Z = Decimal('0')
-VAL = r'\d{1,3}(?: \d{3})*,\d{2}'
+VAL = r'\d{1,3}(?:[ .]\d{3})*,\d{2}'   # v3.0.199: milhar com espaço ou com ponto
 _LIN = re.compile(rf'^(\d{{2}}/\d{{2}}/\d{{4}}) (\d+) (\d+) ({VAL}) (-?{VAL}) (.*?)\s*$')
 _USR = re.compile(r'^(.*?)\s+([A-Z0-9][A-Z0-9._-]{2,})$')
 
