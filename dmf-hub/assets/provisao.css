@@ -265,3 +265,8 @@ body.modo-folha #selArq,body.modo-folha .topline .top-actions,body.modo-folha #v
 .fl-cc{grid-template-columns:1fr 130px}
 .fl-fixa input,.fl-cc input{height:30px;border:1px solid var(--line);border-radius:6px;padding:0 8px;font:inherit}
 @media (max-width:700px){.fl-corpo,.fl-docs,#flArea .mv-top,#flKpis{padding-left:16px;padding-right:16px}.fl-fixa{grid-template-columns:1fr 1fr}#flArea .mv-top .top-actions{margin-left:0}}
+
+/* v3.0.200 */
+.fl-rub-pe{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding-top:10px}
+.fl-rub tr[data-alt] td:first-child{box-shadow:inset 3px 0 0 var(--accent,#c98a2b)}
+label.btn.ocupado{opacity:.75;pointer-events:none;cursor:progress}

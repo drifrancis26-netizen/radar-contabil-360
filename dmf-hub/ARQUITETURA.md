@@ -232,3 +232,4 @@ Telas `/saude/glosas`, `/saude/retorno`, `/saude/caixa`, `/saude/relatorio` (`sa
   `folha_lanc_docs_v3199`; parametrização (rubricas, de-para de CC, contas fixas) em `folha_lanc_cfg_v3199`; arquivos gerados em
   `folha_lanc_exp_v3199`. `gerar()` monta os lotes e as pendências; `arquivo()` escreve o leiaute de lote com CC.
 - Tela: modo "Folha de pagamento" em `provisao.html`, `assets/provisao_folha.js`.
+- v3.0.200: leitura em segundo plano (`run_in_threadpool`), `#folha` abre a aba, andamento da importação e "Salvar alterações".

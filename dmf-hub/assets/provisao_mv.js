@@ -730,6 +730,6 @@
   });
 
   // v3.0.56: geração pelo relatório do MV desativada (a provisão será pelo XML). Regras e classificações ficam guardadas.
-  let m0 = 'sped'; try { m0 = ['#mv', '#xml'].includes(location.hash) ? location.hash.slice(1) : (localStorage.getItem('sv.provisao.modo') || 'sped'); } catch (_) {}
+  let m0 = 'sped'; try { m0 = ['#mv', '#xml', '#folha'].includes(location.hash) ? location.hash.slice(1) : (localStorage.getItem('sv.provisao.modo') || 'sped'); } catch (_) {}   // v3.0.200: #folha fica com provisao_folha.js
   if (m0 === 'mv' || m0 === 'xml') { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => modo(m0)); else modo(m0); }
 })();

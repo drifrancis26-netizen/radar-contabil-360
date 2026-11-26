@@ -90,7 +90,7 @@
       <p class="small muted">A conta vale para todos os meses. Proventos vão a débito, descontos a crédito; informativas (como o FGTS) com débito e crédito, ou ignoradas.
         O líquido de cada centro de custo vai para a conta de líquido a pagar e fecha o lote.</p>
       <div class="tbl-wrap"><table class="tbl fl-rub"><thead><tr><th>Rubrica</th><th>Tipo</th><th class="n">Valor no mês</th><th>O que fazer</th><th>Débito</th><th>Crédito</th><th>Histórico</th><th></th></tr></thead><tbody>
-      ${p.rubricas.map(r => {
+      ${[...p.rubricas].sort((a, b) => (b.problema ? 1 : 0) - (a.problema ? 1 : 0)).map(r => {
         const a = r.acao || r.sugestao;
         return `<tr class="${r.problema ? 'novo' : ''}" data-r="${esc(r.rubrica)}"><td>${esc(r.rubrica)} · ${esc(r.nome)}${r.problema ? `<span class="s dv">${esc(r.problema)}</span>` : ''}</td>
           <td>${TIPO[r.tipo] || r.tipo}</td><td class="n">${esc(r.valor)}</td>
@@ -99,7 +99,8 @@
           <td><input data-c="credito" list="contas" value="${esc(r.credito)}" ${a === 'credito' || a === 'par' ? '' : 'disabled'} aria-label="Conta de crédito"><span class="nm">${esc(nomeConta(r.credito))}</span></td>
           <td><input class="h" data-c="historico" value="${esc(r.historico)}" placeholder="${esc(r.nome)}" maxlength="80" aria-label="Histórico (opcional)"></td>
           <td><button type="button" class="btn ghost small" data-salvar>Salvar</button></td></tr>`;
-      }).join('')}</tbody></table></div></section>`;
+      }).join('')}</tbody></table></div>
+      <div class="fl-rub-pe"><span class="small muted" id="flAlt">Nenhuma alteração por salvar.</span><button type="button" class="btn primary small" id="flSalvarTodas" disabled>Salvar alterações</button></div></section>`;
     if (p.lotes.length) h += `<section class="fl-box"><h3>Lotes do arquivo</h3>${p.lotes.map(lt => `<details class="fl-lote"><summary><span>${esc(lt.nome)}</span><span>CC contábil ${esc(lt.cc_contabil)}</span><span>${esc(lt.total)}</span></summary>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Conta</th><th class="n">Valor</th><th>CC</th><th>Histórico</th></tr></thead><tbody>
       ${lt.linhas.map(l => `<tr><td>${l.lado}</td><td>${esc(l.conta)} · ${esc(nomeConta(l.conta))}</td><td class="n">${esc(l.valor)}</td><td>${esc(l.cc)}</td><td>${esc(l.hist)}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</section>`;
@@ -111,25 +112,48 @@
       sel.addEventListener('change', () => { const a = sel.value; tr.querySelector('[data-c="debito"]').disabled = !(a === 'debito' || a === 'par'); tr.querySelector('[data-c="credito"]').disabled = !(a === 'credito' || a === 'par'); });
       tr.querySelectorAll('input[list]').forEach(i => i.addEventListener('change', () => { i.nextElementSibling.textContent = nomeConta(i.value.trim()); }));
       tr.querySelector('[data-salvar]').addEventListener('click', () => salvarRubrica(tr));
+      tr.querySelectorAll('select,input').forEach(el => el.addEventListener('input', () => { tr.dataset.alt = '1'; alteradas(); }));
     });
+    const st = $('flSalvarTodas'); if (st) st.addEventListener('click', salvarTodas);
   }
 
+  const linhaRub = tr => { const v = c => (tr.querySelector(`[data-c="${c}"]`).value || '').trim(); return { acao: v('acao'), debito: v('debito'), credito: v('credito'), historico: v('historico') }; };
+  function alteradas() {
+    const n = $('flCorpo').querySelectorAll('tr[data-alt]').length;
+    if ($('flAlt')) $('flAlt').textContent = n ? `${n} rubrica(s) alterada(s) por salvar.` : 'Nenhuma alteração por salvar.';
+    if ($('flSalvarTodas')) $('flSalvarTodas').disabled = !n;
+  }
+  // v3.0.200: salva de uma vez as rubricas alteradas (mês com várias rubricas novas)
+  async function salvarTodas() {
+    const rub = {}; $('flCorpo').querySelectorAll('tr[data-alt]').forEach(tr => { rub[tr.dataset.r] = linhaRub(tr); });
+    const n = Object.keys(rub).length; if (!n) return;
+    try { await api(B() + '/cfg', { method: 'POST', json: { rubricas: rub } }); toast(`${n} rubrica(s) salva(s) para os próximos meses`); await carregar(S.comp); }
+    catch (e) { toast(e.message, true); }
+  }
   async function salvarRubrica(tr) {
-    const v = c => (tr.querySelector(`[data-c="${c}"]`).value || '').trim();
-    const r = { acao: v('acao'), debito: v('debito'), credito: v('credito'), historico: v('historico') };
+    const r = linhaRub(tr);
     try { await api(B() + '/cfg', { method: 'POST', json: { rubricas: { [tr.dataset.r]: r } } }); toast(`Rubrica ${tr.dataset.r} salva para os próximos meses`); await carregar(S.comp); }
     catch (e) { toast(e.message, true); }
   }
 
   $('flFile').addEventListener('change', async ev => {
     const fs = [...ev.target.files]; ev.target.value = '';
-    let ult = '';
-    for (const f of fs) {
+    if (!fs.length) return;
+    // v3.0.200: mostra o andamento (cada PDF leva de segundos a um minuto) e, no fim, o resultado de todos
+    const rot = ev.target.closest('label'), txt0 = rot.firstChild.textContent;
+    const ok = [], erros = []; let ult = '';
+    rot.classList.add('ocupado'); ev.target.disabled = true;
+    for (let i = 0; i < fs.length; i++) {
+      const f = fs[i];
+      rot.firstChild.textContent = `Lendo ${i + 1} de ${fs.length}: ${f.name.slice(0, 28)}…`;
       const fd = new FormData(); fd.append('file', f);
-      try { const r = await api(B() + '/ler', { method: 'POST', body: fd }); ult = r.competencias[r.competencias.length - 1]; toast(`${f.name}: ${r.tipo_nome} conferido (${r.competencias.map(nomeMes).join(', ')})`); }
-      catch (e) { toast(`${f.name}: ${e.message}`, true); }
+      try { const r = await api(B() + '/ler', { method: 'POST', body: fd }); ult = r.competencias[r.competencias.length - 1]; ok.push(`${r.tipo_nome} ${r.competencias.map(nomeMes).join(', ')}`); }
+      catch (e) { erros.push(`${f.name}: ${e.message}`); }
     }
-    try { await carregar(ult || S.comp); } catch (e) { toast(e.message, true); }
+    rot.firstChild.textContent = txt0; rot.classList.remove('ocupado'); ev.target.disabled = false;
+    try { await carregar(ult || S.comp); } catch (e) { erros.push(e.message); }
+    if (erros.length) toast((ok.length ? `${ok.length} importado(s). ` : '') + `Não importado(s): ${erros.join(' · ')}`, true);
+    else toast(`${ok.length} relatório(s) conferido(s): ${ok.join(' · ')}`);
   });
 
   $('flTxt').addEventListener('click', async () => {

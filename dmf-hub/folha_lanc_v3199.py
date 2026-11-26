@@ -605,7 +605,10 @@ async def rota_ler(company_id: str, req: Request, file: UploadFile):
     if not raw.startswith(b'%PDF'):
         raise HTTPException(422, 'Use o PDF do relatório do sistema de folha')
     try:
-        d = ler(raw)
+        # v3.0.200: a leitura (Resumo de 30+ páginas leva dezenas de segundos) roda fora da linha principal: o resto do sistema
+        # continua respondendo durante a importação
+        from starlette.concurrency import run_in_threadpool
+        d = await run_in_threadpool(ler, raw)
     except ValueError as e:
         raise HTTPException(422, str(e))
     sha = hashlib.sha256(raw).hexdigest()
