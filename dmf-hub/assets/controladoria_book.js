@@ -9,6 +9,9 @@
   function refazer(w, mes, comparar) { if (!ult) throw new Error('Abra o Book de novo pela Controladoria.'); return abrir(Object.assign({}, ult, { mes, comparar, janela: w })); }
   function abrir(o) {
     const { D, esc, money, nomeMes, empresa, cnpj } = o;
+    // v3.0.203: logo da empresa (data URL de PNG ou JPEG); sem ele o Book sai como sempre
+    const logo = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(o.logo || '') ? o.logo : '';
+    const LG = logo ? `<img class="lg" src="${logo}" alt="">` : '';
     const contas = D.base.contas, C = c => contas[c] || { c: '', n: '', a: 1 };
     const msTodos = D.base.meses.filter(m => m >= D.de && m <= D.ate);
     if (!msTodos.length) throw new Error('Selecione um período com dados.');
@@ -120,7 +123,7 @@
     const base = location.origin, secs = [];
     const rod = n => `<footer><span><b>${esc(empresa)}</b> · Book de Resultados · ${esc(per)}${filtro ? ' · ' + esc(filtro) : ''}</span><span>Fonte: Balancete e Razão do sistema contábil · ${hoje}</span><span class="pg">${String(n).padStart(2, '0')}</span></footer>`;
     const slide = (rot, titulo, sub, corpo, coment) => { const n = secs.push(rot) + 1;
-      return `<section class="s" data-k="${rot === 'Demonstração do resultado' ? 'dre' : 's' + n}"><aside><b>${String(n).padStart(2, '0')}</b><span>${esc(rot)}</span></aside><div class="pg-c"><header><h2>${titulo}</h2>${sub ? `<p>${sub}</p>` : ''}</header><div class="c">${corpo}</div>${coment ? '<div class="obs" contenteditable="true" data-ph="Comentário da controladoria (opcional — clique para escrever)"></div>' : ''}</div>${rod(n)}</section>`; };
+      return `<section class="s" data-k="${rot === 'Demonstração do resultado' ? 'dre' : 's' + n}"><aside><b>${String(n).padStart(2, '0')}</b><span>${esc(rot)}</span>${LG}</aside><div class="pg-c"><header><h2>${titulo}</h2>${sub ? `<p>${sub}</p>` : ''}</header><div class="c">${corpo}</div>${coment ? '<div class="obs" contenteditable="true" data-ph="Comentário da controladoria (opcional — clique para escrever)"></div>' : ''}</div>${rod(n)}</section>`; };
     const tituloSum = rM === null ? 'Resumo do mês' : `${rM < 0 ? 'Resultado negativo' : 'Resultado'} de R$ ${esc(curto(Math.abs(rM)))} em ${esc(nomeMes(M))}` + (rP !== null && rP !== 0 ? `, ${rM >= rP ? 'acima' : 'abaixo'} de ${esc(nomeMes(P))}` : '');
     const corpo = [
       slide('Sumário executivo', tituloSum, `Receita líquida, resultado, margem e caixa de ${esc(nomeMes(M))}${P ? ', comparados a ' + esc(nomeMes(P)) : ''}.`,
@@ -154,6 +157,7 @@ footer{position:absolute;left:42mm;right:16mm;bottom:6.5mm;display:flex;gap:16px
 footer b{color:var(--ink);font-weight:600}footer .pg{font:500 13px var(--ser);color:var(--pet)}
 .capa{background:var(--pet);color:#fff;display:block;padding:0}
 .capa .arte{position:absolute;inset:0;width:100%;height:100%}
+.s aside .lg{position:absolute;left:6.5mm;bottom:7mm;width:17mm;height:17mm;border-radius:50%;object-fit:cover;background:#fff;border:1px solid var(--ln)}
 .capa .in{position:absolute;left:22mm;right:22mm;top:18mm;bottom:16mm;display:flex;flex-direction:column}
 .capa .selo{display:flex;align-items:center;gap:10px;font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--amb)}.capa .selo:before{content:"";width:34px;height:2px;background:var(--amb)}
 .capa h1{font:500 58px/1.04 var(--ser);letter-spacing:-.02em;margin:auto 0 0;max-width:72%;text-wrap:balance}
@@ -219,7 +223,7 @@ footer b{color:var(--ink);font-weight:600}footer .pg{font:500 13px var(--ser);co
 </style></head><body>
 <div class="bar-top"><div class="esc"><label>Mês analisado <select id="bkM">${msTodos.map(m => `<option value="${m}"${m === M ? ' selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select></label><label>Comparar com <select id="bkP"><option value=""${P ? '' : ' selected'}>Sem comparação</option>${antes.slice().reverse().map(m => `<option value="${m}"${m === P ? ' selected' : ''}>${esc(nomeMes(m))}</option>`).join('')}</select></label></div><span>Trocar os meses refaz o Book: escolha antes de escrever os comentários (eles saem no PDF e não ficam salvos).</span><button onclick="print()">Salvar PDF</button></div>
 <section class="s capa"><svg class="arte" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="g" cx="82%" cy="18%" r="75%"><stop offset="0" stop-color="#17647A"/><stop offset=".55" stop-color="#0A3440"/><stop offset="1" stop-color="#072730"/></radialGradient></defs><rect width="1280" height="720" fill="url(#g)"/>
-${Array.from({ length: 9 }, (_, i) => `<circle cx="1090" cy="150" r="${90 + i * 62}" fill="none" stroke="#fff" stroke-opacity="${(0.11 - i * 0.01).toFixed(3)}"/>`).join('')}<circle cx="1090" cy="150" r="90" fill="none" stroke="#F2A541" stroke-opacity=".9" stroke-width="2" stroke-dasharray="141 424" transform="rotate(-90 1090 150)"/><circle cx="1090" cy="150" r="5" fill="#F2A541"/></svg>
+${Array.from({ length: 9 }, (_, i) => `<circle cx="1090" cy="150" r="${90 + i * 62}" fill="none" stroke="#fff" stroke-opacity="${(0.11 - i * 0.01).toFixed(3)}"/>`).join('')}<circle cx="1090" cy="150" r="90" fill="none" stroke="#F2A541" stroke-opacity=".9" stroke-width="2" stroke-dasharray="141 424" transform="rotate(-90 1090 150)"/>${logo ? `<clipPath id="lgc"><circle cx="1090" cy="150" r="78"/></clipPath><circle cx="1090" cy="150" r="80" fill="#fff"/><image href="${logo}" x="1012" y="72" width="156" height="156" preserveAspectRatio="xMidYMid slice" clip-path="url(#lgc)"/>` : '<circle cx="1090" cy="150" r="5" fill="#F2A541"/>'}</svg>
 <div class="in"><div class="selo">Book de Resultados</div><h1>${esc(empresa)}</h1><p class="mes">${esc(per)}</p>
 <dl>${cnpj ? `<div><dt>CNPJ</dt><dd>${esc(fmtCnpj(cnpj))}</dd></div>` : ''}<div><dt>Recorte</dt><dd>${esc(filtro || 'Todos os centros de custo')}</dd></div><div><dt>Base</dt><dd>Balancete e Razão do sistema contábil</dd></div><div><dt>Emissão</dt><dd>${hoje}</dd></div></dl></div></section>
 ${corpo}

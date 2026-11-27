@@ -25,6 +25,8 @@
         <button type="button" class="btn ghost" id="btnMais" aria-haspopup="menu" aria-expanded="false" aria-controls="mnMais">Mais <span aria-hidden="true">▾</span></button>
         <div class="ct-menu-pop" id="mnMais" role="menu" hidden>
           <button type="button" role="menuitem" id="pPortal" hidden><b>Portal do cliente</b><small>Publicar meses e dar acesso de consulta ao gestor</small></button>
+          <label role="menuitem" tabindex="0" id="pLogo" hidden><b id="pLogoTxt">Logo da empresa no Book</b><small>PNG ou JPEG, até 600 KB. Entra na capa e no trilho das páginas do Book desta empresa</small><input type="file" id="pLogoArq" accept="image/png,image/jpeg" hidden></label>
+          <button type="button" role="menuitem" id="pLogoTira" hidden><b>Remover o logo do Book</b><small>O Book desta empresa volta ao padrão</small></button>
           <label role="menuitem" tabindex="0" id="pCCimp" hidden><b>Importar Razão por centro de custo</b><small>Razão do sistema contábil com quebra por centro de custo e relatório Centros de Custos (PDF), ou o lote .txt</small><input type="file" id="pCCfile" accept=".pdf,.txt,.csv" multiple hidden></label>
         </div>
       </div>

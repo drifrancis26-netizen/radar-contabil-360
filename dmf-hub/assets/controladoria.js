@@ -887,7 +887,16 @@
     if ($('pPortal')) { $('pPortal').hidden = !window.CTPortal; $('pPortal').onclick = () => window.CTPortal.abrir({ api, esc, toast, nomeMes, cid: S.cid }); }   // v3.0.148
     if ($('pBook')) { $('pBook').hidden = !window.CTBook; $('pBook').onclick = () => {
       const e = ((window.DMF && window.DMF.empresas) || []).find(x => x.id === S.cid) || {};
-      try { window.CTBook.abrir({ D: dom.D, esc, money, nomeMes, empresa: e.name || S.cid, cnpj: e.cnpj || '' }); } catch (err) { toast(err.message, true); } }; }
+      try { window.CTBook.abrir({ D: dom.D, esc, money, nomeMes, empresa: e.name || S.cid, cnpj: e.cnpj || '', logo: S.logo || '' }); } catch (err) { toast(err.message, true); } }; }
+    // v3.0.203: logo da empresa no Book (capa e trilho das páginas). Fica guardado por empresa; o Book o recebe já carregado.
+    const L = '/api/v22/company/' + enc(S.cid) + '/logo';
+    const logoCarrega = async () => { S.logo = ''; try { const r = await fetch(L, { credentials: 'same-origin', cache: 'no-store' }); if (r.ok) { const b = await r.blob();
+      S.logo = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.onerror = no; fr.readAsDataURL(b); }); } } catch (_) {}
+      if ($('pLogoTira')) $('pLogoTira').hidden = !S.logo; if ($('pLogoTxt')) $('pLogoTxt').textContent = S.logo ? 'Trocar o logo do Book' : 'Logo da empresa no Book'; };
+    if ($('pLogo')) { $('pLogo').hidden = !window.CTBook; logoCarrega();
+      $('pLogoArq').onchange = async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+        try { const fd = new FormData(); fd.append('file', f); await api(L, { method: 'POST', body: fd }); await logoCarrega(); toast('Logo gravado. Ele entra na capa e no trilho das páginas do Book desta empresa.'); } catch (err) { toast(err.message, true); } };
+      $('pLogoTira').onclick = async () => { try { await api(L, { method: 'DELETE' }); await logoCarrega(); toast('Logo removido. O Book volta ao padrão.'); } catch (err) { toast(err.message, true); } }; }
     // v3.0.141: aceita o Razão do sistema contábil com quebra por centro de custo (PDF), o cadastro "Centros de Custos" (PDF) e o TXT
     // de lote; vários de uma vez (o cadastro entra primeiro e o Razão recusado por falta dele é tentado de novo)
     $('pCCfile').onchange = async e => {

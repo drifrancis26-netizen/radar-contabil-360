@@ -241,3 +241,5 @@ Telas `/saude/glosas`, `/saude/retorno`, `/saude/caixa`, `/saude/relatorio` (`sa
   em `estoque_aval_v3201` (estoque inicial do mês seguinte), ajustes aprovados em `estoque_ajuste_v3201`. `conferencia()` monta
   prova, ponte do CMV, cruzamento das entradas e a proposta; `aprovar` recalcula no servidor e recusa se o valor mudou.
 - Tela: `assets/razao_estoque.js` e `.css` em `razao.html`; `razao.js` dispara `sv:razao-conta` ao abrir cada conta.
+
+- v3.0.203 — `logo_empresa_v3203.py`: logo por empresa para o Book de Resultados (`GET/POST/DELETE /api/v22/company/{id}/logo`, arquivo em `<dados>/logos`). Tela: Controladoria › Mais; uso em `assets/controladoria_book.js` (capa e trilho).
