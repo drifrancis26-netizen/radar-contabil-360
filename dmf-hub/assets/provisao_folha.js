@@ -50,7 +50,7 @@
     $('flComp').innerHTML = cs.map(c => `<option value="${c.competencia}">Folha de ${nomeMes(c.competencia)}</option>`).join('');
     S.comp = comp && cs.some(c => c.competencia === comp) ? comp : (cs[0] || {}).competencia || '';
     $('flComp').value = S.comp;
-    if (!S.comp) { $('flDocs').hidden = $('flKpis').hidden = $('flCorpo').hidden = true; $('flTxt').hidden = true; return; }
+    if (!S.comp) { $('flDocs').hidden = $('flKpis').hidden = $('flCorpo').hidden = true; $('flTxt').hidden = true; $('flDestinoBox').hidden = $('flMvCcBox').hidden = true; return; }
     await previa();
   }
   $('flComp').addEventListener('change', () => { S.comp = $('flComp').value; previa().catch(e => toast(e.message, true)); });
@@ -106,6 +106,7 @@
       ${lt.linhas.map(l => `<tr><td>${l.lado}</td><td>${esc(l.conta)} · ${esc(nomeConta(l.conta))}</td><td class="n">${esc(l.valor)}</td><td>${esc(l.cc)}</td><td>${esc(l.hist)}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</section>`;
     $('flCorpo').innerHTML = h; $('flCorpo').hidden = false;
     $('flTxt').hidden = false; $('flTxt').disabled = !p.pode_gerar;
+    $('flDestinoBox').hidden = false; flDestinoVer();
     $('flTxt').title = p.pode_gerar ? '' : 'Resolva as pendências acima';
     $('flCorpo').querySelectorAll('tr[data-r]').forEach(tr => {
       const sel = tr.querySelector('[data-c="acao"]');
@@ -156,14 +157,44 @@
     else toast(`${ok.length} relatório(s) conferido(s): ${ok.join(' · ')}`);
   });
 
+  // v3.0.202: o mesmo conteúdo sai no leiaute da Domínio ou do MV; a escolha fica guardada neste navegador
+  function flDestinoVer() {
+    const mv = $('flDestino').value === 'mv', dep = (S.est && S.est.cfg && S.est.cfg.mv_cc) || {};
+    $('flMvCcBox').hidden = !mv || $('flTxt').hidden;
+    if (document.activeElement !== $('flMvCc')) $('flMvCc').value = Object.keys(dep).map(k => k + '=' + dep[k]).join(', ');
+    $('flTxt').textContent = mv ? 'Gerar TXT do MV' : 'Gerar TXT do sistema contábil';
+  }
+  try { const g = localStorage.getItem('dmf.folha.destino'); if (g === 'mv' || g === 'dominio') $('flDestino').value = g; } catch (e) { /* sem armazenamento */ }
+  $('flDestino').addEventListener('change', () => { try { localStorage.setItem('dmf.folha.destino', $('flDestino').value); } catch (e) { /* idem */ } flDestinoVer(); });
+  async function flMvCcGravar() {
+    const novo = {}, txt = $('flMvCc').value.trim();
+    for (const par of txt.split(/[,;\s]+/).filter(Boolean)) {
+      const m = /^(\d{1,9})=(\d{1,4})$/.exec(par);
+      if (!m) throw new Error('Setor do MV: escreva como 11=12, separando por vírgula');
+      novo[m[1]] = m[2];
+    }
+    const atual = (S.est && S.est.cfg && S.est.cfg.mv_cc) || {}, envio = {};
+    Object.keys(atual).forEach(k => { if (!(k in novo)) envio[k] = ''; });
+    Object.keys(novo).forEach(k => { if (atual[k] !== novo[k]) envio[k] = novo[k]; });
+    if (!Object.keys(envio).length) return;
+    const r = await fetch(B() + '/cfg', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-dmf-csrf': S.csrf }, body: JSON.stringify({ mv_cc: envio }) });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(b.detail || 'Não foi possível gravar o setor do MV');
+    if (S.est) S.est.cfg = b.cfg;
+  }
+
   $('flTxt').addEventListener('click', async () => {
     try {
-      const r = await fetch(B() + '/txt?comp=' + enc(S.comp), { credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf } });
+      const destino = $('flDestino').value;
+      if (destino === 'mv') await flMvCcGravar();
+      const r = await fetch(B() + '/txt?comp=' + enc(S.comp) + '&destino=' + destino, { credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf } });
       if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.detail || 'Não foi possível gerar o arquivo'); }
       const blob = await r.blob();
       const nome = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'FOLHA_LOTE_CC.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
-      toast(`Arquivo gerado: ${r.headers.get('x-dmf-lotes')} lote(s), total ${r.headers.get('x-dmf-total')}. Importe no sistema contábil e confira.`);
+      toast(destino === 'mv'
+        ? `Arquivo do MV gerado: ${r.headers.get('x-dmf-lotes')} movimento(s), total ${r.headers.get('x-dmf-total')}. No MV: Contabilidade › Liberação de Movimentações › Geral, tipo "Geral".`
+        : `Arquivo gerado: ${r.headers.get('x-dmf-lotes')} lote(s), total ${r.headers.get('x-dmf-total')}. Importe no sistema contábil e confira.`);
     } catch (e) { toast(e.message, true); }
   });
 

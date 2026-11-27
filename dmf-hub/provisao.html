@@ -91,6 +91,15 @@
     <div class="top-actions">
       <button type="button" class="btn ghost" id="flCfgBtn" title="Contas fixas e centros de custo desta empresa">Contas e centros de custo</button>
       <label class="btn ghost">Importar relatórios da folha (.pdf)<input type="file" id="flFile" accept=".pdf" multiple hidden></label>
+      <label class="fl-destino" id="flDestinoBox" hidden>Arquivo para
+        <select id="flDestino" title="Sistema que vai receber o arquivo">
+          <option value="dominio">Domínio (lote com centro de custo)</option>
+          <option value="mv">MV / SoulMV (216 posições)</option>
+        </select>
+      </label>
+      <label class="fl-destino" id="flMvCcBox" hidden title="Só quando o setor do MV tem código diferente do centro de custo contábil. Ex.: 11=12, 30=31">Setor do MV diferente
+        <input type="text" id="flMvCc" placeholder="ex.: 11=12" size="14" autocomplete="off">
+      </label>
       <button type="button" class="btn primary" id="flTxt" hidden>Gerar TXT do sistema contábil</button>
     </div>
   </div>

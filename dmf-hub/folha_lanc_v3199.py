@@ -308,7 +308,7 @@ def ler(raw: bytes, paginas=None) -> dict:
 
 # ------------------------------------------------------------------ parametrização e geração
 def cfg_vazia():
-    return {'rubricas': {}, 'cc': {}, 'contas': {}}
+    return {'rubricas': {}, 'cc': {}, 'contas': {}, 'mv_cc': {}}
 
 
 def _conta_resultado_ok(plano, modo, sem, conta):
@@ -514,6 +514,40 @@ def arquivo(lotes) -> bytes:
     return ('\r\n'.join(out) + '\r\n').encode('cp1252', errors='replace')
 
 
+def arquivo_mv(lotes, depara_cc=None) -> bytes:
+    """v3.0.202 — o mesmo conteúdo no leiaute de importação do SoulMV (Contabilidade › Liberação de Movimentações › Geral, tipo "Geral"):
+    registro de 216 posições — 1-8 nº da contrapartida (um por lote: é o que vira o código de movimento), 9-16 data DDMMAAAA,
+    17-26 reduzido de crédito, 27-36 reduzido de débito, 37-48 valor, 49-52 histórico padrão, 53-56 setor de crédito, 57-60 setor de débito,
+    61-72 valor do setor, 73-132 descrição, 133-136 empresa de origem, 137-216 contas auxiliares. Cada lote fecha em zero e todas as
+    partidas levam o setor do lote (o MV recusa despesa sem setor). depara_cc troca o centro de custo contábil pelo setor do MV."""
+    import unicodedata
+    depara = {str(k): str(v) for k, v in (depara_cc or {}).items()}
+    asc = lambda t: re.sub(r'\s+', ' ', unicodedata.normalize('NFKD', str(t or '')).encode('ascii', 'ignore').decode()).strip()
+    out = []
+    for n, lt in enumerate(lotes, start=1):
+        if n > 99999999:
+            raise ValueError('Lotes demais para um arquivo do MV')
+        dia, mes, ano = lt['data'].split('/')
+        base = str(lt.get('cc_contabil') or '')
+        for l in lt['linhas']:
+            conta, cc = str(l['conta']), str(l.get('cc') or base or '')
+            cc = depara.get(cc, cc)
+            if not conta.isdigit() or len(conta) > 10:
+                raise ValueError(f'Conta {conta}: o MV aceita só o código reduzido numérico')
+            if cc and (not cc.isdigit() or len(cc) > 4):
+                raise ValueError(f'Centro de custo {cc}: o MV aceita setor numérico de até 4 dígitos')
+            v = int((l['valor'] * 100).to_integral_value())
+            if v <= 0 or v > 999999999999:
+                raise ValueError(f'Valor fora do leiaute do MV no lote {lt["nome"]}')
+            cred, deb = (0, int(conta)) if l['lado'] == 'D' else (int(conta), 0)
+            sc, sd = (0, int(cc or 0)) if l['lado'] == 'D' else (int(cc or 0), 0)
+            reg = f'{n:08d}{dia}{mes}{ano}{cred:010d}{deb:010d}{v:012d}0000{sc:04d}{sd:04d}{v:012d}{asc(l["hist"])[:60]:<60}0000' + ' ' * 80
+            if len(reg) != 216:
+                raise ValueError('Registro do MV fora de 216 posições')
+            out.append(reg)
+    return ('\r\n'.join(out) + '\r\n').encode('latin-1')
+
+
 # ------------------------------------------------------------------ banco
 def _tabelas(db):
     db.execute('''CREATE TABLE IF NOT EXISTS folha_lanc_docs_v3199 (company_id TEXT NOT NULL, sha TEXT NOT NULL, tipo TEXT NOT NULL,
@@ -700,6 +734,14 @@ async def rota_cfg(company_id: str, req: Request):
                 cfg['cc'][str(cc)] = str(alvo)
             else:
                 cfg['cc'].pop(str(cc), None)
+        for cc, alvo in (o.get('mv_cc') or {}).items():                                # v3.0.202: centro de custo contábil → setor do MV
+            if not re.fullmatch(r'\d{1,9}', str(cc)) or (alvo and not re.fullmatch(r'\d{1,4}', str(alvo))):
+                raise HTTPException(422, 'Setor do MV: use os códigos numéricos (centro de custo contábil e setor de até 4 dígitos)')
+            cfg.setdefault('mv_cc', {})
+            if alvo:
+                cfg['mv_cc'][str(cc)] = str(alvo)
+            else:
+                cfg['mv_cc'].pop(str(cc), None)
         for k, v in (o.get('contas') or {}).items():
             if k not in FIXAS:
                 raise HTTPException(422, f'Conta fixa desconhecida: {k}')
@@ -709,9 +751,11 @@ async def rota_cfg(company_id: str, req: Request):
 
 
 @router.get('/company/{company_id}/folha-lanc/txt')
-def rota_txt(company_id: str, req: Request, comp: str, partes: str = 'folha,ferias,decimo'):
+def rota_txt(company_id: str, req: Request, comp: str, partes: str = 'folha,ferias,decimo', destino: str = 'dominio'):
     cid, _db = _ctx(req, company_id, True)
     _comp_ok(comp)
+    if destino not in ('dominio', 'mv'):
+        raise HTTPException(422, 'Destino do arquivo: dominio ou mv')
     quer = {p for p in partes.split(',') if p in ('folha', 'ferias', 'decimo')}
     if not quer:
         raise HTTPException(422, 'Escolha o que vai no arquivo: folha, ferias e/ou decimo')
@@ -723,8 +767,17 @@ def rota_txt(company_id: str, req: Request, comp: str, partes: str = 'folha,feri
         if not lotes:
             raise HTTPException(409, 'Nada para gerar neste mês com o que foi escolhido')
         total = sum((lt['total'] for lt in lotes), Z)
+        depara = (_cfg(db, cid).get('mv_cc') or {}) if destino == 'mv' else {}
         db.execute('INSERT OR REPLACE INTO folha_lanc_exp_v3199 VALUES (?,?,?,?,?)', (cid, comp, _agora(), len(lotes), str(total)))
     foi = [t for t in ('folha', 'ferias', 'decimo') if any(lt['tipo'] == t for lt in lotes)]
+    cab = {'X-DMF-Lotes': str(len(lotes)), 'X-DMF-Total': _br(total), 'X-DMF-Destino': destino}
+    if destino == 'mv':
+        try:
+            corpo = arquivo_mv(lotes, depara)
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+        nome = f'FOLHA_{comp[5:7]}_{comp[:4]}_{"_".join(foi).upper()}_MV.txt'
+        return Response(corpo, media_type='text/plain; charset=iso-8859-1', headers={'Content-Disposition': f'attachment; filename="{nome}"', **cab})
     nome = f'FOLHA_{comp[5:7]}_{comp[:4]}_{"_".join(foi).upper()}_LOTE_CC.txt'
     return Response(arquivo(lotes), media_type='text/plain; charset=windows-1252',
-                    headers={'Content-Disposition': f'attachment; filename="{nome}"', 'X-DMF-Lotes': str(len(lotes)), 'X-DMF-Total': _br(total)})
+                    headers={'Content-Disposition': f'attachment; filename="{nome}"', **cab})
