@@ -853,6 +853,8 @@ def saude_page():   # v3.0.189: entrada do Saldovera Saúde (esfera separada da 
     return FileResponse(ROOT/'saude.html',media_type='text/html')
 import folha_lanc_v3199 as _FOLHAL   # v3.0.199: Provisões › Folha de pagamento (relatórios da folha viram lançamentos)
 app.include_router(_FOLHAL.router)
+import estoque_razao_v3201 as _ESTQ   # v3.0.201: conciliador de estoque (relatório do cliente × Razão da conta de estoque)
+app.include_router(_ESTQ.router)
 import saude_rotas_v3190 as _SAUDE   # v3.0.190: glosas por motivo, contas sem retorno, caixa projetado, relatório do diretor
 app.include_router(_SAUDE.router)
 def _pagina_saude(arq):   # sem parâmetro na função servida: o nome do arquivo não pode vir do endereço

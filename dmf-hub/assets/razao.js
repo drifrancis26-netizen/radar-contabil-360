@@ -81,6 +81,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('btnXlsx').href = C() + '/abertos.xlsx';
     $('mXEntre').href = A() + '-entre-contas.xlsx?conta=' + enc(S.conta); $('mXEntreTodas').href = A() + '-entre-contas.xlsx';
     $('cruzXlsx').href = A() + '-entre-contas.xlsx?conta=' + enc(S.conta);
+    // v3.0.201: avisa os módulos da tela (ex.: conferência de estoque) qual conta está aberta
+    document.dispatchEvent(new CustomEvent('sv:razao-conta', { detail: { conta: S.conta, info: S.d.conta, resumo: S.d.resumo } }));
   }
 
   function header() {

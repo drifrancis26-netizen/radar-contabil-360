@@ -1,5 +1,5 @@
-SALDOVERA v3.0.200 — ATUALIZAÇÃO
-26/11/2026 · inclui tudo da v3.0.20 até a v3.0.200 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.201 — ATUALIZAÇÃO
+26/11/2026 · inclui tudo da v3.0.20 até a v3.0.201 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.201) Conciliador de Razão: conferência de estoque — relatório de estoque do cliente × Razão da conta, estoque avaliado a custo, entradas que estão só em um lado e ajuste do CMV para aprovar
 0. (v3.0.200) Folha de pagamento: abre direto na aba, importação em segundo plano com andamento, pendentes primeiro e salvar várias rubricas de uma vez
 0. (v3.0.199) Provisões › Folha de pagamento: Movimentos, Resumo por centro de custo e provisões de férias e 13º viram os lotes com centro de custo; leitores aceitam milhar com ponto
 0. (v3.0.198) Visões: o botão "produtos" mostra os itens e o serviço da nota a partir dos documentos da visão principal

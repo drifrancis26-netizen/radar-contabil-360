@@ -233,3 +233,11 @@ Telas `/saude/glosas`, `/saude/retorno`, `/saude/caixa`, `/saude/relatorio` (`sa
   `folha_lanc_exp_v3199`. `gerar()` monta os lotes e as pendências; `arquivo()` escreve o leiaute de lote com CC.
 - Tela: modo "Folha de pagamento" em `provisao.html`, `assets/provisao_folha.js`.
 - v3.0.200: leitura em segundo plano (`run_in_threadpool`), `#folha` abre a aba, andamento da importação e "Salvar alterações".
+
+## Conciliador de Razão › Conferência de estoque (v3.0.201)
+- `estoque_relatorio_v3201.py`: leitura com prova do relatório de estoque (Histórico de Produtos em PDF; posição em XLSX/CSV).
+- `estoque_razao_v3201.py` (`/api/v3201/company/{id}/estoque/...`): relatórios em `estoque_rel_v3201`, produto→conta em
+  `estoque_mapa_v3201`, custo informado em `estoque_custo_v3201`, conta de CMV em `estoque_conta_v3201`, avaliação aprovada
+  em `estoque_aval_v3201` (estoque inicial do mês seguinte), ajustes aprovados em `estoque_ajuste_v3201`. `conferencia()` monta
+  prova, ponte do CMV, cruzamento das entradas e a proposta; `aprovar` recalcula no servidor e recusa se o valor mudou.
+- Tela: `assets/razao_estoque.js` e `.css` em `razao.html`; `razao.js` dispara `sv:razao-conta` ao abrir cada conta.
