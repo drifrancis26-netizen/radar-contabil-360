@@ -25,7 +25,9 @@ def test_logo_grava_le_troca_e_apaga(amb):
     assert c.post(L, files={'file': ('l.jpg', jpg, 'image/jpeg')}, headers=h).json()['tipo'] == 'jpg'
     assert c.get(L).headers['content-type'] == 'image/jpeg' and not (hub_api.STORE / 'logos' / f'{CID}.png').exists()
     assert c.get('/api/v22/company/company_99999999000199/logo').status_code in (403, 404)          # outra empresa não enxerga
+    assert c.get('/api/v22/logos').json()['ids'] == [CID]                                             # v3.0.204: quem tem logo
     assert c.delete(L, headers=h).json()['havia'] is True and c.get(L).status_code == 404
+    assert c.get('/api/v22/logos').json()['ids'] == []
 
 
 def test_book_usa_o_logo_so_quando_existe_e_e_imagem():

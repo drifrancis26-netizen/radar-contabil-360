@@ -427,3 +427,6 @@ progress{accent-color:var(--brand)}
 .ab-visao-m em{font:500 11px/1 inherit;font-style:normal;color:var(--muted)}
 .ab-visao-m hr{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}
 @media (max-width:1100px){.ab-visao-b small{display:none}}
+
+/* v3.0.204 — logo da empresa ao lado do nome, na barra de cima */
+.ab-co .ab-lg{width:28px;height:28px;border-radius:50%;object-fit:cover;background:#fff;vertical-align:middle;margin:-4px 9px -2px 0;box-shadow:0 0 0 1px rgba(255,255,255,.35)}

@@ -34,12 +34,44 @@ def _tipo(raw: bytes):
     return None
 
 
-def _achar(cid):
+def _base(cid):
+    """v3.0.204 — a visão de uma empresa usa o logo da empresa principal quando não tem um próprio."""
+    try:
+        import visoes_v3196 as V
+        from hub_api import _db
+        with _db() as db:
+            return V.base_de(db, cid) or cid
+    except Exception:
+        return cid
+
+
+def _achar(cid, herdar=True):
     for ext in TIPOS:
         p = _pasta() / f'{cid}.{ext}'
         if p.is_file():
             return p, ext
+    if herdar:
+        base = _base(cid)
+        if base and base != cid:
+            return _achar(base, False)
     return None, None
+
+
+@router.get('/logos')
+def rota_lista(req: Request):
+    """v3.0.204 — empresas que têm logo (a lista de empresas e a barra de cima mostram o logo no lugar das iniciais)."""
+    from hub_api import _local
+    _local(req, False)
+    ids = {p.stem for p in _pasta().iterdir() if p.is_file() and p.suffix.lstrip('.') in TIPOS}
+    try:                                                     # as visões herdam o logo da principal
+        import visoes_v3196 as V
+        from hub_api import _db
+        with _db() as db:
+            V._schema(db)
+            ids |= {r[0] for r in db.execute('SELECT company_id, base_id FROM empresa_visoes_v3196').fetchall() if r[1] in ids}
+    except Exception:
+        pass
+    return {'ids': sorted(ids)}
 
 
 @router.get('/company/{company_id}/logo')

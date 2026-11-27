@@ -100,6 +100,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const visTag = c => { const v = visoes.visoes[c.id], p = visoes.principais[c.id]; return v || p ? ` <em class="co-tag co-tag-vis">visão: ${esc(v ? v.nome : p)}</em>` : ''; };
   (function carregarVisoes(n) { if (!window.SVVisoes) { if (n < 40) setTimeout(() => carregarVisoes(n + 1), 150); return; }
     window.SVVisoes.mapa().then(m => { visoes = m; if (Object.keys(m.visoes).length) render(); }); })(0);
+  // v3.0.204: empresa com logo mostra o logo no lugar das iniciais
+  let LOGOS = new Set();
+  fetch('/api/v22/logos', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(d => { if (d && d.ids && d.ids.length) { LOGOS = new Set(d.ids); render(); } }).catch(() => {});
   function render() {
     const q = $('q').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
     barraEsc(); chips(); casa();
@@ -113,7 +116,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const ini = c.name.replace(/[^A-Za-zÀ-ú ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
       const u = c.id === ultima && all.length > 1;
       return `<li class="co-row${u ? ' co-ultima' : ''}" data-id="${esc(c.id)}" tabindex="0" role="button" aria-label="Entrar em ${esc(c.name)}">
-        <span class="co-ini" aria-hidden="true">${esc(ini)}</span>
+        ${LOGOS.has(c.id) ? `<span class="co-ini co-logo" aria-hidden="true"><img src="/api/v22/company/${encodeURIComponent(c.id)}/logo" alt="" loading="lazy"></span>` : `<span class="co-ini" aria-hidden="true">${esc(ini)}</span>`}
         <span class="co-name"><b title="${esc(c.name)}">${realce(c.name, qd ? '' : q)}</b><span>CNPJ ${esc(cnpjFmt(c.cnpj))}${u ? ' <em class="co-tag">última aberta</em>' : ''}${visTag(c)}${!escSel && escDe(c) ? ` <em class="co-tag co-tag-esc">${esc(escNome(escDe(c)))}</em>` : ''}</span></span>
         <span class="co-meta">${esc(c.tax_regime || 'Regime não informado')}<br>${c.plan_count ? `Plano com ${c.plan_count} contas` : '<span class="warn">Plano de contas pendente</span>'}</span>
         ${fech(c)}

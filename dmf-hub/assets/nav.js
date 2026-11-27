@@ -421,6 +421,8 @@
     if (!document.querySelector('script[src="/assets/visoes.js"]')) { const sv = document.createElement('script'); sv.src = '/assets/visoes.js'; sv.defer = true; document.head.appendChild(sv); }
     const co = document.getElementById('abCo');
     if (co) { co.textContent = c.name; co.title = c.name + ' · clique para trocar de empresa';
+      // v3.0.204: logo da empresa ao lado do nome, em todas as telas (só aparece se a empresa tiver logo)
+      { const lg = new Image(); lg.className = 'ab-lg'; lg.alt = ''; lg.onload = () => { if (!co.querySelector('.ab-lg')) co.prepend(lg); }; lg.src = '/api/v22/company/' + encodeURIComponent(cid) + '/logo'; }
       if ((d.companies || []).length > 1) { co.classList.add('ab-co-troca'); co.setAttribute('role', 'button'); co.tabIndex = 0;
         const t = () => window.DMF.trocarEmpresa && window.DMF.trocarEmpresa();
         co.addEventListener('click', t); co.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(); } }); } }
