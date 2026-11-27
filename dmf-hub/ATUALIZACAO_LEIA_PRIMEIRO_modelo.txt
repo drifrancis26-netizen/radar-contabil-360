@@ -1,5 +1,5 @@
-SALDOVERA v3.0.203 — ATUALIZAÇÃO
-27/11/2026 · inclui tudo da v3.0.20 até a v3.0.203 · branch melhoria/v3019-integracao do GitHub
+SALDOVERA v3.0.204 — ATUALIZAÇÃO
+27/11/2026 · inclui tudo da v3.0.20 até a v3.0.204 · branch melhoria/v3019-integracao do GitHub
 
 COMO ATUALIZAR
 - Feche o Saldovera, coloque este Saldovera_ATUAL.zip em Documentos\SALDOVERA_APLICAÇÃO e dê dois cliques em
@@ -9,6 +9,7 @@ COMO ATUALIZAR
   ATUALIZADAS com CFOP, NCM e código do serviço (não duplicam; classificações e o que já foi para a Domínio ficam).
 
 O QUE MUDOU DESDE A v3.0.20
+0. (v3.0.204) Logo da empresa em todas as telas: ao lado do nome na barra de cima e no lugar das iniciais na lista de empresas; as visões herdam o logo da principal
 0. (v3.0.203) Controladoria: logo da empresa no Book de Resultados (capa e trilho das páginas), enviado em Mais › Logo da empresa no Book
 0. (v3.0.202) Provisões › Folha de pagamento: o arquivo também sai no leiaute do MV (216 posições); escolha Domínio ou MV na tela, com de-para opcional de setor
 0. (v3.0.201) Conciliador de Razão: conferência de estoque — relatório de estoque do cliente × Razão da conta, estoque avaliado a custo, entradas que estão só em um lado e ajuste do CMV para aprovar
