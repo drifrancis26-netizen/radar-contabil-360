@@ -580,10 +580,18 @@ def contas_por_item(db, cid):
 
 
 def _palavra(nome):
-    """1ª palavra do fornecedor sem acento (SÓLIDES = SOLIDES), para casar a nota do XML com a do MV."""
+    """1ª palavra do fornecedor sem acento (SÓLIDES = SOLIDES), para casar a nota do XML com a do MV.
+    v3.0.220 (M-7): a palavra vale com qualquer tamanho — antes, 1ª palavra com < 3 letras virava '' e colidia
+    com todos os outros fornecedores nessa situação (ex.: "4 BIO" virava '')."""
     import unicodedata
     t = ''.join(c for c in unicodedata.normalize('NFD', str(nome or '').upper()) if not unicodedata.combining(c))
-    return (re.findall(r'[A-Z0-9]{3,}', t) or [''])[0]
+    return (re.findall(r'[A-Z0-9]+', t) or [''])[0]
+
+
+# v3.0.220 (M-5/M-7): erros de leitura do MV e colisões de pareamento do último _notas()/indice_mv().
+# _notas() zera a lista no início; a tela de provisões mostra o aviso quando ela não está vazia.
+_MV_ERROS = []
+_COLISOES_MV = []
 
 
 def _mesma(n):
@@ -598,26 +606,35 @@ def _mesma(n):
 
 
 def _setor_do_mv(db, cid):
-    """(numero sem zeros, 1ª palavra do fornecedor) → (setor, nome), dos relatórios do MV importados (só sugestão)."""
+    """(numero sem zeros, 1ª palavra do fornecedor) → (setor, nome), dos relatórios do MV importados (só sugestão).
+    v3.0.220 (M-5): relatório ilegível é registrado em _MV_ERROS e ignorado, em vez de abortar a provisão."""
     idx = {}
-    try:
-        for (blob,) in db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,)):
-            for n in json.loads(blob)['notas']:
-                rs = [r for r in n.get('rateio') or [] if r.get('setor')]
-                if len({r['setor'] for r in rs}) == 1:
-                    k = (str(n.get('numero') or '').lstrip('0'), _palavra(n.get('fornecedor')))
-                    idx[k] = (rs[0]['setor'], rs[0].get('setor_nome', ''))
-    except Exception:
-        pass
+    for (blob,) in db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,)):
+        try:
+            notas_mv = json.loads(blob)['notas']
+        except Exception as e:
+            _MV_ERROS.append(f'Relatório do MV ilegível (_setor_do_mv): {e}')
+            continue
+        for n in notas_mv:
+            rs = [r for r in n.get('rateio') or [] if r.get('setor')]
+            if len({r['setor'] for r in rs}) == 1:
+                k = (str(n.get('numero') or '').lstrip('0'), _palavra(n.get('fornecedor')))
+                idx[k] = (rs[0]['setor'], rs[0].get('setor_nome', ''))
     return idx
 
 
 def _no_mv(db, cid):
-    """(numero sem zeros, 1ª palavra do fornecedor) das NOTAS FISCAIS (mercadoria) do MV → já foi para o sistema contábil?"""
+    """(numero sem zeros, 1ª palavra do fornecedor) das NOTAS FISCAIS (mercadoria) do MV → já foi para o sistema contábil?
+    v3.0.220 (M-5): relatório ilegível é registrado em _MV_ERROS e ignorado."""
     exp = {k for (k,) in db.execute('SELECT chave FROM notas_mv_exportados_v353 WHERE company_id=?', (cid,))}
     idx = {}
     for (blob,) in db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,)):
-        for n in json.loads(blob)['notas']:
+        try:
+            notas_mv = json.loads(blob)['notas']
+        except Exception as e:
+            _MV_ERROS.append(f'Relatório do MV ilegível (_no_mv): {e}')
+            continue
+        for n in notas_mv:
             if MV.eh_servico(n):
                 continue
             k = (str(n.get('numero') or '').lstrip('0'), _palavra(n.get('fornecedor')))
@@ -626,15 +643,114 @@ def _no_mv(db, cid):
 
 
 def _no_mv_todas(db, cid):
-    """v3.0.72: (numero sem zeros, 1ª palavra do fornecedor) de TODAS as notas do MV (mercadoria e serviço)."""
+    """v3.0.72: (numero sem zeros, 1ª palavra do fornecedor) de TODAS as notas do MV (mercadoria e serviço).
+    v3.0.220 (M-5): relatório ilegível é registrado em _MV_ERROS e ignorado."""
     idx = set()
+    for (blob,) in db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,)):
+        try:
+            notas_mv = json.loads(blob)['notas']
+        except Exception as e:
+            _MV_ERROS.append(f'Relatório do MV ilegível (_no_mv_todas): {e}')
+            continue
+        for n in notas_mv:
+            idx.add((str(n.get('numero') or '').lstrip('0'), _palavra(n.get('fornecedor'))))
+    return idx
+
+
+def _num(v):
+    """Número da nota sem zeros à esquerda e só com dígitos ("000123" e "123/1" → "123", "1231")."""
+    return _dig(v).lstrip('0')
+
+
+def _cent(v):
+    try:
+        return str(Decimal(str(v)).quantize(Decimal('0.01')))
+    except Exception:
+        return ''
+
+
+def indice_mv(db, cid):
+    """v3.0.218: notas dos relatórios do MV, para encontrar a mesma nota no XML. Três chaves por nota:
+    (número, 1ª palavra do fornecedor) — o nome no MV e a razão social do XML costumam começar igual —,
+    (número, valor total) — para quando o nome não bate (ex.: "4 BIO" no MV × "4BIO" no XML) — e
+    (número, CNPJ do fornecedor) — v3.0.220 (M-7), quando o CNPJ está nos dois lados.
+    Devolve {chave: dados da nota no MV} (lançamento, fornecedor, total, setor único, exportada).
+    Colisões (mesma chave, notas diferentes) são registradas em indice_mv.colisoes em vez de sobrescritas
+    em silêncio; falha de leitura do MV é registrada em _MV_ERROS (falha restritiva, v3.0.220 M-5)."""
+    global _COLISOES_MV
+    _COLISOES_MV = []
+    indice_mv.colisoes = _COLISOES_MV
+    exp = {k for (k,) in db.execute('SELECT chave FROM notas_mv_exportados_v353 WHERE company_id=?', (cid,))}
+    idx = {}
+    try:
+        linhas = db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=? ORDER BY em', (cid,)).fetchall()
+    except Exception as e:
+        _MV_ERROS.append(f'Não foi possível ler os relatórios do MV (indice_mv): {e}')
+        return idx
+    for (blob,) in linhas:
+        try:
+            notas_mv = json.loads(blob)['notas']
+        except Exception as e:
+            _MV_ERROS.append(f'Relatório do MV ilegível (indice_mv): {e}')
+            continue
+        for n in notas_mv:
+            num = _num(n.get('numero'))
+            if not num:
+                continue
+            rs = [r for r in n.get('rateio') or [] if r.get('setor')]
+            info = {'lancamento': str(n.get('lancamento') or ''), 'fornecedor': n.get('fornecedor') or '', 'fornecedor_cod': n.get('fornecedor_cod') or '',
+                    'total': _cent(n.get('total')), 'emissao': n.get('emissao') or '', 'tipo': n.get('tipo') or '',
+                    'setor': rs[0]['setor'] if len({r['setor'] for r in rs}) == 1 else '',
+                    'setor_nome': rs[0].get('setor_nome', '') if len({r['setor'] for r in rs}) == 1 else '',
+                    'exportada': n.get('chave') in exp, 'chave_mv': n.get('chave') or ''}
+            chaves = [('N', num, _palavra(n.get('fornecedor'))), ('V', num, info['total'])]
+            cnpj = _dig(n.get('fornecedor_cod'))
+            if cnpj:
+                chaves.append(('C', num, cnpj))
+            for chave in chaves:
+                anterior = idx.get(chave)
+                if anterior is not None and anterior.get('chave_mv') != info['chave_mv']:
+                    _COLISOES_MV.append({'chave': chave, 'anterior': anterior.get('chave_mv'), 'nova': info['chave_mv']})
+                idx[chave] = info
+    return idx
+
+
+indice_mv.colisoes = []
+
+
+def par_no_mv(n, idx):
+    """A mesma nota do XML no MV (ou None): número + CNPJ do fornecedor (v3.0.220, M-7); senão número + 1ª palavra
+    do fornecedor; senão número + valor total."""
+    num = _num(n.get('numero'))
+    if not num or not idx:
+        return None
+    cnpj = _dig(n.get('fornecedor_cod'))
+    if cnpj:
+        par = idx.get(('C', num, cnpj))
+        if par:
+            return par
+    return idx.get(('N', num, _palavra(n.get('fornecedor')))) or idx.get(('V', num, _cent(n.get('total'))))
+
+
+def so_mv(imp):
+    """v3.0.218: a empresa provisiona pelo XML só as notas que também estão no relatório do MV (as demais ficam fora)."""
+    return str((imp or {}).get('_so_mv') or '') == '1'
+
+
+def meses_servico_mv(db, cid):
+    """v3.0.219: meses (AAAA-MM) em que algum relatório do MV traz nota de SERVIÇO. Relatório do MV tirado só com
+    NOTA FISCAL (mercadoria) não prova que a NFS-e está fora do MV: nesses meses a NFS-e/CT-e não sai por falta de par.
+    v3.0.220 (M-5): se o MV não puder ser lido, registra o erro em _MV_ERROS em vez de devolver um conjunto vazio
+    em silêncio — _notas() trata esse caso como falha restritiva (a nota fica fora, com aviso)."""
+    meses = set()
     try:
         for (blob,) in db.execute('SELECT dados FROM notas_mv_arquivos_v353 WHERE company_id=?', (cid,)):
             for n in json.loads(blob)['notas']:
-                idx.add((str(n.get('numero') or '').lstrip('0'), _palavra(n.get('fornecedor'))))
-    except Exception:
-        pass
-    return idx
+                if MV.eh_servico(n) and n.get('emissao'):
+                    meses.add(str(n['emissao'])[:7])
+    except Exception as e:
+        _MV_ERROS.append(f'Não foi possível ler os relatórios do MV (meses_servico_mv): {e}')
+    return meses
 
 
 def _cfg_data(imp):
@@ -643,9 +759,15 @@ def _cfg_data(imp):
 
 def _notas(db, cid):
     _tabelas(db)
+    _MV_ERROS.clear()
     sug = _setor_do_mv(db, cid)
     mv = _no_mv(db, cid)
     mv_todas = _no_mv_todas(db, cid)
+    idx_mv = indice_mv(db, cid)
+    mv_serv = meses_servico_mv(db, cid)
+    mv_erro = bool(_MV_ERROS)   # v3.0.220 (M-5): leitura do MV falhou — falha restritiva (ver abaixo)
+    _cfg = db.execute('SELECT impostos FROM notas_mv_cfg_v353 WHERE company_id=?', (cid,)).fetchone()
+    exige_mv = so_mv(json.loads(_cfg[0]) if _cfg else {})
     ajustes = dict(db.execute('SELECT chave,ajuste FROM notas_xml_ajuste_v356 WHERE company_id=?', (cid,)))
     canc = {r[0]: r[1:] for r in db.execute('SELECT chave,tipo,motivo,substituta,data FROM notas_xml_cancel_v359 WHERE company_id=?', (cid,))}
     exp = {k for (k,) in db.execute('SELECT chave FROM notas_mv_exportados_v353 WHERE company_id=?', (cid,))}
@@ -689,8 +811,32 @@ def _notas(db, cid):
             n['ajuste'] = ''; out.append(n); continue
         # v3.0.72: a mesma nota no relatório do MV e no XML conta uma vez só nos números da Controladoria (vale a do MV,
         # que traz o rateio por setor); na tela de provisões continua o aviso para gerar por um só dos dois
-        n['tambem_no_mv'] = k in mv_todas and aj != 'incluir'
-        if n['modelo'] == 'NF-e' and k in mv and aj != 'incluir':
+        par = par_no_mv(n, idx_mv)          # v3.0.218: também por número + valor
+        n['mv'] = ({x: par[x] for x in ('lancamento', 'fornecedor', 'total', 'emissao', 'setor', 'setor_nome', 'exportada')} if par else None)
+        n['tambem_no_mv'] = (k in mv_todas or bool(par)) and aj != 'incluir'
+        if exige_mv and aj != 'incluir':
+            # v3.0.218: só as notas que também estão no MV entram; a provisão sai pelo XML (itens, NCM e retenções),
+            # com o setor do MV. A nota do MV fica fora do TXT do MV (notas_mv_v353: "vai pelo XML").
+            # v3.0.220 (M-5): se o MV não pôde ser lido, não dá para provar o par — a nota fica FORA, com aviso,
+            # em vez de entrar pelo XML como se o mês não tivesse notas de serviço.
+            if mv_erro and not par:
+                n['ignorada'] = True
+                n['motivo_fora'] = ('Não foi possível ler o relatório do MV para conferir esta nota: ' +
+                                    '; '.join(_MV_ERROS[:2]) + ' Corrija o relatório do MV e revise a nota.')
+                n['avisos'] = list(n.get('avisos') or []) + ['Leitura do MV falhou: nota fora da provisão por segurança.']
+            elif not par and n.get('modelo') in ('NFS-e', 'CT-e') and (n.get('emissao') or '')[:7] not in mv_serv:
+                # v3.0.219: o relatório do MV deste mês não tem notas de serviço: a NFS-e segue pelo XML (não dá para provar que está fora do MV)
+                n['avisos'] = list(n.get('avisos') or []) + ['O relatório do MV deste mês não traz notas de serviço: esta nota entra pelo XML. Importe o relatório do MV com as notas de serviço para conferir.']
+            elif not par:
+                n['ignorada'] = True
+                n['motivo_fora'] = 'Sem a mesma nota no relatório do MV: fora da provisão (a empresa provisiona só as notas do MV). Inclua se precisar.'
+            elif par['exportada']:
+                n['ignorada'] = True; n['motivo_fora'] = f'Já foi para o sistema contábil pelo relatório do MV (lanç. {par["lancamento"]})'
+            else:
+                if par['setor'] and not n['rateio'][0]['setor']:
+                    n['rateio'][0]['setor'], n['rateio'][0]['setor_nome'] = par['setor'], par['setor_nome']
+                n['avisos'] = list(n.get('avisos') or []) + [f'Mesma nota no MV (lanç. {par["lancamento"]}): a provisão sai por aqui, com os itens do XML.']
+        elif n['modelo'] == 'NF-e' and k in mv and aj != 'incluir':
             if mv[k]:
                 n['ignorada'] = True; n['motivo_fora'] = 'Já foi para o sistema contábil pelo relatório do MV'
             else:
@@ -901,7 +1047,7 @@ def rota_resumo(company_id: str, req: Request, mes: str = '', tipo: str = ''):
         ign_todas = _estado.ignoradas
         notas, ign = _filtrar(todas, mes, tipo), _filtrar(ign_todas, mes, tipo)
         meses = sorted({(n.get('emissao') or '')[:7] for n in todas + ign_todas if n.get('emissao')})
-        base = {'meses_todos': meses, 'filtro': {'mes': mes, 'tipo': tipo}, 'tipos': TIPOS,
+        base = {'meses_todos': meses, 'filtro': {'mes': mes, 'tipo': tipo}, 'tipos': TIPOS, 'so_mv': so_mv(imp),
                 'totais': _totais(todas), 'totais_fora': _totais([n for n in ign_todas if not n.get('cancelada')]),
                 'totais_canceladas': _totais([n for n in ign_todas if n.get('cancelada')]),
                 'fora_motivos': _motivos([n for n in _filtrar(ign_todas, mes, tipo) if not n.get('cancelada')])}
@@ -917,6 +1063,8 @@ def rota_resumo(company_id: str, req: Request, mes: str = '', tipo: str = ''):
     r['devolucoes'] = sum(1 for n in notas if n.get('devolucao'))
     r['modelos'] = {m: sum(1 for n in notas if n['modelo'] == m) for m in sorted({n['modelo'] for n in notas})}
     r['data'] = _cfg_data(imp)
+    r['so_mv'] = so_mv(imp)
+    r['com_mv'] = sum(1 for n in notas if n.get('mv'))
     r['sem_setor'] = sum(1 for n in notas if not MV._regra_da_nota(n, regras, exc).get('setor') and not n['rateio'][0]['setor'])
     por = {}
     for n in notas:
@@ -1128,6 +1276,23 @@ def _itens_json_base(n):
             for i in n.get('itens') or []]
 
 
+@router.get('/company/{company_id}/notas-xml/fora')
+def rota_fora(company_id: str, req: Request, mes: str = '', tipo: str = ''):
+    """v3.0.219: as notas que ficaram fora da provisão (com o motivo e o ajuste do usuário, com data), para revisar e incluir."""
+    cid, _db = _ctx(req, company_id)
+    with _db() as db:
+        _estado(db, cid)
+        ign = _estado.ignoradas
+        quando = dict(db.execute('SELECT chave,em FROM notas_xml_ajuste_v356 WHERE company_id=?', (cid,)))
+    tipo = tipo if tipo in TIPOS else ''
+    ns = _filtrar(ign, mes if re.fullmatch(r'\d{4}-\d{2}', mes or '') else '', tipo)
+    return {'notas': [{'chave': n['chave'], 'fornecedor_cod': n['fornecedor_cod'], 'fornecedor': n['fornecedor'], 'modelo': n['modelo'],
+                       'numero': n['numero'], 'emissao': n['emissao'], 'competencia': n.get('competencia', ''), 'total': MV._br(n['total']),
+                       'liquido': MV._br(n['liquido']), 'cancelada': bool(n.get('cancelada')), 'motivo': n.get('motivo_fora') or 'Fora da provisão (escolha sua)',
+                       'ajuste': n.get('ajuste', ''), 'ajuste_em': quando.get(n['chave'], ''), 'descricao': (n.get('descricao') or '')[:200]}
+                      for n in sorted(ns, key=lambda n: (n['emissao'], n['fornecedor']))]}
+
+
 @router.get('/company/{company_id}/notas-xml/fornecedor/{cod}')
 def rota_fornecedor(company_id: str, cod: str, req: Request, mes: str = '', tipo: str = ''):
     cid, _db = _ctx(req, company_id)
@@ -1150,7 +1315,7 @@ def rota_fornecedor(company_id: str, cod: str, req: Request, mes: str = '', tipo
             'notas': [dict(MV._nota_json(n, exp, regras, exc, imp), lancamento=n['modelo'], descricao=n['descricao'], ajustavel=n.get('ajustavel', ''),
                            servico=n.get('servico') or {}, regime=n.get('regime', ''), pagamento=n.get('pagamento', ''),
                            desc_generica=bool(n.get('desc_generica')), operacao=n.get('operacao') or {}, natureza_op=n.get('natureza_op', ''), itens=_itens_json(n),
-                           ajuste=n.get('ajuste', ''), ignorada=bool(n.get('ignorada')), cancelada=bool(n.get('cancelada')), competencia=n.get('competencia', ''),
+                           ajuste=n.get('ajuste', ''), mv=n.get('mv'), ignorada=bool(n.get('ignorada')), cancelada=bool(n.get('cancelada')), competencia=n.get('competencia', ''),
                            motivo=(n.get('motivo_fora') or 'Fora da provisão (escolha sua)') if n.get('ignorada') else MV._nota_json(n, exp, regras, exc, imp)['motivo'])
                       for n in sorted(ns, key=lambda n: n['emissao'])]}
 
@@ -1221,6 +1386,23 @@ async def rota_data(company_id: str, req: Request):
         imp['_data'] = v
         db.execute('INSERT OR REPLACE INTO notas_mv_cfg_v353 VALUES (?,?)', (cid, json.dumps(imp)))
     return {'saved': True, 'data': v}
+
+
+@router.post('/company/{company_id}/notas-xml/so-mv')
+async def rota_so_mv(company_id: str, req: Request):
+    """v3.0.218: {"ativo": true} = provisionar pelo XML só as notas que também estão no relatório do MV (por empresa)."""
+    cid, _db = _ctx(req, company_id, True)
+    o = await req.json()
+    with _db() as db:
+        _tabelas(db)
+        cfg = db.execute('SELECT impostos FROM notas_mv_cfg_v353 WHERE company_id=?', (cid,)).fetchone()
+        imp = json.loads(cfg[0]) if cfg else {}
+        if o.get('ativo'):
+            imp['_so_mv'] = '1'
+        else:
+            imp.pop('_so_mv', None)
+        db.execute('INSERT OR REPLACE INTO notas_mv_cfg_v353 VALUES (?,?)', (cid, json.dumps(imp)))
+    return {'saved': True, 'so_mv': so_mv(imp)}
 
 
 @router.post('/company/{company_id}/notas-xml/ajuste')

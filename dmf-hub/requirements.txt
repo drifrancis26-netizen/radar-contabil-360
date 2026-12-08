@@ -1,3 +1,7 @@
+# Saldovera — dependências (intervalos compatíveis).
+# v3.0.220 (M-10): as versões exatas validadas estão em requirements-lock.txt (pip freeze da
+# suíte de testes v3.0.220). Para reproduzir o ambiente exato: pip install -r requirements-lock.txt.
+# verificar_dependencias.py confere os 8 módulos abaixo.
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
 python-multipart>=0.0.12,<1

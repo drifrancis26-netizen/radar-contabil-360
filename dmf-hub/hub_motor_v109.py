@@ -811,7 +811,7 @@ def _compute(db, cid, bank_upload_id, finance_source_id):
         bid, fid = bank_upload_id, json.loads(pre[0])['finance_source_id']
         r = {'strong': [], 'review': [], 'groups': [], 'residual': []}
     else:
-        r = _result(db, cid, bank_upload_id, finance_source_id)
+        r = _result(db, cid, bank_upload_id, finance_source_id, detalhar=False)
         if not r.get('ready'):
             raise HTTPException(409, r.get('reason') or 'Selecione o extrato e o financeiro da mesma conta')
         bid, fid = r['bank_upload_id'], r['finance_source_id']

@@ -10,6 +10,8 @@ Regras de segurança (deny-by-default):
   * não há rota de escrita para o cliente. Revogar = remover o acesso da empresa ou bloquear o usuário (derruba a sessão)."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -18,10 +20,11 @@ from fastapi import APIRouter, HTTPException, Request
 
 router = APIRouter()
 SECOES = [('geral', 'Visão geral'), ('resultado', 'Resultado'), ('centros', 'Centros de custo'), ('evolucao', 'Evolução'), ('posicao', 'Posição patrimonial'), ('book', 'Book de Resultados (PDF)'),
-          ('lancamentos', 'Lançamentos ao clicar numa conta (histórico do Razão)')]
+          ('lancamentos', 'Lançamentos ao clicar numa conta (histórico do Razão)'),
+          ('notas', 'Produtos e serviços das notas vinculadas aos lançamentos publicados')]
 SECOES_VALIDAS = [k for k, _ in SECOES]
 # v3.0.160: 'lancamentos' mostra histórico do Razão (fornecedor, nota, às vezes nome de funcionário): só entra se o escritório marcar
-SECOES_PADRAO = [k for k in SECOES_VALIDAS if k != 'lancamentos']
+SECOES_PADRAO = [k for k in SECOES_VALIDAS if k not in ('lancamentos', 'notas')]
 LIMITE_LANC = 3000
 MES = re.compile(r'^\d{4}-(0[1-9]|1[0-2])$')
 SEM_NOME = 'Não alocado'
@@ -110,7 +113,7 @@ def dados_do_cliente(base: dict, publicados: list[str], mensagens: dict, secoes:
     return out
 
 
-def lancamentos_do_cliente(base: dict, publicados: list[str], conta: str, mes: str, acumulado: bool = False, cc: str = '') -> dict:
+def lancamentos_do_cliente(base: dict, publicados: list[str], conta: str, mes: str, acumulado: bool = False, cc: str = '', de: str = '') -> dict:
     """v3.0.160: composição de uma conta para o gestor — lançamentos do Razão (ou do Razão por centro de custo, com `cc`)
     só dos meses publicados: o mês escolhido ou, com `acumulado`, todos os publicados até ele. Saldos vêm do Balancete.
     Função pura (testável). Não devolve nome de arquivo, conferência nem lançamento de mês não publicado."""
@@ -118,7 +121,9 @@ def lancamentos_do_cliente(base: dict, publicados: list[str], conta: str, mes: s
     contas = base.get('contas') or {}
     if mes not in pub or conta not in contas or not contas[conta].get('a'):
         raise ValueError('Conta ou mês não disponível.')
-    ms = [m for m in pub if m <= mes] if acumulado else [mes]
+    if de and (not MES.fullmatch(de) or de > mes):
+        raise ValueError('Início do período inválido.')
+    ms = [m for m in pub if de <= m <= mes] if acumulado else [mes]
     c = contas[conta]
     if cc:
         if (c.get('c') or '')[:1] not in ('3', '4'):
@@ -198,16 +203,37 @@ def sessao(req: Request):
 
 
 @router.get('/api/portal/empresas')
-def empresas(req: Request):
+def empresas(req: Request, c: str = ''):
+    from hub_setup import only
     u = _usuario(req)
     if u['papel'] not in ('cliente', 'admin'):
         raise HTTPException(403, 'Esta área é do portal do cliente.')
     with _db() as db:
         schema(db)
-        lista = _empresas_do(db, u)
+        if u['papel'] == 'admin':
+            row = db.execute('SELECT company_id,name FROM companies WHERE company_id=?', (only(c),)).fetchone() if c else None
+            lista = [{'id': row[0], 'nome': row[1]}] if row else []
+        else:
+            lista = _empresas_do(db, u)
         for e in lista:
             e['meses'] = db.execute('SELECT COUNT(*) FROM portal_meses_v3148 WHERE company_id=?', (e['id'],)).fetchone()[0]
     return {'nome': u['nome'], 'papel': u['papel'], 'empresas': lista}
+
+
+def _logo_portal(cid):
+    from logo_empresa_v3203 import MAX, TIPOS, _achar, _tipo
+
+    try:
+        arquivo, extensao = _achar(cid)
+        if arquivo is None:
+            return ''
+        with arquivo.open('rb') as logo:
+            imagem = logo.read(MAX + 1)
+    except OSError:
+        return ''
+    if len(imagem) > MAX or _tipo(imagem) != extensao:
+        return ''
+    return f'data:{TIPOS[extensao]};base64,' + base64.b64encode(imagem).decode('ascii')
 
 
 @router.get('/api/portal/dados')
@@ -227,33 +253,86 @@ def dados(req: Request, c: str = ''):
             cnpj = (db.execute('SELECT cnpj FROM companies WHERE company_id=?', (cid,)).fetchone() or [''])[0] or ''
         except Exception:
             cnpj = ''
+        logo = _logo_portal(cid)
         pub = _publicados(db, cid)
         if not pub:
-            return {'vazio': True, 'empresa': nome, 'meses': [], 'secoes': _secoes(db, cid)}
+            return {'vazio': True, 'empresa': nome, 'meses': [], 'secoes': _secoes(db, cid), 'logo': logo}
         out = dados_do_cliente(DOM.base(db, cid), list(pub), pub, _secoes(db, cid), nome)
+        out['logo'] = logo
         out['cnpj'] = re.sub(r'\D', '', str(cnpj))
         return out
 
 
+def _exigir_acesso_lancamentos(db, u, cid, notas=False):
+    schema(db)
+    if cid not in {e['id'] for e in _empresas_do(db, u)}:
+        raise HTTPException(403, 'Você não tem acesso a esta empresa.')
+    secoes = _secoes(db, cid)
+    if 'lancamentos' not in secoes:
+        raise HTTPException(403, 'O escritório não liberou os lançamentos desta empresa.')
+    if notas and 'notas' not in secoes:
+        raise HTTPException(403, 'O escritório não liberou o detalhe fiscal desta empresa.')
+    return secoes
+
+
+def _referencia_nota(linha):
+    return hashlib.sha256(json.dumps(linha, ensure_ascii=False).encode()).hexdigest()
+
+
 @router.get('/api/portal/lancamentos')
-def lancamentos(req: Request, c: str = '', conta: str = '', mes: str = '', acumulado: int = 0, cc: str = ''):
-    """v3.0.160: lançamentos de uma conta (só leitura), se o escritório liberou a seção 'lancamentos' e publicou o mês."""
+def lancamentos(req: Request, c: str = '', conta: str = '', mes: str = '', acumulado: int = 0, cc: str = '', de: str = ''):
+    """Lançamentos da conta, limitados à empresa autorizada e ao período publicado."""
     from hub_setup import only
+    import controladoria_dominio_v3105 as DOM
     u = _usuario(req)
     if u['papel'] not in ('cliente', 'admin'):
         raise HTTPException(403, 'Esta área é do portal do cliente.')
     cid = only(c)
-    import controladoria_dominio_v3105 as DOM
     with _db() as db:
-        schema(db)
-        if cid not in {e['id'] for e in _empresas_do(db, u)}:
-            raise HTTPException(403, 'Você não tem acesso a esta empresa.')
-        if 'lancamentos' not in _secoes(db, cid):
-            raise HTTPException(403, 'O escritório não liberou os lançamentos desta empresa.')
+        secoes = _exigir_acesso_lancamentos(db, u, cid)
         try:
-            return lancamentos_do_cliente(DOM.base(db, cid), list(_publicados(db, cid)), str(conta), mes, bool(acumulado), str(cc or ''))
+            dados = lancamentos_do_cliente(DOM.base(db, cid), list(_publicados(db, cid)), conta, mes, bool(acumulado), cc, de)
         except ValueError as e:
             raise HTTPException(422, str(e))
+        if 'notas' in secoes:
+            from controladoria_natureza_v3099 import NF
+            dados['lanc'] = [l + [_referencia_nota(l) if NF.search(l[3]) else ''] for l in dados['lanc']]
+        return dados
+
+
+@router.get('/api/portal/nota-do-lancamento')
+def nota_portal(req: Request, c: str = '', conta: str = '', mes: str = '', cc: str = '', ref: str = ''):
+    from decimal import Decimal
+    from hub_setup import only
+    import controladoria_dominio_v3105 as DOM
+    from controladoria_natureza_v3099 import nota_do_lancamento
+    from visoes_v3196 import base_de
+    u = _usuario(req)
+    if u['papel'] not in ('cliente', 'admin'):
+        raise HTTPException(403, 'Esta área é do portal do cliente.')
+    cid = only(c)
+    with _db() as db:
+        _exigir_acesso_lancamentos(db, u, cid, notas=True)
+        try:
+            dados = lancamentos_do_cliente(DOM.base(db, cid), list(_publicados(db, cid)), conta, mes, cc=cc)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        linha = next((l for l in dados['lanc'] if _referencia_nota(l) == ref), None)
+        if linha is None:
+            raise HTTPException(404, 'Lançamento indisponível para este recorte.')
+        data, _, centavos, historico, _ = linha
+        valor = Decimal(centavos) / 100
+        nota = nota_do_lancamento(db, cid, historico, valor, data, estrito=True)
+        if nota and not nota.get('achada') and not nota.get('ambigua'):
+            principal = base_de(db, cid)
+            if principal != cid:
+                nota = nota_do_lancamento(db, principal, historico, valor, data, estrito=True)
+        if not nota or not nota.get('achada'):
+            return {'achada': False}
+        campos = ('numero', 'origem', 'modelo', 'fornecedor', 'emissao', 'total', 'descricao')
+        return {**{k: nota.get(k, '') for k in campos}, 'achada': True,
+                'itens': [{k: i.get(k, '') for k in ('produto', 'ncm', 'cfop', 'quantidade', 'unidade', 'unitario', 'valor')}
+                          for i in nota.get('itens', [])]}
 
 
 # ------------------------------------------------------------------ rotas do administrador
@@ -271,11 +350,11 @@ def painel(company_id: str, req: Request):
         except Exception:
             meses = []
         todos = sorted(set(meses) | set(pub))
-        cl = db.execute('SELECT u.id,u.email,u.nome,u.ativo,u.ultimo_acesso,(u.senha=\'!\') FROM usuarios_v210 u JOIN portal_acesso_v3148 a ON a.user_id=u.id '
+        cl = db.execute('SELECT u.id,u.email,u.nome,u.ativo,u.ultimo_acesso,(u.senha=\'!\'), (SELECT COUNT(*) FROM portal_acesso_v3148 b WHERE b.user_id=u.id) FROM usuarios_v210 u JOIN portal_acesso_v3148 a ON a.user_id=u.id '
                         'WHERE a.company_id=? ORDER BY u.nome', (cid,)).fetchall()
         return {'meses': [{'mes': m, 'publicado': m in pub, 'em': pub[m][0] if m in pub else '', 'mensagem': pub[m][1] if m in pub else '',
                            'tem_dados': m in meses} for m in todos],
-                'clientes': [dict(zip(('id', 'email', 'nome', 'ativo', 'ultimo_acesso', 'pendente'), r)) for r in cl],
+                'clientes': [dict(zip(('id', 'email', 'nome', 'ativo', 'ultimo_acesso', 'pendente', 'empresas'), r)) for r in cl],
                 'secoes': _secoes(db, cid), 'todas_secoes': [{'id': k, 'nome': n} for k, n in SECOES]}
 
 
@@ -348,6 +427,13 @@ async def cliente(company_id: str, uid: str, req: Request):
         alvo = db.execute('SELECT papel FROM usuarios_v210 WHERE id=?', (uid,)).fetchone()
         if not alvo or alvo[0] != 'cliente':
             raise HTTPException(404, 'Cliente não encontrado.')
+        if o.get('somente_esta_empresa') is True:
+            if o.get('acesso') is False:
+                raise HTTPException(422, 'Escolha uma única alteração de acesso.')
+            vinculo = db.execute('SELECT 1 FROM portal_acesso_v3148 WHERE user_id=? AND company_id=?', (uid, cid)).fetchone()
+            if not vinculo:
+                raise HTTPException(404, 'Cliente sem acesso a esta empresa.')
+            db.execute('DELETE FROM portal_acesso_v3148 WHERE user_id=? AND company_id<>?', (uid, cid))
         if o.get('acesso') is False:
             db.execute('DELETE FROM portal_acesso_v3148 WHERE user_id=? AND company_id=?', (uid, cid))
         if 'ativo' in o:

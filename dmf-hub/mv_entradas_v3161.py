@@ -148,7 +148,7 @@ def resumo(db, cid):
     return {'documentos': r[0] or 0, 'de': r[1] or '', 'ate': r[2] or ''}
 
 
-def buscar(db, cid, numero, alvo_palavras, palavras, valor='', data=''):
+def buscar(db, cid, numero, alvo_palavras, palavras, valor='', data='', *, estrito=False):
     """Documento do MV com esse número; desempata pelo fornecedor (palavras do histórico), valor e mês. None se não houver."""
     _tab(db)
     rows = db.execute('SELECT dados FROM mv_entradas_v3161 WHERE company_id=? AND numero=?', (cid, _num(numero))).fetchall()
@@ -162,13 +162,20 @@ def buscar(db, cid, numero, alvo_palavras, palavras, valor='', data=''):
             pts += 5 if valor and abs(Decimal(d.get('total') or '0') - Decimal(str(valor))) < Decimal('0.05') else 0
         except Exception:
             pass
-        pts += 1 if data and str(d.get('entrada') or '')[:7] == str(data)[:7] else 0
-        cands.append((pts, d))
+        mesmo_mes = bool(data) and str(d.get('entrada') or '')[:7] == str(data)[:7]
+        pts += int(mesmo_mes)
+        if not estrito or mesmo_mes:
+            cands.append((pts, d))
+    if not cands:
+        return None
     cands.sort(key=lambda x: -x[0])
     pts, d = cands[0]
     # várias entradas do mesmo documento e fornecedor (entrega parcial): junta os itens
     mesmos = [x for p, x in cands if x.get('fornecedor_cod') == d.get('fornecedor_cod')]
-    if pts < 10 and len({x.get('fornecedor_cod') for p, x in cands}) > 1:
+    concorrentes = len({x.get('fornecedor_cod') for p, x in cands})
+    if estrito and (pts < 6 or not d.get('fornecedor_cod') or any(p == pts and x not in mesmos for p, x in cands)):
+        return {'ambigua': concorrentes}
+    if pts < 10 and concorrentes > 1:
         return {'ambigua': len(cands)}
     itens = [dict(i, ncm='', cfop='') for x in mesmos for i in x.get('itens') or []]
     total = sum((Decimal(x.get('total') or '0') for x in mesmos), Z)

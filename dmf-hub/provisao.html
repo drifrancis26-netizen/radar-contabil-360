@@ -58,6 +58,7 @@
     <select id="mvArq" aria-label="Relatório do MV importado" hidden></select>
     <div class="top-actions">
       <select id="mvData" aria-label="Data do lançamento" hidden><option value="emissao">Data: emissão</option><option value="competencia">Data: competência</option></select>
+      <select id="mvSoMv" aria-label="Quais notas do XML entram" title="Só as notas do MV: o XML só provisiona a nota que também está no relatório do MV (com itens, NCM e retenções do XML e o setor do MV); as demais ficam fora" hidden><option value="0">Notas: todas do XML</option><option value="1">Notas: só as que estão no MV</option></select>
       <select id="mvMes" aria-label="Mês de emissão" title="Mostrar e gerar só as notas deste mês" hidden><option value="">Todos os meses</option></select>
       <select id="mvTipo" aria-label="Tipo de nota" title="Só mercadorias (NF-e), só serviços (NFS-e) ou só fretes (CT-e)" hidden><option value="">Mercadorias, serviços e fretes</option><option value="mercadoria">Só mercadorias (NF-e)</option><option value="servico">Só serviços (NFS-e)</option><option value="frete">Só fretes (CT-e)</option></select>
       <label class="chk" id="mvSoNfeL" title="Mostra, classifica e gera só as notas de mercadoria; as de serviço vêm pelo XML"><input type="checkbox" id="mvSoNfe" checked> Só notas de mercadoria (NF-e)</label>

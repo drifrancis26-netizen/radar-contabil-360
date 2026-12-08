@@ -183,6 +183,9 @@ def ler(raw: bytes) -> dict:
 
 # ------------------------------------------------------------------ lançamentos
 
+VIA_XML = 'Vai pela provisão do XML (mesma nota no XML; empresa provisiona só as notas do MV pelo XML)'
+
+
 def historico(n):
     """v3.0.72: histórico padrão e curto das provisões: "VALOR REF. NF 954 - J. OLIVEIRA COMERCIO LTDA"
     (NFS-e, CT-e e devolução no mesmo formato). A descrição do serviço fica na tela para classificar, fora do histórico."""
@@ -194,6 +197,8 @@ def historico(n):
 
 def lancamentos(n, regra, impostos_cfg):
     """Linhas da planilha do sistema contábil para uma nota, ou (None, motivo)."""
+    if n.get('via_xml'):
+        return None, VIA_XML
     if n['problemas']:
         return None, n['problemas'][0]
     deb, cred = (regra or {}).get('debito', ''), (regra or {}).get('credito', '')
@@ -287,16 +292,19 @@ def planilha(notas_linhas):
     ws.append(['Data', 'Cód. Conta Debito', 'Cód. Conta Credito', 'Valor', 'Cód. Histórico', 'Complemento Histórico', 'Inicia Lote',
                'Código Matriz/Filial', 'Centro de Custo Débito', 'Centro de Custo Crédito'])
     num = lambda c: int(c) if str(c).isdigit() else c
+    # v3.0.220 (M-11): o valor vai como Decimal, não como float — float() introduzia erro de arredondamento
+    # binário na planilha (ex.: 3511.68). O openpyxl grava Decimal como número; o formato é #,##0.00.
+    val = lambda v: Decimal(str(v)).quantize(Decimal('0.01'))
     for n, ls in notas_linhas:
         dt = datetime.strptime(n['emissao'], '%Y-%m-%d')
         d = [l for l in ls if l['lado'] == 'D']; c = [l for l in ls if l['lado'] == 'C']
         if len(d) == 1 and len(c) == 1:
-            ws.append([dt, num(d[0]['conta']), num(c[0]['conta']), float(d[0]['valor']), None, d[0]['hist'], 1, None,
+            ws.append([dt, num(d[0]['conta']), num(c[0]['conta']), val(d[0]['valor']), None, d[0]['hist'], 1, None,
                        num(d[0]['cc']) if d[0]['cc'] else None, num(c[0]['cc']) if c[0]['cc'] else None])
             continue
         for i, l in enumerate(c + d if not n['devolucao'] else d + c):
             dc = l['lado'] == 'D'
-            ws.append([dt, num(l['conta']) if dc else None, None if dc else num(l['conta']), float(l['valor']), None, l['hist'],
+            ws.append([dt, num(l['conta']) if dc else None, None if dc else num(l['conta']), val(l['valor']), None, l['hist'],
                        1 if i == 0 else None, None,
                        (num(l['cc']) if l['cc'] else None) if dc else None, None if dc else (num(l['cc']) if l['cc'] else None)])
     for row in ws.iter_rows(min_row=2):
@@ -365,7 +373,56 @@ def _estado(db, cid, sha):
     cmv = contas_mv(db, cid)
     for n in notas:
         _aplicar_contas_mv(n, cmv)
+    if str(imp.get('_so_mv') or '') == '1':
+        marcar_via_xml(notas, indice_xml(db, cid))
     return lido, notas, regras, exc, imp, exp, row[1]
+
+
+def _palavra1(nome):
+    # v3.0.220 (M-7): vale com qualquer tamanho — antes, 1ª palavra com < 3 letras virava '' e colidia com as demais.
+    import unicodedata
+    t = ''.join(c for c in unicodedata.normalize('NFD', str(nome or '').upper()) if not unicodedata.combining(c))
+    return (re.findall(r'[A-Z0-9]+', t) or [''])[0]
+
+
+def _num1(v):
+    return re.sub(r'\D', '', str(v or '')).lstrip('0')
+
+
+def indice_xml(db, cid):
+    """v3.0.218: (número, 1ª palavra), (número, total) e (número, CNPJ) das notas XML guardadas da empresa —
+    mesma regra de provisao_xml_v356.par_no_mv, no sentido inverso (CNPJ incluído na v3.0.220, M-7)."""
+    idx = set()
+    try:
+        rows = db.execute('SELECT dados FROM notas_xml_v356 WHERE company_id=?', (cid,)).fetchall()
+    except Exception:
+        return idx
+    for (blob,) in rows:
+        n = json.loads(blob)
+        num = _num1(n.get('numero'))
+        if not num:
+            continue
+        idx.add(('N', num, _palavra1(n.get('fornecedor'))))
+        cnpj = re.sub(r'\D', '', str(n.get('fornecedor_cod') or ''))
+        if cnpj:
+            idx.add(('C', num, cnpj))
+        try:
+            idx.add(('V', num, str(Decimal(str(n.get('total'))).quantize(Decimal('0.01')))))
+        except Exception:
+            pass
+    return idx
+
+
+def marcar_via_xml(notas, idx):
+    """Com "só as notas do MV" ligado, a nota do MV que tem XML é provisionada pelo XML (itens e NCM): aqui ela não
+    vai para o TXT e não conta como pendência. A nota do MV sem XML segue o fluxo normal do MV."""
+    for n in notas:
+        num = _num1(n.get('numero'))
+        tot = str(Decimal(str(n['total'])).quantize(Decimal('0.01')))
+        cnpj = re.sub(r'\D', '', str(n.get('fornecedor_cod') or ''))
+        n['via_xml'] = bool(num) and (('N', num, _palavra1(n.get('fornecedor'))) in idx or ('V', num, tot) in idx
+                                      or (bool(cnpj) and ('C', num, cnpj) in idx))
+    return notas
 
 
 def contas_mv(db, cid):
@@ -419,7 +476,7 @@ def resumo(lido, notas, regras, exc, imp, exp, plano):
             if ruins:
                 ls, motivo = None, f'Conta {ruins[0]} não é analítica no plano da empresa'
         n['_ok'], n['_motivo'] = bool(ls), motivo
-        if not ls:
+        if not ls and not n.get('via_xml'):
             f['revisar'] += 1
     usados = {CONTA_DO_IMPOSTO.get(i['tipo'], 'OUTROS') for n in notas for i in n['impostos']}
     tipos_imp = list(CAMPOS_IMPOSTO) + (['OUTROS'] if 'OUTROS' in usados else [])
@@ -427,8 +484,9 @@ def resumo(lido, notas, regras, exc, imp, exp, plano):
     for f in lista:
         f['total'] = _br(f['total']); f['tipos'] = sorted(f['tipos'])
     prontas = [n for n in notas if n['_ok']]
-    return {'empresa': lido['empresa'], 'inicio': lido['inicio'], 'fim': lido['fim'], 'notas': len(notas),
-            'prontas': len(prontas), 'revisar': len(notas) - len(prontas), 'exportadas': sum(1 for n in notas if n['chave'] in exp),
+    via_xml = sum(1 for n in notas if n.get('via_xml'))
+    return {'empresa': lido['empresa'], 'inicio': lido['inicio'], 'fim': lido['fim'], 'notas': len(notas), 'via_xml': via_xml,
+            'prontas': len(prontas), 'revisar': len(notas) - len(prontas) - via_xml, 'exportadas': sum(1 for n in notas if n['chave'] in exp),
             'total': _br(sum((n['total'] * (-1 if n['devolucao'] else 1) for n in notas), Z)),
             'fornecedores': lista, 'impostos_tipos': tipos_imp, 'impostos': imp,
             'meses': sorted({n['emissao'][:7] for n in notas if n['emissao']})}
@@ -795,10 +853,12 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
         sem = contas_sem_cc(db, cid, sem_cc)
     analitica = lambda c: not plano or (c in plano and plano[c].get('analytical'))
     no_per = [n for n in _filtro(notas, so_nfe) if inicio <= n['emissao'] <= fim]     # so_nfe: as de serviço vêm pelo XML
-    sel, pend, ja = [], [], 0
+    sel, pend, ja, pelo_xml = [], [], 0, 0
     for n in sorted(no_per, key=lambda n: (n['emissao'], int(n['lancamento'] or 0))):
         if n['chave'] in exp and not repetir:
             ja += 1; continue
+        if n.get('via_xml'):          # v3.0.218: provisionada pelo XML; não entra aqui nem bloqueia o arquivo
+            pelo_xml += 1; continue
         ls, motivo = lancamentos(n, _regra_da_nota(n, regras, exc), imp)
         if ls and not all(analitica(l['conta']) for l in ls):
             ls, motivo = None, 'conta fora do plano'
@@ -810,7 +870,8 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
                                  f'Ex.: NF {n["numero"]} {n["fornecedor"]}: {mot}.')
     if not sel:
         raise HTTPException(409, f'Nenhuma nota de {_br_d(inicio)} a {_br_d(fim)}' + (f' que ainda não tenha ido para o sistema contábil ({ja} já foram; '
-                                 'marque "gerar de novo" se excluiu a importação).' if ja else '.'))
+                                 'marque "gerar de novo" se excluiu a importação).' if ja else '.')
+                            + (f' {pelo_xml} vão pela provisão do XML.' if pelo_xml else ''))
     body = arquivo_dominio(sel) if formato == 'csv' else planilha(sel)
     with _db() as db:
         db.executemany('INSERT OR REPLACE INTO notas_mv_exportados_v353 VALUES (?,?,?)', [(cid, n['chave'], _agora()) for n, _ in sel])
@@ -818,7 +879,7 @@ def rota_planilha(company_id: str, sha: str, req: Request, inicio: str = '', fim
     arq = f'NOTAS_ENTRADA_MV_{m1[5:]}-{m1[:4]}' + ('' if m1 == m2 else f'_a_{m2[5:]}-{m2[:4]}')
     return Response(body, media_type='text/plain; charset=windows-1252' if formato == 'csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                     headers={'Content-Disposition': f'attachment; filename="{arq}.{"txt" if formato == "csv" else "xlsx"}"', 'X-DMF-Notas': str(len(sel)),
-                             'X-DMF-Ja-Exportados': str(ja), 'X-DMF-Linhas': str(arquivo_dominio.linhas if formato == 'csv' else planilha.linhas)})
+                             'X-DMF-Ja-Exportados': str(ja), 'X-DMF-Pelo-Xml': str(pelo_xml), 'X-DMF-Linhas': str(arquivo_dominio.linhas if formato == 'csv' else planilha.linhas)})
 
 
 def _br_d(iso):

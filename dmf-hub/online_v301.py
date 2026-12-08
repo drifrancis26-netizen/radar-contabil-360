@@ -32,6 +32,19 @@ DOMINIO = 'app.saldovera.com.br'
 PORTA = 8501
 URL_CLOUDFLARED = 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe'
 
+# v3.0.220 (M-10): hash SHA-256 do cloudflared esperado. Se vazio, vale o hash registrado em cloudflared.sha256
+# na pasta de dados (trust-on-first-use, escrito no primeiro download) - ou SALDOVERA_CLOUDFLARED_SHA256.
+CLOUDFLARED_SHA256 = os.environ.get('SALDOVERA_CLOUDFLARED_SHA256', '').strip().lower()
+
+
+def _sha256_arquivo(p: Path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with p.open('rb') as f:
+        for bloco in iter(lambda: f.read(1 << 20), b''):
+            h.update(bloco)
+    return h.hexdigest()
+
 
 def pasta() -> Path:
     base = Path(os.environ.get('DMF_DATA_DIR') or Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'Saldovera')
@@ -46,8 +59,20 @@ def titulo(t):
 
 def cloudflared() -> Path:
     exe = pasta() / ('cloudflared.exe' if os.name == 'nt' else 'cloudflared')
+    sha_arq = pasta() / 'cloudflared.sha256'
+    esperado = CLOUDFLARED_SHA256 or (sha_arq.read_text(encoding='utf-8').strip().split()[0].lower() if sha_arq.exists() else '')
     if exe.exists() and exe.stat().st_size > 1_000_000:
-        return exe
+        # v3.0.220 (M-10): confere o hash do executável já baixado; hash divergente = não usa, baixa de novo.
+        if esperado:
+            atual = _sha256_arquivo(exe)
+            if atual != esperado:
+                print(f'ATENÇÃO: o hash do cloudflared não confere (esperado {esperado[:16]}…, atual {atual[:16]}…). Baixando de novo.')
+            else:
+                return exe
+        else:
+            sha_arq.write_text(_sha256_arquivo(exe) + '\n', encoding='utf-8')
+            print('Hash do cloudflared registrado em cloudflared.sha256 (primeira verificação).')
+            return exe
     titulo('1/4 Baixando o programa do túnel (cloudflared, da Cloudflare)')
     tmp = exe.with_suffix('.baixando')
     with urllib.request.urlopen(URL_CLOUDFLARED, timeout=120) as r, open(tmp, 'wb') as f:
@@ -56,8 +81,12 @@ def cloudflared() -> Path:
             if not bloco:
                 break
             f.write(bloco)
+    if esperado and _sha256_arquivo(tmp) != esperado:
+        tmp.unlink(missing_ok=True)
+        raise SystemExit('O cloudflared baixado não confere com o hash esperado. Download recusado — confira a origem e tente de novo.')
     tmp.replace(exe)
-    print(f'Baixado em {exe}')
+    sha_arq.write_text(_sha256_arquivo(exe) + '\n', encoding='utf-8')
+    print(f'Baixado em {exe} (SHA-256 registrado em cloudflared.sha256)')
     return exe
 
 
