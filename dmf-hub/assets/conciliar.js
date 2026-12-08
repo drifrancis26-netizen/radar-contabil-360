@@ -73,8 +73,10 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
   async function loadCompany(cid) {
     if (cid !== S.cid) S.ctMes = '';                 // v3.0.75: outra empresa = competência dela, não a da anterior
+    ++runSeq; ++sourceSeq; S.ct = null;
     Object.assign(S, { newCompany: false, cid, review: null, motor: null }); remember('cid', cid); hideResults();
     await refreshConfig();
+    if (cid !== S.cid) return;
     const banks = S.detail.banks || [];
     renderBankSelect();
     const ready = !!(S.detail.plan && banks.length && S.cfg && S.cfg.ready);
@@ -92,8 +94,12 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (banks.some(b => b.id === cur)) sel.value = cur;
   }
   async function refreshConfig() {
-    S.detail = await api(C());
-    S.cfg = S.detail.plan ? await api(M() + '/config') : null;
+    const cid = S.cid;
+    const [detail, config] = await Promise.all([api(C()), api(M() + '/config').catch(error => ({ error }))]);
+    if (cid !== S.cid) return;
+    S.detail = detail;
+    if (detail.plan && config.error) throw config.error;
+    S.cfg = detail.plan ? config : null;
     if (!S.cfg) return;
     const n = S.cfg.params_names || {};
     for (const k of Object.keys(n)) if (S.cfg.params[k]) S.accNames[S.cfg.params[k]] = n[k];
@@ -103,13 +109,27 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
   async function loadBank(bankId, prefer) {
     if (bankId !== S.bankId) { S.busy.bank = false; S.busy.finance = false; }   // prévia era de outra conta
-    S.bankId = bankId; S.paired = false; remember('bank:' + S.cid, bankId); await refreshSources(prefer); autoRun();
+    ++runSeq;
+    S.review = S.motor = null;
+    S.draft = {};
+    S.editing = null;
+    S.sources = { bank: [], finance: [] };
+    S.sel = { bank: '', finance: '' };
+    renderSaved('bank'); renderSaved('finance');
+    $('empty').hidden = true;
+    hideResults();
+    S.bankId = bankId;
+    S.paired = false;
+    remember('bank:' + S.cid, bankId);
     marcarContaAtual();
+    if (await refreshSources(prefer)) autoRun();
   }
 
   /* ---------------- v1.9.5 — Contas do mês: todas as contas da empresa numa tela ---------------- */
   const CT = { ok: ['ok', 'Fecha com o banco'], centavos: ['warn', 'Centavos'], divergente: ['bad', 'Diferença'], sem_dado: ['', 'Sem saldo do banco'] };
+  let contasSeq = 0;
   async function loadContas() {
+    const seq = ++contasSeq, cid = S.cid;
     const box = $('contas');
     const banks = (S.detail && S.detail.banks) || [];
     // v3.0.23: botão sempre à vista no topo (empresa com plano e pelo menos uma conta bancária)
@@ -132,12 +152,16 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const u = new URLSearchParams(location.search).get('mes'), ctx = window.SVContexto ? SVContexto.ler() : {};
       S.ctMes = /^\d{4}-\d{2}$/.test(u || '') ? u : /^\d{4}-\d{2}$/.test(ctx.competencia || '') ? ctx.competencia : '';
     }
-    let j; try { j = await api('/api/v18/company/' + enc(S.cid) + '/contas' + (S.ctMes ? '?mes=' + enc(S.ctMes) : '')); } catch (e) { box.hidden = true; return; }
-    S.ctMes = j.mes; S.ct = { lista: j.contas, res: {} };
+    let j; try { j = await api('/api/v18/company/' + enc(cid) + '/contas' + (S.ctMes ? '?mes=' + enc(S.ctMes) : '')); }
+    catch (e) { if (seq === contasSeq && cid === S.cid) box.hidden = true; return; }
+    if (seq !== contasSeq || cid !== S.cid) return;
+    S.ctMes = j.mes;
+    S.ct = { lista: j.contas, res: {}, mes: j.mes, cid };
+    const disponiveis = j.contas.filter(c => c.extrato || c.financeiro || c.so_financeiro).length;
     if (window.SVContexto && j.mes) SVContexto.definir({ competencia: j.mes });
     const meses = j.meses.length > 1 ? `<label class="picker small"><span>Mês</span><select id="ctMes">${j.meses.map(m => `<option value="${m}" ${m === j.mes ? 'selected' : ''}>${esc(monthName(m + '-01').replace(/^de /, ''))}</option>`).join('')}</select></label>` : `<span class="muted small">${esc(monthName((j.mes || '') + '-01').replace(/^de /, ''))}</span>`;
-    box.innerHTML = `<header class="ct-head"><div><h2>Contas do mês</h2><p class="small muted" id="ctResumo">Conferindo ${j.contas.length} contas…</p></div>
-        <div class="ct-tools">${meses}<label class="btn ghost small" title="Extratos e financeiros de várias contas e meses de uma vez, inclusive relatório do financeiro com várias contas">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
+    box.innerHTML = `<header class="ct-head"><div><h2>Contas do mês</h2><p class="small muted" id="ctResumo">${disponiveis} de ${j.contas.length} contas com arquivos neste mês</p></div>
+        <div class="ct-tools">${meses}${disponiveis ? '<button type="button" class="btn ghost small" id="ctConferir">Calcular resumos</button>' : ''}<label class="btn ghost small" title="Extratos e financeiros de várias contas e meses de uma vez, inclusive relatório do financeiro com várias contas">Importar arquivos do mês<input type="file" id="ctFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label><button type="button" class="btn ghost small" id="ctToggle" aria-expanded="${!S.ctFechado}">${S.ctFechado ? 'Mostrar' : 'Recolher'}</button></div></header>
       <div class="ct-grid" id="ctGrid" ${S.ctFechado ? 'hidden' : ''}>${j.contas.map(cardConta).join('')}</div>`;
     box.hidden = false;
     $('ctToggle').onclick = () => { S.ctFechado = !S.ctFechado; $('ctGrid').hidden = S.ctFechado; $('ctToggle').textContent = S.ctFechado ? 'Mostrar' : 'Recolher'; $('ctToggle').setAttribute('aria-expanded', String(!S.ctFechado)); };
@@ -145,17 +169,44 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('ctFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); };
     box.querySelectorAll('[data-ct]').forEach(el => el.onclick = () => abrirConta(el.dataset.ct));
     marcarContaAtual();
-    // resumos em paralelo (4 por vez), cada cartão preenche quando chega
-    const fila = j.contas.map(c => c.bank_id); const mes = j.mes;
-    const worker = async () => { while (fila.length) { const id = fila.shift(); try { S.ct.res[id] = await api('/api/v18/company/' + enc(S.cid) + '/contas/' + enc(id) + '/resumo?mes=' + enc(mes)); } catch (e) { S.ct.res[id] = { erro: e.message }; } preencherConta(id); resumoContas(); } };
-    await Promise.all([worker(), worker(), worker(), worker()]);
+    const botao = $('ctConferir'), contexto = S.ct;
+    if (botao) botao.onclick = async () => {
+      botao.disabled = true;
+      botao.textContent = 'Calculando…';
+      contexto.detalhado = true;
+      const fila = j.contas.filter(c => c.extrato || c.financeiro || c.so_financeiro);
+      resumoContas();
+      try {
+        for (const conta of fila) {
+          if (contexto !== S.ct) return;
+          await atualizarResumoConta(conta.bank_id, contexto, true);
+        }
+      } finally {
+        botao.disabled = false;
+        botao.textContent = 'Recalcular resumos';
+      }
+    };
+  }
+  async function atualizarResumoConta(id, ct = S.ct, forcar = false) {
+    if (!ct?.detalhado || !ct.lista.some(c => c.bank_id === id)) return;
+    ct.pedidos ||= {};
+    if (ct.pedidos[id] && !forcar) return ct.pedidos[id];
+    const pedido = api('/api/v18/company/' + enc(ct.cid) + '/contas/' + enc(id) + '/resumo?mes=' + enc(ct.mes))
+      .catch(e => ({ erro: e.message }));
+    ct.pedidos[id] = pedido;
+    const r = await pedido;
+    if (ct !== S.ct || ct.pedidos[id] !== pedido) return;
+    delete ct.pedidos[id];
+    ct.res[id] = r;
+    preencherConta(id);
+    resumoContas();
   }
   function cardConta(c) {
     const b = { compe: c.compe, name: c.nome };
     const fontes = [c.financeiro ? '<span class="ct-f on">Financeiro</span>' : '<span class="ct-f">Financeiro</span>',
                     c.extrato ? `<span class="ct-f on" title="${esc(c.extrato.arquivo)}">Extrato</span>` : '<span class="ct-f">Extrato</span>'].join('');
     return `<button type="button" class="ct-card" data-ct="${esc(c.bank_id)}"><span class="ct-top">${seloBanco(b)}<span class="ct-nome"><b>${esc(c.nome)}</b><small>${esc([c.agencia, c.conta].filter(Boolean).join(' · '))}${c.codigo ? ' · cód. ' + esc(c.codigo) : ''}</small></span></span>
-      <span class="ct-fontes">${fontes}</span><span class="ct-st" data-st><span class="ct-load"></span></span><span class="ct-bar" data-bar></span><span class="ct-num small muted" data-num></span></button>`;
+      <span class="ct-fontes">${fontes}</span><span class="ct-st" data-st>${c.so_extrato ? '<span class="tag info">Só extrato</span>' : c.extrato || c.financeiro ? '<span class="tag">Arquivos importados</span>' : '<span class="tag">Nada importado</span>'}</span><span class="ct-bar" data-bar></span><span class="ct-num small muted" data-num></span></button>`;
   }
   function preencherConta(id) {
     const el = document.querySelector(`.ct-card[data-ct="${CSS.escape(id)}"]`), r = S.ct.res[id]; if (!el || !r) return;
@@ -165,7 +216,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     else {
       const c = r.conferencia, p = r.prova;
       const fecha = p && p.diferenca_com_tudo_aprovado != null && Math.abs(toNum(p.diferenca_com_tudo_aprovado)) < 0.005;
-      const [cls, lab] = fecha ? ['ok', 'Fecha com o banco'] : c ? CT[c.status] || ['', ''] : ['info', 'Extrato + financeiro'];
+      const [cls, lab] = r.modo === 'so_extrato' ? ['info', 'Só extrato'] : fecha ? ['ok', 'Fecha com o banco'] : c ? CT[c.status] || ['', ''] : ['info', 'Extrato + financeiro'];
       const det = fecha && c && c.status !== 'ok' ? 'centavos ajustados pelo extrato' : c && c.diferenca != null && c.status !== 'ok' ? 'diferença ' + money(c.diferenca) + (c.extrato_real ? '' : ' · importe o extrato para achar') : '';
       st = `<span class="tag ${cls}">${esc(lab)}</span>${det ? `<small>${esc(det)}</small>` : ''}${r.lancamentos.alertas ? `<small class="err">${plur(r.lancamentos.alertas, 'aprovação', 'aprovações')} a revisar</small>` : ''}`;
       const L = r.lancamentos, tot = L.total || 1;
@@ -178,15 +229,19 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
   function resumoContas() {
     const rs = Object.values(S.ct.res).filter(r => r && r.lancamentos), n = S.ct.lista.length, prontos = Object.keys(S.ct.res).length;
+    const comArquivos = S.ct.lista.filter(c => c.extrato || c.financeiro || c.so_financeiro).length;
     const fecha = rs.filter(r => r.prova && r.prova.diferenca_com_tudo_aprovado != null && Math.abs(toNum(r.prova.diferenca_com_tudo_aprovado)) < 0.005).length;
     const soma = k => rs.reduce((a, r) => a + (r.lancamentos[k] || 0), 0);
-    $('ctResumo').textContent = (prontos < n ? `Conferindo… ${prontos} de ${n} · ` : '') +
+    $('ctResumo').textContent = (prontos < comArquivos ? `Conferindo… ${prontos} de ${comArquivos} · ` : '') +
       `${fecha} de ${n} contas fecham com o banco · ${soma('total').toLocaleString('pt-BR')} lançamentos · ${soma('reconhecidos').toLocaleString('pt-BR')} reconhecidos · ${soma('aprovados').toLocaleString('pt-BR')} aprovados`;
   }
   async function abrirConta(id) {
     const r = S.ct && S.ct.res[id];
     $('bankAccount').value = id;
-    await loadBank(id, r && r.ids ? { bank: r.ids.bank_upload_id, finance: r.ids.finance_source_id } : (r ? { bank: '', finance: '' } : undefined));
+    const c = S.ct?.lista.find(conta => conta.bank_id === id);
+    if (r?.ids) await loadBank(id, { bank: r.ids.bank_upload_id, finance: r.ids.finance_source_id });
+    else if (c) await loadBank(id, { bank: (c.so_financeiro || c.extrato)?.id || '', finance: (c.financeiro || c.so_extrato)?.id || '' });
+    else await loadBank(id);
     const alvo = document.querySelector('.sources'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function marcarContaAtual() {
@@ -210,20 +265,26 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   /* ---------------- campo de conta com lista própria ---------------- */
   function acct(id, value, label, opts = {}) {
     const v = value || '';
-    const input = `<input id="${id}" data-acct value="${esc(v)}" autocomplete="off" spellcheck="false" placeholder="${esc(opts.placeholder || 'Código ou nome da conta')}"${opts.aria ? ` aria-label="${esc(opts.aria)}"` : ''} aria-autocomplete="list" aria-controls="acctPop">`;
+    const dados = Object.entries(opts.dados || {}).map(([k, val]) => ` data-${esc(k)}="${esc(val)}"`).join('');
+    const input = `<input id="${id}" data-acct value="${esc(v)}" autocomplete="off" spellcheck="false" placeholder="${esc(opts.placeholder || 'Código ou nome da conta')}"${opts.aria ? ` aria-label="${esc(opts.aria)}"` : ''} aria-autocomplete="list" aria-controls="acctPop"${dados}${opts.disabled ? ' disabled' : ''}>`;
     return label ? `<label class="field acct">${esc(label)}${input}<small data-acct-for="${id}">${inteiro(S.accNames[v] || '')}</small></label>`
                  : `<span class="acct-inline">${input}<small data-acct-for="${id}">${inteiro(S.accNames[v] || '')}</small></span>`;
   }
   const Pop = { input: null, items: [], idx: -1, timer: null, seq: 0 };
   function popOpen(inp) {
     Pop.input = inp; const q = inp.value.trim();
+    const seq = ++Pop.seq;
+    Pop.navegou = false;
+    $('acctPop').hidden = true;
     clearTimeout(Pop.timer);
     Pop.timer = setTimeout(async () => {
-      const seq = ++Pop.seq;
       try {
         const r = await api(C() + '/plan/search?q=' + enc(q));
-        if (seq !== Pop.seq || Pop.input !== inp) return;
-        Pop.items = (r.accounts || []).filter(a => a.analytical).slice(0, 12); Pop.modo = r.modo || 'texto';
+        if (seq !== Pop.seq || Pop.input !== inp || document.activeElement !== inp) return;
+        const analiticas = (r.accounts || []).filter(a => a.analytical);
+        const revisao909 = inp.hasAttribute('data-acct-909');
+        Pop.items = (revisao909 ? pendencias909.opcoes(inp, q, analiticas) : analiticas).slice(0, 12);
+        Pop.modo = r.modo || 'texto';
         for (const a of Pop.items) S.accNames[a.code] = a.description;
         Pop.idx = Pop.items.length ? 0 : -1; popRender(); showAccName(inp);
       } catch (_) {}
@@ -233,9 +294,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const pop = $('acctPop'), inp = Pop.input;
     if (!inp || !document.body.contains(inp)) { popClose(); return; }
     const r = inp.getBoundingClientRect();
-    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 400)) + 'px';
-    pop.style.top = (r.bottom + 4) + 'px';
-    pop.style.minWidth = Math.max(r.width, 340) + 'px';
+    const larguraMax = Math.min(520, window.innerWidth - 16);
+    pop.style.minWidth = Math.min(Math.max(r.width, 340), larguraMax) + 'px';
+    pop.style.maxWidth = larguraMax + 'px';
     pop.innerHTML = Pop.items.length ? Pop.items.map((a, i) => `<div class="acct-opt${i === Pop.idx ? ' on' : ''}${(a.gemeas || []).length ? ' gemea' : ''}" role="option" data-i="${i}" aria-selected="${i === Pop.idx}">
         <b class="num">${esc(a.code)}</b><span>${esc(a.description)}</span><small>${esc(a.class_code)}</small>${usoConta(a)}</div>`).join('')
       : `<div class="acct-empty">${Pop.modo === 'nenhuma' ? 'Nenhuma conta parecida no plano.' : 'Nenhuma conta analítica encontrada'}</div>`;
@@ -246,12 +307,18 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     // v3.0.139: campo vazio numa linha do extrato → atalho para procurar pelo nome de quem pagou/recebeu
     const linha = /^ct(\d+)$/.exec(inp.id || ''), xr = linha && S.motor && S.motor.items.find(i => i.bank_row === +linha[1]);
     if (!q && xr && xr.party) { const pn = pessoaDe(xr); pop.insertAdjacentHTML('afterbegin', `<button type="button" class="acct-busca" data-busca="${esc(pn)}">Procurar pelo nome: <b>${esc(pn)}</b></button>`); }
-    if (/^\d{1,7}$/.test(q) && !Pop.items.some(a => a.code === q))
+    if (!inp.hasAttribute('data-acct-909') && /^\d{1,7}$/.test(q) && !Pop.items.some(a => a.code === q))
       pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add" data-add="${esc(q)}">+ Incluir a conta ${esc(q)} no plano (já criada no sistema contábil)</button>`);
     // v3.0.139: criar conta nova direto daqui, como nas Provisões; em destaque quando nada parecido existe
-    if (window.SVContasNovas && !/^\d+$/.test(q) && (q.length >= 3 || xr))
+    if (!inp.hasAttribute('data-acct-909') && window.SVContasNovas && !/^\d+$/.test(q) && (q.length >= 3 || xr))
       pop.insertAdjacentHTML('beforeend', `<button type="button" class="acct-add acct-nova${Pop.modo === 'nenhuma' || (Pop.modo === 'parecidas') ? ' forte' : ''}" data-nova="1">+ Criar conta nova${q ? ` “${esc(q.slice(0, 60))}”` : ''} <small>ainda não existe no sistema contábil</small></button>`);
     pop.hidden = false;
+    const abaixo = Math.max(0, window.innerHeight - r.bottom - 12), acima = Math.max(0, r.top - 12);
+    const altura = Math.min(340, pop.scrollHeight);
+    const subir = altura > abaixo && acima > abaixo;
+    pop.style.maxHeight = Math.min(340, subir ? acima : abaixo) + 'px';
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + 'px';
+    pop.style.top = (subir ? r.top - pop.offsetHeight - 4 : r.bottom + 4) + 'px';
     const busca = pop.querySelector('[data-busca]');
     if (busca) busca.onmousedown = e => { e.preventDefault(); inp.value = busca.dataset.busca; popOpen(inp); };
     const nova = pop.querySelector('[data-nova]');
@@ -284,10 +351,11 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function popPick(i) {
     const a = Pop.items[i], inp = Pop.input; if (!a || !inp) return;
     inp.value = a.code; S.accNames[a.code] = a.description; setDraft(inp); showAccName(inp); popClose();
+    if (inp.hasAttribute('data-acct-909')) inp.dispatchEvent(new Event('acct:pick', { bubbles: true }));
   }
   // conta digitada numa linha de lançamento: guardada até aprovar (sobrevive a filtros e re-render)
   function setDraft(inp) { const m = /^ct(\d+)$/.exec(inp.id || ''); if (m) { const v = inp.value.trim(); if (v) S.draft[+m[1]] = v; else delete S.draft[+m[1]]; } }
-  function popClose() { $('acctPop').hidden = true; Pop.input = null; Pop.items = []; }
+  function popClose() { clearTimeout(Pop.timer); ++Pop.seq; $('acctPop').hidden = true; Pop.input = null; Pop.items = []; }
   // v2.0: número de conta não quebra no meio ("c/c 7890-1"); o texto copiado continua o mesmo
   const inteiro = t => esc(t).replace(/(c\/c )?\S*\d-\d\S*/g, m => `<span class="nowrap">${m}</span>`);
   function showAccName(inp) { const s = document.querySelector(`[data-acct-for="${inp.id}"]`); if (s) s.innerHTML = inteiro(S.accNames[inp.value.trim()] || ''); }
@@ -300,12 +368,15 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       return;
     }
     if (S.cid) popOpen(e.target); } });
-  document.addEventListener('focusout', e => { if (e.target === Pop.input) setTimeout(() => { if (document.activeElement !== Pop.input) popClose(); }, 120); });
+  document.addEventListener('focusout', e => { if (e.target === Pop.input) setTimeout(() => { if (Pop.input === e.target && document.activeElement !== e.target) popClose(); }, 120); });
   document.addEventListener('keydown', e => {
     if (!Pop.input || e.target !== Pop.input || $('acctPop').hidden) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); Pop.idx = Math.min(Pop.items.length - 1, Pop.idx + 1); popRender(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); Pop.idx = Math.max(0, Pop.idx - 1); popRender(); }
-    else if (e.key === 'Enter' && Pop.idx >= 0) { e.preventDefault(); e.stopPropagation(); popPick(Pop.idx); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); Pop.navegou = true; Pop.idx = Math.min(Pop.items.length - 1, Pop.idx + 1); popRender(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); Pop.navegou = true; Pop.idx = Math.max(0, Pop.idx - 1); popRender(); }
+    else if (e.key === 'Enter' && Pop.idx >= 0) {
+      if (e.target.hasAttribute('data-acct-909') && !Pop.navegou && /^\d+$/.test(e.target.value.trim())) { popClose(); return; }
+      e.preventDefault(); e.stopPropagation(); popPick(Pop.idx);
+    }
     else if (e.key === 'Escape') popClose();
   }, true);
   window.addEventListener('scroll', () => { if (Pop.input) popRender(); }, true);
@@ -696,6 +767,7 @@ ${DARF_ATIVO ? `
   // v1.9.2 — "extrato" que na verdade é o próprio financeiro (modo só financeiro)
   // v3.0.45: extrato e financeiro só formam par se forem do mesmo mês: os dias em comum cobrem ao menos metade do
   //   período mais curto (o financeiro de janeiro que vai até 02/02 não casa com o de fevereiro)
+  const casaExtrato = (b, f) => f.origem === 'extrato' ? f.bank_upload_id === b.id : casa(b, f);
   const tam = x => dias(x.end) - dias(x.start) + 1;
   const casa = (a, b) => { const o = overlap(a, b); return o > 0 && o * 2 >= Math.min(tam(a), tam(b)); };
   const mesDe = x => x && x.start ? new Date(Date.parse(String(x.start).slice(0, 10) + 'T12:00:00Z') + 864e5 * Math.floor(tam(x) / 2)).toISOString().slice(0, 7) : '';
@@ -705,8 +777,8 @@ ${DARF_ATIVO ? `
     const f = S.sources.finance.find(x => x.id === S.sel.finance); if (!f) return;
     const virt = S.sources.bank.find(b => b.origem === 'financeiro' && b.finance_source_id === f.id);
     const cur = S.sources.bank.find(x => x.id === S.sel.bank);
-    const alvo = virt || (cur && cur.origem !== 'financeiro' && casa(cur, f) ? cur : null)
-      || S.sources.bank.filter(b => b.origem !== 'financeiro' && casa(b, f)).sort((p, q) => overlap(q, f) - overlap(p, f))[0];
+    const alvo = virt || (cur && cur.origem !== 'financeiro' && casaExtrato(cur, f) ? cur : null)
+      || S.sources.bank.filter(b => b.origem !== 'financeiro' && casaExtrato(b, f)).sort((p, q) => overlap(q, f) - overlap(p, f))[0];
     S.sel.bank = alvo ? alvo.id : ''; renderSaved('bank');
   }
   const virtual = () => { const b = S.sources.bank.find(x => x.id === S.sel.bank); return b && b.origem === 'financeiro' ? b : null; };
@@ -718,12 +790,17 @@ ${DARF_ATIVO ? `
       return;
     }
     const cur = S.sources.finance.find(x => x.id === S.sel.finance);
-    if (cur && casa(b, cur)) return;
-    const best = S.sources.finance.map(x => [overlap(b, x), x]).filter(([o, x]) => casa(b, x)).sort((p, q) => q[0] - p[0])[0];
-    S.sel.finance = best ? best[1].id : ''; renderSaved('finance');      // v3.0.45: sem financeiro do mês, nada fica escolhido
+    if (cur && cur.origem !== 'extrato' && casa(b, cur)) return;
+    const best = S.sources.finance.filter(x => x.origem !== 'extrato' && casa(b, x))
+      .sort((p, q) => overlap(b, q) - overlap(b, p))[0]
+      || S.sources.finance.find(x => x.origem === 'extrato' && x.bank_upload_id === b.id);
+    S.sel.finance = best?.id || ''; renderSaved('finance');      // v3.0.45: sem financeiro do mês, nada fica escolhido
   }
+  let sourceSeq = 0;
   async function refreshSources(prefer) {
-    const all = (await api('/api/v9/company/' + enc(S.cid) + '/imports')).sources || {};
+    const cid = S.cid, bank = S.bankId, seq = ++sourceSeq;
+    const all = (await api('/api/v9/company/' + enc(cid) + '/imports?conta=' + enc(bank))).sources || {};
+    if (seq !== sourceSeq || cid !== S.cid || bank !== S.bankId) return false;
     for (const kind of ['bank', 'finance']) {
       S.sources[kind] = (all[kind] || []).filter(x => x.bank_id === S.bankId || (kind === 'finance' && (x.bank_ids || []).includes(S.bankId)))
         .sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')) || String(b.created_at).localeCompare(String(a.created_at)));
@@ -732,17 +809,16 @@ ${DARF_ATIVO ? `
       S.sel[kind] = list.some(x => x.id === keep) ? keep : (fixo ? '' : (list[0] ? list[0].id : ''));
       renderSaved(kind);
     }
-    // ao abrir a tela (nada escolhido ainda): o extrato mais recente que tem financeiro do mesmo período
+    // Ao abrir a conta, prioriza o extrato real mais recente.
     const primeira = !prefer && !S.paired;
     if (primeira) {
       S.paired = true;
-      // v1.9.5: conta em modo só financeiro abre nele (o extrato, se houver, é só para conferir)
-      const par = S.sources.bank.find(b => b.origem === 'financeiro' && S.sources.finance.some(f => f.id === b.finance_source_id))
-        || S.sources.bank.find(b => S.sources.finance.some(f => casa(b, f)));
+      const par = S.sources.bank.find(b => b.origem !== 'financeiro' || S.sources.finance.some(f => f.id === b.finance_source_id));
       if (par && par.id !== S.sel.bank) { S.sel.bank = par.id; renderSaved('bank'); }
     }
     if (!prefer || !('finance' in prefer)) pairFinance();
     else if (!('bank' in prefer)) pairBank();          // importou um financeiro: o extrato tem de ser do mesmo mês
+    return true;
   }
   const shortName = f => { const s = String(f || '').replace(/^[0-9a-f]{8}-/, ''); return s.length > 34 ? s.slice(0, 31) + '…' : s; };
   const periodLabel = x => x.start && x.end ? `${dateFull(x.start)} a ${dateFull(x.end)}` : 'período não informado';
@@ -1170,10 +1246,10 @@ ${DARF_ATIVO ? `
   /* ---------------- modo só financeiro (v1.9.2) ---------------- */
   function updateSoFin() {
     const b = $('btnSoFin'), fin = S.sources.finance.find(x => x.id === S.sel.finance), v = virtual();
-    // v1.9.10 — modo só extrato: extrato real escolhido e nenhum financeiro do mesmo período
     const ext = S.sources.bank.find(x => x.id === S.sel.bank && x.origem !== 'financeiro'), se = $('btnSoExt');
-    if (se) se.hidden = !(ext && !S.sources.finance.some(f => overlap(ext, f) > 0));
-    b.hidden = !(fin || v);
+    se.hidden = !ext || fin?.origem === 'extrato';
+    $('soExtAtivo').hidden = fin?.origem !== 'extrato';
+    b.hidden = !(v || (fin && fin.origem !== 'extrato'));
     b.textContent = v ? 'Editar saldos do modo só financeiro' : 'Não tenho o extrato: usar só o financeiro';
   }
   const numBR = v => { const n = toNum(v); return n === null ? '' : BRL.format(n); };
@@ -1204,13 +1280,19 @@ ${DARF_ATIVO ? `
     d.showModal(); setTimeout(() => $('sfSaldo').focus(), 30);
   }
   $('btnSoFin').addEventListener('click', openSoFin);
-  $('btnSoExt').addEventListener('click', async () => {
-    const bid = S.sel.bank; if (!bid) return;
+  $('btnSoExt').addEventListener('click', async e => {
+    const botao = e.currentTarget, cid = S.cid, conta = S.bankId, bid = S.sel.bank;
+    if (!bid || botao.disabled) return;
+    botao.disabled = true;
     try {
-      const r = await api('/api/v17/company/' + enc(S.cid) + '/so-extrato', { method: 'POST', json: { bank_upload_id: bid } });
-      toast(`Modo só extrato: ${plur(r.linhas, 'movimento', 'movimentos')} do extrato viram os lançamentos do mês. Sem financeiro não há confronto; confira cada contrapartida antes de aprovar.`);
-      await refreshSources({ bank: bid, finance: r.finance_source_id }); autoRun();
+      const r = await api('/api/v17/company/' + enc(cid) + '/so-extrato', { method: 'POST', json: { bank_upload_id: bid } });
+      if (cid !== S.cid || conta !== S.bankId || bid !== S.sel.bank) return;
+      if (await refreshSources({ bank: bid, finance: r.finance_source_id })) {
+        toast(`Modo só extrato ativado: ${plur(r.linhas, 'movimento', 'movimentos')} para revisar.`);
+        autoRun();
+      }
     } catch (e) { toast(e.message, true); }
+    finally { botao.disabled = false; }
   });
 
   /* ---------------- conciliação + lançamentos ---------------- */
@@ -1218,20 +1300,29 @@ ${DARF_ATIVO ? `
   // v3.0.47: soMotor = depois de aprovar/reabrir, só os lançamentos mudam; o confronto extrato × financeiro e a conferência
   //   de saldo são os mesmos e não são baixados de novo (no modo online isso era a maior parte da espera)
   async function autoRun(keepTab, soMotor) {
+    const seq = ++runSeq;
     if (!S.sel.bank || !S.sel.finance) {
+      S.review = S.motor = null;
       hideResults(); $('empty').hidden = !S.cid || !(S.detail && S.detail.plan && (S.detail.banks || []).length);
       $('empty').textContent = !S.sel.bank && !S.sel.finance ? 'Importe o extrato e o relatório financeiro do mesmo mês para ver o fechamento e os lançamentos.'
         : !S.sel.bank ? `Falta o extrato bancário${mesDe(S.sources.finance.find(x => x.id === S.sel.finance)) ? ' de ' + mesNome(mesDe(S.sources.finance.find(x => x.id === S.sel.finance))) : ''} desta conta. Importe o extrato do mês ou use o modo só financeiro. Nada do mês anterior aparece aqui; só as regras e contas guardadas valem para o mês novo.`
-        : `Falta o relatório financeiro${mesDe(S.sources.bank.find(x => x.id === S.sel.bank)) ? ' de ' + mesNome(mesDe(S.sources.bank.find(x => x.id === S.sel.bank))) : ''} desta conta.`;
+        : `Falta o relatório financeiro${mesDe(S.sources.bank.find(x => x.id === S.sel.bank)) ? ' de ' + mesNome(mesDe(S.sources.bank.find(x => x.id === S.sel.bank))) : ''} desta conta. Para gerar os lançamentos com os movimentos já importados, clique em “Usar só o extrato”.`;
       return;
     }
-    const seq = ++runSeq;
     if (!S.review) { $('empty').hidden = false; $('empty').innerHTML = '<span class="status-line center"><span class="spinner"></span>Conciliando…</span>'; }
     try {
       const v = virtual();
       if (v && v.finance_source_id && S.sel.finance !== v.finance_source_id) { S.sel.finance = v.finance_source_id; renderSaved('finance'); }
       const q = `bank_upload_id=${enc(S.sel.bank)}&finance_source_id=${enc(S.sel.finance)}`;
       let r, conf = null;
+      if (S.q !== q) {
+        S.review = S.motor = null;
+        S.draft = {};
+        S.editing = null;
+        hideResults();
+        $('empty').hidden = false;
+        $('empty').innerHTML = '<span class="status-line center"><span class="spinner"></span>Preparando lançamentos…</span>';
+      }
       if (soMotor && S.review && S.q === q && S.cfg) {
         let m = null, merr = '';
         try { m = await api(M() + '/lancamentos?' + q); } catch (e) { merr = e.message; }
@@ -1241,11 +1332,16 @@ ${DARF_ATIVO ? `
           S.lpicked.clear();
           for (const it of m.items) for (const ln of it.lines || []) { if (ln.debit_name) S.accNames[ln.debit] = ln.debit_name; if (ln.credit_name) S.accNames[ln.credit] = ln.credit_name; }
           renderClosing(); renderTabs(); renderPanel();
-          if (S.ct && S.ct.lista.some(c => c.bank_id === S.bankId)) {
-            const id = S.bankId; api('/api/v18/company/' + enc(S.cid) + '/contas/' + enc(id) + '/resumo?mes=' + enc(S.ctMes)).then(x => { S.ct.res[id] = x; preencherConta(id); resumoContas(); }).catch(() => {});
-          }
+          atualizarResumoConta(S.bankId, S.ct, true);
           return;
         }
+      }
+      const soExtrato = S.sources.finance.some(f => f.id === S.sel.finance && f.origem === 'extrato');
+      if (soExtrato) {
+        const b = S.sources.bank.find(x => x.id === S.sel.bank);
+        r = { soExtrato: true, bank_upload_id: b.id, finance_source_id: S.sel.finance, count_bank: b.count,
+          only_bank: [], only_finance: [], groups: [], residual: [], ambiguous: [],
+          sources: { banks: [{ id: b.id, metadata: b }], financial: [] } };
       }
       if (v) {   // sem confronto com banco: a prova é a conferência de saldo
         conf = await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico/' + enc(v.id));
@@ -1255,7 +1351,7 @@ ${DARF_ATIVO ? `
       // v3.0.47: confronto e lançamentos em paralelo (antes um esperava o outro)
       let m = null, merr = '';
       const pm = S.cfg ? api(M() + '/lancamentos?' + q).catch(e => { merr = e.message; return null; }) : Promise.resolve(null);
-      if (!v) r = await api(`/api/v10/company/${enc(S.cid)}/review?${q}`);
+      if (!v && !soExtrato) r = await api(`/api/v10/company/${enc(S.cid)}/review?${q}`);
       m = await pm;
       if (seq !== runSeq) return;
       Object.assign(S, { review: r, motor: m, motorErr: merr, q, conf });
@@ -1264,9 +1360,7 @@ ${DARF_ATIVO ? `
       $('empty').hidden = true;
       if (!keepTab) S.tab = m ? 'lanc' : 'pend';
       renderClosing(); renderTabs(); renderPanel();
-      if (S.ct && S.ct.lista.some(c => c.bank_id === S.bankId)) {   // o cartão da conta acompanha aprovações e importações
-        const id = S.bankId; api('/api/v18/company/' + enc(S.cid) + '/contas/' + enc(id) + '/resumo?mes=' + enc(S.ctMes)).then(x => { S.ct.res[id] = x; preencherConta(id); resumoContas(); }).catch(() => {});
-      }
+      atualizarResumoConta(S.bankId, S.ct, true);
     } catch (e) { if (seq !== runSeq) return; hideResults(); $('empty').hidden = false; $('empty').textContent = e.message; }
   }
   function hideResults() { $('closing').hidden = true; $('work').hidden = true; }
@@ -1339,7 +1433,8 @@ ${DARF_ATIVO ? `
     const bm = bsrc.metadata || {}, fm = fsrc.metadata || {};
     const nb = toNum(bm.netMovement), nf = toNum(fm.liquido_movimento ?? fm.netMovement);
     $('closingTitle').textContent = 'Fechamento ' + monthName(bm.start || fm.start);
-    $('closingPeriod').textContent = `Extrato ${dateFull(bm.start)} a ${dateFull(bm.end)} · financeiro ${dateFull(fm.start)} a ${dateFull(fm.end)}`;
+    const periodo = `Extrato ${dateFull(bm.start)} a ${dateFull(bm.end)}`;
+    $('closingPeriod').textContent = r.soExtrato ? periodo + ' · Modo só extrato' : periodo + ` · financeiro ${dateFull(fm.start)} a ${dateFull(fm.end)}`;
     const semComum = bm.start && fm.start && !overlap(bm, fm);
     let aviso = $('closingMismatch');
     if (!aviso) { aviso = document.createElement('p'); aviso.id = 'closingMismatch'; aviso.className = 'mismatch'; $('closingPeriod').after(aviso); }
@@ -1358,6 +1453,12 @@ ${DARF_ATIVO ? `
         sal.className = 'saldo-check ' + T[0]; sal.hidden = false;
         sal.innerHTML = `<b>${esc(T[1])}</b> ${esc(c.detalhe)}`;
       }).catch(() => {});
+    if (r.soExtrato) {
+      $('netBank').closest('.ledger').hidden = true;
+      renderMeter(r, d);
+      $('closing').hidden = false;
+      return;
+    }
     $('netBank').textContent = money(nb); $('netFin').textContent = money(nf);
     // v2.0: sem líquido em nenhum dos dois arquivos, a linha de três "—" não informa nada
     $('netBank').closest('.ledger').hidden = nb === null && nf === null;
@@ -1386,6 +1487,9 @@ ${DARF_ATIVO ? `
       seg = [['c-strong', 'Cliente / fornecedor', cnt('CLIENTE', 'FORNECEDOR')], ['c-review', 'Transferência entre contas', cnt('TRANSFERENCIA', 'GRUPO')],
              ['c-group', 'Regra, memória ou anterior', cnt('REGRA', 'MEMORIA', 'ANTERIOR')], ['c-amb', 'Sócio, folha ou IA', cnt('SOCIO', 'FOLHA', 'IA')], ['c-appr', 'Escolhida por você', L.filter(x => x.status === 'PENDENTE' && x.decision.status === 'APROVADO').length], ['c-due', 'Sem contrapartida', pend]];
       info = `${L.length - pend} de ${L.length} movimentos com contrapartida (${pct(L.length - pend, L.length)}) · ${appr} aprovados para exportar`;
+    } else if (r.soExtrato) {
+      seg = [];
+      info = S.motorErr || plur(total, 'movimento do extrato', 'movimentos do extrato');
     } else {
       const covered = total - d.onlyBank.length;
       seg = [['c-strong', 'Com par no financeiro', covered], ['c-due', 'Sem par', d.onlyBank.length]];
@@ -1405,8 +1509,8 @@ ${DARF_ATIVO ? `
   /* ---------------- abas ---------------- */
   function renderTabs() {
     const d = derived(), pend = S.motor ? S.motor.items.filter(x => x.status === 'PENDENTE' && x.decision.status !== 'APROVADO').length : 0;
-    const tabs = [['lanc', 'Lançamentos', pend], ['pend', 'Pendências do confronto', d.onlyBank.length + d.onlyFin.length]].filter(t => !(S.review && S.review.virtual && t[0] === 'pend'));
-    if (S.review && S.review.virtual && S.tab === 'pend') S.tab = 'lanc';
+    const tabs = [['lanc', 'Lançamentos', pend], ['pend', 'Pendências do confronto', d.onlyBank.length + d.onlyFin.length]].filter(t => !(S.review && (S.review.virtual || S.review.soExtrato) && t[0] === 'pend'));
+    if (S.review && (S.review.virtual || S.review.soExtrato) && S.tab === 'pend') S.tab = 'lanc';
     $('tabs').innerHTML = tabs.map(([k, label, n]) => `<button type="button" role="tab" class="tab${n ? ' due' : ''}" data-tab="${k}" aria-selected="${S.tab === k}">${esc(label)} <span class="count">${n}</span></button>`).join('');
     $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; renderTabs(); renderPanel(); });
     $('work').hidden = false;
@@ -1536,11 +1640,12 @@ ${DARF_ATIVO ? `
      histórico, no mesmo sentido. O grupo mostra quantos, total, quantos já aprovados e a conta; "Aprovar"
      aprova o grupo inteiro (com a conta digitada, ou a sugerida em cada linha). Abrir mostra as linhas. */
   S._vg = [];
-  const histChave = x => {
+  const palavrasHistorico = x => {
     const doBanco = normTxt(x.description).replace(PREFIXO_BANCO, ''), fin = normTxt(x.fin_description);
     const base = fin && !(/^TRANS?F/.test(fin) && /[A-Z]{3}/.test(doBanco)) ? fin : doBanco;
-    return base.split(' ').filter(w => w && !/\d/.test(w) && w.length > 1).slice(0, 3).join(' ');
+    return base.split(' ').filter(w => w && !/\d/.test(w) && w.length > 1);
   };
+  const histChave = x => palavrasHistorico(x).slice(0, 3).join(' ');
   /* v3.0.139: histórico que é só o CANAL do pagamento ("SISPAG DIVERSOS PAG TIT", "PIX ENVIADO", "PAG BOLETO") e não a
      natureza: o mesmo começo de histórico com muitas pessoas diferentes. Nesses, quem recebe é que define a conta, então
      o agrupamento e a sugestão de "mesma conta nos parecidos" vão pela pessoa, nunca pelo canal. Decide pelos próprios
@@ -1581,20 +1686,25 @@ ${DARF_ATIVO ? `
     if (txt.length >= 3) return ['H|' + txt + sg, txt];
     return ['D|' + normTxt(x.description) + sg, x.description];
   }
-  function montarGrupos(vis) {
-    const by = new Map();
-    for (const x of vis) {
-      const [k, label] = chaveGrupo(x);
-      if (!by.has(k)) by.set(k, { key: k, label, sign: sgnOf(x), items: [] });
-      by.get(k).items.push(x);
+  function gruposPorChave(itens, obterChave) {
+    const grupos = new Map();
+    for (const item of itens) {
+      const [chave, label] = obterChave(item);
+      if (!grupos.has(chave)) grupos.set(chave, { key: chave, label, items: [] });
+      grupos.get(chave).items.push(item);
     }
+    return [...grupos.values()];
+  }
+  function montarGrupos(vis) {
+    const grupos = gruposPorChave(vis, chaveGrupo);
     // nome do grupo: o começo que todas as descrições têm em comum ("DEB AUTOR SEM PARAR"), não só a chave curta
     const comum = g => {
       const ws = g.items.map(x => normTxt(x.fin_description || x.description).replace(PREFIXO_BANCO, '').split(' ').filter(w => !/\d/.test(w) && w.length > 1));
       const pre = []; for (let i = 0; i < Math.min(...ws.map(w => w.length)); i++) { if (ws.every(w => w[i] === ws[0][i])) pre.push(ws[0][i]); else break; }
       return pre.length >= 2 && pre.join(' ').length > g.label.length ? pre.slice(0, 7).join(' ') : g.label;
     };
-    const out = [...by.values()].map(g => {
+    const out = grupos.map(g => {
+      g.sign = sgnOf(g.items[0]);
       if (!g.key.startsWith('P|')) g.label = comum(g);
       const abertos = g.items.filter(x => !isDone(x));
       const contas = new Set(abertos.map(contaEfetiva).filter(Boolean));
@@ -2010,18 +2120,41 @@ ${DARF_ATIVO ? `
   /* v3.0.1: desmembrar o movimento do banco em várias contas; a contrapartida é sempre o banco */
   function openSplit(row) {
     const x = byRow(row); if (!x) return;
-    const dlg = $('splitDialog'), done = isDone(x), alvo = cents(x.amount) < 0 ? -cents(x.amount) : cents(x.amount);
+    const done = isDone(x), alvo = Math.abs(cents(x.amount));
     const rot = p => [p.pessoa || p.descricao, p.operacao, p.situacao].filter(Boolean).join(' · ') + (p.conta ? '' : (p.motivo ? ' — ' + p.motivo : ''));
     const base = (ehLote(x) && !S.draft[x.bank_row] ? x.lote_fin.map((p, i) => ({ conta: (x.partes && x.partes[i] && x.partes[i].conta) || p.conta, valor: (x.partes && x.partes[i] && x.partes[i].valor) || p.valor, historico: p.historico, rotulo: rot(p) })) : null)
       || partesOf(x) || [{ conta: contaEfetiva(x), valor: (alvo / 100).toFixed(2), historico: '' }, { conta: '', valor: '', historico: '' }];
-    $('splitTitle').textContent = done ? 'Lançamento desmembrado' : ehLote(x) ? `Desmembrar pelo financeiro (${x.lote_fin.length} lançamentos)` : 'Desmembrar lançamento';
-    $('splitMov').innerHTML = `${esc(dateFull(x.date))} · ${esc(x.description)} · <b class="num">${esc(money(x.amount))}</b>` +
-      (x.darf ? `<br>${esc(x.reason || '')}` : '') +
-      (done ? '<br>Para alterar, desaprove o lançamento primeiro.' : '<br>Cada parte vai para uma conta e tem o banco como contrapartida. A soma precisa fechar com o valor do banco.');
+    editarPartes({
+      done, alvo, base, titulo: done ? 'Lançamento desmembrado' : ehLote(x) ? `Desmembrar pelo financeiro (${x.lote_fin.length} lançamentos)` : 'Desmembrar lançamento',
+      resumo: `${esc(dateFull(x.date))} · ${esc(x.description)} · <b class="num">${esc(money(x.amount))}</b>` +
+        (x.darf ? `<br>${esc(x.reason || '')}` : '') +
+        (done ? '<br>Para alterar, desaprove o lançamento primeiro.' : '<br>Cada parte vai para uma conta e tem o banco como contrapartida. A soma precisa fechar com o valor do banco.'),
+      salvar: partes => comConta(() => decide('APROVAR', [{ bank_row: row, partes }])),
+      depois: async partes => {
+        delete S.draft[row];
+        toastUndo(`Lançamento desmembrado em ${partes.length} contas e aprovado.`); S.undo = [row];
+        S.editing = null; await autoRun(true);
+      }
+    });
+  }
+  function centavosPartes909(v) {
+    const texto = String(v ?? '').trim();
+    if (!/^(?:(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?|\d+\.\d{1,2})$/.test(texto)) return 0;
+    const normal = /^\d{1,3}(?:\.\d{3})+$/.test(texto) ? texto.replace(/\./g, '') : texto;
+    const n = cents(normal);
+    return Number.isSafeInteger(n) ? n : 0;
+  }
+  function editarPartes({ done = false, alvo, base, titulo, resumo, salvar, depois, fixa = '' }) {
+    const dlg = $('splitDialog'), em909 = !!fixa, emCentavos = em909 ? centavosPartes909 : cents;
+    const origem = em909 ? 'lançamento original' : 'banco';
+    let salvando = false;
+    $('splitTitle').textContent = titulo;
+    $('splitMov').innerHTML = resumo;
+    $('splitOk').textContent = em909 ? 'Salvar desmembramento' : 'Aprovar desmembrado';
     const fmt = v => v === '' || v == null ? '' : BRL.format(toNum(v));
     const linha = (p, i) => done
       ? `<div class="split-row split-ro"><span><b class="num">${esc(p.conta)}</b> ${esc(S.accNames[p.conta] || '')}</span><span class="v-in num">${esc(money(p.valor))}</span><span class="muted">${esc(p.historico || '')}</span><span></span></div>`
-      : `<div class="split-row" data-sp="${i}">${acct('sp' + i, p.conta, '', { placeholder: 'Conta', aria: 'Conta da parte ' + (i + 1) })}
+      : `<div class="split-row" data-sp="${i}">${acct('sp' + i, p.conta, '', { placeholder: 'Conta', aria: 'Conta da parte ' + (i + 1), dados: em909 ? { 'acct-909': '', 'acct-909-fixa': fixa } : {} })}
           <input class="v-in" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Valor da parte ${i + 1}" value="${esc(fmt(p.valor))}">
           <input class="h-in" maxlength="200" autocomplete="off" placeholder="Histórico (opcional)" aria-label="Histórico da parte ${i + 1}" value="${esc(p.historico || '')}">
           <button type="button" class="rm" aria-label="Remover parte ${i + 1}" title="Remover">×</button>${p.rotulo ? `<small class="sp-rot">${esc(p.rotulo)}</small>` : ''}</div>`;
@@ -2031,28 +2164,33 @@ ${DARF_ATIVO ? `
       $('splitRows').innerHTML = (done ? '' : '<div class="split-head"><span>Conta</span><span>Valor</span><span>Histórico</span><span></span></div>') + partes.map(linha).join('');
       $('splitRows').querySelectorAll('.rm').forEach((b, i) => b.onclick = () => { const l = ler(); if (l.length <= 2) { toast('São pelo menos 2 partes. Para uma conta só, use Aprovar.', true); return; } l.splice(i, 1); desenhar(l); saldo(); });
       $('splitRows').querySelectorAll('.v-in, [data-acct]').forEach(i => { i.addEventListener('input', saldo); i.addEventListener('blur', () => setTimeout(saldo, 0)); });
-      $('splitRows').querySelectorAll('.v-in').forEach(i => i.addEventListener('blur', () => { if (toNum(i.value) !== null) i.value = BRL.format(toNum(i.value)); }));
+      $('splitRows').querySelectorAll('.v-in').forEach(i => i.addEventListener('blur', () => {
+        if (em909) { const valor = emCentavos(i.value); if (valor > 0) i.value = BRL.format(valor / 100); }
+        else if (toNum(i.value) !== null) i.value = BRL.format(toNum(i.value));
+      }));
     };
     const saldo = () => {
       if (done) { $('splitSaldo').textContent = ''; return true; }
-      const l = ler(), soma = l.reduce((n, p) => n + cents(p.valor), 0), falta = alvo - soma, el = $('splitSaldo');
-      const ok = falta === 0 && l.every(p => p.conta && cents(p.valor) > 0);
+      const l = ler(), soma = l.reduce((n, p) => n + emCentavos(p.valor), 0), falta = alvo - soma, el = $('splitSaldo');
+      const ok = falta === 0 && l.every(p => p.conta && emCentavos(p.valor) > 0);
       el.className = 'split-saldo ' + (falta === 0 ? 'ok' : 'falta');
-      el.textContent = falta === 0 ? (ok ? 'Fecha com o banco.' : 'Fecha com o banco. Falta escolher conta ou valor em alguma parte.')
-        : falta > 0 ? `Falta distribuir ${money(falta / 100)}` : `Passou ${money(-falta / 100)} do valor do banco`;
-      $('splitOk').disabled = falta !== 0;
+      el.textContent = falta === 0 ? (ok ? `Fecha com o ${origem}.` : `Fecha com o ${origem}. Falta escolher conta ou valor em alguma parte.`)
+        : falta > 0 ? `Falta distribuir ${money(falta / 100)}` : `Passou ${money(-falta / 100)} do valor do ${origem}`;
+      $('splitOk').disabled = salvando || (em909 ? !ok : falta !== 0);
       return ok;
     };
     desenhar(base);
+    $('splitRows').addEventListener('acct:pick', saldo);
     $('splitAdd').hidden = done; $('splitOk').hidden = done; $('splitErr').hidden = true;
     $('splitAdd').onclick = () => {
-      const l = ler(), soma = l.reduce((n, p) => n + cents(p.valor), 0), falta = alvo - soma;
+      const l = ler(), soma = l.reduce((n, p) => n + emCentavos(p.valor), 0), falta = alvo - soma;
       l.push({ conta: '', valor: falta > 0 ? (falta / 100).toFixed(2) : '', historico: '' }); desenhar(l); saldo();
       const ult = $('splitRows').querySelector('[data-sp]:last-child [data-acct]'); if (ult) ult.focus();
     };
     saldo();
     const pop = $('acctPop'); dlg.appendChild(pop);           // a lista de contas precisa ficar acima do diálogo
-    dlg.onclose = () => { popClose(); document.body.appendChild(pop); };
+    dlg.oncancel = e => { if (salvando) e.preventDefault(); };
+    dlg.onclose = () => { $('splitRows').removeEventListener('acct:pick', saldo); popClose(); document.body.appendChild(pop); };
     // Enter num campo não fecha o diálogo (o primeiro botão do formulário é Cancelar): vai para o próximo campo
     $('splitForm').onkeydown = ev => {
       if (ev.key !== 'Enter' || ev.target.tagName !== 'INPUT' || !$('acctPop').hidden) return;
@@ -2061,18 +2199,26 @@ ${DARF_ATIVO ? `
       if (i >= 0 && i < campos.length - 1) campos[i + 1].focus(); else if (!$('splitOk').disabled) $('splitOk').click();
     };
     $('splitForm').onsubmit = async ev => {
-      if (ev.submitter && ev.submitter.value === 'cancel') return;
+      if (ev.submitter && ev.submitter.value === 'cancel' && !salvando) return;
       ev.preventDefault();
+      if (salvando) return;
       if (!saldo()) { $('splitErr').textContent = 'Escolha a conta e o valor de cada parte.'; $('splitErr').hidden = false; return; }
       $('splitErr').hidden = true;
-      const partes = ler().map(p => ({ conta: p.conta, valor: (cents(p.valor) / 100).toFixed(2), historico: p.historico || undefined }));
+      const partes = ler().map(p => ({ conta: p.conta, valor: (emCentavos(p.valor) / 100).toFixed(2), historico: p.historico || '' }));
+      salvando = true;
       $('splitOk').disabled = true;
       try {
-        await comConta(() => decide('APROVAR', [{ bank_row: row, partes }]));
-        delete S.draft[row]; dlg.close();
-        toastUndo(`Lançamento desmembrado em ${partes.length} contas e aprovado.`); S.undo = [row];
-        S.editing = null; await autoRun(true);
-      } catch (e) { $('splitErr').textContent = e.message; $('splitErr').hidden = false; $('splitOk').disabled = false; }
+        await salvar(partes);
+        dlg.close();
+      } catch (e) {
+        $('splitErr').textContent = e.message;
+        $('splitErr').hidden = false;
+        return;
+      } finally {
+        salvando = false;
+        saldo();
+      }
+      await depois?.(partes);
     };
     dlg.showModal();
     // o diálogo foca o primeiro campo sozinho e isso abriria a lista de contas: foca onde falta preencher, ou o botão
@@ -2586,5 +2732,6 @@ ${DARF_ATIVO ? `
     t.innerHTML = `<span>${esc(file.name)}: planilha sem cabeçalho de banco. É o extrato ou o financeiro?</span><button type="button" class="t-act" data-k="bank">Extrato</button><button type="button" class="t-act" data-k="finance">Financeiro</button>`;
     t.querySelectorAll('.t-act').forEach(b => b.onclick = () => { t.hidden = true; slot(b.dataset.k).scrollIntoView({ behavior: 'smooth', block: 'center' }); preview(b.dataset.k, file); });
   }
+  const pendencias909 = window.SVPendencias909.ligar({ getEmpresa: () => S.cid, api, toast, palavrasHistorico, gruposPorChave, acct, popClose, editarPartes });
   boot().catch(e => notice(esc(e.message) + ' — confira se o Saldovera está aberto (ABRIR_SALDOVERA.bat).'));
 })();
