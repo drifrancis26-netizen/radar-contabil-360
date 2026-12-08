@@ -1,24 +1,29 @@
-"""v3.0.72.6 — Vigia do Saldovera online: mantém o servidor no ar e aplica atualizações sozinho.
+"""v3.0.220 — Vigia do Saldovera online: mantém o servidor no ar e aplica atualizações sozinho.
 
 Uso: ABRIR_SALDOVERA_ONLINE.bat (roda este arquivo com o Python do .venv).
 
 - Abre o Saldovera online (online_v301.py: túnel + servidor) e o reabre se ele cair.
 - Atualização: coloque um Saldovera_ATUAL.zip na pasta `atualizacao` desta instalação. O vigia confere o zip, espera o
   sistema ficar sem uso (ninguém fazendo nada por 2 minutos; no máximo 20 minutos de espera), fecha o servidor, guarda
-  a versão atual em `_anterior`, copia a nova por cima (o .venv e os DADOS não são tocados: os dados ficam no AppData),
+  a versão atual em `_anterior` (e a anterior em `_anterior2`), copia a nova por cima (o .venv e os DADOS não são tocados: os dados ficam no AppData),
   confere as bibliotecas, reabre e testa. Se a versão nova não responder, volta sozinho para a anterior.
+- v3.0.220: a versão no ar tem UMA fonte só — `versao.txt` na raiz, escrito pelo vigia depois de confirmar /api/health.
+  O vigia só aplica pacote com versão maior que a atual (salvo `permitir_downgrade.txt` na pasta atualizacao) e registra
+  o SHA-256 do pacote aplicado em status.json e no vigia.log. Arquivos órfãos da versão anterior são removidos.
 - `atualizacao/reiniciar.txt`: reinicia o servidor (sem atualizar). `atualizacao/status.json`: situação atual.
-- Tudo fica registrado em `atualizacao/vigia.log`.
+- Tudo fica registrado em `atualizacao/vigia.log` (rotacionado aos 512 KB).
 Nada aqui mexe no banco de dados nem em lançamentos.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import zipfile
@@ -32,13 +37,16 @@ RAIZ = Path(__file__).resolve().parent
 PASTA = RAIZ / 'atualizacao'
 APLICADOS = PASTA / 'aplicados'
 LOG = PASTA / 'vigia.log'
+LOG_MAX_BYTES = 512 * 1024          # v3.0.220: rotaciona como guarda.log
 STATUS = PASTA / 'status.json'
+VERSAO_ARQ = RAIZ / 'versao.txt'    # v3.0.220: fonte única da versão no ar
 SAUDE = 'http://127.0.0.1:8501/api/health'
-FORA = {'.venv', '_anterior', 'atualizacao', '__pycache__'}
+FORA = {'.venv', '_anterior', '_anterior2', 'atualizacao', '__pycache__'}
 OCIOSO_S = 120          # sem uso há 2 minutos
 ESPERA_MAX_S = 20 * 60  # ou depois de 20 minutos esperando
 PY = sys.executable
 REINICIAR = 99
+_STATUS_LOCK = threading.Lock()
 try:
     _MEU_CODIGO = Path(__file__).read_bytes()      # para saber se uma atualização trouxe um vigia novo
 except OSError:
@@ -49,23 +57,75 @@ def log(msg):
     linha = f'{datetime.now():%Y-%m-%d %H:%M:%S} {msg}'
     print(linha, flush=True)
     try:
+        if LOG.exists() and LOG.stat().st_size > LOG_MAX_BYTES:   # v3.0.220: rotação aos 512 KB
+            shutil.move(str(LOG), str(LOG.with_suffix('.log.1')))
+    except OSError:
+        pass
+    try:
         with LOG.open('a', encoding='utf-8') as f:
             f.write(linha + '\n')
     except OSError:
         pass
 
 
-def status(**kw):
+def _chave_versao(v):
     try:
-        atual = json.loads(STATUS.read_text(encoding='utf-8')) if STATUS.exists() else {}
-    except Exception:
-        atual = {}
-    atual.update(kw, atualizado_em=datetime.now().isoformat(timespec='seconds'))
-    atual['pulso'] = atual['atualizado_em']          # v3.0.185: a guarda e o registro de quedas usam o pulso
+        return tuple(int(x) for x in str(v).split('.'))
+    except ValueError:
+        return ()
+
+
+def ler_versao_registrada():
+    """v3.0.220: a versão no ar, pela fonte única (versao.txt). '' se ainda não registrada."""
     try:
-        STATUS.write_text(json.dumps(atual, ensure_ascii=False, indent=1), encoding='utf-8')
+        v = VERSAO_ARQ.read_text(encoding='utf-8').strip()
+        return v if _chave_versao(v) else ''
     except OSError:
-        pass
+        return ''
+
+
+def registrar_versao(versao, hash_zip=None):
+    """v3.0.220: escreve versao.txt de forma atômica (tmp + replace), só depois de confirmar /api/health."""
+    tmp = VERSAO_ARQ.with_suffix('.tmp')
+    tmp.write_text(str(versao).strip() + '\n', encoding='utf-8')
+    tmp.replace(VERSAO_ARQ)
+    if hash_zip:
+        status(hash_zip=hash_zip)
+
+
+def versao_atual():
+    """v3.0.220: versao.txt primeiro; sem ele, o maior marcador ATUALIZACAO_* (legado, pré-220)."""
+    v = ler_versao_registrada()
+    if v:
+        return v
+    vs = [p.stem.replace('ATUALIZACAO_v', '').replace('_LEIA_PRIMEIRO', '').replace('_', '.')
+          for p in RAIZ.glob('ATUALIZACAO_v*_LEIA_PRIMEIRO.txt')]
+    try:
+        return max(vs, key=_chave_versao) if vs else ''
+    except Exception:
+        return ''
+
+
+def status(**kw):
+    # v3.0.220: atualizado_em só muda quando há fato novo (versão, situação, erro...); o pulso de 30 s vai em
+    # ultimo_pulso, para não virar "última atualização". Leitura-escrita sob trava (um vigia só, mas o servidor
+    # também pode ler o arquivo ao mesmo tempo).
+    with _STATUS_LOCK:
+        try:
+            atual = json.loads(STATUS.read_text(encoding='utf-8')) if STATUS.exists() else {}
+        except Exception:
+            atual = {}
+        agora = datetime.now().isoformat(timespec='seconds')
+        if kw:
+            atual.update(kw, atualizado_em=agora)
+        atual['ultimo_pulso'] = agora
+        atual['pulso'] = agora          # v3.0.185: a guarda e o registro de quedas usam o pulso
+        try:
+            tmp = STATUS.with_suffix('.tmp')
+            tmp.write_text(json.dumps(atual, ensure_ascii=False, indent=1), encoding='utf-8')
+            tmp.replace(STATUS)
+        except OSError:
+            pass
 
 
 def saude(timeout=4):
@@ -125,8 +185,20 @@ def versao_do_zip(nomes):
     return '?'
 
 
-def conferir_zip(z: Path):
-    """Só aceita um pacote do Saldovera inteiro (server.py dentro, sem caminhos perigosos)."""
+def _sha256_arquivo(z: Path):
+    h = hashlib.sha256()
+    with z.open('rb') as f:
+        for bloco in iter(lambda: f.read(1 << 20), b''):
+            h.update(bloco)
+    return h.hexdigest()
+
+
+def conferir_zip(z: Path, versao_atual_str=''):
+    """v3.0.220: só aceita um pacote do Saldovera inteiro (server.py dentro, sem caminhos perigosos), com versão
+    MAIOR que a atual e, quando houver arquivo .sha256 ao lado do zip, com o hash conferido. Devolve (versao, sha256).
+    Pacote sem .sha256 ainda é aceito em modo de transição (com aviso no log); pacote com hash divergente é
+    recusado. Downgrade (versão <= atual) só com atualizacao/permitir_downgrade.txt na pasta."""
+    sha = _sha256_arquivo(z)
     with zipfile.ZipFile(z) as f:
         nomes = f.namelist()
         if any(n.startswith('/') or '..' in Path(n).parts or ':' in n for n in nomes):
@@ -135,7 +207,26 @@ def conferir_zip(z: Path):
             raise ValueError('o zip não tem o Saldovera (server.py)')
         if sum(i.file_size for i in f.infolist()) > 500 * 1024 * 1024:
             raise ValueError('zip acima de 500 MB')
-        return versao_do_zip(nomes)
+        versao = versao_do_zip(nomes)
+        # v3.0.220: o hash é publicado AO LADO do zip (<nome>.sha256) — um SHA256.txt dentro do zip não pode
+        # conter o hash do próprio zip. Sem sidecar, aceita em modo de transição (com aviso no log).
+        esperado = None
+        lado = z.with_suffix('.zip.sha256')
+        if lado.exists():
+            try:
+                esperado = lado.read_text(encoding='utf-8').strip().split()[0].lower()
+            except OSError:
+                esperado = None
+        if esperado:
+            if esperado != sha:
+                raise ValueError('SHA-256 do pacote não confere com o publicado no arquivo .sha256 ao lado do zip')
+        else:
+            log(f'Pacote {z.name} sem arquivo .sha256 ao lado (modo de transição v3.0.220): hash calculado {sha[:16]}…')
+        if versao_atual_str and versao != '?' and _chave_versao(versao) and _chave_versao(versao_atual_str):
+            if _chave_versao(versao) <= _chave_versao(versao_atual_str) and not (PASTA / 'permitir_downgrade.txt').exists():
+                raise ValueError(f'versão {versao} não é maior que a atual {versao_atual_str}: downgrade recusado '
+                                 f'(para permitir, crie atualizacao/permitir_downgrade.txt)')
+        return versao, sha
 
 
 def copiar(src: Path, dst: Path):
@@ -154,6 +245,29 @@ def copiar(src: Path, dst: Path):
             except OSError:
                 pass
             shutil.copy2(p, alvo)
+
+
+def remover_orfaos(nova: Path, raiz: Path):
+    """v3.0.220: apaga da instalação os arquivos que a versão nova não traz mais (ex.: marcador ATUALIZACAO_v3_0_218
+    esquecido, que contaminava a leitura da versão). Nunca toca em .venv, _anterior(_2), atualizacao, versao.txt
+    nem em __pycache__."""
+    manter = {p.relative_to(nova) for p in nova.rglob('*') if p.relative_to(nova).parts[0] not in FORA}
+    removidos = []
+    for p in sorted(raiz.rglob('*'), reverse=True):
+        rel = p.relative_to(raiz)
+        if not rel.parts or rel.parts[0] in FORA or '__pycache__' in rel.parts or rel == Path('versao.txt'):
+            continue
+        if rel not in manter:
+            try:
+                if p.is_dir():
+                    p.rmdir()
+                else:
+                    p.unlink(); removidos.append(str(rel))
+            except OSError:
+                pass
+    if removidos:
+        log(f'Arquivos órfãos da versão anterior removidos ({len(removidos)}): {", ".join(removidos[:10])}'
+            f'{"…" if len(removidos) > 10 else ""}')
 
 
 AGORA = PASTA / 'atualizar_agora.txt'   # v3.0.96: o administrador pediu "Atualizar agora" na tela Usuários
@@ -189,7 +303,7 @@ def esperar_sem_uso():
 
 def atualizar(z: Path, proc, urgente=False, pid=None):
     try:
-        versao = conferir_zip(z)
+        versao, sha = conferir_zip(z, versao_atual())
     except Exception as e:
         log(f'Zip recusado ({z.name}): {e}')
         destino = APLICADOS / f'RECUSADO_{datetime.now():%Y%m%d_%H%M%S}_{z.name}'
@@ -198,11 +312,11 @@ def atualizar(z: Path, proc, urgente=False, pid=None):
         if pid:
             fila(pid, status='falhou', nota=f'Pacote recusado pelo vigia: {e}')
         return proc
-    log(f'Atualização encontrada: versão {versao}.' + ('' if urgente else ' Esperando o sistema ficar sem uso...'))
-    status(situacao='aguardando_sem_uso', para=versao, aguardando_desde=datetime.now().isoformat(timespec='seconds'))
+    log(f'Atualização encontrada: versão {versao} (SHA-256 {sha[:16]}…).' + ('' if urgente else ' Esperando o sistema ficar sem uso...'))
+    status(situacao='aguardando_sem_uso', para=versao, aguardando_desde=datetime.now().isoformat(timespec='seconds'), hash_zip=sha)
     motivo = 'aprovado' if urgente else esperar_sem_uso()
     log(f'Atualizando agora ({motivo}).')
-    status(situacao='atualizando', para=versao)
+    status(situacao='atualizando', para=versao, hash_zip=sha)
     with tempfile.TemporaryDirectory() as tmp:
         with zipfile.ZipFile(z) as f:
             f.extractall(tmp)
@@ -210,12 +324,16 @@ def atualizar(z: Path, proc, urgente=False, pid=None):
         nova = srv.parent
         matar(proc)
         ant = RAIZ / '_anterior'
+        ant2 = RAIZ / '_anterior2'      # v3.0.220: duas gerações de rollback
+        if ant2.exists():
+            shutil.rmtree(ant2, ignore_errors=True)
         if ant.exists():
-            shutil.rmtree(ant, ignore_errors=True)
+            shutil.move(str(ant), str(ant2))
         ant.mkdir()
         copiar(RAIZ, ant)
         try:
             copiar(nova, RAIZ)
+            remover_orfaos(nova, RAIZ)
         except Exception as e:
             log(f'Falha ao copiar a versão nova ({e}); voltando a anterior.')
             copiar(ant, RAIZ)
@@ -239,11 +357,21 @@ def atualizar(z: Path, proc, urgente=False, pid=None):
         if pid:
             fila(pid, status='falhou', nota='A versão nova não respondeu; voltou a anterior.')
         return abrir()
+    h = saude() or {}
+    # v3.0.220: a versão no ar é a que o servidor responde (/api/health), não a do nome do zip. Só registra
+    # versao.txt depois dessa confirmação; se divergir do pacote, registra a divergência no log.
+    versao_no_ar = h.get('versao') or versao
+    if versao_no_ar != versao:
+        log(f'ATENÇÃO: o pacote era {versao}, mas o servidor responde como {versao_no_ar}; versao.txt registra {versao_no_ar}.')
+    try:
+        registrar_versao(versao_no_ar, sha)
+    except OSError as e:
+        log(f'Não consegui registrar versao.txt ({e}); a versão continua sendo lida pelos marcadores antigos.')
     shutil.move(str(z), APLICADOS / f'{datetime.now():%Y%m%d_%H%M%S}_{z.name}')
-    log(f'Atualizado para {versao}.')
+    log(f'Atualizado para {versao_no_ar} (SHA-256 {sha[:16]}…).')
     if pid:
-        fila(pid, status='aplicado', aplicado_em=datetime.now().isoformat(timespec='seconds'), versao=versao)
-    status(situacao='no_ar', versao=versao, ultima_atualizacao=datetime.now().isoformat(timespec='seconds'), erro=None)
+        fila(pid, status='aplicado', aplicado_em=datetime.now().isoformat(timespec='seconds'), versao=versao_no_ar)
+    status(situacao='no_ar', versao=versao_no_ar, ultima_atualizacao=datetime.now().isoformat(timespec='seconds'), erro=None, hash_zip=sha)
     if _MEU_CODIGO and (RAIZ / 'vigia_saldovera.py').read_bytes() != _MEU_CODIGO:
         # v3.0.74.1: a atualização trouxe um vigia novo — fecha o Saldovera e recomeça com ele (cerca de 10 s fora do ar)
         log('O próprio vigia mudou nesta versão: reiniciando o vigia.')
@@ -295,13 +423,6 @@ def pendentes(proc):
             x.unlink(missing_ok=True)
         return atualizar(z, proc, urgente=True, pid=pid)
     return None
-
-
-def _chave_versao(v):
-    try:
-        return tuple(int(x) for x in str(v).split('.'))
-    except ValueError:
-        return ()
 
 
 def so_a_mais_nova(zips):

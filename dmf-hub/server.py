@@ -165,6 +165,14 @@ except Exception: pass
 
 _ULTIMO_PEDIDO=[time.monotonic()]
 def _versao():
+    # v3.0.220 (M-1): fonte única — versao.txt, escrito pelo vigia depois de confirmar /api/health.
+    # Sem ele (instalação pré-220), cai para o maior marcador ATUALIZACAO_* (legado).
+    try:
+        v = (ROOT / 'versao.txt').read_text(encoding='utf-8').strip()
+        if v:
+            return v
+    except OSError:
+        pass
     vs=[p.stem.replace('ATUALIZACAO_v','').replace('_LEIA_PRIMEIRO','').replace('_','.') for p in ROOT.glob('ATUALIZACAO_v*_LEIA_PRIMEIRO.txt')]
     try:return max(vs,key=lambda v:tuple(int(x) for x in v.split('.') if x.isdigit())) if vs else ''
     except Exception:return ''
@@ -623,6 +631,8 @@ app.include_router(fiscal_docs_v107_router)
 # v1.0.9 — motor contábil: parametrização, notas Domínio, lançamentos sugeridos e exportação.
 from hub_motor_v109 import router as motor_v109_router
 app.include_router(motor_v109_router)
+from pendencias_909_v3211 import router as pendencias_909_router
+app.include_router(pendencias_909_router)
 
 # v1.1 — Radar 360 v2: painel de apresentação dos números (DRE mês a mês, patrimônio, indicadores).
 from radar_v2 import router as radar_v2_router
