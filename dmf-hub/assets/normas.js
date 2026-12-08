@@ -11,12 +11,12 @@
     if (!ws.length) return h;
     const re = new RegExp('(' + ws.map(w => w.split('').map(ch => CL[ch] || ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('')).join('|') + ')', 'gi');
     return h.replace(re, '<mark>$1</mark>'); };
-  const sit = s => s === 'revogado' ? '<span class="nm-tag rev">Revogado</span>' : s === 'alterado' ? '<span class="nm-tag alt">Com trecho alterado</span>' : '';
+  const sit = s => s === 'revogado' ? '<span class="tag neg">Revogado</span>' : s === 'alterado' ? '<span class="tag warn">Com trecho alterado</span>' : '';
   const vig = d => d.vigencia_inicio || d.vigencia_fim ? `vigência ${d.vigencia_inicio ? 'a partir de ' + dBr(d.vigencia_inicio) : ''}${d.vigencia_fim ? ' até ' + dBr(d.vigencia_fim) : ''}` : 'vigência não informada';
   async function documentos() {
     const d = await get(API); const ds = d.documentos;
     $('res').innerHTML = `<div class="nm-vazio nm-intro"><b>Base interna de normas</b><br>Pergunte do seu jeito: o Saldovera corrige erros de digitação, entende sinônimos (“nota” → documento fiscal, “hospital” → serviços de saúde) e procura só nos textos oficiais importados, na versão em vigor na data escolhida. Nada aqui é gerado por IA.</div>
-      ${ds.length ? `<h3 class="nm-info"><b>Documentos na base</b></h3>` : ''}${ds.length ? `<ul class="nm-docs">${ds.map(x => `<li class="nm-it"><header><b>${esc(x.titulo)}</b><span class="nm-tag">versão ${x.versao}</span></header><p>${esc(x.esfera)}${x.orgao ? ' · ' + esc(x.orgao) : ''} · ${x.trechos} trechos${x.revogados ? ' (' + x.revogados + ' revogados)' : ''} · ${vig(x)} · importado em ${dBr(x.importado_em.slice(0, 10))}</p></li>`).join('')}</ul>` : '<div class="nm-vazio nm-vazia"><b>A base ainda está vazia</b><br>Peça ao administrador para importar o texto oficial (por exemplo, a LC 214/2025 salva da página do Planalto) em <i>Importar norma</i>.</div>'}`;
+      ${ds.length ? `<h3 class="nm-info"><b>Documentos na base</b></h3>` : ''}${ds.length ? `<ul class="nm-docs">${ds.map(x => `<li class="nm-it"><header><b>${esc(x.titulo)}</b><span class="tag muted">versão ${x.versao}</span></header><p>${esc(x.esfera)}${x.orgao ? ' · ' + esc(x.orgao) : ''} · ${x.trechos} trechos${x.revogados ? ' (' + x.revogados + ' revogados)' : ''} · ${vig(x)} · importado em ${dBr(x.importado_em.slice(0, 10))}</p></li>`).join('')}</ul>` : '<div class="nm-vazio nm-vazia"><b>A base ainda está vazia</b><br>Peça ao administrador para importar o texto oficial (por exemplo, a LC 214/2025 salva da página do Planalto) em <i>Importar norma</i>.</div>'}`;
   }
   async function abre(id, botao) {
     document.querySelectorAll('.nm-it.on').forEach(b => b.classList.remove('on')); if (botao) botao.classList.add('on');
@@ -58,7 +58,7 @@
   async function tabInfo() { if (tInfoOk) return; try { const v = await get(RT + '/versao' + ($('td').value ? '?data=' + $('td').value : ''));
     tInfoOk = true; const a = v.aliquota_referencia;
     $('tInfo').innerHTML = `Tabela oficial da Receita Federal, base ${esc(v.versao)} de ${dBr(v.data)} · ${v.cclass} cClassTrib · alíquota de referência em ${dBr(v.em)}: CBS ${pct(a.CBS || '—')}, IBS estadual ${pct(a.IBSUF || '—')}, IBS municipal ${pct(a.IBSMun || '0')}`; } catch (e) { $('tInfo').textContent = e.message; } }
-  const ccHtml = c => `<li class="nm-it"><header><b>${esc(c.cclass)}</b> <span class="nm-tag">CST ${esc(c.cst)}</span>${c.anexo ? ` <span class="nm-tag">Anexo ${esc(c.anexo)}</span>` : ''}<small>${esc(c.tipo)}${c.nomenclatura ? ' · por ' + esc(c.nomenclatura) : ''}</small></header>
+  const ccHtml = c => `<li class="nm-it"><header><b>${esc(c.cclass)}</b> <span class="tag muted">CST ${esc(c.cst)}</span>${c.anexo ? ` <span class="tag muted">Anexo ${esc(c.anexo)}</span>` : ''}<small>${esc(c.tipo)}${c.nomenclatura ? ' · por ' + esc(c.nomenclatura) : ''}</small></header>
     <p><b>${esc(c.descricao)}</b></p><p>Redução: ${Object.keys(c.reducao).length ? Object.entries(c.reducao).map(([t, p]) => esc(t) + ' ' + pct(p)).join(' · ') : '—'} · Crédito ao adquirente: CBS ${c.credito_adquirente.cbs ? 'sim' : 'não'}, IBS ${c.credito_adquirente.ibs ? 'sim' : 'não'}${c.documentos.length ? ' · documentos (modelo): ' + c.documentos.join(', ') : ''}</p>
     ${c.fundamentacao ? `<p class="meta">${esc(c.fundamentacao)}${c.texto_legal ? ' — ' + esc(c.texto_legal.slice(0, 260)) + (c.texto_legal.length > 260 ? '…' : '') : ''}</p>` : ''}</li>`;
   async function tabBusca(e) { if (e) e.preventDefault(); tabInfo(); const q = $('tq').value.trim(); if (!q) return; const dig = q.replace(/\D/g, ''); let t = $('tt').value;
@@ -71,13 +71,13 @@
         $('tRes').innerHTML = r.itens.length ? `<p class="nm-info"><b>${r.total}</b> classificação(ões)</p><ul class="nm-docs">${r.itens.map(ccHtml).join('')}</ul>` : '<div class="nm-vazio">Nenhum cClassTrib com esse código ou texto.</div>'; return; }
       const r = await get(`${RT}/codigo/${dig}?tipo=${t}${dt}`);
       $('tRes').innerHTML = `<p class="nm-info"><b>${t} ${esc(r.codigo)}</b>${r.descricao ? ' · ' + esc(r.descricao) : ''}</p>` + (r.enquadramentos.length
-        ? `<ul class="nm-docs">${r.enquadramentos.map(x => `<li class="nm-it"><header><b>${esc(x.cclass)}</b> <span class="nm-tag">CST ${esc(x.cst)}</span> <span class="nm-tag">${esc(x.anexo)}</span><small>${t} ${esc(x.prefixo)}…</small></header><p>${esc(x.descricao)}${x.reducao_cbs != null ? ' · redução ' + pct(x.reducao_cbs) : ''}</p>${x.fund ? `<p class="meta">${esc(x.fund)}</p>` : ''}<p><button type="button" class="btn link small" data-cc="${esc(x.cclass)}">ver a classificação completa</button></p></li>`).join('')}</ul>
+        ? `<ul class="nm-docs">${r.enquadramentos.map(x => `<li class="nm-it"><header><b>${esc(x.cclass)}</b> <span class="tag muted">CST ${esc(x.cst)}</span> <span class="tag muted">${esc(x.anexo)}</span><small>${t} ${esc(x.prefixo)}…</small></header><p>${esc(x.descricao)}${x.reducao_cbs != null ? ' · redução ' + pct(x.reducao_cbs) : ''}</p>${x.fund ? `<p class="meta">${esc(x.fund)}</p>` : ''}<p><button type="button" class="btn link small" data-cc="${esc(x.cclass)}">ver a classificação completa</button></p></li>`).join('')}</ul>
            <p class="small muted">O código aparece no anexo, mas o enquadramento depende também da operação e de quem compra (ex.: venda a órgão público ou entidade imune). Em dúvida, confirme com o contador.</p>`
         : `<div class="nm-vazio">${esc(r.obs)}</div>`);
       $('tRes').querySelectorAll('[data-cc]').forEach(b => b.onclick = () => { $('tq').value = b.dataset.cc; $('tt').value = 'auto'; tabBusca(); });
     } catch (err) { $('tRes').innerHTML = `<div class="nm-vazio">${esc(err.message)}</div>`; } }
   $('fTab').onsubmit = tabBusca;
-  $('simRef').onclick = async () => { const ano = prompt('Ano de referência', String(new Date().getFullYear())); if (!ano || !/^\d{4}$/.test(ano)) return;
+  $('simRef').onclick = async () => { const ano = await SVPergunta('Ano de referência', 'Ano', String(new Date().getFullYear())); if (!ano || !/^\d{4}$/.test(ano)) return;
     try { const v = await get(`${RT}/versao?data=${ano}-07-01`), a = v.aliquota_referencia;
       if (!a.CBS) { $('simRefI').textContent = `A tabela oficial (base ${v.versao}) ainda não traz alíquota de referência para ${ano}.`; return; }
       const f = $('fSim'); f.aliq_cbs.value = String(a.CBS).replace('.', ','); f.aliq_ibs.value = String(Number(a.IBSUF || 0) + Number(a.IBSMun || 0)).replace('.', ',');

@@ -15,7 +15,10 @@
 <div id="appbar" data-active="usuarios"></div>
 <script src="/assets/nav.js"></script>
 <main class="us">
-  <h1>Usuários e acessos</h1>
+  <header class="topline">
+    <h1 class="tl sv-tl">Usuários e acessos</h1>
+    <p class="muted small">Quem entra no Saldovera, o que cada pessoa vê e a segurança da conta.</p>
+  </header>
   <section class="us-card" id="cardNovo" hidden aria-labelledby="tNovo">
     <h2 id="tNovo">Novo usuário</h2>
     <p class="small muted">Administradores veem todas as empresas. A equipe vê as empresas que você liberar (botão <b>Empresas</b>) e as que ela mesma cadastrar. A pessoa recebe por e-mail um <b>convite de uso único</b> (vale 72 h) e cria a própria senha: assim o e-mail é confirmado e só ela conhece a senha. Sem e-mail configurado, o link aparece aqui para você enviar por outro meio.</p>
@@ -105,14 +108,14 @@
     <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
   </section>
 </main>
-<dialog id="dFer" class="us-dlg" aria-labelledby="dFerT">
+<dialog id="dFer" class="dialog" aria-labelledby="dFerT">
   <h2 id="dFerT">Ferramentas</h2>
   <p class="small muted">Desmarque o que esta pessoa não deve ver. A ferramenta some da barra e do Painel, e o servidor recusa o acesso direto. Painel e Empresas ficam sempre liberados; administradores veem tudo.</p>
   <div id="dFerL" class="us-emp-lista"></div>
   <p class="us-msg err" id="dFerM" role="alert"></p>
   <div class="us-emp-acoes fim"><button type="button" class="btn ghost" id="dFerX">Cancelar</button><button type="button" class="btn primary" id="dFerOk">Salvar</button></div>
 </dialog>
-<dialog id="dEmp" class="us-dlg" aria-labelledby="dEmpT">
+<dialog id="dEmp" class="dialog" aria-labelledby="dEmpT">
   <h2 id="dEmpT">Empresas</h2>
   <p class="small muted">Marque as empresas que esta pessoa pode abrir. As que ela mesma cadastrar continuam liberadas até você desmarcar.</p>
   <div class="us-emp-acoes"><button type="button" class="btn ghost small" id="dEmpTodas">Marcar todas</button><button type="button" class="btn ghost small" id="dEmpNenhuma">Desmarcar todas</button><span id="dEmpEsc"></span></div>
@@ -120,22 +123,6 @@
   <p class="us-msg err" id="dEmpM" role="alert"></p>
   <div class="us-emp-acoes fim"><button type="button" class="btn ghost" id="dEmpX">Cancelar</button><button type="button" class="btn primary" id="dEmpOk">Salvar</button></div>
 </dialog>
-<style>
-.us-dlg{border:0;border-radius:16px;padding:24px;width:min(560px,calc(100% - 32px));box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
-.us-dlg::backdrop{background:rgba(7,40,48,.5)}
-.us-dlg h2{margin:0 0 6px}
-.us-emp-lista{max-height:50vh;overflow:auto;display:flex;flex-direction:column;gap:6px;margin:12px 0}
-.us-emp{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line,#e5e1d8);border-radius:10px;cursor:pointer}
-.us-emp input{margin-top:3px;width:16px;height:16px}
-.us-emp small{display:block;color:var(--muted,#5d6c72)}
-.us-emp-acoes{display:flex;gap:8px;flex-wrap:wrap}
-.us-emp-acoes.fim{justify-content:flex-end;margin-top:8px}
-.us-link{display:flex;gap:8px;margin-top:8px}.us-link input{flex:1;height:34px;border:1px solid var(--line-strong,#ccc);border-radius:8px;padding:0 8px;font-size:13px}
-.us-link[hidden]{display:none}
-.us-on{font:600 11px/1 var(--font);padding:3px 7px;border-radius:999px;color:var(--muted);background:var(--surface-3,#EFECE5);vertical-align:middle;margin-left:4px}.us-on:empty{display:none}
-.us-on.ok{color:var(--pos);background:var(--pos-soft)}.us-on.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pos);margin-right:5px;animation:usPulse 1.6s infinite}
-@keyframes usPulse{50%{opacity:.35}}.us-vero.on{background:#FDF3E1;border-color:#F2A541;color:var(--ink)}
-</style>
 <script>
 (function () {
   'use strict';
@@ -196,7 +183,7 @@
     catch (e) { msg($('mEmail'), e.message, false); }
   });
   $('emApagar').addEventListener('click', async () => {
-    if (!confirm('Remover a conta de e-mail? Os convites voltam a aparecer na tela para você enviar.')) return;
+    if (!(await SVConfirma('Remover a conta de e-mail?\n\nOs convites voltam a aparecer na tela para você enviar.'))) return;
     try { await api('/api/v21/email', { method: 'POST', json: { apagar: true } }); S_email = false; await carregarEmail(); msg($('mEmail'), 'Removido.', true); }
     catch (e) { msg($('mEmail'), e.message, false); }
   });
@@ -249,7 +236,7 @@
     if (a.esperando || a.pedido_pendente) atuTimer = setTimeout(carregarAtualizacao, 15000);
   }
   $('atuAgora').addEventListener('click', async () => {
-    if (!confirm('Instalar a atualização agora? Quem estiver usando o Saldovera vê a página cair por uns 30 segundos (nada é perdido no que já foi salvo).')) return;
+    if (!(await SVConfirma('Instalar a atualização agora?\n\nQuem estiver usando o Saldovera vê a página cair por uns 30 segundos e volta sozinha. Nada é perdido no que já foi salvo.', { acao: 'Instalar atualização' }))) return;
     try { await api('/api/v21/atualizacao/agora', { method: 'POST' }); msg($('mAtu'), 'Pedido enviado: o vigia instala em alguns segundos. A página cai por uns 30 segundos e volta sozinha.', true); carregarAtualizacao(); }
     catch (e) { msg($('mAtu'), e.message, false); }
   });
@@ -296,11 +283,16 @@
     ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
     carregarAtualizacao(); carregarBackup(); carregarUso(); carregarEmail(); recusas();
     S_email = d.email_configurado;
-    $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)} <span class="us-on" data-on="${esc(u.id)}"></span>${u.ativo ? '' : ' <span class="us-pill">desativado</span>'}${u.pendente ? ' <span class="us-pill">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="us-pill adm" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
-      <td><span class="us-pill ${u.papel === 'admin' ? 'adm' : ''}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
-      <td><div class="acoes">${u.papel === 'admin' ? '' : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button><button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="ferramentas">Ferramentas</button>`}${u.pendente ? `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="convite">Reenviar convite</button>` : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="link">Link para nova senha</button>`}${u.dois_fatores ? `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="zerar2fa" title="Celular perdido: a pessoa configura de novo no próximo acesso">Zerar 2 etapas</button>` : ''}
-      ${u.ativo && !u.pendente ? `<button type="button" class="btn ghost small us-vero" data-u="${esc(u.id)}" data-n="${esc(u.nome)}" data-a="vero" aria-pressed="false">🦉 Vero voando · ligar</button>` : ''}
-      <button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button></div></td></tr>`).join('');
+    $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)} <span class="us-on" data-on="${esc(u.id)}"></span> ${u.ativo ? '' : ' <span class="tag muted">desativado</span>'}${u.pendente ? ' <span class="tag muted">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="tag info" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
+      <td><span class="tag ${u.papel === 'admin' ? 'violet' : 'muted'}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
+      <td><div class="acoes">${(() => { const A = [];
+        if (u.papel !== 'admin') { A.push(`<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button>`); A.push(`<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="ferramentas">Ferramentas</button>`); }
+        A.push(u.pendente ? `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="convite">Reenviar convite</button>` : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="link">Link para nova senha</button>`);
+        if (u.dois_fatores) A.push(`<button type="button" class="btn danger small" data-u="${esc(u.id)}" data-a="zerar2fa" title="Celular perdido: a pessoa configura de novo no próximo acesso">Zerar 2 etapas</button>`);
+        if (u.ativo && !u.pendente) A.push(`<button type="button" class="btn ghost small us-vero" data-u="${esc(u.id)}" data-n="${esc(u.nome)}" data-a="vero" aria-pressed="false">🦉 Vero voando · ligar</button>`);
+        A.push(`<button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button>`);
+        const [prim, ...resto] = A;
+        return prim.replace('btn ghost small', 'btn primary small') + (resto.length ? `<details class="us-menu"><summary class="btn ghost small">Mais</summary><div class="us-menu-lista">${resto.join('')}</div></details>` : ''); })()}</div></td></tr>`).join('');
     atualizaOnline();
     $('acessos').innerHTML = d.acessos.map(a => `<tr><td>${quando(a.em)}</td><td>${esc(a.email)}</td><td>${esc(EV[a.evento] || a.evento)}</td><td>${esc(a.ip)}</td></tr>`).join('');
   }
@@ -315,7 +307,7 @@
         if (ligar) {
           let ult = ''; try { ult = localStorage.getItem('sv.vero.frase') || ''; } catch (_) {}
           const pn = (b.dataset.n.split(' ')[0] || '').toUpperCase();
-          frase = prompt(`O que o Vero grita no balão na tela de ${b.dataset.n}?`, ult || (pn === 'EMILY' ? 'EMILAY EMILAY' : `${pn}! ${pn}!`));
+          frase = await SVPergunta(`O que o Vero grita no balão na tela de ${b.dataset.n}?`, 'Frase do balão', ult || (pn === 'EMILY' ? 'EMILAY EMILAY' : `${pn}! ${pn}!`));
           if (frase === null) return;
           try { localStorage.setItem('sv.vero.frase', frase); } catch (_) {}
         }
@@ -328,7 +320,7 @@
         mostraLink(r, $('mLista'), b.dataset.a === 'convite' ? 'Novo convite' : 'Link para nova senha (24 h)');
         return;
       } else if (b.dataset.a === 'zerar2fa') {
-        if (!confirm('Zerar a verificação em duas etapas desta pessoa? Ela configura de novo no próximo acesso.')) return;
+        if (!(await SVConfirma('Zerar a verificação em duas etapas desta pessoa?\n\nEla configura de novo no próximo acesso.', { acao: 'Zerar 2 etapas' }))) return;
         await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u) + '/zerar-2fa', { method: 'POST' });
         msg($('mLista'), 'Duas etapas zeradas. As sessões dessa pessoa foram encerradas.', true);
       } else {
@@ -402,7 +394,7 @@
     $('segDesativar').hidden = !c.dois_fatores || c.obrigatorio;
   }
   $('segDesativar').onclick = async () => {
-    const s = prompt('Para desativar, confirme a sua senha:'); if (!s) return;
+    const s = await SVPergunta('Desativar a verificação em duas etapas', 'Confirme a sua senha', ''); if (!s) return;
     try { await api('/api/auth/2fa/desativar', { method: 'POST', json: { senha: s } }); msg($('mSeg'), 'Verificação em duas etapas desativada.', true); seguranca(); }
     catch (er) { msg($('mSeg'), er.message); }
   };

@@ -564,8 +564,10 @@ async def export(report_id:str,request:Request):
 @app.get('/api/health')
 async def health():
     # v3.0.72.6: 'ocioso_s' = segundos desde o último pedido de alguém (o vigia só atualiza com o sistema parado)
+    # v3.0.221: a versão é lida na hora, a cada pedido — _VERSAO (lida na importação) ficava defasada quando o
+    # vigia escrevia versao.txt depois de o servidor já ter subido, e o vigia confiava nesse valor defasado.
     return {'status':'ok','engine':'0.1.0','auth':'login' if _SV.servidor() else 'local-only',
-            'ocioso_s':int(time.monotonic()-_ULTIMO_PEDIDO[0]),'versao':_VERSAO}
+            'ocioso_s':int(time.monotonic()-_ULTIMO_PEDIDO[0]),'versao':_versao()}
 
 if __name__=='__main__':
     import uvicorn
@@ -746,6 +748,12 @@ async def entrar_page():
 @app.get('/usuarios')
 async def usuarios_page():
     return FileResponse(ROOT/'usuarios.html',media_type='text/html')
+
+
+@app.get('/configuracoes')
+async def configuracoes_page():
+    # v3.0.221: hub Configurações (UI/UX v3.0.220) — só reúne atalhos; nenhuma tela foi movida.
+    return FileResponse(ROOT/'configuracoes.html',media_type='text/html')
 
 @app.get("/calendario")
 async def calendario_page():

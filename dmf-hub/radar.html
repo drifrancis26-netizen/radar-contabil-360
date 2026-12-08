@@ -6,10 +6,10 @@
 <title>Radar 360 · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
-<link rel="stylesheet" href="/assets/radar.css">
+<link rel="stylesheet" href="/assets/radar.css?v=3.0.220">
 <link rel="stylesheet" href="/assets/analista.css">
 </head>
 <body class="app">
@@ -33,7 +33,7 @@
       <h2 id="headline" class="headline"></h2>
       <p id="subline" class="subline"></p>
       <div class="months" id="months" role="tablist" aria-label="Mês em análise"></div>
-      <div class="view-toggle" role="radiogroup" aria-label="Visão">
+      <div class="seg" id="viewToggle" role="radiogroup" aria-label="Visão">
         <button type="button" role="radio" data-view="mes" aria-checked="true">Mês</button>
         <button type="button" role="radio" data-view="acum" aria-checked="false">Acumulado no ano</button>
       </div>
@@ -73,7 +73,7 @@
       <section class="panel span-12" id="pDre">
         <header class="p-head"><div><h2>Demonstração do resultado, mês a mês</h2><p class="p-sub">Clique numa linha para abrir a conta; num mês para levar o painel inteiro para ele. A cor mostra o peso de cada mês dentro da própria linha.</p></div>
           <div class="seg" id="dreDepth" role="radiogroup" aria-label="Detalhe"><button type="button" role="radio" data-depth="dre" aria-checked="true">DRE</button><button type="button" role="radio" data-depth="contas" aria-checked="false">Todas as contas</button></div></header>
-        <div class="dre-wrap" id="cDre"></div>
+        <div class="dre-wrap sv-scroll-x" id="cDre"></div>
       </section>
 
       <section class="panel span-6" id="pStructure">
@@ -126,7 +126,7 @@
 
 <div id="tip" class="tip" role="tooltip" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/radar.js"></script>
+<script src="/assets/radar.js?v=3.0.220"></script>
 <script src="/assets/analista.js"></script>
 </body>
 </html>

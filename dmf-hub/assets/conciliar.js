@@ -45,11 +45,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       if (d && typeof d === 'object') { e.detail = d; e.codigo = d.codigo; e.pode_ensinar = !!d.pode_ensinar; e.titulo = d.titulo; e.detectado = d.detectado; } throw e; }
     return body;
   }
-  let toastTimer;
-  function toast(msg, err) {
-    const t = $('toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, err ? 7000 : 4000);
-  }
+  /* v3.0.220 (a3): toast único em window.SVToast (sv_ui.js) — 4,5s ok / 9s erro, role=alert. */
   function notice(html) { const n = $('notice'); n.innerHTML = html || ''; n.hidden = !html; }
   const remember = (k, v) => { try { localStorage.setItem('dmf.conciliar.' + k, v); if (k === 'cid') { localStorage.setItem('dmf.cid', v); localStorage.setItem('dmf_company_selected', v); } } catch (_) {} };
   const recall = k => { try { return (k === 'cid' && localStorage.getItem('dmf_company_selected')) || localStorage.getItem('dmf.conciliar.' + k) || ''; } catch (_) { return ''; } };
@@ -134,8 +130,12 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const banks = (S.detail && S.detail.banks) || [];
     // v3.0.23: botão sempre à vista no topo (empresa com plano e pelo menos uma conta bancária)
     const podeLote = !!(S.detail && S.detail.plan && banks.length);
-    $('btnLote').hidden = !podeLote;
-    if (!$('topFiles').dataset.on) { $('topFiles').dataset.on = '1'; $('topFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); }; }
+    /* v3.0.220 (a8/C4, padrão Fiscal F1): botão sempre visível; sem plano/conta, aria-disabled + motivo. */
+    $('btnLote').hidden = false;
+    $('btnLote').setAttribute('aria-disabled', String(!podeLote));
+    $('btnLote').classList.toggle('sv-bloq', !podeLote);
+    $('loteHint').textContent = podeLote ? '' : 'Cadastre o plano de contas e uma conta bancária para importar arquivos do mês.';
+    if (!$('topFiles').dataset.on) { $('topFiles').dataset.on = '1'; $('topFiles').onclick = e => { if ($('btnLote').getAttribute('aria-disabled') === 'true') { e.preventDefault(); window.SVToast('Cadastre o plano de contas e uma conta bancária para importar arquivos do mês.', 'erro'); } }; $('topFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) importarLote(fs); }; }
     if (banks.length < 2) {
       // v3.0.23: com uma conta só não há "Contas do mês", mas importar vários arquivos de uma vez (ex.: relatório do
       // financeiro com várias contas, extratos de vários meses) continua precisando do botão: fica sempre à vista
@@ -396,7 +396,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
         try {
           const r = await api(M() + '/plan/accounts', { method: 'POST', json: { code: $('adCode').value.trim(), class_code: $('adClass').value.trim(), description: $('adDesc').value.trim() } });
           S.accNames[r.account.code] = r.account.description; ok = true; d.close('ok');
-          toast(`Conta ${r.account.code} · ${r.account.description} incluída no plano.`);
+          window.SVToast(`Conta ${r.account.code} · ${r.account.description} incluída no plano.`);
           if (S.cfg) S.cfg.plan_count = (S.cfg.plan_count || 0) + 1;
         } catch (x) { $('adErr').textContent = x.message; $('adErr').hidden = false; }
       };
@@ -433,7 +433,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('setupToggle').setAttribute('aria-expanded', String(!!S.setupOpen));
     // v2.0: configurada, a empresa não ocupa a tela com o quadro de configuração: ele abre no botão "Configuração"
     $('setup').classList.toggle('so-botao', !S.setupOpen && !S.newCompany && !!S.cid);
-    const cfgB = $('btnCfg'); if (cfgB) { cfgB.hidden = !S.cid || S.newCompany; cfgB.setAttribute('aria-expanded', String(!!S.setupOpen)); cfgB.title = $('setupSummary').textContent; }
+    const cfgB = $('btnCfg'); if (cfgB) { const semCfg = !S.cid || S.newCompany; cfgB.hidden = false; cfgB.setAttribute('aria-disabled', String(semCfg)); cfgB.setAttribute('aria-expanded', String(!!S.setupOpen)); cfgB.title = semCfg ? 'Cadastre a empresa para abrir a configuração.' : $('setupSummary').textContent; }
     const fiscalEl = $('slot-fiscal'); $('holder').appendChild(fiscalEl);     // preserva a prévia em andamento
     if (!S.setupOpen) return;
     const step = (key, n, title, done, body, lock) => `<li class="step${done ? ' done' : ''}${lock ? ' locked' : ''}" data-step="${key}">
@@ -534,12 +534,12 @@ ${DARF_ATIVO ? `
       const i = f.dataset.gs, x = i === 'novo' ? {} : sug[+i];
       const body = { role: 'grupo', name: ($('gsn_' + i).value || '').trim(), cnpj: i === 'novo' ? ($('gsc_novo').value || '') : (x.cnpj || ''),
         account_in: ($('gsi_' + i).value || '').trim(), account_out: ($('gso_' + i).value || '').trim() };
-      try { await api(M() + '/parties', { method: 'POST', json: body }); toast(`${body.name} cadastrada como empresa do grupo.`); await reloadAll(); }
-      catch (e) { toast(e.message, true); }
+      try { await api(M() + '/parties', { method: 'POST', json: body }); window.SVToast(`${body.name} cadastrada como empresa do grupo.`); await reloadAll(); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     });
     host.querySelectorAll('[data-grupo-del]').forEach(b => b.onclick = async () => {
-      try { await api(M() + '/parties/' + enc(b.dataset.grupoDel), { method: 'DELETE' }); toast('Empresa do grupo excluída.'); await reloadAll(); }
-      catch (e) { toast(e.message, true); }
+      try { await api(M() + '/parties/' + enc(b.dataset.grupoDel), { method: 'DELETE' }); window.SVToast('Empresa do grupo excluída.'); await reloadAll(); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     });
   }
   /* v1.9.9: relatório de líquidos da folha (opcional) */
@@ -564,7 +564,7 @@ ${DARF_ATIVO ? `
           <div class="row-actions"><button class="btn ghost">Salvar contas da folha</button></div></form></details>`;
     host.querySelectorAll('[data-folha-del]').forEach(b => b.onclick = async () => {
       if (!(await SVConfirma('Excluir este relatório da folha? As sugestões “Folha” que dependem dele deixam de aparecer.'))) return;
-      try { await api('/api/v20/company/' + enc(S.cid) + '/folha/' + enc(b.dataset.folhaDel) + '/excluir', { method: 'POST' }); toast('Relatório da folha excluído.'); loadFolha(); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+      try { await api('/api/v20/company/' + enc(S.cid) + '/folha/' + enc(b.dataset.folhaDel) + '/excluir', { method: 'POST' }); window.SVToast('Relatório da folha excluído.'); loadFolha(); if (S.motor) autoRun(); } catch (e) { window.SVToast(e.message, 'erro'); }
     });
     $('flFile').onchange = async ev => {
       const file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
@@ -572,14 +572,14 @@ ${DARF_ATIVO ? `
       const f = new FormData(); f.append('file', file); f.append('tipo', $('flTipo').value); f.append('competencia', $('flComp').value);
       try {
         const r = await api('/api/v20/company/' + enc(S.cid) + '/folha', { method: 'POST', body: f });
-        toast(`Folha importada: ${plur(r.funcionarios, 'funcionário', 'funcionários')}, total ${money(r.total)}.` + (r.aviso ? ' ' + r.aviso : ''), !!r.aviso);
+        window.SVToast(`Folha importada: ${plur(r.funcionarios, 'funcionário', 'funcionários')}, total ${money(r.total)}.` + (r.aviso ? ' ' + r.aviso : ''), (!!r.aviso) ? 'erro' : 'ok');
         loadFolha(); if (S.motor) autoRun();
-      } catch (e) { st.textContent = ''; toast(e.message, true); }
+      } catch (e) { st.textContent = ''; window.SVToast(e.message, 'erro'); }
     };
     $('fFolhaContas').onsubmit = async ev => {
       ev.preventDefault(); const contas = {};
       Object.keys(tipos).forEach(k => { contas[k] = ($('flc_' + k).value || '').trim(); });
-      try { await api('/api/v20/company/' + enc(S.cid) + '/folha/contas', { method: 'POST', json: { contas } }); toast('Contas da folha salvas.'); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+      try { await api('/api/v20/company/' + enc(S.cid) + '/folha/contas', { method: 'POST', json: { contas } }); window.SVToast('Contas da folha salvas.'); if (S.motor) autoRun(); } catch (e) { window.SVToast(e.message, 'erro'); }
     };
   }
   /* v3.0.1: DARF / Comprovante de Arrecadação: guia unificada desmembrada por código de receita.
@@ -604,7 +604,7 @@ ${DARF_ATIVO ? `
           <div class="row-actions"><button class="btn ghost">Salvar contas dos impostos</button></div></form></details>` : ''}`;
     host.querySelectorAll('[data-darf-del]').forEach(b => b.onclick = async () => {
       if (!(await SVConfirma('Excluir este documento? A sugestão “DARF” que depende dele deixa de aparecer. Lançamentos já aprovados não mudam.'))) return;
-      try { await api(U + '/' + enc(b.dataset.darfDel) + '/excluir', { method: 'POST' }); toast('Documento excluído.'); loadDarf(); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+      try { await api(U + '/' + enc(b.dataset.darfDel) + '/excluir', { method: 'POST' }); window.SVToast('Documento excluído.'); loadDarf(); if (S.motor) autoRun(); } catch (e) { window.SVToast(e.message, 'erro'); }
     });
     $('dfFile').onchange = async ev => {
       const files = [...ev.target.files]; ev.target.value = ''; if (!files.length) return;
@@ -616,15 +616,15 @@ ${DARF_ATIVO ? `
         catch (e) { erros.push(file.name + ': ' + e.message); }
       }
       st.textContent = '';
-      if (n || rep) toast(`${plur(n, 'documento importado', 'documentos importados')}` + (rep ? ` · ${plur(rep, 'já estava', 'já estavam')} importado${rep > 1 ? 's' : ''}` : '') +
-        (sem.size ? `. Defina a conta de: ${[...sem].join(', ')}.` : '.'), !!sem.size);
-      if (erros.length) toast(erros.join(' · '), true);
+      if (n || rep) window.SVToast(`${plur(n, 'documento importado', 'documentos importados')}` + (rep ? ` · ${plur(rep, 'já estava', 'já estavam')} importado${rep > 1 ? 's' : ''}` : '') +
+        (sem.size ? `. Defina a conta de: ${[...sem].join(', ')}.` : '.'), (!!sem.size) ? 'erro' : 'ok');
+      if (erros.length) window.SVToast(erros.join(' · '), 'erro');
       loadDarf(); if (S.motor) autoRun();
     };
     const fc = $('fDarfContas'); if (fc) fc.onsubmit = async ev => {
       ev.preventDefault(); const out = {};
       [...cods.map(c => c.codigo), '_MULTA', '_JUROS'].forEach(k => { out[k] = ($('dc_' + k).value || '').trim(); });
-      try { await api(U + '/contas', { method: 'POST', json: { contas: out } }); toast('Contas dos impostos salvas.'); loadDarf(); if (S.motor) autoRun(); } catch (e) { toast(e.message, true); }
+      try { await api(U + '/contas', { method: 'POST', json: { contas: out } }); window.SVToast('Contas dos impostos salvas.'); loadDarf(); if (S.motor) autoRun(); } catch (e) { window.SVToast(e.message, 'erro'); }
     };
   }
   /* v2.0.0: sócios (QSA da Receita ou cadastrados aqui) e as contas da movimentação de sócio */
@@ -649,7 +649,7 @@ ${DARF_ATIVO ? `
     const depois = r => { if (S.motor) autoRun(); return r; };
     $('socReceita').onclick = async () => {
       const b = $('socReceita'); b.disabled = true; $('socMsg').textContent = 'Consultando o CNPJ…';
-      try { await api('/api/v15/company/' + enc(S.cid) + '/perfil', { method: 'POST' }); toast('Sócios atualizados com o cadastro da Receita.'); loadSocios(); depois(); }
+      try { await api('/api/v15/company/' + enc(S.cid) + '/perfil', { method: 'POST' }); window.SVToast('Sócios atualizados com o cadastro da Receita.'); loadSocios(); depois(); }
       catch (e) { b.disabled = false; $('socMsg').textContent = e.message; }
     };
     const fs = $('fSocios');
@@ -660,16 +660,16 @@ ${DARF_ATIVO ? `
           const id = tr.dataset.socio;
           await api(U + '/' + enc(id), { method: 'POST', json: { conta_entrada: ($('sce_' + id).value || '').trim(), conta_saida: ($('scs_' + id).value || '').trim(), ativo: tr.querySelector('[data-socio-on]').checked } });
         }
-        toast('Contas dos sócios salvas.'); loadSocios(); depois();
-      } catch (e) { toast(e.message, true); }
+        window.SVToast('Contas dos sócios salvas.'); loadSocios(); depois();
+      } catch (e) { window.SVToast(e.message, 'erro'); }
     };
     host.querySelectorAll('[data-socio-del]').forEach(b => b.onclick = async () => {
       if (!(await SVConfirma('Excluir este sócio cadastrado à mão? Os movimentos dele deixam de ser marcados como “Sócio”.'))) return;
-      try { await api(U + '/' + enc(b.dataset.socioDel) + '/excluir', { method: 'POST' }); toast('Sócio excluído.'); loadSocios(); depois(); } catch (e) { toast(e.message, true); }
+      try { await api(U + '/' + enc(b.dataset.socioDel) + '/excluir', { method: 'POST' }); window.SVToast('Sócio excluído.'); loadSocios(); depois(); } catch (e) { window.SVToast(e.message, 'erro'); }
     });
     $('fSocioNovo').onsubmit = async ev => {
       ev.preventDefault();
-      try { await api(U, { method: 'POST', json: { nome: $('snNome').value, documento: $('snDoc').value } }); toast('Sócio incluído.'); loadSocios(); depois(); } catch (e) { toast(e.message, true); }
+      try { await api(U, { method: 'POST', json: { nome: $('snNome').value, documento: $('snDoc').value } }); window.SVToast('Sócio incluído.'); loadSocios(); depois(); } catch (e) { window.SVToast(e.message, 'erro'); }
     };
   }
   function exportForm() {
@@ -708,35 +708,35 @@ ${DARF_ATIVO ? `
     set('cm', 'pClient'); set('sm', 'pSupplier');
   }
   function wireSetup() {
-    const on = (id, fn) => { const f = $(id); if (f) f.onsubmit = async e => { e.preventDefault(); const btn = f.querySelector('button:not([type=button])'); if (btn.disabled) return; btn.disabled = true; try { await comConta(() => fn(f)); } catch (x) { toast(x.message, true); } finally { btn.disabled = false; } }; };
+    const on = (id, fn) => { const f = $(id); if (f) f.onsubmit = async e => { e.preventDefault(); const btn = f.querySelector('button:not([type=button])'); if (btn.disabled) return; btn.disabled = true; try { await comConta(() => fn(f)); } catch (x) { window.SVToast(x.message, 'erro'); } finally { btn.disabled = false; } }; };
     on('fCompany', async () => {
       const cn = $('nCnpj').value.replace(/\D/g, ''), id = 'company_' + cn;
       await api('/api/v4/company/upsert', { method: 'POST', json: { company_id: id, cnpj: cn, name: $('nName').value.trim(), tax_regime: $('nTax').value } });
-      toast('Empresa cadastrada. Agora importe o plano de contas.'); S.setupOpen = true; await loadCompanies(id);
+      window.SVToast('Empresa cadastrada. Agora importe o plano de contas.'); S.setupOpen = true; await loadCompanies(id);
     });
     on('fExport', async () => {
       await api(M() + '/export-settings', { method: 'POST', json: { dominio_company_code: $('eCode').value.trim(), usuario: $('eUser').value, controle_cabecalho: $('eCtrl').value, complemento_02: $('eComp').value, sequencia: $('eSeq').value, bom: !!$('eBom').value } });
-      toast('Dados do sistema contábil salvos.'); await refreshConfig(); renderSetup(); if (S.motor) renderPanel();
+      window.SVToast('Dados do sistema contábil salvos.'); await refreshConfig(); renderSetup(); if (S.motor) renderPanel();
     });
     const cancel = $('cancelNew'); if (cancel) cancel.onclick = () => loadCompanies(recall('cid'));
     const pf = $('planFile'); if (pf) pf.onchange = () => planImport(pf.files[0]);
     on('fBank', async () => {
       const data = { name: $('bName').value.trim(), compe: $('bCompe').value.trim(), branch: $('bBranch').value.trim(), account_number: $('bNumber').value.trim(), dominio_code: $('bCode').value.trim() };
-      if (S.bankEdit) { await api(M() + '/banks/' + enc(S.bankEdit), { method: 'POST', json: data }); toast('Conta bancária atualizada.'); }
-      else { await api(C() + '/banks', { method: 'POST', json: data }); toast('Conta bancária cadastrada.'); }
+      if (S.bankEdit) { await api(M() + '/banks/' + enc(S.bankEdit), { method: 'POST', json: data }); window.SVToast('Conta bancária atualizada.'); }
+      else { await api(C() + '/banks', { method: 'POST', json: data }); window.SVToast('Conta bancária cadastrada.'); }
       S.bankEdit = null; await loadCompany(S.cid);
     });
     document.querySelectorAll('[data-bank-edit]').forEach(b => b.onclick = () => { S.bankEdit = b.dataset.bankEdit; renderSetup(); const n = $('bNumber'); if (n) n.focus(); });
     const bc = $('bankCancel'); if (bc) bc.onclick = () => { S.bankEdit = null; renderSetup(); };
     document.querySelectorAll('[data-bank-del]').forEach(b => b.onclick = async () => {
-      try { await api(M() + '/banks/' + enc(b.dataset.bankDel), { method: 'DELETE' }); toast('Conta bancária excluída.'); S.bankEdit = null; await loadCompany(S.cid); }
-      catch (e) { toast(e.message, true); }
+      try { await api(M() + '/banks/' + enc(b.dataset.bankDel), { method: 'DELETE' }); window.SVToast('Conta bancária excluída.'); S.bankEdit = null; await loadCompany(S.cid); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     });
     const fp = $('fParams');
     if (fp) fp.querySelectorAll('input[type=radio]').forEach(r => r.onchange = syncAnalytic);
     on('fParams', async f => {
       await api(M() + '/params', { method: 'POST', json: { client_mode: f.cm.value, supplier_mode: f.sm.value, client_account: $('pClient').value.trim(), supplier_account: $('pSupplier').value.trim(), transit_account: $('pTransit').value.trim() } });
-      toast('Contrapartidas salvas.'); S.setupOpen = false; await reloadAll();
+      window.SVToast('Contrapartidas salvas.'); S.setupOpen = false; await reloadAll();
     });
   }
   async function reloadAll() { await refreshConfig(); renderSetup(); if (S.sel.bank && S.sel.finance) await autoRun(true); }
@@ -751,8 +751,8 @@ ${DARF_ATIVO ? `
       $('planOk').onchange = e => { $('planSave').disabled = !e.target.checked; };
       $('planSave').onclick = async () => {
         $('planSave').disabled = true;
-        try { const f2 = new FormData(); f2.append('file', file); f2.append('confirm_all', 'true'); const s = await api(C() + '/plan/save', { method: 'POST', body: f2 }); toast(`Plano salvo: ${s.count || ''} contas.`); await loadCompany(S.cid); }
-        catch (e) { toast(e.message, true); $('planSave').disabled = false; }
+        try { const f2 = new FormData(); f2.append('file', file); f2.append('confirm_all', 'true'); const s = await api(C() + '/plan/save', { method: 'POST', body: f2 }); window.SVToast(`Plano salvo: ${s.count || ''} contas.`); await loadCompany(S.cid); }
+        catch (e) { window.SVToast(e.message, 'erro'); $('planSave').disabled = false; }
       };
     } catch (e) { st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   }
@@ -880,7 +880,7 @@ ${DARF_ATIVO ? `
           const fd = new FormData(); fd.append('file', f);
           const r = await api('/api/v4/company/' + enc(S.cid) + '/source-identify', { method: 'POST', body: fd });
           if (r.omie_titulos) {
-            toast('Este é o Contas a Pagar/Receber do Omie (títulos em aberto, sem data de baixa). Ele entra em "Notas do sistema contábil" e identifica o fornecedor do boleto pelo valor e vencimento.');
+            window.SVToast('Este é o Contas a Pagar/Receber do Omie (títulos em aberto, sem data de baixa). Ele entra em "Notas do sistema contábil" e identifica o fornecedor do boleto pelo valor e vencimento.');
             S.setupOpen = true; renderSetup();
             const alvo = slot('fiscal'); if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return previewFiscal('fiscal', f);
@@ -939,7 +939,7 @@ ${DARF_ATIVO ? `
     if (outro) outro.onclick = () => { S.busy[kind] = false; part(kind, 'file').click(); };
     const en = part(kind, 'body').querySelector('[data-act=ensinar]');
     if (en) en.onclick = () => window.SVEnsinar.abrir({ cid: S.cid, kind, file, api,
-      aoConcluir: nome => { toast(`Modelo "${nome}" salvo. Lendo o arquivo…`); preview(kind, file); } });
+      aoConcluir: nome => { window.SVToast(`Modelo "${nome}" salvo. Lendo o arquivo…`); preview(kind, file); } });
     const ia = part(kind, 'body').querySelector('[data-act=ia]'); if (ia) ia.onclick = () => ensinarLayout(kind, file);
     S.busy[kind] = false;
   }
@@ -956,8 +956,8 @@ ${DARF_ATIVO ? `
         <div class="row-actions"><button type="button" class="btn primary" id="lyOk">Aprovar layout e ler o arquivo</button><span class="small muted">O layout fica guardado neste computador e vale para os próximos meses, sem IA.</span></div>`;
       $('lyOk').onclick = async () => {
         try { await api('/api/v19/agentes/layout/salvar', { method: 'POST', json: { receita: r.receita } }); }
-        catch (e) { toast(e.message, true); return; }
-        $('agDialog').close(); toast('Layout aprovado. Lendo o arquivo…'); preview(kind, file);
+        catch (e) { window.SVToast(e.message, 'erro'); return; }
+        $('agDialog').close(); window.SVToast('Layout aprovado. Lendo o arquivo…'); preview(kind, file);
       };
     } catch (e) { b.innerHTML = fala('leitor', 'alerta', `<p class="err">${esc(e.message)}</p>${/Agentes/.test(e.message) ? `<p><a class="btn ghost small" href="/agentes?c=${enc(S.cid)}">Abrir Agentes</a></p>` : ''}`); }
   }
@@ -974,7 +974,7 @@ ${DARF_ATIVO ? `
         if (r.metadata && r.metadata.multi_contas) {
           // v3.0.20: relatório com várias contas não cabe no quadro de uma conta: vai para a importação em lote
           S.busy[kind] = false; renderSummary(kind);
-          toast('Este relatório traz várias contas: abrindo a importação de vários arquivos para você escolher a conta de cada uma.');
+          window.SVToast('Este relatório traz várias contas: abrindo a importação de vários arquivos para você escolher a conta de cada uma.');
           return importarLote([file]);
         }
         if (!r.valid) { const e = new Error(r.reason || 'Leitura não homologada para este arquivo.'); if (r.codigo) { e.codigo = r.codigo; e.pode_ensinar = !!r.pode_ensinar; e.titulo = r.titulo; e.detectado = r.detectado; } throw e; }
@@ -984,7 +984,7 @@ ${DARF_ATIVO ? `
       // v3.0.71: arquivo de outro tipo — leva direto para o quadro certo (o leitor do outro tipo confere tudo de novo)
       if (e.codigo === 'tipo_errado' && (e.detectado === 'bank' || e.detectado === 'finance') && e.detectado !== kind && !file._trocado) {
         S.busy[kind] = false; renderSummary(kind); file._trocado = true;
-        toast(`Este arquivo é ${e.detectado === 'bank' ? 'um extrato bancário' : 'um relatório financeiro'}: levei para o quadro ${e.detectado === 'bank' ? '"Extrato"' : '"Financeiro"'}.`);
+        window.SVToast(`Este arquivo é ${e.detectado === 'bank' ? 'um extrato bancário' : 'um relatório financeiro'}: levei para o quadro ${e.detectado === 'bank' ? '"Extrato"' : '"Financeiro"'}.`);
         return preview(e.detectado, file);
       }
       failBody(kind, e, () => renderSummary(kind), file);
@@ -1000,8 +1000,8 @@ ${DARF_ATIVO ? `
         box.querySelector('[data-act=fix]').onclick = async () => {
           try {
             await api(M() + '/banks/' + enc(b.id), { method: 'POST', json: { name: b.name, compe: b.compe || '', branch: b.branch || '', account_number: m[1], dominio_code: b.dominio_code } });
-            toast(`Cadastro corrigido para a conta ${m[1]}.`); S.detail = await api(C()); renderBankSelect(); renderSetup(); preview(kind, file);
-          } catch (x) { toast(x.message, true); }
+            window.SVToast(`Cadastro corrigido para a conta ${m[1]}.`); S.detail = await api(C()); renderBankSelect(); renderSetup(); preview(kind, file);
+          } catch (x) { window.SVToast(x.message, 'erro'); }
         };
       }
     }
@@ -1060,9 +1060,9 @@ ${DARF_ATIVO ? `
           if (go && !go.aceito && okg && okg.checked) f.append(outraEmp ? 'confirmar_divergencia' : 'aceitar_cnpj_grupo', outraEmp ? 'true' : go.cnpj);
           r = await postFinanceiro(f, file.name); newId = r.source_id; }
         S.busy[kind] = false; await refreshSources({ [kind]: newId });
-        toast(r.duplicate ? 'Este arquivo já estava salvo. Ele foi selecionado.' : (kind === 'bank' ? 'Extrato salvo.' : 'Financeiro salvo.'));
+        window.SVToast(r.duplicate ? 'Este arquivo já estava salvo. Ele foi selecionado.' : (kind === 'bank' ? 'Extrato salvo.' : 'Financeiro salvo.'));
         autoRun();
-      } catch (e) { failBody(kind, e, () => renderSummary(kind)); toast(e.message, true); }
+      } catch (e) { failBody(kind, e, () => renderSummary(kind)); window.SVToast(e.message, 'erro'); }
     };
   }
   /* v3.0.100: conta, banco, agência ou CNPJ que não conferem (ou capa sem conta) pedem confirmação do operador em vez de
@@ -1110,8 +1110,8 @@ ${DARF_ATIVO ? `
   function wireAnteriores(body) {
     body.querySelectorAll('[data-del-anterior]').forEach(b => b.onclick = async () => {
       if (!(await SVConfirma('Excluir estes lançamentos anteriores? As sugestões deixam de usá-los (nada é apagado no sistema contábil).'))) return;
-      try { await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores/' + enc(b.dataset.delAnterior), { method: 'DELETE' }); toast('Lançamentos anteriores excluídos.'); await reloadAll(); }
-      catch (e) { toast(e.message, true); }
+      try { await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores/' + enc(b.dataset.delAnterior), { method: 'DELETE' }); window.SVToast('Lançamentos anteriores excluídos.'); await reloadAll(); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     });
   }
   async function previewAnteriores(file) {
@@ -1136,8 +1136,8 @@ ${DARF_ATIVO ? `
         if (save.disabled) return; save.disabled = true; S.busy.fiscal = 'salvando'; busyBody('fiscal', 'Salvando…');
         try { const f2 = new FormData(); f2.append('file', file); f2.append('salvar', '1');
               const s2 = await api('/api/v3122/company/' + enc(S.cid) + '/lancamentos-anteriores', { method: 'POST', body: f2 });
-              S.busy.fiscal = false; toast(s2.duplicate ? 'Estes lançamentos já estavam salvos.' : 'Lançamentos anteriores salvos: as sugestões passam a usar a natureza deles.'); await reloadAll(); }
-        catch (e) { failBody('fiscal', e, renderFiscal); toast(e.message, true); }
+              S.busy.fiscal = false; window.SVToast(s2.duplicate ? 'Estes lançamentos já estavam salvos.' : 'Lançamentos anteriores salvos: as sugestões passam a usar a natureza deles.'); await reloadAll(); }
+        catch (e) { failBody('fiscal', e, renderFiscal); window.SVToast(e.message, 'erro'); }
       };
     } catch (e) { failBody('fiscal', e, renderFiscal); }
   }
@@ -1173,8 +1173,8 @@ ${DARF_ATIVO ? `
         try { const f2 = new FormData(); f2.append('file', file); f2.append('confirmed_hash', r.sha256);
               const s = await api(M() + '/fiscal/lote/save', { method: 'POST', body: f2 });
               const novos = s.itens.filter(i => i.salvo && !i.duplicado).length, dup = s.itens.filter(i => i.duplicado).length;
-              S.busy.fiscal = false; toast(`${novos} ${plw(novos, 'relatório salvo', 'relatórios salvos')}` + (dup ? `, ${dup} ${plw(dup, 'já estava salvo', 'já estavam salvos')}` : '') + (ruins.length ? `; ${ruins.length} ${plw(ruins.length, 'não lido', 'não lidos')}` : '') + '.'); await reloadAll(); }
-        catch (e) { failBody('fiscal', e, renderFiscal); toast(e.message, true); }
+              S.busy.fiscal = false; window.SVToast(`${novos} ${plw(novos, 'relatório salvo', 'relatórios salvos')}` + (dup ? `, ${dup} ${plw(dup, 'já estava salvo', 'já estavam salvos')}` : '') + (ruins.length ? `; ${ruins.length} ${plw(ruins.length, 'não lido', 'não lidos')}` : '') + '.'); await reloadAll(); }
+        catch (e) { failBody('fiscal', e, renderFiscal); window.SVToast(e.message, 'erro'); }
       };
     } catch (e) { failBody('fiscal', e, renderFiscal); }
   }
@@ -1201,8 +1201,8 @@ ${DARF_ATIVO ? `
       save.onclick = async () => {
         if (save.disabled) return; save.disabled = true; S.busy.fiscal = 'salvando'; busyBody('fiscal', 'Salvando notas…');
         try { const f2 = new FormData(); f2.append('file', file); f2.append('confirmed_hash', r.sha256); const s = await api(M() + '/fiscal/save', { method: 'POST', body: f2 });
-              S.busy.fiscal = false; toast(s.duplicate ? 'Este relatório já estava salvo.' : 'Notas salvas.'); await reloadAll(); }
-        catch (e) { failBody('fiscal', e, renderFiscal); toast(e.message, true); }
+              S.busy.fiscal = false; window.SVToast(s.duplicate ? 'Este relatório já estava salvo.' : 'Notas salvas.'); await reloadAll(); }
+        catch (e) { failBody('fiscal', e, renderFiscal); window.SVToast(e.message, 'erro'); }
       };
     } catch (e) { failBody('fiscal', e, renderFiscal); }
   }
@@ -1214,7 +1214,7 @@ ${DARF_ATIVO ? `
     const tipo = kind === 'bank' ? 'extrato' : 'financeiro';
     const base = '/api/v18/company/' + enc(S.cid) + '/arquivos/' + tipo + '/' + enc(id);
     let imp;
-    try { imp = await api(base + '/impacto'); } catch (e) { toast(e.message, true); return; }
+    try { imp = await api(base + '/impacto'); } catch (e) { window.SVToast(e.message, 'erro'); return; }
     const nome = imp.virtual ? 'o modo só financeiro' : tipo === 'extrato' ? 'o extrato' : 'o relatório financeiro';
     $('delTitle').textContent = `Excluir ${nome} de ${imp.periodo}?`;
     const itens = [`<li><b>${esc(imp.movimentos)}</b> ${plw(imp.movimentos, 'movimento sai', 'movimentos saem')} da Conciliação.</li>`];
@@ -1235,7 +1235,7 @@ ${DARF_ATIVO ? `
         d.close('ok');
         S.sel[kind] = ''; S.review = null; S.motor = null;
         await refreshSources();
-        toast(`${imp.virtual ? 'Modo só financeiro' : tipo === 'extrato' ? 'Extrato' : 'Relatório financeiro'} de ${imp.periodo} excluído.` + (tipo === 'extrato' && !imp.virtual && !S.sources.bank.length ? ' Agora você pode usar só o financeiro.' : ''));
+        window.SVToast(`${imp.virtual ? 'Modo só financeiro' : tipo === 'extrato' ? 'Extrato' : 'Relatório financeiro'} de ${imp.periodo} excluído.` + (tipo === 'extrato' && !imp.virtual && !S.sources.bank.length ? ' Agora você pode usar só o financeiro.' : ''));
         autoRun();
       } catch (x) { $('delErr').textContent = x.message; $('delErr').hidden = false; }
       finally { $('delOk').disabled = false; }
@@ -1255,7 +1255,7 @@ ${DARF_ATIVO ? `
   const numBR = v => { const n = toNum(v); return n === null ? '' : BRL.format(n); };
   function openSoFin() {
     const v = virtual(), fin = S.sources.finance.find(x => x.id === (v ? v.finance_source_id : S.sel.finance));
-    if (!fin) { toast('Escolha primeiro o relatório financeiro do mês.', true); return; }
+    if (!fin) { window.SVToast('Escolha primeiro o relatório financeiro do mês.', 'erro'); return; }
     $('sfFin').innerHTML = `Financeiro: <b>${esc(periodLabel(fin))}</b> · ${esc(fin.count)} movimentos`;
     $('sfSaldo').value = v && v.saldo_final ? numBR(v.saldo_final.valor) : '';
     $('sfData').value = (v && v.saldo_final && v.saldo_final.data) || fin.end || '';
@@ -1273,7 +1273,7 @@ ${DARF_ATIVO ? `
       try {
         const r = await api('/api/v17/company/' + enc(S.cid) + '/financeiro-unico', { method: 'POST', json: { finance_source_id: fin.id, saldo_final: { valor: saldo, data: saldo ? $('sfData').value : '' }, saldo_inicial: ini } });
         d.close('ok'); await refreshSources({ bank: r.upload_id, finance: fin.id });
-        toast(saldo ? 'Modo só financeiro ativado para este mês. Nada foi aprovado.' : 'Modo só financeiro ativado sem saldo do banco: os lançamentos saem, sem a conferência de saldo. Nada foi aprovado.'); autoRun();
+        window.SVToast(saldo ? 'Modo só financeiro ativado para este mês. Nada foi aprovado.' : 'Modo só financeiro ativado sem saldo do banco: os lançamentos saem, sem a conferência de saldo. Nada foi aprovado.'); autoRun();
       } catch (x) { $('sfErr').textContent = x.message; $('sfErr').hidden = false; }
       finally { $('sfOk').disabled = false; }
     };
@@ -1288,10 +1288,10 @@ ${DARF_ATIVO ? `
       const r = await api('/api/v17/company/' + enc(cid) + '/so-extrato', { method: 'POST', json: { bank_upload_id: bid } });
       if (cid !== S.cid || conta !== S.bankId || bid !== S.sel.bank) return;
       if (await refreshSources({ bank: bid, finance: r.finance_source_id })) {
-        toast(`Modo só extrato ativado: ${plur(r.linhas, 'movimento', 'movimentos')} para revisar.`);
+        window.SVToast(`Modo só extrato ativado: ${plur(r.linhas, 'movimento', 'movimentos')} para revisar.`);
         autoRun();
       }
-    } catch (e) { toast(e.message, true); }
+    } catch (e) { window.SVToast(e.message, 'erro'); }
     finally { botao.disabled = false; }
   });
 
@@ -1749,16 +1749,16 @@ ${DARF_ATIVO ? `
     const g = S._vg[i]; if (!g) return;
     const inp = $('gacc' + i), digitada = (inp && inp.value || '').trim();
     const itens = g.abertos.map(x => ({ x, contra: digitada || contaEfetiva(x) })).filter(o => o.contra);
-    if (!itens.length) { toast('Escolha a conta do grupo (C) e aprove de novo.', true); if (inp) inp.focus(); return; }
+    if (!itens.length) { window.SVToast('Escolha a conta do grupo (C) e aprove de novo.', 'erro'); if (inp) inp.focus(); return; }
     const sem = g.abertos.length - itens.length;
     if (!(await approve(itens.map(o => ({ bank_row: o.x.bank_row, contra: o.contra })), true))) return;
     const extra = [];
     if (digitada && g.key.startsWith('H|')) extra.push(['Usar sempre (regra)', async () => {
-      try { await comConta(() => api(M() + '/rules', { method: 'POST', json: { pattern: normTxt(g.key.slice(2, -1)), sign: g.sign, account: digitada, label: '' } })); toast('Regra salva: nos próximos meses esse histórico já vem com a conta ' + digitada + '.'); await reloadAll(); } catch (e) { toast(e.message, true); }
+      try { await comConta(() => api(M() + '/rules', { method: 'POST', json: { pattern: normTxt(g.key.slice(2, -1)), sign: g.sign, account: digitada, label: '' } })); window.SVToast('Regra salva: nos próximos meses esse histórico já vem com a conta ' + digitada + '.'); await reloadAll(); } catch (e) { window.SVToast(e.message, 'erro'); }
     }]);
     if (digitada && g.key.startsWith('P|')) extra.push(['Usar sempre para ' + g.label, async () => {
       const papel = g.sign === '+' ? 'cliente' : 'fornecedor';
-      try { await comConta(() => api(M() + '/parties', { method: 'POST', json: { role: papel, name: g.label, account_in: digitada, account_out: digitada } })); toast('Conta guardada para ' + g.label + '.'); await reloadAll(); } catch (e) { toast(e.message, true); }
+      try { await comConta(() => api(M() + '/parties', { method: 'POST', json: { role: papel, name: g.label, account_in: digitada, account_out: digitada } })); window.SVToast('Conta guardada para ' + g.label + '.'); await reloadAll(); } catch (e) { window.SVToast(e.message, 'erro'); }
     }]);
     toastUndo(`${plur(itens.length, 'lançamento', 'lançamentos')} de "${g.label}" ${plw(itens.length, 'aprovado', 'aprovados')}` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'), extra);
   }
@@ -1770,18 +1770,20 @@ ${DARF_ATIVO ? `
     if (pickedDone.length) return `<div class="actbar on"><b>${plur(pickedDone.length, 'aprovado selecionado', 'aprovados selecionados')}</b><span class="num">${soma(pickedDone)}</span><button type="button" class="btn ghost small" id="unapprovePicked">Desaprovar</button><button type="button" class="btn link muted-link" id="pickClear">Limpar (Esc)</button></div>`;
     return `<div class="actbar"><span class="kbd-hint"><kbd>↑</kbd><kbd>↓</kbd> andar · <kbd>Espaço</kbd> selecionar · <kbd>A</kbd> aprovar · <kbd>C</kbd> conta · <kbd>Enter</kbd> abrir grupo · <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfazer</span>${S.undo ? `<button type="button" class="btn link" id="undoLast">Desfazer última aprovação (${S.undo.length})</button>` : ''}</div>`;
   }
-  let ttU;
+  /* v3.0.220 (a3): toastUndo preservado como ação do SVToast (Desfazer + ações extras). */
   function toastUndo(msg, extra = []) {
-    const t = $('toast'), rows = S.undo || [];
-    t.className = 'toast with-act'; t.hidden = false;
-    t.innerHTML = `<span>${esc(msg)}</span>` + (rows.length ? '<button type="button" class="t-act" data-t="u">Desfazer</button>' : '') + extra.map((e, i) => `<button type="button" class="t-act" data-t="${i}">${esc(e[0])}</button>`).join('');
-    t.querySelectorAll('.t-act').forEach(b => b.onclick = () => { t.hidden = true; if (b.dataset.t === 'u') desfazer(); else extra[+b.dataset.t][1](); });
-    clearTimeout(ttU); ttU = setTimeout(() => { t.hidden = true; }, 9000);
+    const rows = S.undo || [];
+    const t = window.SVToast(msg, 'ok', rows.length ? { rotulo: 'Desfazer', aoClicar: desfazer } : null);
+    if (t && extra.length) {
+      const fim = t.querySelector('[data-toast-close]');
+      extra.forEach(e => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn link'; b.textContent = e[0];
+        b.onclick = ev => { ev.stopPropagation(); t.remove(); e[1](); }; t.insertBefore(b, fim); });
+    }
   }
   async function desfazer() {
     const rows = S.undo; if (!rows || !rows.length) return;
     S.undo = null;
-    if (await unapproveRows(rows, true)) toast(`Desfeito: ${plur(rows.length, 'lançamento voltou', 'lançamentos voltaram')} para a sugestão do motor.`);
+    if (await unapproveRows(rows, true)) window.SVToast(`Desfeito: ${plur(rows.length, 'lançamento voltou', 'lançamentos voltaram')} para a sugestão do motor.`);
   }
   function moverFoco(passo) {
     const els = [...$('panel').querySelectorAll('[data-kf]')]; if (!els.length) return;
@@ -1810,7 +1812,7 @@ ${DARF_ATIVO ? `
     }
     else if (k === 'c' || k === 'C') {
       e.preventDefault();
-      if (tipo === 'g') { const i = $('gacc' + id); if (i) i.focus(); else toast('O grupo já tem conta. Abra (Enter) para trocar em uma linha.', false); }
+      if (tipo === 'g') { const i = $('gacc' + id); if (i) i.focus(); else window.SVToast('O grupo já tem conta. Abra (Enter) para trocar em uma linha.'); }
       else { S.editing = +id; renderPanel(); const i = $('ct' + id); if (i) { i.focus(); i.select(); } }
     }
   });
@@ -1975,9 +1977,9 @@ ${DARF_ATIVO ? `
       try {
         const f = new FormData(); f.append('file', file);
         const r = await api(M() + '/pendencias/import', { method: 'POST', body: f });
-        toast(`${plur(r.saved, 'resposta', 'respostas')} do cliente ${plw(r.saved, 'importada', 'importadas')}` + (r.rejected ? ` · ${plur(r.rejected, 'linha ignorada', 'linhas ignoradas')}: data ou valor não conferem com o extrato.` : '.'));
+        window.SVToast(`${plur(r.saved, 'resposta', 'respostas')} do cliente ${plw(r.saved, 'importada', 'importadas')}` + (r.rejected ? ` · ${plur(r.rejected, 'linha ignorada', 'linhas ignoradas')}: data ou valor não conferem com o extrato.` : '.'));
         await autoRun(true);
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { window.SVToast(e.message, 'erro'); }
     };
     p.querySelectorAll('[data-one]').forEach(b => b.onclick = () => approve([{ bank_row: +b.dataset.one, contra: S.draft[+b.dataset.one] || undefined }]));
     p.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { S.editing = +b.dataset.edit; renderPanel(); const i = $('ct' + S.editing); if (i) { i.focus(); i.select(); } });
@@ -1986,7 +1988,7 @@ ${DARF_ATIVO ? `
     p.querySelectorAll('input[id^=ct]').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && $('acctPop').hidden) saveManual(+i.id.slice(2)); }));
     p.querySelectorAll('[data-nat]').forEach(b => b.onclick = () => natDefine(+b.dataset.nat));
     p.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.setupOpen = true; renderSetup(); const st = document.querySelector(`[data-step=${b.dataset.go}]`); if (st) st.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-    p.querySelectorAll('[data-del-rule]').forEach(b => b.onclick = async () => { try { await api(M() + '/rules/' + enc(b.dataset.delRule), { method: 'DELETE' }); toast('Regra removida.'); await reloadAll(); } catch (e) { toast(e.message, true); } });
+    p.querySelectorAll('[data-del-rule]').forEach(b => b.onclick = async () => { try { await api(M() + '/rules/' + enc(b.dataset.delRule), { method: 'DELETE' }); window.SVToast('Regra removida.'); await reloadAll(); } catch (e) { window.SVToast(e.message, 'erro'); } });
   }
   const byRow = r => S.motor.items.find(i => i.bank_row === r);
   // v3.0.87: botões da barra de seleção (religados também quando só a barra é redesenhada)
@@ -1996,9 +1998,9 @@ ${DARF_ATIVO ? `
     p.querySelectorAll('#pickClear').forEach(b => b.onclick = () => { S.lpicked.clear(); renderPanel(); });
     const up = $('unapprovePicked'); if (up) up.onclick = () => unapproveRows([...S.lpicked].filter(r => isDone(byRow(r))));
     const bf = $('bulkFill'); if (bf) bf.onclick = () => {
-      const v = ($('bulkAcc').value || '').trim(); if (!v) { toast('Escolha a conta para preencher.', true); $('bulkAcc').focus(); return; }
+      const v = ($('bulkAcc').value || '').trim(); if (!v) { window.SVToast('Escolha a conta para preencher.', 'erro'); $('bulkAcc').focus(); return; }
       let n = 0; for (const r of S.lpicked) { const x = byRow(r); if (x && !isDone(x)) { S.draft[r] = v; n++; } }
-      renderPanel(); toast(`Conta ${v} preenchida em ${plur(n, 'lançamento', 'lançamentos')}. Confira e aprove.`);
+      renderPanel(); window.SVToast(`Conta ${v} preenchida em ${plur(n, 'lançamento', 'lançamentos')}. Confira e aprove.`);
     };
   }
   /* v3.0.87: marcar uma linha só muda o "selecionar todos" e a barra de seleção. Redesenhar a tabela inteira custava
@@ -2073,13 +2075,13 @@ ${DARF_ATIVO ? `
   async function ccAprovados() {
     try {
       const r = await api(M() + '/centros-custo?' + S.q);
-      if (!r.pendentes.length) { toast('Todos os lançamentos aprovados já têm centro de custo.'); return; }
+      if (!r.pendentes.length) { window.SVToast('Todos os lançamentos aprovados já têm centro de custo.'); return; }
       const faltam = r.pendentes.map(p => ({ ...p, sugestao: r.sugestao[p.conta] || '' }));
       const ccs = await ccDialog(faltam, r.centros, 'Salvar');
       if (!ccs) return;
       await api(M() + '/centro-custo', { method: 'POST', json: { bank_upload_id: r.bank_upload_id, itens: Object.entries(ccs).map(([row, m]) => ({ bank_row: +row, ccs: m })) } });
-      toast(`Centro de custo gravado em ${plur(faltam.length, 'lançamento', 'lançamentos')}.`); await autoRun(true, true);
-    } catch (e) { toast(e.message, true); }
+      window.SVToast(`Centro de custo gravado em ${plur(faltam.length, 'lançamento', 'lançamentos')}.`); await autoRun(true, true);
+    } catch (e) { window.SVToast(e.message, 'erro'); }
   }
   async function approve(items, quiet) {
     try {
@@ -2088,26 +2090,26 @@ ${DARF_ATIVO ? `
       if (!quiet) toastUndo(`${plur(items.length, 'lançamento aprovado', 'lançamentos aprovados')}.`);
       for (const it of items) delete S.draft[it.bank_row];
       S.lpicked.clear(); S.editing = null; await autoRun(true, true); return true;
-    } catch (e) { toast(e.message, true); await autoRun(true, true); return false; }
+    } catch (e) { window.SVToast(e.message, 'erro'); await autoRun(true, true); return false; }
   }
   async function approveRows(rows) {
     const com = rows.filter(r => contaEfetiva(byRow(r))), sem = rows.length - com.length;
-    if (!com.length) { toast('Nenhum dos selecionados tem conta. Use "Preencher com a conta" primeiro.', true); return; }
+    if (!com.length) { window.SVToast('Nenhum dos selecionados tem conta. Use "Preencher com a conta" primeiro.', 'erro'); return; }
     if (await approve(com.map(r => ({ bank_row: r, contra: S.draft[r] || undefined })), true))
       toastUndo(`${plur(com.length, 'lançamento aprovado', 'lançamentos aprovados')}` + (sem ? ` · ${sem} sem conta ficaram de fora.` : '.'));
   }
   async function unapproveRows(rows, quiet) {
     if (!rows.length) return false;
     try { await decide('REABRIR', rows.map(r => ({ bank_row: r }))); }
-    catch (e) { toast(e.message, true); return false; }
-    if (!quiet) toast(`${plur(rows.length, 'lançamento desaprovado', 'lançamentos desaprovados')}: saíram do arquivo e voltaram para a sugestão do motor.`);
+    catch (e) { window.SVToast(e.message, 'erro'); return false; }
+    if (!quiet) window.SVToast(`${plur(rows.length, 'lançamento desaprovado', 'lançamentos desaprovados')}: saíram do arquivo e voltaram para a sugestão do motor.`);
     S.lpicked.clear(); S.editing = null; await autoRun(true); return true;
   }
   async function unapproveOne(row) {
     const x = byRow(row); if (!x) return;
     const pat = patternOf(x), sg = sgnOf(x), contra = contraOf(x), party = normTxt(x.party);
     if (!(await unapproveRows([row], true))) return;
-    toast('Lançamento desaprovado: saiu do arquivo e voltou para a sugestão do motor.');
+    window.SVToast('Lançamento desaprovado: saiu do arquivo e voltou para a sugestão do motor.');
     const parecidos = S.motor.items.filter(i => isDone(i) && i.bank_row !== row && sgnOf(i) === sg && contraOf(i) === contra
       // cliente/fornecedor: parecido = mesma pessoa; demais: mesmo trecho de histórico
       && (['CLIENTE', 'FORNECEDOR'].includes(x.layer) && party ? normTxt(i.party) === party : (pat.length >= 3 && patternOf(i) === pat)));
@@ -2162,7 +2164,7 @@ ${DARF_ATIVO ? `
       valor: r.querySelector('.v-in').value.trim(), historico: r.querySelector('.h-in').value.trim(), rotulo: (r.querySelector('.sp-rot') || {}).textContent || '' }));
     const desenhar = partes => {
       $('splitRows').innerHTML = (done ? '' : '<div class="split-head"><span>Conta</span><span>Valor</span><span>Histórico</span><span></span></div>') + partes.map(linha).join('');
-      $('splitRows').querySelectorAll('.rm').forEach((b, i) => b.onclick = () => { const l = ler(); if (l.length <= 2) { toast('São pelo menos 2 partes. Para uma conta só, use Aprovar.', true); return; } l.splice(i, 1); desenhar(l); saldo(); });
+      $('splitRows').querySelectorAll('.rm').forEach((b, i) => b.onclick = () => { const l = ler(); if (l.length <= 2) { window.SVToast('São pelo menos 2 partes. Para uma conta só, use Aprovar.', 'erro'); return; } l.splice(i, 1); desenhar(l); saldo(); });
       $('splitRows').querySelectorAll('.v-in, [data-acct]').forEach(i => { i.addEventListener('input', saldo); i.addEventListener('blur', () => setTimeout(saldo, 0)); });
       $('splitRows').querySelectorAll('.v-in').forEach(i => i.addEventListener('blur', () => {
         if (em909) { const valor = emCentavos(i.value); if (valor > 0) i.value = BRL.format(valor / 100); }
@@ -2322,19 +2324,19 @@ ${DARF_ATIVO ? `
       if (!r.ok) {
         const b = await r.json().catch(() => ({})); const msg = typeof b.detail === 'string' ? b.detail : 'Não foi possível gerar o arquivo';
         if (/código da empresa/i.test(msg)) { S.setupOpen = true; renderSetup(); const st = document.querySelector('[data-step=empresa]'); if (st) st.scrollIntoView({ behavior: 'smooth' }); const i = $('eCode'); if (i) i.focus(); }
-        if (/sem centro de custo/i.test(msg)) { toast(msg, true); ccAprovados(); return; }
-        toast(msg, true); return;
+        if (/sem centro de custo/i.test(msg)) { window.SVToast(msg, 'erro'); ccAprovados(); return; }
+        window.SVToast(msg, 'erro'); return;
       }
       const blob = await r.blob(), name = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'lancamentos.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-      toast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : r.headers.get('x-dmf-leiaute') === 'lote_cc' ? `Arquivo do sistema contábil gerado no leiaute de lote com centro de custo (o mesmo das provisões e da folha): ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}.` : `Arquivo do sistema contábil gerado${todas ? ` com ${plur(r.headers.get('x-dmf-contas') || '', 'conta bancária', 'contas bancárias')}${+r.headers.get('x-dmf-fora') ? ` (${plur(r.headers.get('x-dmf-fora'), 'conta/mês sem extrato ou financeiro ficou', 'contas/meses sem extrato ou financeiro ficaram')} de fora)` : ''}` : ''}: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para o sistema contábil ficou fora', 'lançamentos que já tinham ido para o sistema contábil ficaram fora') + ' (sem duplicar).' : ''}`);
-    } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
+      window.SVToast(fmt === 'pendencias' ? `Planilha com ${plur(r.headers.get('x-dmf-linhas') || '', 'lançamento', 'lançamentos')} gerada. O cliente preenche as colunas em amarelo e devolve o mesmo arquivo.` : fmt === 'csv' ? 'Planilha gerada.' : r.headers.get('x-dmf-leiaute') === 'lote_cc' ? `Arquivo do sistema contábil gerado no leiaute de lote com centro de custo (o mesmo das provisões e da folha): ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')}.` : `Arquivo do sistema contábil gerado${todas ? ` com ${plur(r.headers.get('x-dmf-contas') || '', 'conta bancária', 'contas bancárias')}${+r.headers.get('x-dmf-fora') ? ` (${plur(r.headers.get('x-dmf-fora'), 'conta/mês sem extrato ou financeiro ficou', 'contas/meses sem extrato ou financeiro ficaram')} de fora)` : ''}` : ''}: ${plur(r.headers.get('x-dmf-lancamentos') || '', 'lançamento', 'lançamentos')} de ${(r.headers.get('x-dmf-periodo') || '|').split('|').map(d => d.split('-').reverse().join('/')).join(' a ')}, usuário ${r.headers.get('x-dmf-usuario-dominio') || usuario}.${+r.headers.get('x-dmf-ja-exportados') ? ' ' + plur(r.headers.get('x-dmf-ja-exportados'), 'lançamento que já tinha ido para o sistema contábil ficou fora', 'lançamentos que já tinham ido para o sistema contábil ficaram fora') + ' (sem duplicar).' : ''}`);
+    } catch (e) { window.SVToast(e.message, 'erro'); } finally { btn.disabled = false; }
   }
   async function saveManual(row) {
     const inp = $('ct' + row), x = S.motor.items.find(i => i.bank_row === row);
     const contra = (inp && inp.value || S.draft[row] || '').trim();
-    if (!contra) { toast('Escolha a conta de contrapartida.', true); if (inp) inp.focus(); return; }
+    if (!contra) { window.SVToast('Escolha a conta de contrapartida.', 'erro'); if (inp) inp.focus(); return; }
     const changed = contra !== (x.contra || '');
     if (!(await approve([{ bank_row: row, contra }], true))) return;
     toastUndo('Lançamento aprovado.');
@@ -2342,7 +2344,7 @@ ${DARF_ATIVO ? `
   }
   function natDefine(i) {
     const g = S._groups[i], inp = $('nat' + i), contra = (inp && inp.value || '').trim();
-    if (!g || !contra) { toast('Escolha a conta para este grupo.', true); return; }
+    if (!g || !contra) { window.SVToast('Escolha a conta para este grupo.', 'erro'); return; }
     smartSuggest(g.items[0], contra, g.key, true);
   }
 
@@ -2373,7 +2375,7 @@ ${DARF_ATIVO ? `
     const pi = $('smPattern'); if (pi) pi.oninput = () => { pat = pi.value; draw(); };
     dlg.returnValue = ''; dlg.showModal();
     dlg.onclose = async () => {
-      if (dlg.returnValue !== 'ok') { if (includeSelf) toast('Nada foi alterado.'); return; }
+      if (dlg.returnValue !== 'ok') { if (includeSelf) window.SVToast('Nada foi alterado.'); return; }
       const rows = [...$('smartList').querySelectorAll('[data-sm]:checked')].map(c => ({ bank_row: +c.dataset.sm, contra }));
       const ruleOn = $('smRule') && $('smRule').checked;
       try {
@@ -2385,15 +2387,15 @@ ${DARF_ATIVO ? `
         (rows.length ? toastUndo : toast)(`${rows.length ? plur(rows.length, 'lançamento aprovado', 'lançamentos aprovados') : 'Nenhum lançamento alterado'}${ruleOn ? ' e regra salva para os próximos meses' : ''}.`);
         // v3.0.40: approve() já refez a conciliação; refazer de novo aqui dobrava a espera
         if (rows.length) { await refreshConfig(); renderSetup(); } else await reloadAll();
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { window.SVToast(e.message, 'erro'); }
     };
   }
 
   /* ---------------- eventos ---------------- */
-  $('company').addEventListener('change', e => (e.target.value === '__new' ? Promise.resolve(startNewCompany()) : loadCompany(e.target.value)).catch(err => toast(err.message, true)));
-  $('bankAccount').addEventListener('change', e => loadBank(e.target.value).catch(err => toast(err.message, true)));
+  $('company').addEventListener('change', e => (e.target.value === '__new' ? Promise.resolve(startNewCompany()) : loadCompany(e.target.value)).catch(err => window.SVToast(err.message, 'erro')));
+  $('bankAccount').addEventListener('change', e => loadBank(e.target.value).catch(err => window.SVToast(err.message, 'erro')));
   $('setupToggle').addEventListener('click', () => { S.setupOpen = !S.setupOpen; renderSetup(); });
-  $('btnCfg').addEventListener('click', () => { S.setupOpen = !S.setupOpen; renderSetup(); if (S.setupOpen) $('setup').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('btnCfg').addEventListener('click', () => { if ($('btnCfg').getAttribute('aria-disabled') === 'true') { window.SVToast('Cadastre a empresa para abrir a configuração.', 'erro'); return; } S.setupOpen = !S.setupOpen; renderSetup(); if (S.setupOpen) $('setup').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   // v1.9: vindo da busca geral (?q=), já abre filtrado
   { const q0 = new URLSearchParams(location.search).get('q'); if (q0) { $('search').value = q0; S.search = q0; } }
   let st; $('search').addEventListener('input', e => { clearTimeout(st); st = setTimeout(() => { S.search = e.target.value; if (S.review) renderPanel(); }, 120); });
@@ -2454,10 +2456,10 @@ ${DARF_ATIVO ? `
     if (sobra.length) avisos.push(`${plur(sobra.length, 'relatório', 'relatórios')} de notas para soltar depois de salvar a prévia aberta: ${sobra.map(f => f.name).join(', ')}.`);
     if (ant.length) { await previewAnteriores(ant[0]); if (ant.length > 1) avisos.push(`Lançamentos anteriores: um arquivo por vez (${ant.slice(1).map(f => f.name).join(', ')} fica para depois).`); }
     if (notas.length) slot('fiscal').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (avisos.length) toast(avisos.join(' '));
+    if (avisos.length) window.SVToast(avisos.join(' '));
   }
   async function importarVarios(files) {
-    if (!S.cid || !S.detail || !S.detail.plan || !(S.detail.banks || []).length) { toast('Configure a empresa (plano e conta bancária) antes de importar arquivos do mês.', true); return; }
+    if (!S.cid || !S.detail || !S.detail.plan || !(S.detail.banks || []).length) { window.SVToast('Configure a empresa (plano e conta bancária) antes de importar arquivos do mês.', 'erro'); return; }
     // v1.9.5: vários arquivos de uma vez (empresa com muitas contas): cada um vai para a conta impressa nele
     if (files.length > 2) return importarLote(files);
     // 1º reconhece todos (rápido); depois abre as prévias, cada quadro lendo o seu
@@ -2482,7 +2484,7 @@ ${DARF_ATIVO ? `
       if (abrir.some(a => a[0] === dest) || ocupado(dest) || S.busy[dest] === 'previa') { avisos.push(`${file.name}: já há uma prévia no quadro de ${dest === 'bank' ? 'extrato' : dest === 'finance' ? 'financeiro' : 'notas'}. Salve ou descarte e solte de novo.`); continue; }
       abrir.push([dest, file]);
     }
-    if (avisos.length) toast(avisos.join(' '), avisos.some(a => /não reconheci/i.test(a)));
+    if (avisos.length) window.SVToast(avisos.join(' '), (avisos.some(a => /não reconheci/i.test(a))) ? 'erro' : 'ok');
     let primeiro = true;
     for (const [dest, file] of abrir) {
       if (!dest) { escolherDestino(file); continue; }
@@ -2497,9 +2499,9 @@ ${DARF_ATIVO ? `
     try {
       const f = new FormData(); f.append('file', file);
       const r = await api('/api/v339/company/' + enc(S.cid) + '/diario-titulos', { method: 'POST', body: f });
-      toast(`Diário de Títulos guardado: ${r.titulos} títulos (${r.com_observacao} com observação), total ${r.total} conferido. Os históricos passam a trazer a observação de cada título.`);
+      window.SVToast(`Diário de Títulos guardado: ${r.titulos} títulos (${r.com_observacao} com observação), total ${r.total} conferido. Os históricos passam a trazer a observação de cada título.`);
       if (S.motor) autoRun();
-    } catch (err) { toast(`${file.name}: ${err.message}`, true); }
+    } catch (err) { window.SVToast(`${file.name}: ${err.message}`, 'erro'); }
   }
   /* ---------------- v1.9.6 — agentes da Conciliação ---------------- */
   const AG = () => '/api/v19/company/' + enc(S.cid) + '/agentes';
@@ -2540,7 +2542,7 @@ ${DARF_ATIVO ? `
             <textarea class="ag-msg" id="agMsg" rows="16">${esc(r.texto)}</textarea>
             <div class="row-actions"><button type="button" class="btn primary small" id="agCopy">Copiar</button><span class="small muted">${r.ia ? 'Texto escrito pela IA a partir dos pendentes. Revise antes de enviar.' : 'Texto do modelo do Saldovera' + (r.motivo ? ` (${esc(r.motivo)})` : '') + '.'} ${plur(r.pendentes, 'lançamento pendente', 'lançamentos pendentes')}.</span></div>`;
           b.querySelectorAll('[data-c]').forEach(x => x.onclick = () => pedir(x.dataset.c));
-          $('agCopy').onclick = async () => { try { await navigator.clipboard.writeText($('agMsg').value); toast('Mensagem copiada.'); } catch (_) { $('agMsg').select(); } };
+          $('agCopy').onclick = async () => { try { await navigator.clipboard.writeText($('agMsg').value); window.SVToast('Mensagem copiada.'); } catch (_) { $('agMsg').select(); } };
         } catch (e) { b.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
       };
       pedir('whatsapp');
@@ -2689,7 +2691,7 @@ ${DARF_ATIVO ? `
             catch (e) {
               // v3.0.90: relatório emitido por outra empresa do grupo (outro CNPJ): pergunta uma vez e o Saldovera lembra
               const m = /CNPJ do arquivo \(([\d./-]+)\) difere do cadastro/.exec(e.message || '');
-              if (!m || !confirm(`"${x.file.name}" foi emitido pelo CNPJ ${m[1]}, diferente do cadastro desta empresa.\n\nÉ empresa do mesmo grupo e o relatório é desta conta? Aceitar o CNPJ ${m[1]} para esta empresa (vale para os próximos relatórios).`)) throw e;
+              if (!m || !(await SVConfirma(`"${x.file.name}" foi emitido pelo CNPJ ${m[1]}, diferente do cadastro desta empresa.\n\nÉ empresa do mesmo grupo e o relatório é desta conta? Aceitar o CNPJ ${m[1]} para esta empresa (vale para os próximos relatórios).`))) throw e;
               f.append('aceitar_cnpj_grupo', m[1]);
               r = await postFinanceiro(f, x.file.name);
             }
@@ -2701,7 +2703,7 @@ ${DARF_ATIVO ? `
             const pv = await api(C() + '/upload', { method: 'POST', body: f });
             // v3.0.95: titular não conferido → pergunta (conta e agência já conferiram)
             const tav = pv.metadata && pv.metadata.titular_aviso;
-            if (tav && !confirm(`"${x.file.name}": ${pv.metadata.conta_aviso ? 'ATENÇÃO — a identificação da conta não confere' : 'titular não conferido automaticamente'}.\n${tav}.\n${pv.metadata.conta_aviso ? 'O extrato fecha pelos saldos impressos pelo banco.' : 'Banco, agência e conta conferem com o cadastro.'}\n\nConferiu o extrato original e ele é desta empresa? Importar mesmo assim (fica registrado quem confirmou).`)) throw new Error('Titular não confirmado: nada foi gravado.');
+            if (tav && !(await SVConfirma(`"${x.file.name}": ${pv.metadata.conta_aviso ? 'ATENÇÃO — a identificação da conta não confere' : 'titular não conferido automaticamente'}.\n${tav}.\n${pv.metadata.conta_aviso ? 'O extrato fecha pelos saldos impressos pelo banco.' : 'Banco, agência e conta conferem com o cadastro.'}\n\nConferiu o extrato original e ele é desta empresa? Importar mesmo assim (fica registrado quem confirmou).`))) throw new Error('Titular não confirmado: nada foi gravado.');
             if (pv.requires_bank_link) { const lf = new FormData(); lf.append('file', x.file); lf.append('confirmed_link', 'true'); lf.append('confirmed_hash', pv.sha256); if (tav) lf.append('confirmar_titular', 'true'); await api(C() + '/banks/' + enc(x.bank) + '/link-statement', { method: 'POST', body: lf }); }
             const sf = new FormData(); sf.append('file', x.file); sf.append('kind', 'bank'); sf.append('bank_id', x.bank); sf.append('confirmed_hash', pv.sha256); if (tav) sf.append('confirmar_titular', 'true');
             const r = await api(C() + '/upload', { method: 'POST', body: sf });
@@ -2732,6 +2734,11 @@ ${DARF_ATIVO ? `
     t.innerHTML = `<span>${esc(file.name)}: planilha sem cabeçalho de banco. É o extrato ou o financeiro?</span><button type="button" class="t-act" data-k="bank">Extrato</button><button type="button" class="t-act" data-k="finance">Financeiro</button>`;
     t.querySelectorAll('.t-act').forEach(b => b.onclick = () => { t.hidden = true; slot(b.dataset.k).scrollIntoView({ behavior: 'smooth', block: 'center' }); preview(b.dataset.k, file); });
   }
-  const pendencias909 = window.SVPendencias909.ligar({ getEmpresa: () => S.cid, api, toast, palavrasHistorico, gruposPorChave, acct, popClose, editarPartes });
+  const pendencias909 = window.SVPendencias909.ligar({ getEmpresa: () => S.cid, api, toast: (m, e) => window.SVToast(m, e ? 'erro' : 'ok'), palavrasHistorico, gruposPorChave, acct, popClose, editarPartes });
+  /* v3.0.220 (a8/C4): "Baixar TXT e lista" diz o que falta — o disabled vem de pendencias_909.js (fora do escopo),
+     então o motivo é sincronizado observando o atributo disabled do botão. */
+  { const exBtn = $('pend909Exportar'), exHint = $('pend909Hint');
+    if (exBtn && exHint && window.MutationObserver) { const exSync = () => { exHint.textContent = exBtn.disabled ? 'Classifique ao menos um lançamento para baixar o TXT e a lista.' : ''; };
+      new MutationObserver(exSync).observe(exBtn, { attributes: true, attributeFilter: ['disabled'] }); exSync(); } }
   boot().catch(e => notice(esc(e.message) + ' — confira se o Saldovera está aberto (ABRIR_SALDOVERA.bat).'));
 })();

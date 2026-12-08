@@ -6,10 +6,10 @@
 <title>Demonstrativos · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
-<link rel="stylesheet" href="/assets/demonstrativos.css">
+<link rel="stylesheet" href="/assets/demonstrativos.css?v=3.0.220">
 <link rel="stylesheet" href="/assets/analista.css">
 </head>
 <body class="app">
@@ -21,7 +21,7 @@
     <div class="seg" role="tablist" aria-label="Demonstrativo" id="segDoc"><button type="button" role="tab" aria-checked="true" data-doc="dre">DRE</button><button type="button" role="tab" aria-checked="false" data-doc="bp">Balanço patrimonial</button></div>
     <div class="top-actions">
       <button type="button" class="btn ghost" id="btnBal">Balancetes</button>
-      <a class="btn ghost" id="btnXlsx" href="#">Excel</a>
+      <button type="button" class="btn ghost" id="btnXlsx" disabled aria-disabled="true" title="Importe um Balancete primeiro.">Excel</button><span class="muted small" id="xlsxMotivo" hidden></span>
       <button type="button" class="btn primary" id="btnPrint">Imprimir ou salvar PDF</button>
     </div>
   </header>
@@ -56,11 +56,12 @@
         <section class="s-box">
           <h2>Assinaturas</h2>
           <form id="fSign" class="sign-form">
-            <label class="fld">Responsável pela empresa<input id="sResp" maxlength="120"></label>
+            <label class="fld">Responsável pela empresa<input id="sResp" maxlength="120" required></label>
             <label class="fld">Cargo<input id="sCargo" maxlength="120" placeholder="Sócio administrador"></label>
-            <label class="fld">Contador<input id="sCont" maxlength="120"></label>
-            <label class="fld">CRC<input id="sCrc" maxlength="120" placeholder="CRC-UF 000000/O-0"></label>
+            <label class="fld">Contador<input id="sCont" maxlength="120" required></label>
+            <label class="fld">CRC<input id="sCrc" maxlength="120" placeholder="CRC-UF 000000/O-0" required></label>
             <label class="fld">Local<input id="sLocal" maxlength="120" placeholder="Cidade/UF"></label>
+            <p class="muted small">Responsável, contador e CRC são obrigatórios.</p>
             <button class="btn ghost">Salvar assinaturas</button>
           </form>
         </section>
@@ -83,10 +84,10 @@
 <dialog id="dlgSoulMV" class="dialog wide" aria-labelledby="soulT">
   <h2 id="soulT">Validar Balancete SOULMV</h2>
   <p class="muted">O arquivo não informa CNPJ. Confira o nome e a competência detectados e digite o CNPJ da empresa selecionada para aprovar o vínculo. Nenhum dado é salvo antes da confirmação.</p>
-  <div id="soulResumo" style="white-space:pre-line;margin:12px 0;line-height:1.65"></div>
+  <div id="soulResumo" class="soul-resumo"></div>
   <label class="fld">CNPJ da empresa cadastrada<input id="soulCnpj" type="text" inputmode="numeric" placeholder="Digite o CNPJ para confirmar" autocomplete="off"></label>
-  <label style="display:flex;gap:10px;align-items:start;margin:12px 0"><input id="soulEscopo" type="checkbox"><span>Confirmo que o Balancete pertence à empresa selecionada e reconheço o escopo consolidado informado no relatório.</span></label>
-  <p id="soulAviso" role="status" style="color:#9D3C17;white-space:pre-wrap"></p>
+  <label class="soul-escopo"><input id="soulEscopo" type="checkbox"><span>Confirmo que o Balancete pertence à empresa selecionada e reconheço o escopo consolidado informado no relatório.</span></label>
+  <p id="soulAviso" class="soul-aviso" role="status"></p>
   <div class="dialog-actions"><button id="soulCancelar" type="button" class="btn ghost">Cancelar</button><button id="soulSalvar" type="button" class="btn primary">Confirmar e importar</button></div>
 </dialog>
 
@@ -102,7 +103,7 @@
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<script src="/assets/demonstrativos.js"></script>
+<script src="/assets/demonstrativos.js?v=3.0.220"></script>
 <script src="/assets/analista.js"></script>
 </body>
 </html>

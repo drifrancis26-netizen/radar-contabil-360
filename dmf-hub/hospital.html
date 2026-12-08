@@ -6,7 +6,7 @@
 <title>Controladoria hospitalar · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/hospital.css">
@@ -21,10 +21,10 @@
     <div class="top-actions">
       <span class="muted hp-pac" id="pac"></span>
       <a class="btn ghost" id="lnkCtrl" href="/controladoria" title="Visão gerencial com o que está importado agora (folha por centro de custo, notas, financeiro, extratos, orçamento)">Controladoria ao vivo</a>
-      <button type="button" class="btn ghost" id="btnAtualizar">Atualizar dados</button>
+      <button type="button" class="btn primary" id="btnAtualizar">Atualizar dados</button><span class="hp-saved" id="saveSt" role="status" aria-live="polite"></span>
     </div>
   </header>
-  <nav class="hp-tabs" id="tabs" aria-label="Visões da controladoria"></nav>
+  <nav class="hp-tabs" id="tabs" role="tablist" aria-label="Visões da controladoria"></nav>
   <main class="hp-main" id="main" aria-live="polite"><p class="muted">Carregando os dados do hospital…</p></main>
 </div>
 <div class="hp-tip" id="tip" role="tooltip" hidden></div>

@@ -17,8 +17,7 @@
                 cobrar: 'Para cobrar', sem_valor: 'Sem valor a receber' };
   let csrf = '', dados = null;
 
-  function toast(msg, erro) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (erro ? ' err' : ''); t.hidden = false;
-    clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, erro ? 9000 : 4500); }
+  const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; t.onclick = () => { t.hidden = true; }; };
   async function chama(url, opt) {
     const r = await fetch(url, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opt || {}));
     const j = await r.json().catch(() => ({}));
@@ -48,7 +47,7 @@
   }
 
   function desenha(p) {
-    dados = p; const t = p.totais, m = $('main');
+    dados = p; const t = p.totais, m = $('main'); m.removeAttribute('aria-busy');
     if (!t.demonstrativos) {
       m.innerHTML = `<section class="panel cv-vazio"><h2>Nenhum demonstrativo com pagamento em ${esc(dBr(p.periodo.inicio).slice(3))}</h2>
         <p>Baixe no portal da operadora o <b>Demonstrativo de Pagamento</b> em XML (Padrão TISS) e importe aqui. O Saldovera confere se o arquivo fecha ao centavo e procura o crédito no extrato do banco.</p>
@@ -97,11 +96,13 @@
   async function carrega() {
     const p = periodo(); if (!p) return;
     if (!cid) { $('main').innerHTML = '<section class="panel cv-vazio"><h2>Escolha uma empresa</h2><p>Abra esta tela a partir de uma empresa.</p></section>'; return; }
+    $('main').setAttribute('aria-busy', 'true');
     try { desenha(await chama(`${API}?inicio=${p.inicio}&fim=${p.fim}`)); }
-    catch (e) { $('main').innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
+    catch (e) { if (window.SVEstado) window.SVEstado($('main'), 'erro', { titulo: 'Não foi possível abrir', texto: e.message, tentar: () => carrega() }); else $('main').innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
   }
 
   async function importa(arquivos) {
+    const restaura = window.SVBusy ? window.SVBusy($('bImp'), 'Importando…') : null;
     let novos = 0, rep = 0; const erros = []; let ultima = '';
     for (const f of arquivos) {
       const fd = new FormData(); fd.append('file', f, f.name);
@@ -109,10 +110,16 @@
         if (r.demonstrativos.length) ultima = r.demonstrativos[r.demonstrativos.length - 1].data_pagamento; }
       catch (e) { erros.push(f.name + ': ' + e.message); }
     }
+    if (restaura) restaura();
     if (ultima && novos) $('mes').value = ultima.slice(0, 7);
     await carrega();
-    if (erros.length) toast(erros.join(' '), true);
-    else toast(`${novos} demonstrativo(s) importado(s)${rep ? `; ${rep} já estava(m) na base` : ''}.`);
+    if (erros.length) {
+      const box = document.createElement('div');
+      box.className = 'sv-erro'; box.setAttribute('role', 'alert');
+      box.innerHTML = '<h2>Alguns arquivos não foram importados</h2><ul>' + erros.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>';
+      $('main').prepend(box);
+      if (novos) toast(`${novos} demonstrativo(s) importado(s)${rep ? `; ${rep} já estava(m) na base` : ''}.`);
+    } else toast(`${novos} demonstrativo(s) importado(s)${rep ? `; ${rep} já estava(m) na base` : ''}.`);
   }
 
   $('main').addEventListener('click', async ev => {
@@ -128,7 +135,7 @@
         let situacao = (acao === 'cobrar' || acao === 'cobrar-dif') ? 'cobrar' : acao === 'desfazer' ? '' : 'recebido', ref = '', obs = '';
         if (acao === 'cobrar-dif') { ref = l.credito ? l.credito.id : ''; obs = `Entrou ${br(l.credito ? l.credito.valor : 0)}; falta ${br(l.falta)}`; }
         if (acao === 'recebido') { const r = $('main').querySelector(`input[name="c-${CSS.escape(reg)}-${CSS.escape(num)}"]:checked`); ref = r ? r.value : (l.credito ? l.credito.id : ''); }
-        if (acao === 'cobrar' || acao === 'recebido-sem') { obs = prompt(acao === 'cobrar' ? 'Observação para a cobrança (opcional):' : 'Como foi recebido? (opcional)', '') ; if (obs === null) { b.disabled = false; return; } }
+        if (acao === 'cobrar' || acao === 'recebido-sem') { obs = await SVPergunta(acao === 'cobrar' ? 'Observação para a cobrança' : 'Como foi recebido?', acao === 'cobrar' ? 'Observação (opcional)' : 'Como foi recebido? (opcional)', ''); if (obs === null) { b.disabled = false; return; } }
         // pagamento agrupado: o mesmo crédito confirma todos os demonstrativos do grupo, um registro por demonstrativo
         const numeros = (acao === 'recebido' && l.agrupado && !l.confirmado) ? [num, ...l.grupo] : [num];
         for (const n of numeros) await grava(API + '/decisao', 'POST', { registro_ans: reg, numero: n, situacao, credito_ref: ref, obs });

@@ -9,7 +9,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const SEM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
   const S = { csrf: '', d: null, ano: 0, mes: 0, dia: '', aberto: new Set(), filtro: '' };
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
+  const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; t.onclick = () => { t.hidden = true; }; };
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const br = s => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -27,12 +27,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     await load();
   }
   async function load() {
+    $('dias').setAttribute('aria-busy', 'true');
     const ini = new Date(S.ano, S.mes, 1), fim = new Date(S.ano, S.mes + 1, 0);
     const hoje = new Date(); const de = new Date(Math.min(ini.getTime() - 7 * 864e5, hoje.getTime() - 120 * 864e5));
     const ate = new Date(fim.getTime() + 7 * 864e5);
     const r = await fetch(`/api/v20/calendario?de=${iso(de)}&ate=${iso(ate)}`, { credentials: 'same-origin', cache: 'no-store' });
     S.d = r.ok ? await r.json() : null;
-    if (!S.d) { $('itens').innerHTML = '<p class="muted">Não foi possível abrir o calendário.</p>'; return; }
+    if (!S.d) { $('dias').removeAttribute('aria-busy'); if (window.SVEstado) window.SVEstado($('itens'), 'erro', { titulo: 'Não foi possível abrir o calendário', texto: 'Confira a conexão e tente de novo.', tentar: () => load() }); else $('itens').innerHTML = '<p class="muted">Não foi possível abrir o calendário.</p>'; return; }
     $('aviso').textContent = S.d.aviso;
     const mesAtual = S.d.hoje.slice(0, 7) === `${S.ano}-${String(S.mes + 1).padStart(2, '0')}`;
     if (!S.dia || S.dia.slice(0, 7) !== `${S.ano}-${String(S.mes + 1).padStart(2, '0')}`) {
@@ -53,6 +54,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const estado = i => i.atrasada ? 's-atr' : i.pendentes ? 's-pend' : 's-ok';
 
   function render() {
+    $('dias').removeAttribute('aria-busy');
     $('mTit').textContent = cap(`${MESES[S.mes]} de ${S.ano}`);
     const L = itens(), fer = new Set(S.d.feriados), hoje = S.d.hoje;
     const ini = new Date(S.ano, S.mes, 1), cel = [];
@@ -63,9 +65,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const doDia = L.filter(i => i.data === dt);
       const cls = ['cal-d', wd === 0 || wd === 6 || fer.has(dt) ? 'nao-util' : '', dt === hoje ? 'hoje' : '', dt === S.dia ? 'sel' : ''].filter(Boolean).join(' ');
       const rot = `${d} de ${MESES[S.mes]}${fer.has(dt) ? ', feriado' : ''}${doDia.length ? ', ' + plur(doDia.length, 'prazo', 'prazos') : ''}`;
-      cel.push(`<button type="button" class="${cls}" data-dia="${dt}" aria-label="${esc(rot)}" aria-pressed="${dt === S.dia}"><span class="n">${d}</span>${doDia.slice(0, 3).map(i => `<span class="chip ${estado(i)}">${esc(i.nome.split(' — ')[0].replace('Contribuições previdenciárias (DARF da DCTFWeb)', 'INSS'))}</span>`).join('')}${doDia.length > 3 ? `<span class="mais">+${doDia.length - 3}</span>` : ''}</button>`);
+      cel.push(`<button type="button" role="gridcell" class="${cls}" data-dia="${dt}" aria-label="${esc(rot)}" aria-pressed="${dt === S.dia}"><span class="n">${d}</span>${doDia.slice(0, 3).map(i => `<span class="chip ${estado(i)}">${esc(i.nome.split(' — ')[0].replace('Contribuições previdenciárias (DARF da DCTFWeb)', 'INSS'))}</span>`).join('')}${doDia.length > 3 ? `<span class="mais">+${doDia.length - 3}</span>` : ''}<span class="cal-conta">${doDia.length ? plur(doDia.length, 'prazo', 'prazos') : ''}</span></button>`);
     }
-    $('dias').innerHTML = cel.join('');
+    // b4: semanas como role=row (display:contents mantem a grade de 7 colunas).
+    const semanas = []; for (let i = 0; i < cel.length; i += 7) semanas.push('<div role="row" class="cal-linha">' + cel.slice(i, i + 7).join('') + '</div>');
+    $('dias').innerHTML = semanas.join('');
+    const lm = $('listaMes');
+    if (lm) { const doMes = L.filter(i => i.data.slice(0, 7) === `${S.ano}-${String(S.mes + 1).padStart(2, '0')}`);
+      lm.innerHTML = doMes.length ? `<h3 class="cal-h3">Prazos de ${MESES[S.mes]} de ${S.ano}</h3><ul>${doMes.map(i => `<li><b>${br(i.data)}</b> · ${esc(i.nome)} · ${i.pendentes ? plur(i.pendentes, 'pendente', 'pendentes') : 'concluído'}</li>`).join('')}</ul>` : ''; }
     $('dias').querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { S.dia = b.dataset.dia; render(); });
     const atr = L.filter(i => i.atrasada);
     $('atrasadas').innerHTML = atr.length ? `<details class="cal-atr"><summary>${plur(atr.length, 'prazo vencido', 'prazos vencidos')} sem entrega marcada</summary>${atr.map(card).join('')}</details>` : '';

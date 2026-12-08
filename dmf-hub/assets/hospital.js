@@ -15,7 +15,7 @@
   const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
   const MES = { '2026-08': 'Agosto/2026', '2026-09': 'Setembro/2026', '2026-10': 'Outubro/2026' };
   const plur = (n, a, b) => `${Number(n).toLocaleString('pt-BR')} ${n === 1 ? a : b}`;
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3000); };
+  const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; t.onclick = () => { t.hidden = true; }; };
 
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
@@ -28,9 +28,12 @@
   }
   const est = k => (S.ST[k] || {}).valor;
   async function salvar(k, v) {
+    const st = $('saveSt'); if (st) st.textContent = 'Salvando…';
     try { const r = await api('/api/v330/company/' + enc(S.cid) + '/hospital/estado', { method: 'POST', json: { chave: k, valor: v } });
-      S.ST[k] = { valor: v, em: r.em, por: r.por }; toast('Salvo'); paintTabs(); }
-    catch (e) { toast(e.message, true); }
+      S.ST[k] = { valor: v, em: r.em, por: r.por };
+      if (st) st.textContent = 'Salvo às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      paintTabs(); }
+    catch (e) { if (st) st.textContent = 'Não salvo — tente de novo'; toast(e.message, true); }
   }
 
   /* ------------------------------------------------------------ gráficos (SVG, com dica ao passar o mouse) */
@@ -51,13 +54,14 @@
     if (!items.length) return '<p class="muted">Sem dados.</p>';
     const rowH = 26, lw = 190, vw = 92, top = 4, H = top + items.length * rowH;
     const mx = max || Math.max(...items.map(i => Math.abs(i.v))) || 1, bw = w - lw - vw - 8;
-    return `<div class="hp-chart"><svg viewBox="0 0 ${w} ${H}" role="img">${items.map((it, i) => {
+    const titulo = 'Gráfico de barras: ' + items.map(i => `${i.label}: ${kbrl(i.v)}`).join('; ');
+    return `<div class="hp-chart"><svg viewBox="0 0 ${w} ${H}" role="img" aria-label="${esc(titulo)}"><title>${esc(titulo)}</title>${items.map((it, i) => {
       const y = top + i * rowH, len = Math.max(2, Math.abs(it.v) / mx * bw);
       const lab = it.label.length > 25 ? it.label.slice(0, 24) + '…' : it.label;
-      return `<g${click ? ` data-k="${esc(it.key ?? i)}" style="cursor:pointer"` : ''}><text class="lbl" x="${lw - 8}" y="${y + 16}" text-anchor="end">${esc(lab)}</text>
+      return `<g${click ? ` data-k="${esc(it.key ?? i)}" style="cursor:pointer" tabindex="0" role="button" aria-label="${esc(it.label + ': ' + brl(it.v))}"` : ''}><text class="lbl" x="${lw - 8}" y="${y + 16}" text-anchor="end">${esc(lab)}</text>
         <rect class="hit" x="0" y="${y}" width="${w}" height="${rowH}" data-tip="${esc(it.tip || `<b>${esc(it.label)}</b><br>${brl(it.v)}`)}"></rect>
         <rect class="bar" x="${lw}" y="${y + 6}" width="${len}" height="14" rx="4" fill="${it.color || 'var(--hp-s1)'}" pointer-events="none"></rect>
-        <text class="val" x="${lw + len + 6}" y="${y + 17}" pointer-events="none">${esc(kbrl(it.v))}</text></g>`; }).join('')}</svg></div>`;
+        <text class="val" x="${lw + len + 6}" y="${y + 17}" pointer-events="none">${esc(kbrl(it.v))}</text></g>`; }).join('')}</svg></div>` + tabDados(items.map(it => `<tr><td>${esc(it.label)}</td><td class="n">${esc(brl(it.v))}</td></tr>`).join(''));
   }
   // colunas agrupadas: cats = [{label, vals:[v1,v2|null]}], series=[{name,color}]
   function cols(cats, series, { w = 560, h = 230 } = {}) {
@@ -71,9 +75,12 @@
         const bh = Math.max(1, v / mx * ph), y = T + ph - bh;
         return `<path d="M${x},${T + ph}V${y + 4}q0,-4 4,-4h${bw - 8}q4,0 4,4V${T + ph}z" fill="${series[j].color}" data-tip="${esc(`<b>${esc(series[j].name)}</b> · ${esc(c.label)}<br>${brl(v)}`)}"></path>`; }).join('')
         + `<text x="${L + gw * i + gw / 2}" y="${h - 8}" text-anchor="middle" class="lbl">${esc(c.label)}</text>`; }).join('');
-    return legend(series) + `<div class="hp-chart"><svg viewBox="0 0 ${w} ${h}" role="img">${g}${bars}</svg></div>`;
+    const titulo = 'Gráfico de colunas: ' + cats.map((c, i) => `${c.label}: ${c.vals.map((v, j) => `${series[j].name} ${v == null ? 'sem dado' : brl(v)}`).join(', ')}`).join('; ');
+    return legend(series) + `<div class="hp-chart"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(titulo)}"><title>${esc(titulo)}</title>${g}${bars}</svg></div>`
+      + `<details class="hp-dados"><summary>Ver os valores em tabela</summary><table class="hp-t"><thead><tr><th></th>${series.map(s => `<th class="n">${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${cats.map(c => `<tr><td>${esc(c.label)}</td>${c.vals.map(v => `<td class="n">${v == null ? '—' : esc(brl(v))}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
   }
   const legend = series => `<div class="hp-legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`;
+  const tabDados = (linhas) => `<details class="hp-dados"><summary>Ver os valores em tabela</summary><table class="hp-t"><thead><tr><th>Item</th><th class="n">Valor</th></tr></thead><tbody>${linhas}</tbody></table></details>`;
   // linhas (saldo diário): xs = datas ISO, series=[{name,color,vals}]
   function lines(xs, series, { w = 560, h = 230 } = {}) {
     const L = 52, B = 26, T = 10, R = 8, ph = h - B - T, pw = w - L - R;
@@ -84,7 +91,9 @@
     const paths = series.map(s => { let d = '', on = false; s.vals.forEach((v, i) => { if (v == null) { on = false; return; } d += (on ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1); on = true; });
       return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`; }).join('');
     const hits = xs.map((d, i) => `<rect class="hit" x="${X(i) - pw / xs.length / 2}" y="${T}" width="${pw / xs.length}" height="${ph}" data-tip="${esc(`<b>${dt(d)}</b><br>` + series.map(s => `${esc(s.name)}: ${s.vals[i] == null ? '—' : brl(s.vals[i])}`).join('<br>'))}"/>`).join('');
-    return legend(series) + `<div class="hp-chart"><svg viewBox="0 0 ${w} ${h}" role="img">${g}${ticks}${paths}${hits}</svg></div>`;
+    const titulo = 'Gráfico de linhas: ' + series.map(s => `${s.name} (de ${brl(s.vals.find(v => v != null))} a ${brl([...s.vals].reverse().find(v => v != null))})`).join('; ');
+    return legend(series) + `<div class="hp-chart"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(titulo)}"><title>${esc(titulo)}</title>${g}${ticks}${paths}${hits}</svg></div>`
+      + `<details class="hp-dados"><summary>Ver os valores em tabela</summary><table class="hp-t"><thead><tr><th>Data</th>${series.map(s => `<th class="n">${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${xs.map((d, i) => `<tr><td>${dt(d)}</td>${series.map(s => `<td class="n">${s.vals[i] == null ? '—' : esc(brl(s.vals[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
   }
   const card = (t, sub, body) => `<section class="hp-card"><h3>${esc(t)}</h3><p class="sub">${sub}</p>${body}</section>`;
   const kpi = (l, v, s, go, cls = '') => go ? `<button type="button" class="hp-kpi ${cls}" data-go="${go}"><span class="l">${esc(l)}</span><span class="v">${v}</span><span class="s">${s}</span></button>`
@@ -167,7 +176,7 @@
     const fxItems = Object.entries(p.fx).map(([k, v]) => ({ label: k, v, color: k === 'A vencer' ? 'var(--hp-s1)' : 'var(--hp-s2)', tip: `<b>${k}</b><br>${brl(v)}` }));
     const linhas = lista.map(f => {
       const o = offic ? (ofSup[f.sup] || 0) : null, open = ui.posOpen === f.sup;
-      return `<tr class="clk" data-sup="${f.sup}"><td>${f.sup} · ${esc(f.nome)}${f.conta ? `<br><span class="muted" style="font-size:12px">${esc(f.conta)}</span>` : ''}</td><td class="n">${f.n}</td><td class="n">${fmt(f.venc)}</td><td class="n">${fmt(f.avenc)}</td><td class="n"><b>${fmt(f.ab)}</b></td>${offic ? `<td class="n">${o ? fmt(o) : '<span class="muted">—</span>'}</td>` : ''}</tr>` +
+      return `<tr class="clk" data-sup="${f.sup}" tabindex="0" role="button" aria-label="Ver os títulos de ${esc(f.nome)}"><td>${f.sup} · ${esc(f.nome)}${f.conta ? `<br><span class="muted" style="font-size:12px">${esc(f.conta)}</span>` : ''}</td><td class="n">${f.n}</td><td class="n">${fmt(f.venc)}</td><td class="n">${fmt(f.avenc)}</td><td class="n"><b>${fmt(f.ab)}</b></td>${offic ? `<td class="n">${o ? fmt(o) : '<span class="muted">—</span>'}</td>` : ''}</tr>` +
         (open ? `<tr class="det"><td colspan="${offic ? 6 : 5}"><table class="hp-t"><thead><tr><th>Documento</th><th>Emissão</th><th>Vencimento</th><th>Situação hoje</th><th>Pago em</th><th class="n">Em aberto na data</th><th>Fonte</th></tr></thead><tbody>${f.ts.sort((a, b) => a.venc.localeCompare(b.venc)).map(t => `<tr><td>${esc(t.doc)}/${t.parc}</td><td>${dt(t.em)}</td><td>${dt(t.venc)}${t.venc <= D ? ' ' + tag('vencido', 'warn') : ''}</td><td>${esc(t.sit)}</td><td>${dt(t.dtp) || '—'}</td><td class="n">${fmt(t.ab)}</td><td class="muted">${esc(t.fonte)}</td></tr>`).join('')}</tbody></table></td></tr>` : '');
     }).join('');
     // conferência por conta (só 31/08)
@@ -176,7 +185,7 @@
       const BAL = { 22: 'adiant', 110: 'f005', 111: 'f006', 112: 'f007', 429: 'f009' };
       const cc = S.D['confronto_2026-08'].contas;
       conf = `<h2 class="hp-h2">Posição oficial × balancete em 31/08 <small>por conta contábil · posição oficial só com vencimento em agosto</small></h2>
-      <div class="hp-tw"><table class="hp-t"><thead><tr><th>Conta (reduzida · classificação)</th><th class="n">Posição oficial (líquido)</th><th class="n">Saldo no balancete</th><th class="n">Diferença</th><th>Leitura</th></tr></thead><tbody>${Object.entries(of.tot_conta).map(([red, t]) => {
+      <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Conta (reduzida · classificação)</th><th class="n">Posição oficial (líquido)</th><th class="n">Saldo no balancete</th><th class="n">Diferença</th><th>Leitura</th></tr></thead><tbody>${Object.entries(of.tot_conta).map(([red, t]) => {
         const r0 = of.rows.find(r => String(r[0]) === red), c = cc.find(x => x[0] === BAL[red]); const bal = c ? c[3] : null;
         return `<tr><td>${red} · ${esc(r0[1] || 'sem classificação')} ${esc(r0[2])}</td><td class="n">${fmt(t[3])}</td><td class="n">${bal == null ? '—' : fmt(bal)}</td><td class="n">${bal == null ? '—' : sg(t[3] - bal)}</td><td class="muted">${red === '429' ? 'vínculo com .009 pelo nome, não provado' : red === '22' ? 'adiantamento (ativo): só Medici Center' : bal != null && t[3] > bal ? 'posição maior que o saldo: conferir baixas e lançamentos no razão' : 'faltam títulos com vencimento após 31/08'}</td></tr>`; }).join('')}
       <tr class="tot"><td>Total da posição oficial</td><td class="n">${fmt(of.geral[3])}</td><td colspan="3" class="muted">bruto ${fmt(of.geral[6])} · imposto ${fmt(of.geral[2])} (registro separado no MV)</td></tr></tbody></table></div>`;
@@ -198,7 +207,7 @@
       ${card('Idade do saldo em aberto', 'Dias de atraso contados até a data de corte.', hbars(fxItems))}
     </div>
     <h2 class="hp-h2">Por fornecedor <small>${lista.length} de ${p.forn.length}</small></h2>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Fornecedor (código MV)</th><th class="n">Títulos</th><th class="n">Vencido</th><th class="n">A vencer</th><th class="n">Em aberto</th>${offic ? '<th class="n">Posição oficial</th>' : ''}</tr></thead>
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Fornecedor (código MV)</th><th class="n">Títulos</th><th class="n">Vencido</th><th class="n">A vencer</th><th class="n">Em aberto</th>${offic ? '<th class="n">Posição oficial</th>' : ''}</tr></thead>
     <tbody>${linhas || `<tr><td colspan="6" class="muted">Nada encontrado.</td></tr>`}<tr class="tot"><td>Total</td><td class="n">${sum(lista, f => f.n)}</td><td class="n">${fmt(sum(lista, f => f.venc))}</td><td class="n">${fmt(sum(lista, f => f.avenc))}</td><td class="n">${fmt(sum(lista, f => f.ab))}</td>${offic ? `<td class="n">${fmt(of.geral[3])}</td>` : ''}</tr></tbody></table></div>${conf}`;
   }
 
@@ -219,11 +228,11 @@
     </div>
     <div class="hp-grid2">
       ${card('Valor por espécie', 'Clique numa espécie para filtrar os itens. Âmbar: espécies em triagem patrimonial.', hbars(lst.map(s => ({ label: s.esp + ' ' + s.nome, v: s.v, key: s.esp, color: PATRIM.has(s.esp) ? 'var(--hp-s2)' : 'var(--hp-s1)', tip: `<b>${esc(s.nome)}</b><br>${brl(s.v)} · ${s.n} itens${s.z ? ` · ${s.z} com valor zero` : ''}` })), { click: true }))}
-      <section class="hp-card"><h3>Conferência por espécie</h3><p class="sub">Soma dos itens × total impresso pelo MV.</p><div class="hp-tw" style="box-shadow:none"><table class="hp-t"><thead><tr><th>Espécie</th><th class="n">Itens</th><th class="n">Soma</th><th class="n">Impresso</th><th></th></tr></thead><tbody>${lst.map(s => { const imp = d.tot_especie[s.esp]; const df = imp - s.v; return `<tr><td>${s.esp} · ${esc(s.nome)}</td><td class="n">${s.n}</td><td class="n">${fmt(s.v)}</td><td class="n">${fmt(imp)}</td><td>${df === 0 ? tag('confere', 'ok') : Math.abs(df) <= 5 ? tag('arred. ' + fmt(df), 'info') : tag(fmt(df), 'bad')}</td></tr>`; }).join('')}</tbody></table></div></section>
+      <section class="hp-card"><h3>Conferência por espécie</h3><p class="sub">Soma dos itens × total impresso pelo MV.</p><div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Espécie</th><th class="n">Itens</th><th class="n">Soma</th><th class="n">Impresso</th><th></th></tr></thead><tbody>${lst.map(s => { const imp = d.tot_especie[s.esp]; const df = imp - s.v; return `<tr><td>${s.esp} · ${esc(s.nome)}</td><td class="n">${s.n}</td><td class="n">${fmt(s.v)}</td><td class="n">${fmt(imp)}</td><td>${df === 0 ? tag('confere', 'ok') : Math.abs(df) <= 5 ? tag('arred. ' + fmt(df), 'info') : tag(fmt(df), 'bad')}</td></tr>`; }).join('')}</tbody></table></div></section>
     </div>
     <h2 class="hp-h2">Itens <small>${itens.length} ${sel ? '· espécie ' + esc(sel) + ' <button type="button" class="btn link" data-esp="">limpar</button>' : ''}</small></h2>
     <div class="hp-ctl"><input type="search" id="estQ" placeholder="Buscar produto ou código" value="${esc(S.ui.eq || '')}"></div>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Código</th><th>Produto · unidade</th><th>Espécie / classe</th><th class="n">Qtd final</th><th class="n">Vl unitário</th><th class="n">Vl final</th></tr></thead><tbody>${itens.slice(0, 250).map(x => `<tr><td>${x.cod}</td><td>${esc(x.desc)}${!x.valor ? ' ' + tag('valor zero', 'warn') : ''}</td><td class="muted">${esc(x.especie)} · ${esc(x.classe)}</td><td class="n">${x.qtd.toLocaleString('pt-BR')}</td><td class="n">${x.vu.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td><td class="n">${fmt(x.valor)}</td></tr>`).join('')}
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Código</th><th>Produto · unidade</th><th>Espécie / classe</th><th class="n">Qtd final</th><th class="n">Vl unitário</th><th class="n">Vl final</th></tr></thead><tbody>${itens.slice(0, 250).map(x => `<tr><td>${x.cod}</td><td>${esc(x.desc)}${!x.valor ? ' ' + tag('valor zero', 'warn') : ''}</td><td class="muted">${esc(x.especie)} · ${esc(x.classe)}</td><td class="n">${x.qtd.toLocaleString('pt-BR')}</td><td class="n">${x.vu.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td><td class="n">${fmt(x.valor)}</td></tr>`).join('')}
     <tr class="tot"><td colspan="5">${itens.length > 250 ? 'Mostrando 250 de ' + itens.length : itens.length + ' itens'}</td><td class="n">${fmt(sum(itens, x => x.valor))}</td></tr></tbody></table></div>
     <p class="muted">Fonte: ${esc(d.fonte)}. Setembro e outubro: posição ainda não recebida (aba Dados a solicitar).</p>`;
   }
@@ -245,12 +254,12 @@
       ${card('Entradas por mês', 'Agosto e setembro: entradas iguais nas duas fontes (diferença de agosto é o par Sólides, sem efeito no saldo).', cols(['2026-08', '2026-09', '2026-10'].map(k => ({ label: MES[k].split('/')[0], vals: [bs[k].itIn, bs[k].mvIn] })), [S1, S2]))}
     </div>
     <h2 class="hp-h2">Resumo mensal <small>calculado dos lançamentos</small></h2>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Competência</th><th class="n">Itaú mov.</th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo final</th><th class="n">MV mov.</th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo final</th><th class="n">MV − Itaú</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Competência</th><th class="n">Itaú mov.</th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo final</th><th class="n">MV mov.</th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo final</th><th class="n">MV − Itaú</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2 class="hp-h2">Lançamentos</h2>
     <div class="hp-ctl"><div class="hp-seg"><button type="button" data-bsrc="mv" aria-pressed="${src === 'mv'}">MV</button><button type="button" data-bsrc="itau" aria-pressed="${src === 'itau'}">Itaú</button></div>
       <select id="bMon">${avail.map(k => `<option value="${k}"${k === mo ? ' selected' : ''}>${MES[k]}</option>`).join('')}</select>
       <input type="search" id="bQ" placeholder="Filtrar histórico ou documento" value="${esc(S.ui.bq || '')}"></div>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Data</th><th>Histórico</th><th>${src === 'mv' ? 'Documento' : 'CNPJ/CPF'}</th><th class="n">Valor</th></tr></thead><tbody>${lst.map(r => `<tr><td>${dt(r[0])}</td><td>${esc(r[1])}</td><td class="muted">${esc(r[2] || '')}</td><td class="n">${sg(r[3])}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada encontrado.</td></tr>'}
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Data</th><th>Histórico</th><th>${src === 'mv' ? 'Documento' : 'CNPJ/CPF'}</th><th class="n">Valor</th></tr></thead><tbody>${lst.map(r => `<tr><td>${dt(r[0])}</td><td>${esc(r[1])}</td><td class="muted">${esc(r[2] || '')}</td><td class="n">${sg(r[3])}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nada encontrado.</td></tr>'}
     <tr class="tot"><td colspan="3">${lst.length} lançamentos · entradas ${fmt(sum(lst.filter(r => r[3] > 0), r => r[3]))} · saídas ${fmt(sum(lst.filter(r => r[3] < 0), r => -r[3]))}</td><td class="n">${sg(sum(lst, r => r[3]))}</td></tr></tbody></table></div>
     <p class="muted">${esc(D[`bank_${src}_${mo}`]?.fonte || '')}</p>`;
   }
@@ -258,12 +267,12 @@
   function vConfronto() {
     const comp = S.ui.cc || '2026-08', d = S.D['confronto_' + comp];
     const linhas = d.contas.map(([id, cod, nome, atual, ref, fonte, lim]) => { const dif = ref == null ? null : ref - atual, e = est('esp_' + comp + '_' + id), ev = e && e.v != null ? e.v : null, open = S.ui.cOpen === id;
-      return `<tr class="clk" data-conf="${id}"><td>${cod}<br><span class="muted">${esc(nome)}</span></td><td class="n">${fmt(atual)}</td><td class="n">${ref == null ? '<span class="muted">sem referência</span>' : fmt(ref)}</td>
+      return `<tr class="clk" data-conf="${id}" tabindex="0" role="button" aria-label="Ver fonte e limitação desta conta"><td>${cod}<br><span class="muted">${esc(nome)}</span></td><td class="n">${fmt(atual)}</td><td class="n">${ref == null ? '<span class="muted">sem referência</span>' : fmt(ref)}</td>
         <td class="n"><input type="text" inputmode="decimal" data-esp="${id}" style="width:120px;text-align:right" placeholder="em branco" value="${ev == null ? '' : esc(fmt(ev))}"></td><td class="n">${dif == null ? '—' : sg(dif)}</td></tr>` +
         (open ? `<tr class="det"><td colspan="5"><b>Fonte da referência:</b> ${esc(fonte)}<br><b>Limitação:</b> ${esc(lim)}<br><b>Esperado aprovado:</b> ${ev == null ? 'em branco — não validado' : brl(ev) + ' · registrado por ' + esc(S.ST['esp_' + comp + '_' + id].por) + ' em ' + dt(S.ST['esp_' + comp + '_' + id].em)}</td></tr>` : ''); }).join('');
     return `<div class="hp-ctl"><div class="hp-seg">${['2026-08', '2026-09'].map(k => `<button type="button" data-cc="${k}" aria-pressed="${k === comp}">${MES[k]}</button>`).join('')}</div></div>
     <div class="hp-aviso">${esc(d.aviso)}</div>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Conta MV (literal)</th><th class="n">Atual no balancete</th><th class="n">Referência parcial</th><th class="n">Esperado aprovado</th><th class="n">Diferença preliminar</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Conta MV (literal)</th><th class="n">Atual no balancete</th><th class="n">Referência parcial</th><th class="n">Esperado aprovado</th><th class="n">Diferença preliminar</th></tr></thead><tbody>${linhas}</tbody></table></div>
     <p class="muted">Clique numa linha para ver fonte e limitação. O esperado aprovado só é preenchido por você e fica registrado com seu usuário. As diferenças não se somam.</p>`;
   }
 
@@ -276,7 +285,7 @@
     <div class="hp-grid2">${card('D–C por movimento', 'Âmbar: movimento em que o débito não é o dobro do crédito.', hbars(items))}
     <section class="hp-card"><h3>O que verificar</h3><p class="sub">${esc(l.cabecalho)}</p><ul style="margin:0;padding-left:18px;font-size:var(--fs-sm)"><li>Regra dos processos, NF e movimento de origem (104 = NOXTEC 21680, 105 = 21660, 106 = 216600).</li><li>Razão e contrapartidas por conta, status do lote, reprocessamentos, balancete reemitido.</li><li>Isto delimita a investigação; não prova causa, duplicidade, conta correta ou valor a ajustar.</li><li>Nunca reduzir débitos ou criar contrapartidas só para zerar o log.</li></ul></section></div>
     <h2 class="hp-h2">Fila de diagnóstico</h2>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Movimento</th><th class="n">Débito</th><th class="n">Crédito</th><th class="n">D–C</th><th>NOXTEC</th><th>Situação</th><th>Nota / evidência</th></tr></thead><tbody>${mv.map(([n, d, c, nx]) => { const s = est('lote_' + n) || {};
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Movimento</th><th class="n">Débito</th><th class="n">Crédito</th><th class="n">D–C</th><th>NOXTEC</th><th>Situação</th><th>Nota / evidência</th></tr></thead><tbody>${mv.map(([n, d, c, nx]) => { const s = est('lote_' + n) || {};
       return `<tr><td>${n}</td><td class="n">${fmt(d)}</td><td class="n">${fmt(c)}</td><td class="n">${sg(d - c)}</td><td>${esc(nx)}</td><td><select data-lote="${n}" data-f="status">${LOTE_ST.map(o => `<option${o === (s.status || 'A investigar') ? ' selected' : ''}>${o}</option>`).join('')}</select></td><td><input type="text" data-lote="${n}" data-f="nota" style="width:220px" value="${esc(s.nota || '')}" placeholder="nota / evidência"></td></tr>`; }).join('')}
     <tr class="tot"><td>Total</td><td class="n">${fmt(Db)}</td><td class="n">${fmt(Cr)}</td><td class="n">${sg(Db - Cr)}</td><td colspan="3"></td></tr></tbody></table></div><p class="muted">Fonte: ${esc(l.fonte)}</p>`;
   }
@@ -294,10 +303,10 @@
     ${card('Maiores devidos', 'Por fornecedor, neste mês de vencimento.', hbars(Object.entries(rows.reduce((o, r) => { if (r[9]) o[r[1]] = (o[r[1]] || 0) + r[9]; return o; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => ({ label: k, v }))))}</div>
     <h2 class="hp-h2">Títulos</h2>
     <div class="hp-ctl"><input type="search" id="apQ" placeholder="Fornecedor ou documento" value="${esc(S.ui.apq || '')}"><select id="pSit"><option value="">Todas as situações</option>${Object.keys(porSit).map(s => `<option${s === sit ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Fornecedor</th><th>Documento</th><th>Emissão</th><th>Vencimento</th><th class="n">Atraso</th><th>Sit.</th><th class="n">Bruto</th><th class="n">Devido</th><th class="n">Pago</th></tr></thead><tbody>${f.slice(0, 300).map(r => `<tr><td>${esc(r[1])}</td><td>${esc(r[2])}/${r[3]}</td><td>${dt(r[4])}</td><td>${dt(r[5])}</td><td class="n">${r[6] || ''}</td><td>${tag(r[7], r[7] === 'Quit' ? 'ok' : r[7] === 'Comp' ? 'warn' : '')}</td><td class="n">${fmt(r[8])}</td><td class="n">${fmt(r[9])}</td><td class="n">${fmt(r[12])}</td></tr>`).join('')}
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Fornecedor</th><th>Documento</th><th>Emissão</th><th>Vencimento</th><th class="n">Atraso</th><th>Sit.</th><th class="n">Bruto</th><th class="n">Devido</th><th class="n">Pago</th></tr></thead><tbody>${f.slice(0, 300).map(r => `<tr><td>${esc(r[1])}</td><td>${esc(r[2])}/${r[3]}</td><td>${dt(r[4])}</td><td>${dt(r[5])}</td><td class="n">${r[6] || ''}</td><td>${tag(r[7], r[7] === 'Quit' ? 'ok' : r[7] === 'Comp' ? 'warn' : '')}</td><td class="n">${fmt(r[8])}</td><td class="n">${fmt(r[9])}</td><td class="n">${fmt(r[12])}</td></tr>`).join('')}
     <tr class="tot"><td colspan="6">${Tf.n} linhas${f.length > 300 ? ' (mostrando 300)' : ''}</td><td class="n">${fmt(Tf.b)}</td><td class="n">${fmt(Tf.d)}</td><td class="n">${fmt(Tf.p)}</td></tr></tbody></table></div>
     <h2 class="hp-h2">Previsões de setembro <small>${prev.length} linhas · ${brl(sum(prev, r => r[5]))}</small></h2>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Vencimento</th><th>Documento</th><th>Fornecedor</th><th>Emissão</th><th class="n">Valor</th></tr></thead><tbody>${prev.map(r => `<tr><td>${dt(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${dt(r[4])}</td><td class="n">${fmt(r[5])}</td></tr>`).join('')}</tbody></table></div>`;
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Vencimento</th><th>Documento</th><th>Fornecedor</th><th>Emissão</th><th class="n">Valor</th></tr></thead><tbody>${prev.map(r => `<tr><td>${dt(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${dt(r[4])}</td><td class="n">${fmt(r[5])}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   function vCustos() {
@@ -308,7 +317,7 @@
     <div class="hp-grid2">${card('Pagamentos por mês', 'Critério do MV: pagamento realizado no mês. Outubro parcial.', cols(ks.map(k => ({ label: MES[k].split('/')[0], vals: [tot(k)] })), [{ name: 'Pagamento por conta de custo', color: 'var(--hp-s1)' }]))}
     ${card('Consumo de estoque por setor (08–10)', esc(set.fonte), hbars(set.setores.slice().sort((a, b) => b[5] - a[5]).map(s => ({ label: s[2] + ' · ' + s[3], v: s[5] }))))}</div>
     <h2 class="hp-h2">Pagamento por grupo de custo</h2>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Grupo</th>${ks.map(k => `<th class="n">${MES[k].split('/')[0]}</th>`).join('')}</tr></thead><tbody>${Object.entries(g).sort((a, b) => parseInt(a[0]) - parseInt(b[0])).map(([n, v]) => `<tr><td>${esc(n)}</td>${ks.map(k => `<td class="n">${v[k] ? fmt(v[k]) : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('')}
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Grupo</th>${ks.map(k => `<th class="n">${MES[k].split('/')[0]}</th>`).join('')}</tr></thead><tbody>${Object.entries(g).sort((a, b) => parseInt(a[0]) - parseInt(b[0])).map(([n, v]) => `<tr><td>${esc(n)}</td>${ks.map(k => `<td class="n">${v[k] ? fmt(v[k]) : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('')}
     <tr class="tot"><td>Total</td>${ks.map(k => `<td class="n">${fmt(tot(k))}</td>`).join('')}</tr></tbody></table></div>
     <p class="muted">DRE setorial (17 centros, resultado parcial de agosto −R$ 528.201,45) depende do balancete por centro de agosto, ainda não recebido.</p>`;
   }
@@ -317,13 +326,13 @@
   function vDocs() {
     const t = tratativas(), docs = S.D.docs_recebidos?.itens || [];
     return `<h2 class="hp-h2" style="margin-top:4px">Tratativas <small>${abertas()} abertas</small></h2>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>ID</th><th>Demanda</th><th>Situação</th><th>Responsável</th><th>Próxima ação</th><th>Evidência / nota</th></tr></thead><tbody>${t.map(x => `<tr><td>${x.id}</td><td>${esc(x.titulo)}</td>
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>ID</th><th>Demanda</th><th>Situação</th><th>Responsável</th><th>Próxima ação</th><th>Evidência / nota</th></tr></thead><tbody>${t.map(x => `<tr><td>${x.id}</td><td>${esc(x.titulo)}</td>
       <td><select data-trat="${x.id}" data-f="status">${[...new Set([...TR_ST, x.status])].map(o => `<option${o === x.status ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></td>
       <td><input type="text" data-trat="${x.id}" data-f="resp" style="width:140px" value="${esc(x.resp)}" placeholder="a confirmar"></td>
       <td><textarea rows="2" data-trat="${x.id}" data-f="proxima">${esc(x.proxima)}</textarea></td><td><textarea rows="2" data-trat="${x.id}" data-f="nota">${esc(x.nota)}</textarea></td></tr>`).join('')}</tbody></table></div>
     <p class="muted">Responsáveis são referências para tratativa, sujeitas a confirmação; não dão acesso à Saldovera.</p>
     <h2 class="hp-h2">Documentos recebidos <small>${docs.length} · com hash SHA-256</small></h2>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Arquivo</th><th>Origem</th><th class="n">Págs.</th><th>SHA-256</th></tr></thead><tbody>${docs.map(d => `<tr><td>${esc(d.nome)}</td><td class="muted">${esc(d.origem)}</td><td class="n">${d.paginas ?? '—'}</td><td class="hp-mono" title="${d.sha256}">${d.sha256.slice(0, 16)}…</td></tr>`).join('')}</tbody></table></div>
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Arquivo</th><th>Origem</th><th class="n">Págs.</th><th>SHA-256</th></tr></thead><tbody>${docs.map(d => `<tr><td>${esc(d.nome)}</td><td class="muted">${esc(d.origem)}</td><td class="n">${d.paginas ?? '—'}</td><td class="hp-mono" title="${d.sha256}">${d.sha256.slice(0, 16)}…</td></tr>`).join('')}</tbody></table></div>
     <h2 class="hp-h2">Registro de decisões e mudanças</h2>
     ${(S.D.decisoes?.itens || []).map(d => `<section class="hp-card" style="margin-bottom:8px">${tag(d.tipo, 'info')} <span class="muted" style="font-size:12px">${dt(d.data)} · v${esc(d.versao)}</span><p style="margin:6px 0 0">${esc(d.texto)}</p></section>`).join('')}
     <p class="muted">Pacote de dados: ${esc(S.pac.nome)} · versão ${esc(S.pac.versao)} · gravado no banco em ${dt(S.pac.carregado_em)} · <span class="hp-mono">${esc(S.pac.sha.slice(0, 16))}…</span></p>`;
@@ -350,7 +359,7 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
     const it = (S.D.fechamento?.itens || []).map(x => ({ ...x, ...(est('fech_' + x.id) || {}) }));
     const ok = it.filter(x => /^(conferido|enviado|concluído)$/i.test(x.status)).length;
     return `<div class="hp-kpis">${kpi('Itens concluídos', ok + ' de ' + it.length, 'competência 08/2026', '', 'hl')}</div>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>ID</th><th>Item</th><th>Situação</th><th>Nota / evidência</th></tr></thead><tbody>${it.map(x => `<tr><td>${x.id}</td><td>${esc(x.item)}</td><td><select data-fech="${x.id}" data-f="status">${[...new Set([...F_ST, x.status])].map(o => `<option${o === x.status ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></td><td><textarea rows="2" data-fech="${x.id}" data-f="nota">${esc(x.nota)}</textarea></td></tr>`).join('')}</tbody></table></div>
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>ID</th><th>Item</th><th>Situação</th><th>Nota / evidência</th></tr></thead><tbody>${it.map(x => `<tr><td>${x.id}</td><td>${esc(x.item)}</td><td><select data-fech="${x.id}" data-f="status">${[...new Set([...F_ST, x.status])].map(o => `<option${o === x.status ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></td><td><textarea rows="2" data-fech="${x.id}" data-f="nota">${esc(x.nota)}</textarea></td></tr>`).join('')}</tbody></table></div>
     <h2 class="hp-h2">Minuta do aviso de corte <small>HOSP-007 · nada é enviado pela Saldovera</small></h2>
     <pre class="hp-min" id="min">${esc(MINUTA)}</pre><button type="button" class="btn ghost" id="btnCopiar">Copiar minuta</button>`;
   }
@@ -368,15 +377,16 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
     return `<p class="hp-intro">O que falta para a posição por data de corte e a conciliação fecharem. Os parâmetros são os do SoulMV; coloque os PDFs na pasta do hospital e eu atualizo o pacote.</p>
     <ol class="hp-req">${R.map(([t, p, w]) => `<li><b>${esc(t)}</b><br>${p}<br><span class="muted">Para quê: ${esc(w)}</span></li>`).join('')}</ol>
     <h2 class="hp-h2">Também pendentes</h2>
-    <div class="hp-tw"><table class="hp-t"><thead><tr><th>Documento</th><th>Situação</th><th>Nota</th></tr></thead><tbody>${(S.D.faltantes?.itens || []).map(d => `<tr><td>${esc(d.nome)}</td><td>${tag(d.status, d.status === 'Falta' ? 'bad' : 'warn')}</td><td class="muted">${esc(d.nota)}</td></tr>`).join('')}</tbody></table></div>`;
+    <div class="hp-tw sv-scroll-x" tabindex="0" role="region" aria-label="Tabela — role para o lado para ver todas as colunas"><table class="hp-t"><thead><tr><th>Documento</th><th>Situação</th><th>Nota</th></tr></thead><tbody>${(S.D.faltantes?.itens || []).map(d => `<tr><td>${esc(d.nome)}</td><td>${tag(d.status, d.status === 'Falta' ? 'bad' : 'warn')}</td><td class="muted">${esc(d.nota)}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   /* ------------------------------------------------------------ montagem e eventos */
   const RENDER = { visao: vVisao, posicao: vPosicao, estoque: vEstoque, bancos: vBancos, confronto: vConfronto, lote21: vLote, pagar: vPagar, custos: vCustos, docs: vDocs, fechamento: vFech, solicitar: vSolicitar };
   function paintTabs() {
-    $('tabs').innerHTML = VIEWS.map(([k, l]) => `<button type="button" data-view="${k}"${k === S.view ? ' aria-current="page"' : ''}>${esc(l)}${k === 'docs' ? `<b>${abertas()}</b>` : ''}</button>`).join('');
+    $('tabs').innerHTML = VIEWS.map(([k, l]) => `<button type="button" role="tab" data-view="${k}" aria-selected="${k === S.view}">${esc(l)}${k === 'docs' ? `<b>${abertas()}</b>` : ''}</button>`).join('');
   }
   function render(keepFocus) {
+    $('main').removeAttribute('aria-busy');
     paintTabs();
     const f = document.activeElement, fid = keepFocus && f && f.id, pos = fid && f.selectionStart;
     const y = scrollY;
@@ -408,6 +418,11 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
     const cf = t.closest('tr[data-conf]'); if (cf) { S.ui.cOpen = S.ui.cOpen === cf.dataset.conf ? null : cf.dataset.conf; return render(true); }
     if (t.id === 'btnCopiar') navigator.clipboard.writeText(MINUTA).then(() => toast('Minuta copiada')).catch(() => { const r = document.createRange(); r.selectNodeContents($('min')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Minuta selecionada: use Ctrl+C'); });
   });
+  $('main').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const alvo = e.target.closest && (e.target.closest('tr.clk') || e.target.closest('g[data-k]'));
+    if (alvo) { e.preventDefault(); alvo.click(); }
+  });
   $('main').addEventListener('input', e => {
     const t = e.target, m = { posQ: 'pq', estQ: 'eq', bQ: 'bq', apQ: 'apq' }[t.id];
     if (m) { S.ui[m] = t.value; later(() => render(true)); }
@@ -419,7 +434,9 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
     if (t.id === 'pSit') { S.ui.pSit = t.value; return render(true); }
     if (d.esp && S.view === 'confronto') {
       const comp = S.ui.cc || '2026-08', txt = t.value.trim(); let v = null;
-      if (txt) { const n = Number(txt.replace(/\./g, '').replace(',', '.')); if (!isFinite(n)) return toast('Valor inválido', true); v = Math.round(n * 100); }
+      if (txt) { const n = Number(txt.replace(/\./g, '').replace(',', '.'));
+        if (!isFinite(n)) { const prev = est('esp_' + comp + '_' + d.esp); t.value = prev && prev.v != null ? fmt(prev.v) : ''; const st = $('saveSt'); if (st) st.textContent = 'Valor inválido — nada foi salvo'; toast('Valor inválido — o campo voltou ao valor salvo', true); t.focus(); return; }
+        v = Math.round(n * 100); }
       return salvar('esp_' + comp + '_' + d.esp, { v }).then(() => render(true));
     }
     const grp = d.lote ? ['lote_' + d.lote] : d.trat ? ['trat_' + d.trat] : d.fech ? ['fech_' + d.fech] : null;
@@ -428,20 +445,30 @@ Contabilidade — Hospital Casa de Retiro São Francisco`;
   $('btnAtualizar').onclick = () => carregar(true);
 
   async function carregar(manual) {
+    const b = $('btnAtualizar'), st = $('saveSt');
+    if (b) b.disabled = true;
+    if (st) st.textContent = 'Atualizando…';
+    $('main').setAttribute('aria-busy', 'true');
     try {
       const r = await api('/api/v330/company/' + enc(S.cid) + '/hospital');
       S.D = r.docs; S.pac = r.pacote; S.ST = r.estado || {};
       $('comp').textContent = 'Competência 08/2026 · corte 31/08 · balancete provisório'; $('comp').title = $('comp').textContent; $('comp').hidden = false;
       $('pac').textContent = 'Dados: ' + (r.pacote.versao || '') + ' · ' + dt(r.pacote.carregado_em);
-      if (manual) toast(r.pacote.atualizado_agora ? 'Pacote novo gravado no banco' : 'Dados já estavam atualizados');
+      if (manual) { if (st) st.textContent = r.pacote.atualizado_agora ? 'Pacote novo gravado no banco' : 'Dados já estavam atualizados'; }
+      else if (st) st.textContent = '';
       render();
-    } catch (e) { $('main').innerHTML = `<p class="hp-aviso">${esc(e.message)}</p>`; }
+    } catch (e) {
+      if (st) st.textContent = 'Não foi possível atualizar';
+      if (window.SVEstado) window.SVEstado($('main'), 'erro', { titulo: 'Não foi possível abrir a controladoria', texto: e.message, tentar: () => carregar(false) });
+      else $('main').innerHTML = `<p class="hp-aviso">${esc(e.message)}</p>`;
+    } finally { if (b) b.disabled = false; $('main').removeAttribute('aria-busy'); }
   }
   (async function init() {
     S.cid = (window.DMF && window.DMF.cid) || new URLSearchParams(location.search).get('c') || '';
     { const l = document.getElementById('lnkCtrl'); if (l && S.cid) l.href = '/controladoria?c=' + encodeURIComponent(S.cid); }
     const v = location.hash.slice(1); if (RENDER[v]) S.view = v;
     try { S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf; if (window.DMF) window.DMF.token = S.csrf; } catch (_) { }
+    if (window.SVEstado) window.SVEstado($('main'), 'carregando', { texto: 'Carregando os dados do hospital…' });
     carregar(false);
   })();
 })();

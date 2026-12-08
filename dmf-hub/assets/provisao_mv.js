@@ -16,7 +16,7 @@
   // v3.0.72: no XML também — mês e tipo (mercadoria, serviço, frete); números, lista e fornecedor seguem o filtro
   const filtroQs = () => XML ? `mes=${encodeURIComponent(S.mes || '')}&tipo=${encodeURIComponent(S.tipo || '')}` : `so_nfe=${$('mvSoNfe').checked ? 1 : 0}&mes=${encodeURIComponent(S.mes || '')}`;
   const chaveMes = () => 'sv.' + (XML ? 'xml' : 'mv') + '.mes.' + S.cid;
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.title = 'Clique para fechar'; t.onclick = () => { t.hidden = true; }; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3800); };
+  /* v3.0.220 (a3): toast único em window.SVToast (sv_ui.js) — 4,5s ok / 9s erro, role=alert. */
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
     if (opts.method && opts.method !== 'GET') headers['x-dmf-csrf'] = S.csrf;
@@ -113,7 +113,7 @@
       if (ev.submitter && ev.submitter.value === 'cancel') return;
       ev.preventDefault();
       try { await api(X() + '/ncm', { method: 'POST', json: { prefixo: $('ncmA').value, debito: $('ncmC').value.trim(), destino: $('ncmD').value } });
-        d.close('ok'); toast(`Conta do NCM ${$('ncmA').value} salva: vale para todas as notas.`); await abrir(S.sha, true);
+        d.close('ok'); window.SVToast(`Conta do NCM ${$('ncmA').value} salva: vale para todas as notas.`); await abrir(S.sha, true);
       } catch (e) { $('ncmE').textContent = e.message; $('ncmE').hidden = false; }
     };
     d.showModal(); setTimeout(() => $('ncmC').focus(), 30);
@@ -144,7 +144,7 @@
       if (ev.submitter && ev.submitter.value === 'cancel') return;
       ev.preventDefault();
       try { await api(X() + '/item', { method: 'POST', json: { chave: n.chave, item: it.n, debito: $('itcC').value.trim(), sempre: $('itcS').checked } });
-        d.close('ok'); toast($('itcC').value.trim() ? 'Conta do item salva só nesta nota.' : 'O item voltou para a regra.'); await abrir(S.sha, true);
+        d.close('ok'); window.SVToast($('itcC').value.trim() ? 'Conta do item salva só nesta nota.' : 'O item voltou para a regra.'); await abrir(S.sha, true);
       } catch (e) { $('itcE').textContent = e.message; $('itcE').hidden = false; }
     };
     d.showModal(); setTimeout(() => $('itcC').focus(), 30);
@@ -183,7 +183,7 @@
     if (!mv) return;
     XML = m === 'xml'; rotulos();
     S.sel = ''; S.sha = ''; S.res = null; $('mvDet').innerHTML = ''; $('mvLista').innerHTML = '';
-    boot().catch(e => toast(e.message, true));
+    boot().catch(e => window.SVToast(e.message, 'erro'));
   }
   $('pvModo').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) modo(b.dataset.v); });
 
@@ -198,7 +198,7 @@
     $('mvArq').innerHTML = l.arquivos.map(a => `<option value="${a.sha}">${esc(brData(a.inicio))} a ${esc(brData(a.fim))} · ${esc(a.nome)} · ${a.notas} notas</option>`).join('');
     $('mvArq').hidden = !l.arquivos.length;
     if (l.arquivos.length) await abrir(l.arquivos[0].sha);
-    else { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true; }
+    else { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvDel').hidden = true; $('mvGerar').hidden = false; $('mvGerar').setAttribute('aria-disabled', 'true'); $('mvGerarHint').textContent = 'Importe um relatório do MV para gerar o arquivo.'; }
   }
 
   async function abrir(sha, manterSel) {
@@ -210,18 +210,18 @@
       const ms = (S.res.meses_todos || []).slice().reverse();
       if (S.mes && !ms.includes(S.mes)) { S.mes = ''; S.res = await api(url()); }
       $('mvMes').innerHTML = '<option value="">Todos os meses</option>' + ms.map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
-      $('mvMes').value = S.mes; $('mvMes').hidden = ms.length < 2;
+      $('mvMes').value = S.mes; $('mvMes').hidden = false; $('mvMes').disabled = ms.length < 2; $('mvMes').title = ms.length < 2 ? 'Só há um mês nas notas importadas.' : 'Mostrar e gerar só as notas deste mês';
       $('mvTipo').hidden = !XML; $('mvTipo').value = S.tipo;
     }
-    if (XML) { $('mvData').value = S.res.data || 'emissao'; $('mvData').hidden = !S.res.notas;
-      $('mvSoMv').value = S.res.so_mv ? '1' : '0'; $('mvSoMv').hidden = !(S.res.notas || S.res.ignoradas); }
+    if (XML) { $('mvData').value = S.res.data || 'emissao'; $('mvData').hidden = false; $('mvData').disabled = !S.res.notas;
+      $('mvSoMv').value = S.res.so_mv ? '1' : '0'; $('mvSoMv').hidden = false; $('mvSoMv').disabled = !(S.res.notas || S.res.ignoradas); }
     if (XML && !S.res.notas && (S.mes || S.tipo)) {           // filtro sem notas: mostra o painel vazio do filtro, não a tela inicial
       $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = false; $('mvWork').hidden = true; $('mvGerar').hidden = true;
       $('mvKpis').innerHTML = `<div class="kpi emp"><b>Nenhuma nota</b><span>${S.tipo ? esc($('mvTipo').selectedOptions[0].textContent.toLowerCase()) : 'notas'}${S.mes ? ' de ' + nomeMes(S.mes) : ''} na provisão</span></div>`;
       return;
     }
-    if (XML && !S.res.notas) { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true; return; }
-    $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = false;
+    if (XML && !S.res.notas) { $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvDel').hidden = true; $('mvGerar').hidden = false; $('mvGerar').setAttribute('aria-disabled', 'true'); $('mvGerarHint').textContent = 'Importe os XML das notas para gerar o arquivo.'; return; }
+    $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = false; $('mvGerar').setAttribute('aria-disabled', 'false'); $('mvGerarHint').textContent = '';
     const fs = S.res.fornecedores;
     if (!manterSel || !(S.sel === 'imp' || S.sel === 'ncm' || S.sel === 'cmv' || S.sel === 'conf' || S.sel === 'grp' || S.sel === 'rtc' || fs.some(f => f.cod === S.sel))) S.sel = S.res.impostos_tipos.some(t => !S.res.impostos[t]) ? 'imp' : (fs.find(f => f.revisar) || fs[0] || {}).cod || '';
     kpis(); lista(); await detalhe();
@@ -240,8 +240,8 @@
     if (r.revisar && f1) px = `<div class="px-txt"><span>Próximo passo</span><b>${plur(r.revisar, 'nota falta', 'notas faltam')} conta ou revisão</b><small>Comece por ${esc(f1.nome)} (${plur(f1.revisar, 'nota', 'notas')}): a conta escolhida vale para as próximas.</small></div><button type="button" class="px-ir" data-pxs="${esc(f1.cod)}">Classificar${seta}</button>`;
     else if (r.prontas) px = `<div class="px-txt"><span>Próximo passo</span><b>${plur(r.prontas, 'nota pronta', 'notas prontas')} para o sistema contábil</b><small>Tudo classificado: gere o arquivo e importe no sistema contábil.</small></div><button type="button" class="px-ir" data-pxg="1">${esc($('mvGerar').textContent)}${seta}</button>`;
     if (px) {
-      $('mvKpis').insertAdjacentHTML('beforeend', `<div class="pv-prox">${px}</div>`);
-      const b = $('mvKpis').querySelector('.pv-prox .px-ir');
+      $('mvKpis').insertAdjacentHTML('beforeend', `<div class="sv-prox">${px}</div>`);
+      const b = $('mvKpis').querySelector('.sv-prox .px-ir');
       b.onclick = () => { if (b.dataset.pxg) { $('mvGerar').click(); return; }
         const it = document.querySelector(`#mvLista .item[data-s="${CSS.escape(b.dataset.pxs)}"]`); if (it) { it.click(); it.scrollIntoView({ block: 'nearest' }); } };
     }
@@ -329,8 +329,8 @@
     d.querySelectorAll('[data-gs]').forEach(b => b.addEventListener('click', async () => {
       const inp = d.querySelector(`[data-grp="${b.dataset.gs}"]`);
       try { const r = await api(X() + '/grupos', { method: 'POST', json: { grupo: b.dataset.gs, debito: inp.value.trim() } });
-        toast(r.debito ? `Conta ${r.debito} para o grupo (${plur(r.prefixos, 'regra de NCM', 'regras de NCM')}).` : 'Regras do grupo removidas.'); await abrir(S.sha, true); }
-      catch (e) { toast(e.message, true); }
+        window.SVToast(r.debito ? `Conta ${r.debito} para o grupo (${plur(r.prefixos, 'regra de NCM', 'regras de NCM')}).` : 'Regras do grupo removidas.'); await abrir(S.sha, true); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     }));
     d.querySelectorAll('[data-grp]').forEach(i => i.addEventListener('change', () => { const s = i.closest('td').querySelector('.nm'); if (s) s.textContent = nomeConta(i.value.trim()); }));
   }
@@ -343,7 +343,7 @@
         <td>${esc(g.debito)}<span class="s">${esc(nomeConta(g.debito))}</span></td><td><button type="button" class="lnk" data-del="${esc(g.prefixo)}">remover</button></td></tr>`).join('')}</tbody></table></div>`
       : '<p class="aviso">Nenhuma regra ainda. Abra um fornecedor de mercadorias, clique em "ver itens" numa nota e use "conta por NCM" no item: a conta passa a valer para aquele NCM em todas as notas.</p>'}</div>`;
     d.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
-      try { await api(X() + '/ncm', { method: 'POST', json: { prefixo: b.dataset.del, debito: '' } }); toast('Regra do NCM removida.'); await abrir(S.sha, true); } catch (e) { toast(e.message, true); }
+      try { await api(X() + '/ncm', { method: 'POST', json: { prefixo: b.dataset.del, debito: '' } }); window.SVToast('Regra do NCM removida.'); await abrir(S.sha, true); } catch (e) { window.SVToast(e.message, 'erro'); }
     }));
   }
 
@@ -375,7 +375,7 @@
     ligarNomes(d);
     const b = $('sImp'); if (b) b.addEventListener('click', async () => {
       const imp = { ...r.impostos }; tipos.forEach(t => { imp[t] = $('imp' + t).value.trim(); });
-      try { await api(A() + '/impostos', { method: 'POST', json: { impostos: imp } }); toast('Contas das retenções salvas.'); await abrir(S.sha, true); } catch (e) { toast(e.message, true); }
+      try { await api(A() + '/impostos', { method: 'POST', json: { impostos: imp } }); window.SVToast('Contas das retenções salvas.'); await abrir(S.sha, true); } catch (e) { window.SVToast(e.message, 'erro'); }
     });
   }
 
@@ -437,7 +437,7 @@
       : '<p class="aviso">Nenhuma regra ainda. Abra um fornecedor: o quadro "Para onde o MV mandou" lista os estoques do rateio, com a sugestão quando o código do MV existe no plano.</p>'}</div>`;
     d.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
       const [c, k] = b.dataset.del.split('|');
-      try { await salvarCmv(c, k, ''); toast('Regra removida.'); await abrir(S.sha, true); } catch (e) { toast(e.message, true); }
+      try { await salvarCmv(c, k, ''); window.SVToast('Regra removida.'); await abrir(S.sha, true); } catch (e) { window.SVToast(e.message, 'erro'); }
     }));
   }
 
@@ -488,8 +488,8 @@
       const sug = tr.querySelector('.e-sug'); if (sug) sug.addEventListener('click', () => { inp.value = e.sugestao; inp.focus(); });
       tr.querySelector('.e-ok').addEventListener('click', async () => {
         const custo = tr.querySelector('.e-esc').value;
-        try { await salvarCmv(e.conta_mv, custo, inp.value.trim()); toast(`Conta salva para ${custo ? 'o custo ' + custo : 'a conta ' + e.conta_mv} do MV: vale para todas as notas.`); await abrir(S.sha, true); }
-        catch (er) { toast(er.message, true); }
+        try { await salvarCmv(e.conta_mv, custo, inp.value.trim()); window.SVToast(`Conta salva para ${custo ? 'o custo ' + custo : 'a conta ' + e.conta_mv} do MV: vale para todas as notas.`); await abrir(S.sha, true); }
+        catch (er) { window.SVToast(er.message, 'erro'); }
       });
     });
     d.querySelectorAll('.mv-desc').forEach(p => p.addEventListener('click', () => p.classList.toggle('aberta')));
@@ -511,30 +511,30 @@
     }
     const sl = $('sLote'); if (sl) sl.addEventListener('click', async () => {
       const cods = [...d.querySelectorAll('input.lt:checked')].map(i => i.value), deb = $('fDeb').value.trim(), cre = $('fCred').value.trim();
-      if (!deb && !cre) { toast('Informe a conta de débito ou a do fornecedor.', true); return; }
+      if (!deb && !cre) { window.SVToast('Informe a conta de débito ou a do fornecedor.', 'erro'); return; }
       try { await api(A() + '/regra', { method: 'POST', json: { fornecedor_cod: f.cod, debito: deb, credito: cre, setor: $('fSetor').value } });
         if (cods.length) await api(X() + '/regra-lote', { method: 'POST', json: { fornecedores: cods, debito: deb, credito: cre } });
-        toast(`Contas salvas para ${plur(cods.length + 1, 'fornecedor', 'fornecedores')}.`); await abrir(S.sha, true);
-      } catch (e) { toast(e.message, true); }
+        window.SVToast(`Contas salvas para ${plur(cods.length + 1, 'fornecedor', 'fornecedores')}.`); await abrir(S.sha, true);
+      } catch (e) { window.SVToast(e.message, 'erro'); }
     });
     $('sForn').addEventListener('click', async () => {
       try { await api(A() + '/regra', { method: 'POST', json: { fornecedor_cod: f.cod, debito: $('fDeb').value.trim(), credito: $('fCred').value.trim(), setor: $('fSetor').value } });
-        toast('Contas do fornecedor salvas.'); await abrir(S.sha, true);
+        window.SVToast('Contas do fornecedor salvas.'); await abrir(S.sha, true);
         const prox = S.res.fornecedores.find(x => x.revisar && x.cod !== f.cod && !(x.regra.debito && x.regra.credito));
-        if (prox) { S.sel = prox.cod; lista(); detalhe(); toast(`Salvo. Próximo sem classificação: ${prox.nome}.`); }
-      } catch (e) { toast(e.message, true); }
+        if (prox) { S.sel = prox.cod; lista(); detalhe(); window.SVToast(`Salvo. Próximo sem classificação: ${prox.nome}.`); }
+      } catch (e) { window.SVToast(e.message, 'erro'); }
     });
     d.querySelectorAll('input.exc').forEach(i => i.addEventListener('change', async () => {
-      try { await api(A() + '/excecao', { method: 'POST', json: { chave: i.dataset.ch, debito: i.value.trim() } }); toast(i.value.trim() ? 'Débito desta nota salvo.' : 'Nota volta a usar a conta do fornecedor.'); await abrir(S.sha, true); }
-      catch (e) { toast(e.message, true); }
+      try { await api(A() + '/excecao', { method: 'POST', json: { chave: i.dataset.ch, debito: i.value.trim() } }); window.SVToast(i.value.trim() ? 'Débito desta nota salvo.' : 'Nota volta a usar a conta do fornecedor.'); await abrir(S.sha, true); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     }));
     d.querySelectorAll('select.nset').forEach(sl => sl.addEventListener('change', async () => {
-      try { await api(A() + '/excecao', { method: 'POST', json: { chave: sl.dataset.ch, setor: sl.value } }); toast(sl.value ? `Setor ${sl.value} só nesta nota.` : 'Nota volta ao setor padrão.'); await abrir(S.sha, true); }
-      catch (e) { toast(e.message, true); }
+      try { await api(A() + '/excecao', { method: 'POST', json: { chave: sl.dataset.ch, setor: sl.value } }); window.SVToast(sl.value ? `Setor ${sl.value} só nesta nota.` : 'Nota volta ao setor padrão.'); await abrir(S.sha, true); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     }));
     d.querySelectorAll('select.naj').forEach(sl => sl.addEventListener('change', async () => {
-      try { await api(X() + '/ajuste', { method: 'POST', json: { chave: sl.dataset.ch, ajuste: sl.value } }); toast(sl.value ? 'Escolha guardada para esta nota.' : 'Nota volta como veio no XML.'); await abrir(S.sha, true); }
-      catch (e) { toast(e.message, true); }
+      try { await api(X() + '/ajuste', { method: 'POST', json: { chave: sl.dataset.ch, ajuste: sl.value } }); window.SVToast(sl.value ? 'Escolha guardada para esta nota.' : 'Nota volta como veio no XML.'); await abrir(S.sha, true); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     }));
     d.querySelectorAll('[data-ver]').forEach(b => b.addEventListener('click', () => { const u = d.querySelector(`[data-l="${CSS.escape(b.dataset.ver)}"]`); u.hidden = !u.hidden; }));
   }
@@ -543,20 +543,20 @@
   $('mvFile').addEventListener('change', async ev => {
     if (XML) {
       const fs = [...ev.target.files]; ev.target.value = ''; if (!fs.length) return;
-      toast('Lendo os XML…'); const t = { novas: 0, repetidas: 0, atualizadas: 0, nao_tomadora: 0, erros: [] };
+      window.SVToast('Lendo os XML…'); const t = { novas: 0, repetidas: 0, atualizadas: 0, nao_tomadora: 0, erros: [] };
       try {
         for (const f of fs) { const fd = new FormData(); fd.append('file', f); const r = await api(X() + '/ler', { method: 'POST', body: fd });
           t.novas += r.novas; t.repetidas += r.repetidas; t.atualizadas += r.atualizadas || 0; t.nao_tomadora += r.nao_tomadora; t.erros.push(...r.erros.filter(e => !/não é a tomadora/.test(e.erro))); }
-        toast(`${plur(t.novas, 'nota nova', 'notas novas')}${t.atualizadas ? `, ${t.atualizadas} atualizadas com CFOP, NCM e serviço` : ''}${t.repetidas ? `, ${t.repetidas} já estavam no Saldovera` : ''}${t.nao_tomadora ? `, ${t.nao_tomadora} de outro tomador (fora)` : ''}${t.erros.length ? `, ${plur(t.erros.length, 'arquivo não lido', 'arquivos não lidos')}: ${t.erros[0].arquivo} ${t.erros[0].erro}` : ''}.`, !!t.erros.length);
+        window.SVToast(`${plur(t.novas, 'nota nova', 'notas novas')}${t.atualizadas ? `, ${t.atualizadas} atualizadas com CFOP, NCM e serviço` : ''}${t.repetidas ? `, ${t.repetidas} já estavam no Saldovera` : ''}${t.nao_tomadora ? `, ${t.nao_tomadora} de outro tomador (fora)` : ''}${t.erros.length ? `, ${plur(t.erros.length, 'arquivo não lido', 'arquivos não lidos')}: ${t.erros[0].arquivo} ${t.erros[0].erro}` : ''}.`, (!!t.erros.length) ? 'erro' : 'ok');
         S.cid = S.cid || window.DMF.cid; await abrir('', true);
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { window.SVToast(e.message, 'erro'); }
       return;
     }
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-    toast('Lendo o relatório do MV (pode levar alguns segundos)…');
+    window.SVToast('Lendo o relatório do MV (pode levar alguns segundos)…');
     try { const fd = new FormData(); fd.append('file', f); const r = await api(A() + '/ler?so_nfe=' + ($('mvSoNfe').checked ? 1 : 0), { method: 'POST', body: fd });
-      toast(`${plur(r.notas, 'nota lida', 'notas lidas')}${r.servico_fora ? ` (${plur(r.servico_fora, 'nota de serviço ficou fora', 'notas de serviço ficaram fora')}: vêm pelo XML)` : ''}${r.revisar ? `, ${r.revisar} a revisar` : ''}.`); S.sha = r.sha; S.cid = S.cid || window.DMF.cid; await boot(); await abrir(r.sha); }
-    catch (e) { toast(e.message, true); }
+      window.SVToast(`${plur(r.notas, 'nota lida', 'notas lidas')}${r.servico_fora ? ` (${plur(r.servico_fora, 'nota de serviço ficou fora', 'notas de serviço ficaram fora')}: vêm pelo XML)` : ''}${r.revisar ? `, ${r.revisar} a revisar` : ''}.`); S.sha = r.sha; S.cid = S.cid || window.DMF.cid; await boot(); await abrir(r.sha); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   });
   // v3.0.164: buscar os XML do mês direto no SIEG (chave guardada só neste computador; a busca só roda quando pedida)
   const SG = '/api/v3164/sieg'; let sgT = 0, sgEsc = '';
@@ -567,7 +567,7 @@
     $('sgGeral').hidden = !c.geral_disponivel; $('sgCfg').querySelector('#sgMover')?.remove();
     if (c.geral_disponivel) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.id = 'sgMover';
       b.textContent = `Usar a chave já salva (…${(c.final_geral || '').slice(-4)}) só neste escritório`; $('sgCfg').querySelector('.row-actions').prepend(b);
-      b.onclick = async () => { try { await api(SG + '/mover-geral', { method: 'POST', json: { escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); toast('A chave agora vale só para as empresas deste escritório.'); } catch (e) { toast(e.message, true); } }; } };
+      b.onclick = async () => { try { await api(SG + '/mover-geral', { method: 'POST', json: { escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); window.SVToast('A chave agora vale só para as empresas deste escritório.'); } catch (e) { window.SVToast(e.message, 'erro'); } }; } };
   const sgData = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
   const sgPer = j => j.inicio_per ? `${sgData(j.inicio_per)} a ${sgData(j.fim_per)}` : nomeMes(j.mes);
   const sgMostra = j => { const r = j.resultado || {}; const e = r.emitidas;
@@ -578,7 +578,8 @@
       : j.situacao === 'erro' ? j.erro
       : j.situacao === 'pronto' ? (r.baixados ? `${sgPer(j)}: ${plur(r.baixados, 'arquivo baixado', 'arquivos baixados')}; recebidas: ${r.lidas != null ? `${plur(r.lidas, 'nota lida', 'notas lidas')} (${r.eventos || 0} eventos à parte), ` : ''}${plur(r.novas, 'nota nova', 'notas novas')}${r.repetidas ? `, ${r.repetidas} já estavam aqui` : ''}${r.atualizadas ? `, ${r.atualizadas} atualizadas` : ''}${r.nao_tomadora ? `, ${r.nao_tomadora} de outra tomadora` : ''}${r.erros ? `, ${r.erros} não lidos` : ''}${e ? `; emitidas: ${e.novas} novas${e.repetidas ? `, ${e.repetidas} já estavam aqui` : ''}${e.canceladas ? `, ${e.canceladas} canceladas` : ''} (vão para a Conciliação)` : ''}.${r.aviso ? ' ' + r.aviso : ''}` : `O SIEG não tem notas de ${sgPer(j)} para o CNPJ desta empresa.`)
       : '';
-    $('sgAnd').innerHTML = esc(txt) + (j.situacao === 'pronto' ? conta : '');
+    /* v3.0.220 (a9/P7): spinner enquanto busca; o SIEG não devolve total estimado, então o progresso é indeterminado + contagem ao fim. */
+    $('sgAnd').innerHTML = (j.situacao === 'rodando' ? '<span class="spinner" aria-hidden="true"></span> ' : '') + esc(txt) + (j.situacao === 'pronto' ? conta : '');
     $('sgAnd').className = 'small' + (j.situacao === 'erro' ? ' aviso' : ''); $('sgIr').disabled = j.situacao === 'rodando'; };
   async function sgAcompanha() { clearTimeout(sgT);
     try { const j = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/status`); sgMostra(j);
@@ -606,19 +607,19 @@
     } catch (e) { $('bnRes').textContent = e.message; } }
   $('mvBens').addEventListener('click', async () => { const m = S.mes || new Date().toISOString().slice(0, 7), ult = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
     $('bnIni').value = m + '-01'; $('bnFim').value = m + '-' + String(ult).padStart(2, '0'); $('bnRes').textContent = ''; $('bnRep').checked = false; $('bnDlg').showModal();
-    try { bnCfg(await api(BN() + '/config')); } catch (e) { toast(e.message, true); } });
+    try { bnCfg(await api(BN() + '/config')); } catch (e) { window.SVToast(e.message, 'erro'); } });
   $('bnMais').addEventListener('click', () => $('bnContas').insertAdjacentHTML('beforeend', bnLinha('', '')));
   $('bnSalvar').addEventListener('click', async () => { const contas = {}; $('bnContas').querySelectorAll('.bn-l').forEach(l => { const c = l.querySelector('[data-c]').value.trim(), p = l.querySelector('[data-p]').value.trim(); if (c && p) contas[c] = p; });
-    try { bnCfg(await api(BN() + '/config', { method: 'POST', json: { empresa: $('bnEmp').value, proximo: $('bnProx').value, contas } })); toast('Configuração dos bens salva.'); } catch (e) { toast(e.message, true); } });
+    try { bnCfg(await api(BN() + '/config', { method: 'POST', json: { empresa: $('bnEmp').value, proximo: $('bnProx').value, contas } })); window.SVToast('Configuração dos bens salva.'); } catch (e) { window.SVToast(e.message, 'erro'); } });
   $('bnVer').addEventListener('click', bnVer);
-  $('bnXlsx').addEventListener('click', async () => { if (!bnOk()) return; try { await bnBaixa(BN() + '/conferencia.xlsx?' + bnQs()); } catch (e) { toast(e.message, true); } });
+  $('bnXlsx').addEventListener('click', async () => { if (!bnOk()) return; try { await bnBaixa(BN() + '/conferencia.xlsx?' + bnQs()); } catch (e) { window.SVToast(e.message, 'erro'); } });
   $('bnTxt').addEventListener('click', async () => { if (!bnOk()) return;
     try { const r = await bnBaixa(BN() + '/pmbem.txt?' + bnQs() + '&repetir=' + ($('bnRep').checked ? 1 : 0), true); const ja = +r.headers.get('x-dmf-ja-gerados');
-      toast(`${r.headers.get('x-dmf-bens')} bens no arquivo.` + (ja ? ` ${ja} já tinham saído antes e ficaram de fora.` : '')); bnCfg(await api(BN() + '/config')); bnVer(); } catch (e) { toast(e.message, true); } });
+      window.SVToast(`${r.headers.get('x-dmf-bens')} bens no arquivo.` + (ja ? ` ${ja} já tinham saído antes e ficaram de fora.` : '')); bnCfg(await api(BN() + '/config')); bnVer(); } catch (e) { window.SVToast(e.message, 'erro'); } });
   $('bnFechar').addEventListener('click', () => $('bnDlg').close());
   $('mvSieg').addEventListener('click', async () => { $('sgChave').value = ''; { const m = S.mes || new Date(Date.now() - 20 * 864e5).toISOString().slice(0, 7); const hoje = new Date().toISOString().slice(0, 10);
       const ult = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate(); $('sgIni').value = m + '-01'; $('sgFim').value = [m + '-' + String(ult).padStart(2, '0'), hoje].sort()[0]; }
-    try { const c = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`); sgEsc = c.escritorio || ''; sgTela(c); } catch (e) { toast(e.message, true); return; }
+    try { const c = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`); sgEsc = c.escritorio || ''; sgTela(c); } catch (e) { window.SVToast(e.message, 'erro'); return; }
     $('sgDlg').showModal(); sgAcompanha.visto = true; sgAcompanha(); saCarrega(); });
   // v3.0.180: busca automática diária no SIEG
   const SA = () => '/api/v3180/sieg-auto/company/' + enc(S.cid || window.DMF.cid);
@@ -637,46 +638,48 @@
   }
   async function saCarrega() { try { saTela(await api(SA())); } catch (e) { $('sgAutoEst').textContent = e.message; } }
   $('sgAutoLigar').addEventListener('click', async () => { if (!$('sgAutoDesde').value) { $('sgAutoDesde').focus(); return; }
-    try { saTela(await api(SA(), { method: 'POST', json: { desde: $('sgAutoDesde').value, emitidas: $('sgAutoEmi').checked } })); toast('Busca automática ligada: começa em até 1 minuto.'); } catch (e) { toast(e.message, true); } });
-  $('sgAutoDesl').addEventListener('click', async () => { try { saTela(await api(SA(), { method: 'POST', json: { ativo: false } })); toast('Busca automática desligada nesta empresa.'); } catch (e) { toast(e.message, true); } });
+    try { saTela(await api(SA(), { method: 'POST', json: { desde: $('sgAutoDesde').value, emitidas: $('sgAutoEmi').checked } })); window.SVToast('Busca automática ligada: começa em até 1 minuto.'); } catch (e) { window.SVToast(e.message, 'erro'); } });
+  $('sgAutoDesl').addEventListener('click', async () => { try { saTela(await api(SA(), { method: 'POST', json: { ativo: false } })); window.SVToast('Busca automática desligada nesta empresa.'); } catch (e) { window.SVToast(e.message, 'erro'); } });
   $('sgAutoEsc').addEventListener('click', async () => { if (!$('sgAutoDesde').value) { $('sgAutoDesde').focus(); return; }
     if (!(await SVConfirma('Ligar a busca automática em todas as empresas deste escritório, desde ' + dBr($('sgAutoDesde').value) + '?'))) return;
     try { const r = await api('/api/v3180/sieg-auto/escritorio', { method: 'POST', json: { escritorio: sgEsc, desde: $('sgAutoDesde').value, emitidas: $('sgAutoEmi').checked } });
-      toast(`Busca automática ligada em ${plur(r.empresas, 'empresa', 'empresas')}.`); saCarrega(); } catch (e) { toast(e.message, true); } });
+      window.SVToast(`Busca automática ligada em ${plur(r.empresas, 'empresa', 'empresas')}.`); saCarrega(); } catch (e) { window.SVToast(e.message, 'erro'); } });
   $('sgFechar').addEventListener('click', () => { clearTimeout(sgT); $('sgDlg').close(); });
   $('sgTrocar').addEventListener('click', () => { $('sgCfg').hidden = false; $('sgBusca').hidden = true; $('sgChave').focus(); });
   $('sgSalvar').addEventListener('click', async () => { const k = $('sgChave').value.trim(); if (!k) { $('sgChave').focus(); return; }
     $('sgEstado').textContent = 'Salvando e testando com o SIEG…';
     try { await api(SG + '/config', { method: 'POST', json: { chave: k, escritorio: sgEsc } }); $('sgChave').value = '';
       const c = await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`);
-      try { await api(SG + '/testar', { method: 'POST', json: { escritorio: sgEsc } }); sgTela(c); toast('Chave do SIEG salva e aceita.'); }
+      try { await api(SG + '/testar', { method: 'POST', json: { escritorio: sgEsc } }); sgTela(c); window.SVToast('Chave do SIEG salva e aceita.'); }
       catch (e) { $('sgEstado').textContent = 'Chave salva, mas o teste falhou: ' + e.message; } }
     catch (e) { $('sgEstado').textContent = e.message; } });
   $('sgApagar').addEventListener('click', async () => { if (!(await SVConfirma('Apagar a chave do SIEG deste computador?'))) return;
-    try { await api(SG + '/config', { method: 'POST', json: { chave: 'APAGAR', escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); } catch (e) { toast(e.message, true); } });
+    try { await api(SG + '/config', { method: 'POST', json: { chave: 'APAGAR', escritorio: sgEsc } }); sgTela(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/config`)); } catch (e) { window.SVToast(e.message, 'erro'); } });
   $('sgIr').addEventListener('click', async () => { for (const k of ['sgIni', 'sgFim']) if (!$(k).value) { $(k).focus(); return; }
+    const restaurar = window.SVBusy ? window.SVBusy($('sgIr'), 'Buscando…') : (() => {})();
     try { sgAcompanha.visto = false; sgMostra(await api(`${SG}/company/${enc(S.cid || window.DMF.cid)}/buscar`, { method: 'POST', json: { inicio: $('sgIni').value, fim: $('sgFim').value, emitidas: $('sgEmi').checked } })); sgT = setTimeout(sgAcompanha, 4000); }
-    catch (e) { $('sgAnd').textContent = e.message; $('sgAnd').className = 'small aviso'; } });
+    catch (e) { $('sgAnd').textContent = e.message; $('sgAnd').className = 'small aviso'; }
+    finally { restaurar(); } });
   $('mvArq').addEventListener('change', () => abrir($('mvArq').value));
   $('mvMes').addEventListener('change', () => { S.mes = $('mvMes').value; try { localStorage.setItem(chaveMes(), S.mes); } catch (_) {} if (XML || S.sha) abrir(S.sha, true); });
   $('mvTipo').addEventListener('change', () => { S.tipo = $('mvTipo').value; if (XML) abrir('', true); });
   $('mvSoNfe').addEventListener('change', () => { if (S.sha && !XML) abrir(S.sha, true); });
   $('mvData').addEventListener('change', async () => {
-    try { await api(X() + '/data', { method: 'POST', json: { data: $('mvData').value } }); toast($('mvData').value === 'competencia' ? 'Lançamentos pela data de competência.' : 'Lançamentos pela data de emissão.'); await abrir('', true); }
-    catch (e) { toast(e.message, true); }
+    try { await api(X() + '/data', { method: 'POST', json: { data: $('mvData').value } }); window.SVToast($('mvData').value === 'competencia' ? 'Lançamentos pela data de competência.' : 'Lançamentos pela data de emissão.'); await abrir('', true); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   });
   // v3.0.218: provisionar pelo XML só as notas que também estão no relatório do MV
   $('mvSoMv').addEventListener('change', async () => {
     try { await api(X() + '/so-mv', { method: 'POST', json: { ativo: $('mvSoMv').value === '1' } });
-      toast($('mvSoMv').value === '1' ? 'Só as notas que também estão no MV entram; as demais ficam fora.' : 'Todas as notas do XML entram.'); await abrir('', true); }
-    catch (e) { toast(e.message, true); }
+      window.SVToast($('mvSoMv').value === '1' ? 'Só as notas que também estão no MV entram; as demais ficam fora.' : 'Todas as notas do XML entram.'); await abrir('', true); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   });
   const vazioMv = $('mvVazio').innerHTML;
   function rotulos() {
     $('mvFile').accept = XML ? '.zip,.xml' : '.pdf'; $('mvFile').multiple = XML;
     $('mvSieg').hidden = !XML; $('mvBens').hidden = !XML;
     $('mvFileL').firstChild.textContent = XML ? 'Importar XML (.zip ou .xml)' : 'Importar relatório do MV (.pdf)';
-    $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvMes').hidden = true; $('mvTipo').hidden = true; S.mes = ''; S.tipo = ''; $('mvArq').hidden = true; $('mvData').hidden = true; $('mvSoMv').hidden = true;
+    $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvMes').hidden = false; $('mvMes').disabled = true; $('mvTipo').hidden = true; S.mes = ''; S.tipo = ''; $('mvArq').hidden = true; $('mvData').hidden = !XML; $('mvData').disabled = true; $('mvSoMv').hidden = !XML; $('mvSoMv').disabled = true;
     $('mvGerar').textContent = 'Gerar TXT do sistema contábil'; $('mvDlgOk').textContent = 'Gerar TXT';
     $('mvVazio').innerHTML = XML ? $('mvVazioXml').innerHTML : vazioMv;
     $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true;
@@ -697,14 +700,14 @@
       if (ev.submitter && ev.submitter.value === 'cancel') return;
       ev.preventDefault();
       try {
-        if (XML) { const x = await api(X() + '/excluir', { method: 'POST', json: { mes: $('delMes').value } }); toast(`${plur(x.excluidas, 'nota excluída', 'notas excluídas')}. Pode importar de novo.`); }
-        else { await api(A() + '/' + S.sha, { method: 'DELETE' }); toast('Relatório excluído. Pode importar de novo.'); }
+        if (XML) { const x = await api(X() + '/excluir', { method: 'POST', json: { mes: $('delMes').value } }); window.SVToast(`${plur(x.excluidas, 'nota excluída', 'notas excluídas')}. Pode importar de novo.`); }
+        else { await api(A() + '/' + S.sha, { method: 'DELETE' }); window.SVToast('Relatório excluído. Pode importar de novo.'); }
         d.close(); S.sel = ''; S.sha = ''; await boot();
       } catch (e) { $('delE').textContent = e.message; $('delE').hidden = false; }
     };
     d.showModal();
   });
-  $('mvGerar').addEventListener('click', () => {
+  $('mvGerar').addEventListener('click', () => { if ($('mvGerar').getAttribute('aria-disabled') === 'true') { window.SVToast($('mvGerarHint').textContent || 'Importe as notas para gerar o arquivo.', 'erro'); return; }
     const r = S.res, m = S.mes || r.meses[r.meses.length - 1] || r.fim.slice(0, 7);
     $('mvIni').value = m + '-01'; $('mvFim').value = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10);
     $('mvRep').checked = false; $('mvDlgE').hidden = true;
@@ -731,7 +734,7 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
       $('mvDlg').close();
       const ja = +r.headers.get('x-dmf-ja-exportados');
-      toast(`Arquivo TXT do sistema contábil gerado: ${plur(r.headers.get('x-dmf-notas'), 'nota', 'notas')}, ${plur(r.headers.get('x-dmf-linhas'), 'linha', 'linhas')}.${ja ? ` ${plur(ja, 'nota que já tinha ido ficou fora', 'notas que já tinham ido ficaram fora')}.` : ''}`);
+      window.SVToast(`Arquivo TXT do sistema contábil gerado: ${plur(r.headers.get('x-dmf-notas'), 'nota', 'notas')}, ${plur(r.headers.get('x-dmf-linhas'), 'linha', 'linhas')}.${ja ? ` ${plur(ja, 'nota que já tinha ido ficou fora', 'notas que já tinham ido ficaram fora')}.` : ''}`);
       await abrir(S.sha, true);
     } catch (e) { $('mvDlgE').textContent = e.message; $('mvDlgE').hidden = false; }
   });

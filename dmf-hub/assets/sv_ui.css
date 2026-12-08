@@ -1,0 +1,103 @@
+/* Saldovera v3.0.220 — UI/UX unificada (carregada POR ÚLTIMO pelo nav.js, depois de padrao.css).
+   Fonte única para: foco, botões, selos, toast, spinner/skeleton, vazio/erro, abas, KPI, diálogos,
+   tabelas no mobile, impressão e piso de texto. Telas não devem redefinir estes componentes —
+   se precisarem de variante, usem as classes .sv-* documentadas aqui. */
+
+/* ---- a1. FOCO ÚNICO: anel --ring em tudo; nada de outline:0 sem compensação ---- */
+:where(a,button,input,select,textarea,[tabindex],summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px;box-shadow:var(--ring);border-radius:var(--r-sm)}
+:where(a,button,input,select,textarea,[tabindex]):focus:not(:focus-visible){outline:none;box-shadow:none}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):focus,select:focus,textarea:focus{border-color:var(--brand)}
+/* ---- a4. BOTÕES: um primário (--solid), brand como destaque, danger preenchido ---- */
+.btn.primary{background:var(--solid);color:var(--on-solid)}
+.btn.brand{background:var(--brand);color:var(--on-brand)}
+.btn.danger{background:var(--neg);border-color:var(--neg);color:var(--on-neg)}
+.btn.danger:hover{background:var(--neg);filter:brightness(1.08);border-color:var(--neg)}
+.btn.danger-ghost{background:var(--surface);border-color:var(--line-strong);color:var(--neg)}
+.btn.danger-ghost:hover{background:var(--neg-soft)}
+.btn.link{color:var(--brand)}
+.btn.link.danger{color:var(--neg)}
+.btn.link:hover{background:var(--surface-3)}
+/* ação de linha sempre visível (nunca só no hover): ícone discreto, 100% no hover/foco */
+.done-cell .btn.link,.row .ann,.co-del,.co-vis{opacity:.55}
+.done-cell .btn.link:hover,.done-cell .btn.link:focus-visible,.row .ann:hover,.row .ann:focus-visible,.row .ann.on,.co-del:hover,.co-del:focus-visible,.co-vis:hover,.co-vis:focus-visible{opacity:1}
+/* alvo mínimo: 32px em tabelas/barras, 34px fora delas */
+.icon-btn,.bd-x,.bd-tg,.ct-ccx,.tw{min-width:32px;min-height:32px}
+td .btn,td input,td select{min-height:32px}
+/* ---- a3. TOAST ÚNICO ---- */
+.toast{position:fixed;right:24px;bottom:24px;background:var(--solid);color:var(--on-solid);padding:12px 16px;border-radius:var(--r-md);max-width:460px;z-index:var(--z-toast);font-size:var(--fs-sm);box-shadow:var(--shadow-pop);cursor:pointer}
+.toast.err{background:#7E1F18;color:#fff}
+.toast.ok{background:var(--solid);color:var(--on-solid)}
+.toast [data-toast-close]{margin-left:10px;font-weight:700;opacity:.8}
+/* ---- spinner / skeleton / espera (b1) ---- */
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid var(--line-strong);border-top-color:var(--brand);border-radius:50%;animation:svGira .8s linear infinite;vertical-align:-3px}
+@keyframes svGira{to{transform:rotate(360deg)}}
+.sv-esqueleto{position:relative;color:transparent!important;pointer-events:none;border-radius:var(--r-sm);background:linear-gradient(90deg,var(--surface-3) 25%,var(--surface-2) 37%,var(--surface-3) 63%) 0 0/200% 100%;animation:svBrilho 1.2s linear infinite}
+@keyframes svBrilho{to{background-position:-200% 0}}
+.sv-busy{opacity:.55;pointer-events:none}
+/* ---- vazio / erro únicos (b1) ---- */
+.sv-vazio{max-width:680px;margin:28px auto;padding:28px 24px;text-align:left;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+.sv-vazio h2{margin:0 0 8px;font:600 19px/1.25 var(--display)}
+.sv-vazio p{margin:0 0 8px;color:var(--ink-2);font-size:var(--fs-md)}
+.sv-vazio ol{margin:8px 0 16px;padding-left:22px;color:var(--ink-2)}
+.sv-vazio ol li{margin:4px 0}
+.sv-erro{max-width:680px;margin:28px auto;padding:20px 24px;border:1px solid var(--neg-line);border-radius:var(--r-card);background:var(--neg-soft);color:var(--ink)}
+.sv-erro h2{margin:0 0 6px;font-size:17px}
+.sv-erro p{margin:0 0 12px;color:var(--ink-2)}
+.sv-erro details{font-size:var(--fs-sm);color:var(--muted)}
+/* ---- "Próximo passo" único (era .rz-prox/.pv-prox duplicados) ---- */
+.sv-prox{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;border-radius:var(--r-card);background:linear-gradient(90deg,var(--brand),var(--brand-hover));color:#fff}
+.sv-prox .btn{background:var(--accent);color:#0A3440;border-color:transparent;font-weight:600}
+/* ---- selo único ---- */
+.tag{min-height:22px;line-height:20px;font-size:12px!important;font-weight:500!important;border-radius:var(--r-pill)!important;padding:1px 9px!important;display:inline-flex;align-items:center;gap:6px}
+.tag.pos{background:var(--pos-soft);color:var(--pos)}
+.tag.neg{background:var(--neg-soft);color:var(--neg)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.info{background:var(--info-soft);color:var(--info)}
+.tag.violet{background:var(--violet-soft);color:var(--violet)}
+.tag.muted{background:var(--surface-3);color:var(--ink-2)}
+/* ---- abas / segmented únicos (b7) ---- */
+.tabs{display:flex;gap:2px;border-bottom:2px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tabs button{border:0;background:none;padding:10px 14px;font-size:var(--fs-sm);font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;white-space:nowrap}
+.tabs button[aria-current="page"],.tabs button[aria-selected="true"]{color:var(--brand-ink);border-bottom-color:var(--accent);font-weight:600}
+.seg button{height:28px}
+/* ---- KPI único (b7) ---- */
+.kpi-value,.ct-kpi>b{font-size:var(--kpi-value);font-weight:500;line-height:1.15;font-family:var(--display)}
+.kpi-label,.ct-kpi>small{font-size:var(--kpi-label);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+/* ---- régua padrao onde faltava (a5): thead, main, cartão parado sem sombra ---- */
+main table:not(.st) thead th{font-size:11.5px!important;font-weight:600!important;letter-spacing:.045em;text-transform:uppercase;color:var(--muted)!important}
+main{max-width:var(--content-max);padding:40px 40px 96px}
+.card,.panel,.ct-kpi,.fx-box,.ecd-card,.cal-mes,.ap-cfg,.us-card{box-shadow:none;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+/* ---- piso de texto (a6): nada informativo abaixo de 12px ---- */
+body{font-size:var(--fs-md)}
+.sv-floor-12{font-size:12px!important}
+/* ---- switch único (Agentes/Vero) ---- */
+.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:var(--fs-sm)}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch .sv-sw{width:40px;height:22px;border-radius:999px;background:var(--surface-3);border:1px solid var(--line-strong);position:relative;transition:background .15s;flex:none}
+.switch .sv-sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-1);transition:transform .15s}
+.switch input:checked+.sv-sw{background:var(--brand);border-color:var(--brand)}
+.switch input:checked+.sv-sw::after{transform:translateX(18px)}
+.switch input:focus-visible+.sv-sw{outline:2px solid var(--accent);outline-offset:2px}
+/* ---- drop zone único ---- */
+.drop{border:1.5px dashed var(--line-strong);border-radius:var(--r-md);padding:12px 14px 12px 46px;position:relative;background:var(--surface-2)}
+/* ---- tabela no mobile: cartões (b2) — aplicado por JS via .sv-cards em telas estreitas ---- */
+@media (max-width:700px){
+  .sv-cards table,.sv-cards thead,.sv-cards tbody,.sv-cards tr,.sv-cards td{display:block;width:100%}
+  .sv-cards thead{display:none}
+  .sv-cards tr{border:1px solid var(--line);border-radius:var(--r-md);margin-bottom:12px;padding:8px 12px;background:var(--surface)}
+  .sv-cards td{display:flex;justify-content:space-between;gap:12px;border:0;padding:6px 0;text-align:right}
+  .sv-cards td::before{content:attr(data-th);font-weight:600;color:var(--muted);text-align:left}
+  .sv-scroll-x{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .sv-scroll-x::after{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--brand-line),transparent);border-radius:99px;margin-top:4px}
+}
+/* ---- impressão única ---- */
+@media print{
+  .appbar,.topline,.topbar,.sv-lado,.top-actions,.sv-trilha{display:none!important}
+  main{max-width:none;padding:0;animation:none!important}
+  .card,.panel{box-shadow:none!important;break-inside:avoid}
+  table{font-size:12px}
+  .sh-incomplete{display:block!important}
+}
+/* ---- modo escuro: sem #fff literal em logo/faixas ---- */
+:root[data-theme="dark"] .pt-logo,:root[data-theme="dark"] .ab-co .ab-lg{background:transparent}
+@media (prefers-reduced-motion:reduce){.spinner,.sv-esqueleto{animation:none}}

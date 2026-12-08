@@ -351,7 +351,7 @@
     const $ = id => document.getElementById(id), S = { mes: '', aba: 'geral', aberto: new Set(['3', '4']), abertoP: new Set(['1', '2', '1.1', '1.2', '2.1', '2.2', '2.3']), zerP: false, ccModo: 'mes', ev: 'RES', cc: '', ccNome: '', lanc: false }; let M = null, P0 = null, csrf = '', cid = '';
     const get = async u => { const r = await fetch(u, { credentials: 'same-origin', cache: 'no-store' }); if (r.status === 401) { location.replace('/entrar?volta=' + encodeURIComponent('/portal' + location.search)); throw new Error('login'); } const j = await r.json(); if (!r.ok) throw new Error(j.detail || 'Erro'); return j; };
     function desenha() {
-      $('ptTabs').innerHTML = M.P.secoes.filter(k => VIEWS[k]).map(k => `<button type="button" data-aba="${k}" class="${k === S.aba ? 'on' : ''}"${k === S.aba ? ' aria-current="page"' : ''}>${NOMES[k]}</button>`).join('');
+      $('ptTabs').innerHTML = M.P.secoes.filter(k => VIEWS[k]).map(k => `<button type="button" data-aba="${k}"${k === S.aba ? ' aria-current="page"' : ''}>${NOMES[k]}</button>`).join('');
       const faixa = S.cc ? `<div class="pt-filtro"><b>Centro de custo: ${esc(S.ccNome)}</b> Receitas e custos lançados neste centro (Razão por centro de custo). Caixa e posição patrimonial são da empresa toda. <button type="button" class="pt-chip" data-semcc>Ver empresa toda</button></div>` : '';
       $('ptMain').innerHTML = faixa + (S.aba ? VIEWS[S.aba](M, S) : '<p class="pt-vazio">Use o botão Book de Resultados para ver a apresentação do mês.</p>'); liga();
       $('ptBook').hidden = !(window.CTBook && M.P.secoes.includes('book'));
@@ -622,12 +622,13 @@
       if (dlg?.open) dlg.close();
       M = P0 = null;
       mostraLogo('');
-      $('ptMain').innerHTML = '<p class="pt-load">Carregando…</p>';
+      if (window.SVEstado) window.SVEstado($('ptMain'), 'carregando', { texto: 'Carregando…' });
+      else $('ptMain').innerHTML = '<div class="sv-esqueleto" role="status">Carregando…</div><p class="pt-load">Carregando…</p>';
       let P;
       try {
         P = await get('/api/portal/dados?c=' + encodeURIComponent(c));
       } catch (e) {
-        if (atual === carregamento && e.message !== 'login') $('ptMain').innerHTML = '<p class="pt-vazio">' + esc(e.message) + '</p>';
+        if (atual === carregamento && e.message !== 'login') { if (window.SVEstado) window.SVEstado($('ptMain'), 'erro', { titulo: 'Não foi possível carregar o Portal', texto: e.message, tentar: () => carregar(c) }); else $('ptMain').innerHTML = '<p class="pt-vazio">' + esc(e.message) + '</p>'; }
         return;
       }
       if (atual !== carregamento) return;
@@ -662,9 +663,9 @@
         if (e.empresas.length > 1) { sel.hidden = false; sel.innerHTML = e.empresas.map(x => `<option value="${esc(x.id)}">${esc(x.nome)}</option>`).join(''); sel.value = c; sel.onchange = () => carregar(sel.value); }
         $('ptMes').onchange = () => { S.mes = $('ptMes').value; S.fimPainel = S.fimEvolucao = ''; desenha(); }; $('ptPrint').onclick = () => print();
         $('ptBook').onclick = () => { try { const D = dadosBook(M.P, S.mes); D.ccRot = S.cc ? S.ccNome : ''; window.CTBook.abrir({ D, esc, nomeMes, empresa: M.P.empresa, cnpj: M.P.cnpj || '', logo: M.P.logo || '',
-          money: c => (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }); } catch (err) { alert(err.message); } };
+          money: c => (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }); } catch (err) { if (window.SVToast) window.SVToast(err.message, 'erro'); else $('ptMain').innerHTML = '<p class="pt-vazio">' + esc(err.message) + '</p>'; } };
         await carregar(c);
-      } catch (e) { if (e.message !== 'login') $('ptMain').innerHTML = '<p class="pt-vazio">' + esc(e.message) + '</p>'; }
+      } catch (e) { if (e.message !== 'login') { if (window.SVEstado) window.SVEstado($('ptMain'), 'erro', { titulo: 'Não foi possível abrir o Portal', texto: e.message, tentar: () => location.reload() }); else $('ptMain').innerHTML = '<p class="pt-vazio">' + esc(e.message) + '</p>'; } }
     })();
   }
   if (typeof document !== 'undefined' && document.getElementById('ptMain')) iniciar();

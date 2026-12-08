@@ -8,7 +8,7 @@
   const api = id => '/api/v3189/company/' + encodeURIComponent(id);
   const le = u => fetch(u, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
   let csrf = '';
-  function toast(msg, erro) { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (erro ? ' err' : ''); t.hidden = false; setTimeout(() => { t.hidden = true; }, 4500); }
+  const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; t.onclick = () => { t.hidden = true; }; };
   async function define(id, ativa, caixa) {
     try {
       const r = await fetch(api(id) + '/saude', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': csrf, 'content-type': 'application/json' }, body: JSON.stringify({ ativa }) });

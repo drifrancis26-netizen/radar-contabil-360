@@ -26,8 +26,7 @@
     return chama(url, { method: metodo, headers: Object.assign({ 'x-dmf-csrf': csrf }, form ? {} : { 'content-type': 'application/json' }),
       body: form ? corpo : (corpo ? JSON.stringify(corpo) : undefined) });
   }
-  function toast(msg, erro) { const t = $('toast'); if (!t) return; t.textContent = msg; t.className = 'toast' + (erro ? ' err' : ''); t.hidden = false;
-    clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, erro ? 9000 : 4500); }
+  const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; t.onclick = () => { t.hidden = true; }; };
   function periodo(m) { if (!/^\d{4}-\d{2}$/.test(m || '')) return null; const [a, me] = m.split('-').map(Number), f = new Date(a, me, 0).getDate();
     return { inicio: m + '-01', fim: m + '-' + String(f).padStart(2, '0') }; }
   function mesAtual() { const h = new Date(); return h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0'); }

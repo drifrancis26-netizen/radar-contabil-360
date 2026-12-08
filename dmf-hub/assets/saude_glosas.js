@@ -8,6 +8,7 @@
     : (m.descricao || `Código ${m.codigo} da tabela de mensagens da TUSS (38)`);
 
   function desenha(p) {
+    main.removeAttribute('aria-busy');
     const t = p.totais;
     if (!t.demonstrativos) {
       main.innerHTML = `<section class="panel cv-vazio"><h2>Nenhuma análise de conta em ${esc(mesBr(p.periodo.inicio.slice(0, 7)))}</h2>
@@ -69,10 +70,12 @@
   async function carrega() {
     if (!cid) return semEmpresa(main);
     const p = periodo($('mes').value); if (!p) return;
+    main.setAttribute('aria-busy', 'true');
     try { desenha(await chama(api('v3190', `glosas?inicio=${p.inicio}&fim=${p.fim}`))); }
-    catch (e) { main.innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
+    catch (e) { if (window.SVEstado) window.SVEstado(main, 'erro', { titulo: 'Não foi possível abrir', texto: e.message, tentar: () => carrega() }); else main.innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
   }
   async function importa(fs) {
+    const restaura = window.SVBusy ? window.SVBusy($('bImp'), 'Importando…') : null;
     let novos = 0, rep = 0, ultima = ''; const erros = [];
     for (const f of fs) {
       const fd = new FormData(); fd.append('file', f, f.name);
@@ -80,9 +83,16 @@
         r.demonstrativos.forEach(d => { if (d.data_emissao > ultima) ultima = d.data_emissao; }); }
       catch (e) { erros.push(f.name + ': ' + e.message); }
     }
+    if (restaura) restaura();
     if (ultima && novos) $('mes').value = ultima.slice(0, 7);
     await carrega();
-    if (erros.length) toast(erros.join(' '), true); else toast(`${novos} análise(s) importada(s)${rep ? `; ${rep} já estava(m) na base` : ''}.`);
+    if (erros.length) {
+      const box = document.createElement('div');
+      box.className = 'sv-erro'; box.setAttribute('role', 'alert');
+      box.innerHTML = '<h2>Algumas análises não foram importadas</h2><ul>' + erros.map(e => '<li>' + esc(e) + '</li>').join('') + '</ul>';
+      main.prepend(box);
+      if (novos) toast(`${novos} análise(s) importada(s)${rep ? `; ${rep} já estava(m) na base` : ''}.`);
+    } else toast(`${novos} análise(s) importada(s)${rep ? `; ${rep} já estava(m) na base` : ''}.`);
   }
   main.addEventListener('click', async ev => {
     const b = ev.target.closest('button[data-num]'); if (!b) return;

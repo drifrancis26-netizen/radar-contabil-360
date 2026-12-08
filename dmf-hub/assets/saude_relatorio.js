@@ -8,6 +8,7 @@
   const num = (r, v, s, alerta) => `<div class="cv-tile"><span>${r}</span><b class="${alerta ? 'sd-neg' : ''}">${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
 
   function desenha(r) {
+    main.removeAttribute('aria-busy');
     const c = r.convenios.totais, g = r.glosas.totais, rt = r.retorno.totais, cx = r.caixa;
     const soma = k => (Number(r.retorno.faixas_sem_retorno[k]) + Number(r.retorno.faixas_sem_pagamento[k])).toFixed(2);
     const frases = [];
@@ -42,11 +43,12 @@
   async function carrega() {
     if (!cid) return semEmpresa(main);
     const p = periodo($('mes').value); if (!p) return;
+    main.setAttribute('aria-busy', 'true');
     try {
       if (!empresa) { const d = await chama('/api/v4/companies').catch(() => ({})); empresa = ((d.companies || []).find(c => c.id === cid) || {}).name || ''; }
       desenha(await chama(api('v3190', `relatorio?inicio=${p.inicio}&fim=${p.fim}`)));
       document.title = `Relatório ${mesBr($('mes').value)} · ${empresa || 'Saldovera Saúde'}`;
-    } catch (e) { main.innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
+    } catch (e) { if (window.SVEstado) window.SVEstado(main, 'erro', { titulo: 'Não foi possível abrir', texto: e.message, tentar: () => carrega() }); else main.innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
   }
   $('mes').value = mesAtual(); $('mes').onchange = carrega;
   carrega();

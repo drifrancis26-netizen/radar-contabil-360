@@ -9,7 +9,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = v => { if (v === null || v === undefined || v === '') return '—'; const n = Number(v); if (!isFinite(n)) return '—'; return (n < 0 ? '−R$ ' : 'R$ ') + BRL.format(Math.abs(n)); };
   const S = { csrf: '', cid: '', d: null, per: '' };
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
+  const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; t.onclick = () => { t.hidden = true; }; };
   const URL = () => '/api/v20/company/' + enc(S.cid) + '/apuracao';
   async function api(path, opts = {}) {
     const r = await fetch(path, { method: opts.method || 'GET', credentials: 'same-origin', cache: 'no-store',
@@ -25,8 +25,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     await load();
   }
   async function load(per) {
-    try { S.d = await api(URL() + (per ? '?periodo=' + enc(per) : '')); } catch (e) { $('vazio').hidden = false; $('vazio').textContent = e.message;
+    $('vazio').hidden = false; if (window.SVEstado) window.SVEstado($('vazio'), 'carregando', { texto: 'Carregando a apuração…' });
+    try { S.d = await api(URL() + (per ? '?periodo=' + enc(per) : '')); } catch (e) {
+      // b1: erro em box proprio (#erro), com "Tentar novamente" — nunca mais escrito em #vazio.
+      $('vazio').hidden = true; $('conteudo').hidden = true; $('erro').hidden = false;
+      if (window.SVEstado) window.SVEstado($('erro'), 'erro', { titulo: 'Não foi possível abrir a apuração', texto: e.message, tentar: () => load(per) }); else $('erro').textContent = e.message;
       $('selPer').closest('label').hidden = true; $('btnPrint').disabled = true; $('btnPrint').title = 'Nada para imprimir ainda'; return; }   // v3.0.155: sem dados, nada de seletor vazio nem impressão em branco
+    $('erro').hidden = true; $('erro').innerHTML = '';
     $('selPer').closest('label').hidden = false; $('btnPrint').disabled = false; $('btnPrint').title = '';
     S.per = S.d.periodo || '';
     render();
@@ -82,7 +87,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const envia = async (json, msg) => { try { await api(URL() + '/ajustes', { method: 'POST', json: Object.assign({ periodo: S.per }, json) }); toast(msg); load(S.per); } catch (e) { toast(e.message, true); } };
     $('sug').querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { const x = sug[+b.dataset.ok]; envia({ tipo: x.tipo, tributo: x.tributo, descricao: x.descricao, conta: x.conta, valor: $('sug').querySelector(`[data-sv="${b.dataset.ok}"]`).value, sugerida: true }, 'Ajuste confirmado.'); });
     $('sug').querySelectorAll('[data-no]').forEach(b => b.onclick = () => { const x = sug[+b.dataset.no]; envia({ tipo: x.tipo, tributo: x.tributo, descricao: x.descricao, conta: x.conta, valor: '0', sugerida: true, descartar: true }, 'Sugestão descartada.'); });
-    document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { try { await api(URL() + '/ajustes/' + enc(b.dataset.del) + '/excluir', { method: 'POST' }); load(S.per); } catch (e) { toast(e.message, true); } });
+    document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      const a = (d.ajustes || []).find(x => x.id === b.dataset.del);
+      const voltar = b.textContent.trim() === 'Voltar a sugerir';
+      const desc = a ? a.descricao : '';
+      const msg = voltar ? `Voltar a sugerir "${desc}"${a ? ' (' + money(a.valor) + ')' : ''}? A sugestão volta a aparecer na lista.` : `Desfazer o ajuste "${desc}"${a ? ' (' + money(a.valor) + ')' : ''}? Ele sai do cálculo.`;
+      if (!(await SVConfirma(msg))) return;
+      try { await api(URL() + '/ajustes/' + enc(b.dataset.del) + '/excluir', { method: 'POST' }); toast(voltar ? `“${desc}” voltou a ser sugerida.` : `Ajuste “${desc}” desfeito.`); load(S.per); } catch (e) { toast(e.message, true); } });
     $('fAj').onsubmit = ev => { ev.preventDefault(); envia({ tipo: $('ajTipo').value, tributo: $('ajTrib').value, descricao: $('ajDesc').value, valor: $('ajVal').value }, 'Ajuste incluído.'); };
   }
 

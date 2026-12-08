@@ -49,7 +49,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (!r.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'Não foi possível concluir a operação');
     return body;
   }
-  let tt; function toast(m, err) { const t = $('toast'); t.textContent = m; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, err ? 7000 : 4200); }
+  let tt; function toast(m, err) { if (window.SVToast) { window.SVToast(m, err ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, err ? 9000 : 4500); }
   const remember = (k, v) => { try { localStorage.setItem('dmf.' + k, v); if (k === 'cid') { localStorage.setItem('dmf.conciliar.cid', v); localStorage.setItem('dmf_company_selected', v); } } catch (_) {} };
   const recall = k => { try { return (k === 'cid' && localStorage.getItem('dmf_company_selected')) || localStorage.getItem('dmf.' + k) || localStorage.getItem('dmf.conciliar.' + k) || ''; } catch (_) { return ''; } };
 
@@ -86,10 +86,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
   async function load(cid) {
     S.cid = cid; remember('cid', cid); closeDrawer();
+    if (!S.data) { $('state').hidden = false; if (window.SVEstado) window.SVEstado($('state'), 'carregando', { texto: 'Montando o Radar…' }); else $('state').innerHTML = '<div class="sv-esqueleto" role="status">Montando o Radar…</div>'; }
     try { S.data = await api('/api/v12/company/' + enc(cid) + '/radar'); }
     catch (e) {   // v3.0.183: falta de plano é passo a fazer, não erro
       if (/plano de contas/i.test(e.message)) { showState('Falta o plano de contas', 'O Radar usa o plano de contas da empresa para ler o Balancete. Importe o plano em Conciliação › Configuração e volte aqui.', '<a class="btn primary" href="/conciliar">Importar o plano de contas</a>'); return; }
-      showState('Não foi possível abrir o Radar', esc(e.message), '<a class="btn ghost" href="/">Voltar ao início</a>'); return; }
+      for (const id of ['hero', 'kpis', 'board']) $(id).hidden = true; $('state').hidden = false;
+      if (window.SVEstado) window.SVEstado($('state'), 'erro', { titulo: 'Não foi possível abrir o Radar', texto: e.message, tentar: () => load(cid) });
+      else showState('Não foi possível abrir o Radar', esc(e.message), '<a class="btn ghost" href="/">Voltar ao início</a>'); return; }
     S.idx = Math.max(0, periods().length - 1);
     if (!dreLine(S.metric)) S.metric = dreLine('receita_liquida') ? 'receita_liquida' : (C() && C().dre[0] ? C().dre[0].key : 'receita_liquida');
     render();
@@ -127,7 +130,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       months.querySelectorAll('.month').forEach(b => b.onclick = () => setIdx(+b.dataset.i));
       months.hidden = false;
     } else months.hidden = true;
-    document.querySelectorAll('.view-toggle button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.view === S.view)); b.disabled = !ps.length; b.onclick = () => { S.view = b.dataset.view; render(); }; });
+    document.querySelectorAll('#viewToggle button').forEach(b => { b.setAttribute('aria-checked', String(b.dataset.view === S.view)); b.disabled = !ps.length; b.onclick = () => { S.view = b.dataset.view; render(); }; });
 
     let h = '', sub = [];
     if (ps.length && dreLine('receita_liquida')) {
@@ -182,25 +185,25 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const monthly = (k, label, better) => {
       if (!dreLine(k)) return;
       const v = dreVal(k), pv = S.view === 'mes' && S.idx > 0 ? dreVal(k, S.idx - 1) : null;
-      items.push({ k, label, value: short(v), foot: S.view === 'mes' ? delta(v, pv, better, S.idx > 0 ? `vs ${mShort(prevP())}` : '') : `<span>acumulado ${mShort(ps[0])}–${mShort(cur())}</span>`, spark: spark(ps.map((_, i) => dreVal(k, i, 'mes')), S.idx) });
+      items.push({ k, label, value: short(v), full: money(v), foot: S.view === 'mes' ? delta(v, pv, better, S.idx > 0 ? `vs ${mShort(prevP())}` : '') : `<span>acumulado ${mShort(ps[0])}–${mShort(cur())}</span>`, spark: spark(ps.map((_, i) => dreVal(k, i, 'mes')), S.idx) });
     };
     if (ps.length) {
       monthly('receita_bruta', 'Receita bruta', 'maior');
       monthly('receita_liquida', 'Receita líquida', 'maior');
       if (dreLine('deducoes')) {
         const d = dreVal('deducoes'), rb = dreVal('receita_bruta');
-        items.push({ k: 'deducoes', label: 'Deduções', value: short(d), foot: `<span>${pct(rb ? d / rb : null)} da receita bruta</span>`, spark: spark(ps.map((_, i) => dreVal('deducoes', i, 'mes')), S.idx) });
+        items.push({ k: 'deducoes', label: 'Deduções', value: short(d), full: money(d), foot: `<span>${pct(rb ? d / rb : null)} da receita bruta</span>`, spark: spark(ps.map((_, i) => dreVal('deducoes', i, 'mes')), S.idx) });
       }
     } else if (B()) {
-      for (const [k, l] of [['receita_bruta', 'Receita bruta'], ['receita_liquida', 'Receita líquida'], ['lucro_bruto', 'Lucro bruto']]) if (ytd(k) !== null) items.push({ k, label: l, value: short(ytd(k)), foot: '<span>acumulado no período</span>' });
+      for (const [k, l] of [['receita_bruta', 'Receita bruta'], ['receita_liquida', 'Receita líquida'], ['lucro_bruto', 'Lucro bruto']]) if (ytd(k) !== null) items.push({ k, label: l, value: short(ytd(k)), full: money(ytd(k)), foot: '<span>acumulado no período</span>' });
     }
     if (hasMonthlyCosts() && dreLine('resultado')) monthly('resultado', 'Resultado', 'maior');
     else if (ytd('resultado') !== null) {
       const r = ytd('resultado'), rl = ytd('receita_liquida');
-      items.push({ k: 'resultado', label: 'Resultado do período', value: short(r), foot: `<span>margem ${pct(rl ? r / rl : null)} · Balancete ${esc(B().start.slice(3))}–${esc(B().end.slice(3))}</span>` });
+      items.push({ k: 'resultado', label: 'Resultado do período', value: short(r), full: money(r), foot: `<span>margem ${pct(rl ? r / rl : null)} · Balancete ${esc(B().start.slice(3))}–${esc(B().end.slice(3))}</span>` });
     }
-    if (st('disponivel') !== null) items.push({ k: 'disponivel', label: 'Caixa e bancos', value: short(st('disponivel')), foot: delta(st('disponivel'), st('disponivel', 'prev'), 'maior', 'vs início') });
-    $('kpis').innerHTML = items.slice(0, 5).map(x => `<button type="button" class="kpi" data-k="${x.k}"><span class="kpi-label">${esc(x.label)}</span><span class="kpi-value">${esc(x.value)}</span><span class="kpi-foot">${x.foot || ''}</span>${x.spark || ''}</button>`).join('');
+    if (st('disponivel') !== null) items.push({ k: 'disponivel', label: 'Caixa e bancos', value: short(st('disponivel')), full: money(st('disponivel')), foot: delta(st('disponivel'), st('disponivel', 'prev'), 'maior', 'vs início') });
+    $('kpis').innerHTML = items.slice(0, 5).map(x => `<button type="button" class="kpi" data-k="${x.k}" title="${esc(x.full || x.value)}"><span class="kpi-label">${esc(x.label)}</span><span class="kpi-value">${esc(x.value)}</span><span class="kpi-foot">${x.foot || ''}</span>${x.spark || ''}</button>`).join('');
     $('kpis').querySelectorAll('.kpi').forEach(b => b.onclick = () => {
       if (dreLine(b.dataset.k)) { S.metric = b.dataset.k; render(); $('pTrend').scrollIntoView({ behavior: 'smooth', block: 'center' }); }
       else if (b.dataset.k === 'disponivel') $('pStructure').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -533,6 +536,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     }
     $('drTitle').textContent = title; $('drCls').textContent = cls; body.innerHTML = html;
     dr.setAttribute('aria-hidden', 'false');
+    if (window.SVTrap) { if (S._desfazTrap) S._desfazTrap(); S._desfazTrap = window.SVTrap(dr, closeDrawer); }
+    else { const f = dr.querySelector('#drClose'); if (f) f.focus(); }
     const ch = $('drChart');
     if (ch) {
       const vals = target.dre ? ps.map((_, i) => { const l = dreLine(target.dre); return (l.sign < 0 ? -1 : 1) * dreVal(target.dre, i, 'mes'); }) : ps.map((_, i) => lineVal(C().lines.find(l => l.code === target.code), i, 'mes'));
@@ -540,7 +545,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     }
     body.querySelectorAll('li.click').forEach(li => li.onclick = () => openDrawer({ code: li.dataset.code }));
   }
-  function closeDrawer() { S.drawer = null; $('drawer').setAttribute('aria-hidden', 'true'); }
+  function closeDrawer() { S.drawer = null; if (S._desfazTrap) { const d = S._desfazTrap; S._desfazTrap = null; d(); } $('drawer').setAttribute('aria-hidden', 'true'); }
   $('drClose').onclick = closeDrawer;
 
   /* ---------------- dica ---------------- */

@@ -21,7 +21,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : 'Falha na operação');
     return b;
   }
-  function toast(t, err) { const e = $('toast'); e.textContent = t; e.className = 'toast' + (err ? ' err' : ''); e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 3200); }
+  const toast = (t, err) => { if (window.SVToast) { window.SVToast(t, err ? 'erro' : 'ok'); return; } const e = $('toast'); e.textContent = t; e.className = 'toast' + (err ? ' err' : ''); e.setAttribute('role', err ? 'alert' : 'status'); e.hidden = false; e.onclick = () => { e.hidden = true; }; };
 
   function inicio(lacunas) {
     $('main').innerHTML = `<section class="ecd-vazio">${window.SVMascote ? SVMascote.svg('', 'parado', 104) : ''}
@@ -37,15 +37,21 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
 
   async function enviar(f) {
     if (!f) return;
-    $('main').innerHTML = `<div class="ecd-espera">${window.SVMascote ? SVMascote.fala('', 'pensando', `Lendo <b>${esc(f.name)}</b> (${(f.size / 1048576).toFixed(1)} MB): plano de contas, saldos de cada mês, cada lançamento, encerramento, Balanço, DRE e signatários…`, 64) : 'Lendo…'}</div>`;
+    // a9: nada fica clicavel durante o envio; a espera "Lendo <arquivo>…" e o aria-busy ja existiam e foram preservados.
+    const inpTopo = $('fEcd'); if (inpTopo) inpTopo.disabled = true;
+    const rotulo = document.querySelector('.ecd-up'); if (rotulo) rotulo.classList.add('sv-busy');
+    $('main').setAttribute('aria-busy', 'true');
+    $('main').innerHTML = `<div class="ecd-espera" role="status">${window.SVMascote ? SVMascote.fala('', 'pensando', `Lendo <b>${esc(f.name)}</b> (${(f.size / 1048576).toFixed(1)} MB): plano de contas, saldos de cada mês, cada lançamento, encerramento, Balanço, DRE e signatários…`, 64) : 'Lendo…'}</div>`;
     const fd = new FormData(); fd.append('file', f);
     try { S.atual = await api(`/api/v20/company/${enc(cid())}/ecd/auditar`, { method: 'POST', body: fd }); S.atual.arquivo = f.name; S.atual.em = new Date().toISOString(); }
-    catch (e) { $('main').innerHTML = `<p class="err ecd-err">${esc(e.message)}</p>`; return; }
+    catch (e) { if (window.SVEstado) window.SVEstado($('main'), 'erro', { titulo: 'Não foi possível auditar este arquivo', texto: e.message, tentar: () => enviar(f) }); else $('main').innerHTML = `<p class="err ecd-err">${esc(e.message)}</p>`; return; }
+    finally { if (inpTopo) inpTopo.disabled = false; if (rotulo) rotulo.classList.remove('sv-busy'); $('main').removeAttribute('aria-busy'); }
     S.filtro = S.atual.resumo.erros ? 'erro' : S.atual.resumo.alertas ? 'alerta' : 'todos'; S.abertos.clear();
     render(); historico();
   }
 
   function render() {
+    $('main').removeAttribute('aria-busy');
     const A = S.atual, R = A.resumo;
     const lista = A.achados.filter(a => (S.filtro === 'todos' || a.gravidade === S.filtro) && (!S.q || JSON.stringify(a).toLowerCase().includes(S.q)));
     const porGrupo = {}; lista.forEach(a => { const g = a.codigo.split('-')[0]; (porGrupo[g] = porGrupo[g] || []).push(a); });

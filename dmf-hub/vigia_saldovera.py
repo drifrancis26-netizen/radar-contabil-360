@@ -106,6 +106,24 @@ def versao_atual():
         return ''
 
 
+def reconciliar_versao():
+    """v3.0.221 (M-1, correção): autocura do versao.txt. Na aplicação da v3.0.220 o vigia em execução era o
+    da v3.0.219 — sem registrar_versao() — e o vigia novo só escreve versao.txt durante uma atualização
+    futura; por isso versao.txt nunca foi criado na instalação viva. Se ele falta, deriva a versão do maior
+    marcador ATUALIZACAO_* presente (o que o servidor já usava como fallback) e registra. Não sobrescreve
+    um versao.txt existente."""
+    if ler_versao_registrada():
+        return
+    v = versao_atual()
+    if not v:
+        return
+    try:
+        registrar_versao(v)
+        log(f'versao.txt não existia: registrado {v} a partir do marcador ATUALIZACAO_* (autocura v3.0.221).')
+    except OSError as e:
+        log(f'Não consegui criar versao.txt ({e}); a versão continua sendo lida pelos marcadores antigos.')
+
+
 def status(**kw):
     # v3.0.220: atualizado_em só muda quando há fato novo (versão, situação, erro...); o pulso de 30 s vai em
     # ultimo_pulso, para não virar "última atualização". Leitura-escrita sob trava (um vigia só, mas o servidor
@@ -358,11 +376,16 @@ def atualizar(z: Path, proc, urgente=False, pid=None):
             fila(pid, status='falhou', nota='A versão nova não respondeu; voltou a anterior.')
         return abrir()
     h = saude() or {}
-    # v3.0.220: a versão no ar é a que o servidor responde (/api/health), não a do nome do zip. Só registra
-    # versao.txt depois dessa confirmação; se divergir do pacote, registra a divergência no log.
-    versao_no_ar = h.get('versao') or versao
-    if versao_no_ar != versao:
-        log(f'ATENÇÃO: o pacote era {versao}, mas o servidor responde como {versao_no_ar}; versao.txt registra {versao_no_ar}.')
+    # v3.0.221: a versão no ar é a DO PACOTE (nome do zip), não a que o servidor responde. Na v3.0.220 o vigia
+    # confiava em /api/health, mas o servidor lia versao.txt uma só vez, na importação — antes de o vigia
+    # escrever o arquivo novo. Resultado: o vigia registrava a versão velha (3.0.219) e o log dizia
+    # "Atualizado para 3.0.219" com os arquivos da 3.0.220 no ar. O pacote também traz versao.txt na raiz,
+    # então o servidor já sobe respondendo a versão certa; aqui só se confere e se registra.
+    versao_no_ar = versao
+    versao_respondida = (h.get('versao') or '').strip()
+    if versao_respondida and versao_respondida != versao:
+        log(f'ATENÇÃO: o pacote era {versao}, mas o servidor responde como {versao_respondida}; '
+            f'versao.txt registra {versao} (a do pacote) e o servidor será reiniciado na próxima abertura.')
     try:
         registrar_versao(versao_no_ar, sha)
     except OSError as e:
@@ -474,6 +497,7 @@ def main():
         log(f'Não consegui registrar a queda: {e!r}')
     status(situacao='iniciando', dados=os.environ.get('DMF_DATA_DIR', ''))
     C.ligar_se_preciso(RAIZ, log)
+    reconciliar_versao()          # v3.0.221: cria versao.txt se a aplicação da v3.0.220 não o deixou
     proc = abrir()
     falhas = 0
     pulso = time.time()

@@ -21,7 +21,7 @@
     if (!r.ok) throw new Error(typeof b.detail === 'string' ? b.detail : (b.detail && b.detail.mensagem) || 'Não foi possível concluir.');
     return b;
   }
-  const toast = (m, err) => { const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 8000 : 3500); };
+  /* v3.0.220 (a3): toast único em window.SVToast (sv_ui.js). */
 
   const S = { on: false, d: null, bal: '', grupo: store('sv.cb.grupo') || 'patr', sit: '', q: '', comSaldo: store('sv.cb.saldo') !== '0', sel: new Set(), antes: [] };
 
@@ -114,7 +114,7 @@
         if (situacao === 'pendente' && !c.obs) { c.por = ''; c.em = ''; } else { c.por = r.por; c.em = r.em; }
       }
       S.sel.clear(); desenhar(); return true;
-    } catch (e) { toast(e.message, true); return false; }
+    } catch (e) { window.SVToast(e.message, 'erro'); return false; }
   }
   // Uma janela própria permite ler, selecionar e editar o texto inteiro no celular e no desktop.
   const obsDialog = document.createElement('dialog');
@@ -148,7 +148,7 @@
     $('cbObsSave').disabled = true; $('cbObsError').textContent = '';
     const ok = await marcar([obsAccount.codigo], obsAccount.situacao, text);
     $('cbObsSave').disabled = false;
-    if (ok) { obsDialog.close(); toast('Observação salva por inteiro.'); }
+    if (ok) { obsDialog.close(); window.SVToast('Observação salva por inteiro.'); }
     else $('cbObsError').textContent = 'Não foi possível salvar. O texto continua aqui; confira a mensagem e tente novamente.';
   };
   function ligarImport() {
@@ -159,7 +159,7 @@
       try {
         const fd = new FormData(); fd.append('file', file);
         const r = await api('/api/v5/company/' + encodeURIComponent(cid()) + '/audit', { method: 'POST', body: fd });
-        const m = r.metadata || {}; toast(`Balancete importado: ${m.start} a ${m.end}, ${m.count} contas.`); S.bal = ''; carregar();
+        const m = r.metadata || {}; window.SVToast(`Balancete importado: ${m.start} a ${m.end}, ${m.count} contas.`); S.bal = ''; carregar();
       } catch (e) { st.textContent = e.message; st.className = 'small cb-erro'; }
     };
   }

@@ -7,6 +7,7 @@
   const edit = { saida: '', outras: '', prazo: '' };
 
   function desenha(c) {
+    main.removeAttribute('aria-busy');
     const s = c.saldo, pr = c.premissas;
     const semSaldo = s.valor == null;
     const heroi = semSaldo
@@ -35,7 +36,7 @@
           <label>Prazo de pagamento sem histórico (dias)<input id="pPrazo" inputmode="numeric" placeholder="${pr.prazo_padrao}" value="${esc(edit.prazo)}"><small>${pr.prazo_padrao_editado ? 'informado por você' : 'referência: média de recebimento dos hospitais da Anahp no 1º tri/2026'}</small></label>
         </div>
         ${pr.prazos.length ? `<p class="muted" style="margin-top:10px">Prazo medido no histórico desta empresa: ${pr.prazos.map(x => `ANS ${esc(x.registro_ans)} ${x.dias} dias (${x.amostras} protocolos)`).join(' · ')}.</p>` : ''}
-        <div class="sd-acoes"><button type="button" class="btn primary" id="bCalc">Recalcular</button><button type="button" class="btn ghost" id="bVolta">Voltar ao calculado</button></div></section>
+        <div class="sd-acoes"><button type="button" class="btn primary" id="bCalc">Recalcular</button><button type="button" class="btn ghost" id="bVolta">Descartar alterações</button></div></section>
       <section class="panel cv-card"><h2>O que entra dos convênios</h2><p class="muted">${c.entradas_atrasadas ? `<b>${br(c.atrasado)}</b> em ${c.entradas_atrasadas} previsão(ões) já passou da data e não entrou: fica fora da projeção até cair no banco (veja "Sem retorno"). ` : ''}Valor e data estimados; a base de cada um está na linha.</p>
         ${c.entradas.length ? `<div class="cv-rol"><table class="cv-tab"><thead><tr><th>Data prevista</th><th>Operadora</th><th>Origem</th><th class="n">Valor</th></tr></thead>
         <tbody>${c.entradas.map(e => `<tr><td data-th="Data prevista">${dBr(e.data)}${e.data < c.hoje ? '<small class="sd-neg">atrasado · fora da projeção</small>' : ''}</td><td data-th="Operadora">${esc(e.operadora)}<small>${esc(e.ref || '')}</small></td>
@@ -49,8 +50,9 @@
     if (!cid) return semEmpresa(main);
     const n = v => String(v || '').replace(/\./g, '').replace(',', '.');
     const q = new URLSearchParams(); if (edit.saida) q.set('saida', n(edit.saida)); if (edit.outras) q.set('outras', n(edit.outras)); if (edit.prazo) q.set('prazo', edit.prazo);
+    main.setAttribute('aria-busy', 'true');
     try { desenha(await chama(api('v3190', 'caixa' + (q.toString() ? '?' + q : '')))); }
-    catch (e) { const t = window.SV_SAUDE.toast; t(e.message, true); if (!main.querySelector('.cv-topo')) main.innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
+    catch (e) { const t = window.SV_SAUDE.toast; t(e.message, true); if (!main.querySelector('.cv-topo')) { if (window.SVEstado) window.SVEstado(main, 'erro', { titulo: 'Não foi possível abrir', texto: e.message, tentar: () => carrega() }); else main.innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; } }
   }
   carrega();
 })();

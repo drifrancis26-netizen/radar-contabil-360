@@ -10,13 +10,14 @@
   const API = '/api/v31/carteira';
   const TOM = { ok: 'Concluído', and: 'Em andamento', pend: 'Pendente', cli: 'Aguardando cliente', erro: 'Erro / problema', na: 'Não se aplica' };
   const NA = 'NÃO SE APLICA';
-  const S = { ano: 2026, v: 'painel', d: null, rot: '', sel: new Set(), mesRef: '', abertos: new Set(), csrf: '' };
+  const S = { ano: new Date().getFullYear(), v: 'painel', d: null, rot: '', sel: new Set(), mesRef: '', abertos: new Set(), csrf: '' };
   const plur = (n, s, p) => `${Number(n).toLocaleString('pt-BR')} ${n === 1 ? s : p}`;
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const dataBr = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
   const fmtDoc = d => d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : d.length === 11 ? d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : d;
   const cap = s => String(s || '').toLowerCase().replace(/(^|\s|\/|-)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 3200); };
+  const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; t.onclick = () => { t.hidden = true; }; };
+  let desfazTrap = null;
 
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
@@ -99,7 +100,7 @@
     const kp = (t, v, s, cls) => `<article class="cw-kpi${cls ? ' ' + cls : ''}"><small>${t}</small><b class="num">${v}</b><span>${s}</span></article>`;
     // heatmap rotina × mês
     const heat = `<section class="cw-card wide"><header><div><h3>Andamento do ano</h3><small>% concluído de cada rotina, mês a mês (empresas filtradas) · clique para abrir a grade</small></div></header>
-      <div class="cw-scroll"><table class="cw-heat"><thead><tr><th>Rotina</th>${MES.map((m, i) => `<th class="${`${S.ano}-${String(i + 1).padStart(2, '0')}` === ref ? 'ref' : ''}">${m}</th>`).join('')}</tr></thead><tbody>
+      <div class="cw-scroll" tabindex="0" role="region" aria-label="Andamento do ano — role para o lado para ver todos os meses"><table class="cw-heat"><thead><tr><th>Rotina</th>${MES.map((m, i) => `<th class="${`${S.ano}-${String(i + 1).padStart(2, '0')}` === ref ? 'ref' : ''}">${m}</th>`).join('')}</tr></thead><tbody>
       ${OBS().map(ob => `<tr><th><button type="button" class="btn link" data-rot="${ob.k}">${esc(ob.nome)}</button><small class="muted"> ${ob.per}${ob.prazo ? ` · prazo dia ${ob.prazo}` : ''}</small></th>${MES.map((_, i) => {
         const c = `${S.ano}-${String(i + 1).padStart(2, '0')}`; if (!ob.meses.includes(i + 1)) return '<td class="fora" aria-label="não se aplica neste mês"></td>';
         let t = 0, f = 0, a = 0; for (const e of es) if (aplica(ob, e)) { const s = sit(ob, e, c); t++; if (feito(s.t)) f++; if (s.atraso) a++; }
@@ -152,7 +153,7 @@
     const grupos = new Map(); for (const e of es) { const g = e.grupo || 'SEM GRUPO'; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g).push(e); }
     const tabs = `<div class="cw-rots" role="tablist">${OBS().map(o => { let t = 0, f = 0; for (const e of filtradas()) if (aplica(o, e)) { const s = sit(o, e, S.mesRef); if (o.meses.includes(+S.mesRef.slice(5))) { t++; if (feito(s.t)) f++; } }
       return `<button type="button" role="tab" data-rot="${o.k}" aria-selected="${o.k === ob.k}">${esc(o.nome)}${t ? `<small>${pct(f, t)}%</small>` : ''}</button>`; }).join('')}</div>`;
-    const legenda = `<div class="cw-leg">${ob.status.map(s => `<span class="cw-pill t-${s.t}">${esc(s.v)}</span>`).join('')}<span class="cw-pill t-na">${NA}</span><span class="cw-pill t-vazio">sem registro</span><span class="muted small">· ${ob.per}${ob.prazo ? `, prazo dia ${ob.prazo} do mês seguinte` : ''}${ob.regimes.length ? ` · só ${ob.regimes.map(cap).join(', ')}` : ''}${ob.mf === 'matriz' ? ' · só matriz' : ''}</span></div>`;
+    const legenda = `<div class="cw-leg">${ob.status.map(s => `<span class="cw-pill t-${s.t}">${esc(s.v)}</span>`).join('')}<span class="cw-pill t-na">${NA}</span><span class="cw-pill t-vazio">sem registro</span><span class="muted small">· ${ob.per}${ob.prazo ? `, prazo dia ${ob.prazo} do mês seguinte` : ''}${ob.regimes.length ? ` · só ${ob.regimes.map(cap).join(', ')}` : ''}${ob.mf === 'matriz' ? ' · só matriz' : ''}</span><span class="cw-leg-txt"><b>!</b> atrasada</span><span class="cw-leg-txt"><b>auto</b> marcado pelo Saldovera</span><span class="cw-leg-txt"><b>obs</b> tem observação</span><span class="cw-leg-txt"><b>sug</b> sugestão do Saldovera</span><span class="cw-leg-txt"><b>RF</b> receita financeira</span></div>`;
     const cab = `<tr><th class="ck"><input type="checkbox" id="selAll" aria-label="Selecionar todas"></th><th class="emp">Empresa</th>${cs.map(c => `<th class="m${c === S.mesRef ? ' ref' : ''}" data-mcol="${c}" title="Selecionar o mês para ação em lote">${MES[+c.slice(5) - 1]}</th>`).join('')}<th class="pg">Ano</th></tr>`;
     const linhas = [...grupos].map(([g, xs]) => {
       let t = 0, f = 0; for (const e of xs) for (const c of cs) if (c <= hoje().slice(0, 7)) { t++; if (feito(sit(ob, e, c).t)) f++; }
@@ -162,13 +163,13 @@
         const tds = cs.map(c => { const s = sit(ob, e, c); if (!aplica(ob, e)) return '<td class="c fora"></td>'; if (c <= hoje().slice(0, 7)) { t2++; if (feito(s.t)) f2++; }
           const sug = !s.x && s.au && s.au.modo === 'sugestao', rf = ob.rf && ((S.d.rf[e.id] || {})[c]);
           const dica = `${s.v || 'sem registro'}${s.auto ? ' · automático pelo Saldovera' : ''}${s.x ? ` · ${s.x[2]} em ${dataBr(s.x[3])}` : ''}${s.x && s.x[1] ? ` · ${s.x[1]}` : ''}${s.atraso ? ' · ATRASADA' : ''}${sug ? ` · o Saldovera sugere ${s.au.v}` : ''}${rf ? ` · ${rf.n} aplicações informadas` : ''}`;
-          return `<td class="c" data-cel="${e.id}|${ob.k}|${c}"><button type="button" class="cw-cel t-${s.t || 'vazio'}${s.atraso ? ' atraso' : ''}${s.futuro ? ' fut' : ''}${s.auto ? ' auto' : ''}${s.antes && !s.v ? ' antes' : ''}" title="${esc(dica)}">${esc(curto(s.v))}${s.auto ? '<i class="cw-a" aria-hidden="true">A</i>' : ''}${s.x && s.x[1] ? '<i class="cw-ob" aria-hidden="true"></i>' : ''}${sug ? '<i class="cw-sd" aria-hidden="true"></i>' : ''}${rf && !s.v ? '<i class="cw-sd rf" aria-hidden="true"></i>' : ''}</button></td>`; }).join('');
+          return `<td class="c" data-cel="${e.id}|${ob.k}|${c}"><button type="button" class="cw-cel t-${s.t || 'vazio'}${s.atraso ? ' atraso' : ''}${s.futuro ? ' fut' : ''}${s.auto ? ' auto' : ''}${s.antes && !s.v ? ' antes' : ''}" title="${esc(dica)}" aria-label="${esc(dica)}">${esc(curto(s.v))}${s.atraso ? '<i class="cw-atr" aria-hidden="true">!</i>' : ''}${s.auto ? '<i class="cw-a" aria-hidden="true">auto</i>' : ''}${s.x && s.x[1] ? '<i class="cw-ob" aria-hidden="true">obs</i>' : ''}${sug ? '<i class="cw-sd" aria-hidden="true">sug</i>' : ''}${rf && !s.v ? '<i class="cw-sd rf" aria-hidden="true">RF</i>' : ''}</button></td>`; }).join('');
         return `<tr data-e="${e.id}"${e.ativa ? '' : ' class="inativa"'}><td class="ck"><input type="checkbox" data-sel="${e.id}"${S.sel.has(e.id) ? ' checked' : ''} aria-label="Selecionar ${esc(e.nome)}"></td>
           <td class="emp"><button type="button" class="cw-en" data-abre="${e.id}">${esc(e.nome)}</button>${elo(e)}<small>${e.cod ? `cód. ${esc(e.cod)} · ` : ''}${esc(cap(e.mf))} · ${esc(cap(e.responsavel))} · ${esc(cap(e.regime))}${e.ativa ? '' : ' · <b>fora da carteira</b>'}</small></td>${tds}<td class="pg"><span class="cw-bar sm"><i style="width:${pct(f2, t2)}%"></i></span></td></tr>`;
       }).join(''));
     }).join('');
-    return `${tabs}${legenda}${es.length ? `<div class="cw-scroll cw-grade"><table class="cw-t"><thead>${cab}</thead><tbody>${linhas}</tbody></table></div>
-      <p class="muted small cw-info">Clique numa célula para marcar a situação (atalhos no balão: 1, 2, 3…); a marcação manual sempre vale sobre a automática. Borda tracejada com “A” = marcado pelo Saldovera (empresa cadastrada lá); bolinha azul = sugestão do Saldovera; bolinha roxa = receita financeira já preenchida; ponto escuro = tem observação. Selecione empresas e um mês para marcar em lote.</p>`
+    return `${tabs}${legenda}${es.length ? `<div class="cw-scroll cw-grade" tabindex="0" role="region" aria-label="Grade de rotinas — role para o lado para ver todos os meses"><table class="cw-t"><thead>${cab}</thead><tbody>${linhas}</tbody></table></div>
+      <p class="muted small cw-info">Clique numa célula para marcar a situação (atalhos no balão: 1, 2, 3…); a marcação manual sempre vale sobre a automática. “auto” no canto da célula = marcado pelo Saldovera (empresa cadastrada lá); “sug” = sugestão do Saldovera; “RF” = receita financeira já preenchida; “obs” = tem observação; “!” em vermelho = atrasada. Selecione empresas e um mês para marcar em lote.</p>`
       : '<p class="cw-vaz">Nenhuma empresa desta rotina no filtro.</p>'}`;
   }
   function elo(e, grande) {     // ligação com o Saldovera (mesmo CNPJ)
@@ -191,7 +192,7 @@
     if (!S.d.empresas.length) return vazio();
     const es = filtradas();
     return `<div class="cw-barra"><span class="muted small">${plur(es.length, 'empresa', 'empresas')} · clique para editar · selecione para trocar o responsável de várias</span></div>
-      <div class="cw-scroll cw-emps"><table class="cw-t"><thead><tr><th class="ck"><input type="checkbox" id="selAllE" aria-label="Selecionar todas"></th><th>Empresa</th><th>CNPJ / CPF</th><th>Cód.</th><th>Grupo</th><th>Matriz/Filial</th><th>Responsável</th><th>Regime</th><th>Movimento</th><th>Rotinas</th><th>Saldovera</th></tr></thead><tbody>
+      <div class="cw-scroll cw-emps" tabindex="0" role="region" aria-label="Empresas — role para o lado para ver todas as colunas"><table class="cw-t"><thead><tr><th class="ck"><input type="checkbox" id="selAllE" aria-label="Selecionar todas"></th><th>Empresa</th><th>CNPJ / CPF</th><th>Cód.</th><th>Grupo</th><th>Matriz/Filial</th><th>Responsável</th><th>Regime</th><th>Movimento</th><th>Rotinas</th><th>Saldovera</th></tr></thead><tbody>
       ${es.map(e => { const n = OBS().filter(o => aplica(o, e)).length;
         return `<tr data-abre="${e.id}" tabindex="0"${e.ativa ? '' : ' class="inativa"'}><td class="ck"><input type="checkbox" data-sel="${e.id}"${S.sel.has(e.id) ? ' checked' : ''} aria-label="Selecionar ${esc(e.nome)}"></td><th>${esc(e.nome)}${e.obs ? `<small>${esc(e.obs)}</small>` : ''}</th><td class="num">${esc(fmtDoc(e.doc))}</td><td class="num">${esc(e.cod)}</td><td>${esc(cap(e.grupo))}</td><td>${esc(e.mf)}</td><td>${esc(cap(e.responsavel))}</td><td>${esc(cap(e.regime))}</td><td>${esc(cap(e.situacao))}</td><td class="num">${e.ativa ? n : '—'}</td><td>${elo(e)}</td></tr>`; }).join('')}
       </tbody></table></div>`;
@@ -217,13 +218,13 @@
       </div>${dl('g', S.d.empresas.map(x => x.grupo))}${dl('r', regs)}${dl('s', ['COM MOVIMENTO', 'SEM MOVIMENTO', 'DCTFWEB SEM MOVIMENTO', 'ATIVA', 'BAIXADA', 'INAPTA', ...S.d.empresas.map(x => x.situacao)])}
       ${id ? `<section class="cw-hist"><h3>Histórico</h3><div id="hist" class="small muted">carregando…</div></section>` : ''}
       <footer>${id ? '<button type="button" class="btn link danger" id="excl">Tirar da carteira</button>' : ''}<span class="esp"></span><button type="button" class="btn ghost" data-fecha>Cancelar</button><button class="btn primary">Salvar</button></footer></form>`;
-    $('drawer').hidden = false; $('fEmp').nome.focus();
-    $('dw').querySelectorAll('[data-cad]').forEach(b => b.onclick = ev => { ev.preventDefault(); $('drawer').hidden = true; cadastrar(b.dataset.cad); });
+    $('drawer').hidden = false; if (window.SVTrap) desfazTrap = window.SVTrap($('drawer'), fechaGaveta); $('fEmp').nome.focus();
+    $('dw').querySelectorAll('[data-cad]').forEach(b => b.onclick = ev => { ev.preventDefault(); fechaGaveta(); cadastrar(b.dataset.cad); });
     $('dw').querySelectorAll('[data-fecha]').forEach(b => b.onclick = fechaGaveta); $('drawer').classList.remove('largo');
     $('fEmp').onsubmit = async ev => { ev.preventDefault(); const f = ev.target;
       const o = { id: e.id, nome: f.nome.value, doc: f.doc.value, cod: f.cod.value, grupo: f.grupo.value, mf: f.mf.value, responsavel: f.responsavel.value, regime: f.regime.value, situacao: f.situacao.value, ativa: f.ativa.checked, obs: f.obs.value, so: [...f.querySelectorAll('[name=so]:checked')].map(x => x.value) };
-      try { await api(API + '/empresa', { method: 'POST', json: o }); $('drawer').hidden = true; toast('Empresa salva.'); await carregar(); } catch (err) { toast(err.message, true); } };
-    if ($('excl')) $('excl').onclick = async () => { if (!(await SVConfirma(`Tirar ${e.nome} da carteira? As situações marcadas saem; o histórico fica.`))) return; try { await api(API + '/empresa', { method: 'POST', json: { id: e.id, excluir: true } }); $('drawer').hidden = true; await carregar(); } catch (err) { toast(err.message, true); } };
+      try { await api(API + '/empresa', { method: 'POST', json: o }); fechaGaveta(); toast('Empresa salva.'); await carregar(); } catch (err) { toast(err.message, true); } };
+    if ($('excl')) $('excl').onclick = async () => { if (!(await SVConfirma(`Tirar ${e.nome} da carteira? As situações marcadas saem; o histórico fica.`))) return; try { await api(API + '/empresa', { method: 'POST', json: { id: e.id, excluir: true } }); fechaGaveta(); await carregar(); } catch (err) { toast(err.message, true); } };
     if (id) api(API + '/trilha?emp=' + enc(id) + '&limite=60').then(r => { $('hist').innerHTML = r.trilha.length ? `<ul>${r.trilha.map(t => `<li><b>${dataBr(t.em)}</b> · ${esc(t.por)} · ${t.obrig ? `${esc((obDe(t.obrig) || {}).nome || t.obrig)} ${MES[+t.comp.slice(5) - 1]}/${t.comp.slice(2, 4)}: ${esc(t.de || 'sem registro')} → <b>${esc(t.para || 'sem registro')}</b>` : esc(t.para)}${t.obs ? ` <i>“${esc(t.obs)}”</i>` : ''}</li>`).join('')}</ul>` : 'Sem alterações ainda.'; }).catch(() => {});
   }
 
@@ -254,7 +255,7 @@
         <div class="cw-rftot" id="rfTot"></div></div>
       <datalist id="rfB">${bancos.map(b => `<option value="${esc(b)}">`).join('')}</datalist><datalist id="rfA">${aplics.map(a => `<option value="${esc(a)}">`).join('')}</datalist>
       <footer><a class="btn ghost" id="rfX" href="#">Excel</a><a class="btn ghost" id="rfP" href="#" target="_blank" rel="noopener">PDF</a><span class="esp"></span><button type="button" class="btn ghost" id="rfEnv">Marcar como enviada ao fiscal</button><button class="btn primary">Salvar</button></footer></form>`;
-    $('drawer').hidden = false; $('drawer').classList.add('largo');
+    $('drawer').hidden = false; $('drawer').classList.add('largo'); if (window.SVTrap) desfazTrap = window.SVTrap($('drawer'), fechaGaveta);
     const f = $('fRf');
     const conta = () => { let gr = 0, gi = 0;
       f.querySelectorAll('.cw-rfm').forEach(sec => { let tr = 0, ti = 0; sec.querySelectorAll('tbody tr').forEach(tr_ => { const rr = num(tr_.querySelector('[data-f=rendimento]').value), ii = num(tr_.querySelector('[data-f=irrf]').value); tr += rr; ti += ii; tr_.querySelector('.liq').textContent = rr || ii ? brl(rr - ii) : ''; tr_.classList.toggle('erro', ii > rr && rr > 0); });
@@ -281,7 +282,7 @@
     f.querySelectorAll('[data-fecha]').forEach(b => b.onclick = fechaGaveta);
     f.querySelector('input').focus();
   }
-  const fechaGaveta = () => { $('drawer').hidden = true; $('drawer').classList.remove('largo'); };
+  const fechaGaveta = () => { if (desfazTrap) { const r = desfazTrap; desfazTrap = null; r(); } $('drawer').hidden = true; $('drawer').classList.remove('largo'); };
 
   /* ---------- Ajustes ---------- */
   function ajustes() {
@@ -380,13 +381,14 @@
 
   /* ---------- casca ---------- */
   function redesenha() {
-    const m = $('main'); $('pop').hidden = true; opcoesFiltros();
+    const m = $('main'); m.removeAttribute('aria-busy'); $('pop').hidden = true; opcoesFiltros();
     document.querySelectorAll('#vista button').forEach(b => b.setAttribute('aria-checked', b.dataset.v === S.v));
     $('filtros').hidden = S.v === 'ajustes';
     m.innerHTML = S.v === 'rotinas' ? rotinas() : S.v === 'empresas' ? empresas() : S.v === 'ajustes' ? ajustes() : painel();
     liga(m); barraLote();
   }
   function liga(m) {
+    if (window.SVListNav) { const pes = m.querySelector('.cw-pes'); if (pes) window.SVListNav(pes, 'li'); const at = m.querySelector('.cw-at'); if (at) window.SVListNav(at, 'li'); }
     m.querySelectorAll('[data-rot]').forEach(b => b.onclick = () => { S.rot = b.dataset.rot; if (b.dataset.comp) S.mesRef = b.dataset.comp; S.v = 'rotinas'; redesenha(); });
     m.querySelectorAll('[data-nova]').forEach(b => b.onclick = () => gaveta(''));
     if ($('fPlan2')) $('fPlan2').onchange = e => importar(e.target.files[0]);
@@ -410,7 +412,7 @@
       $('addOb').onclick = () => refaz(c => c.obrigacoes.push({ k: 'r' + Date.now().toString(36), nome: 'Nova rotina', per: 'mensal', meses: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], mf: 'todas', regimes: [], prazo: null, status: [{ v: 'CONCLUÍDO', t: 'ok' }, { v: 'PENDENTE', t: 'pend' }] }));
       f.querySelectorAll('[data-rmeq]').forEach(b => b.onclick = () => refaz(c => c.equipe.splice(+b.dataset.rmeq, 1)));
       f.querySelectorAll('[data-rmsub]').forEach(b => b.onclick = () => refaz(c => { const k = Object.keys(c.substituir)[+b.dataset.rmsub]; delete c.substituir[k]; }));
-      f.querySelectorAll('[data-rmob]').forEach(b => b.onclick = () => { if (confirm('Remover esta rotina? As situações já marcadas ficam guardadas, mas somem da tela.')) refaz(c => c.obrigacoes.splice(+b.dataset.rmob, 1)); });
+      f.querySelectorAll('[data-rmob]').forEach(b => b.onclick = async () => { if (!(await SVConfirma('Remover esta rotina? As situações já marcadas ficam guardadas, mas somem da tela.'))) return; refaz(c => c.obrigacoes.splice(+b.dataset.rmob, 1)); });
       f.querySelectorAll('[data-addst]').forEach(b => b.onclick = () => refaz(c => c.obrigacoes[+b.dataset.addst].status.push({ v: '', t: 'pend' })));
       f.querySelectorAll('[data-rmst]').forEach(b => b.onclick = () => refaz(c => { const [i, j] = b.dataset.rmst.split('|'); c.obrigacoes[i].status.splice(+j, 1); }));
       f.querySelectorAll('select[data-au$="|fonte"]').forEach(s => s.onchange = () => refaz(() => {}));
@@ -421,9 +423,12 @@
   }
   async function importar(file) {
     if (!file) return;
+    const ups = document.querySelectorAll('label.cw-up'); ups.forEach(u => { u.classList.add('sv-busy'); u.setAttribute('aria-disabled', 'true'); });
+    $('main').setAttribute('aria-busy', 'true');
     const fd = new FormData(); fd.append('file', file);
     try { const r = await api(API + '/importar', { method: 'POST', body: fd }); toast(`Planilha importada: ${plur(r.novas, 'empresa nova', 'empresas novas')}, ${plur(r.atualizadas, 'atualizada', 'atualizadas')}, ${plur(r.situacoes, 'situação', 'situações')}.`); await carregar(); }
     catch (e) { toast(e.message, true); }
+    finally { ups.forEach(u => { u.classList.remove('sv-busy'); u.removeAttribute('aria-disabled'); }); $('main').removeAttribute('aria-busy'); }
   }
   async function carregar() {
     S.d = await api(API + '?ano=' + S.ano);
@@ -435,7 +440,8 @@
   async function iniciar() {
     try { S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf; } catch (_) {}
     const h = location.hash.slice(1); if (['painel', 'rotinas', 'empresas', 'ajustes'].includes(h)) S.v = h;
-    try { await carregar(); } catch (e) { $('main').innerHTML = `<div class="cw-vazio"><h2>Não foi possível abrir a carteira</h2><p>${esc(e.message)}</p></div>`; }
+    if (window.SVEstado) window.SVEstado($('main'), 'carregando', { texto: 'Carregando a carteira…' });
+    try { await carregar(); } catch (e) { if (window.SVEstado) window.SVEstado($('main'), 'erro', { titulo: 'Não foi possível abrir a carteira', texto: e.message, tentar: () => iniciar() }); else $('main').innerHTML = `<div class="cw-vazio"><h2>Não foi possível abrir a carteira</h2><p>${esc(e.message)}</p></div>`; }
   }
   document.querySelectorAll('#vista button').forEach(b => b.onclick = () => { S.v = b.dataset.v; S.sel.clear(); history.replaceState(null, '', '#' + S.v); redesenha(); });
   ['fQ', 'fResp', 'fGrupo', 'fRegime', 'fAtiva', 'fPend'].forEach(id => $(id).addEventListener(id === 'fQ' ? 'input' : 'change', () => { clearTimeout(S.tq); S.tq = setTimeout(redesenha, id === 'fQ' ? 220 : 0); }));
@@ -459,6 +465,6 @@
   };
   $('fPlan').onchange = e => { importar(e.target.files[0]); e.target.value = ''; };
   document.addEventListener('click', e => { const p = $('pop'); if (!p.hidden && !p.contains(e.target) && !e.target.closest('td[data-cel]')) p.hidden = true; });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('pop').hidden = true; if (!$('drawer').hidden) $('drawer').hidden = true; } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('pop').hidden = true; if (!$('drawer').hidden) fechaGaveta(); } });
   iniciar();
 })();

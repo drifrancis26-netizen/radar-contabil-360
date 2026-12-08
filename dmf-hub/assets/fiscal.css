@@ -1,6 +1,6 @@
 /* Saldovera — Fiscal × Contábil (v1.9.1), no padrão das outras ferramentas */
 .tl-sub{color:var(--muted);font-size:var(--fs-sm)}
-main.fx{padding:28px 40px 64px;max-width:1440px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+main.fx{max-width:1440px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:24px}
 .fx-files{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .fx-files .confirm{grid-column:1/-1}
 .drop{position:relative;display:flex;flex-direction:column;gap:4px;padding:18px 20px;border:1.5px dashed var(--line-strong);border-radius:var(--r-lg);background:var(--surface);cursor:pointer;transition:border-color .15s var(--ease),background .15s var(--ease)}
@@ -17,7 +17,7 @@ main.fx{padding:28px 40px 64px;max-width:1440px;width:100%;margin:0 auto;display
 .confirm.small{margin-top:14px}
 .fx-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
 .fx-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:132px}
-.fx-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:22px 24px;box-shadow:var(--shadow-1)}
+.fx-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:22px 24px}
 .fx-box h2{margin:0 0 4px;font:600 19px/1.25 var(--display);letter-spacing:-.01em}
 .fx-box header{margin-bottom:16px}
 .small{font-size:var(--fs-sm)}
@@ -30,7 +30,7 @@ main.fx{padding:28px 40px 64px;max-width:1440px;width:100%;margin:0 auto;display
 .fx-kpis .bad b{color:var(--neg)}
 .fx-kpis .ok b{color:var(--pos)}
 table.fx-t{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
-table.fx-t th{text-align:left;font-weight:500;color:var(--muted);font-size:var(--fs-xs);padding:8px 10px;border-bottom:1px solid var(--line-strong)}
+table.fx-t th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-strong)}
 table.fx-t th.r,table.fx-t td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 table.fx-t td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 table.fx-t td b{font-weight:600}
@@ -40,7 +40,6 @@ table.fx-t tr.fora td{color:var(--muted)}
 .st{display:inline-block;padding:2px 9px;border-radius:999px;font-size:var(--fs-xs);font-weight:600;background:var(--surface-3);color:var(--ink-2)}
 .st.ok{background:var(--pos-soft);color:var(--pos)}
 .st.bad{background:var(--neg-soft);color:var(--neg)}
-.st.due{background:var(--warn-soft);color:var(--warn)}
 .fx-warns{margin:16px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
 .fx-warns li{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:var(--r-md);font-size:var(--fs-sm);line-height:1.5;color:var(--ink)}
 .fx-warns li.at{background:var(--warn-soft);border:1px solid var(--warn-line)}
@@ -68,7 +67,7 @@ table.fx-t tr.fora td{color:var(--muted)}
 .codes{display:flex;flex-wrap:wrap;gap:4px}
 code{font:500 12px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:1px 6px;border-radius:4px;background:var(--surface-3);color:var(--ink)}
 .fx-notes{margin:8px 0 0;padding-left:18px;font-size:var(--fs-sm);color:var(--ink-2);line-height:1.55;display:flex;flex-direction:column;gap:6px}
-@media (max-width:1000px){.fx-grid{grid-template-columns:minmax(0,1fr)}.fx-side{position:static}.fx-files{grid-template-columns:1fr}.fx-kpis{grid-template-columns:1fr 1fr}main.fx{padding:20px 16px 48px}}
+@media (max-width:1000px){.fx-grid{grid-template-columns:minmax(0,1fr)}.fx-side{position:static}.fx-files{grid-template-columns:1fr}.fx-kpis{grid-template-columns:1fr 1fr}}
 /* v1.9.9 — vários Resumos por Acumulador (um por estabelecimento) */
 .fx-lista{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-xs)}
 .fx-lista li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 9px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2)}
@@ -89,6 +88,9 @@ code{font:500 12px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:1
 .fx-lidos ul{list-style:none;margin:4px 0 0;padding:0}
 .fx-lidos li{display:flex;gap:6px;padding:2px 0;border-bottom:1px dotted var(--line)}
 .fx-lidos li span{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+
+/* v3.0.220 (F4): editor de regras em 1 coluna em tela estreita */
+@media (max-width:760px){.fx-ed-r{grid-template-columns:1fr}}
 
 /* v2.0: celular sem rolagem lateral; a tabela rola dentro do quadro */
 #result{overflow-x:auto}

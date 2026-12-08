@@ -48,7 +48,7 @@
 .sd-mod{padding:20px;display:flex;flex-direction:column;gap:8px;text-decoration:none;color:var(--ink);min-width:0}
 a.sd-mod{transition:box-shadow .18s var(--ease),transform .18s var(--ease)}
 a.sd-mod:hover{box-shadow:var(--shadow-card-hover);transform:translateY(-1px)}
-a.sd-mod:focus-visible{outline:0;box-shadow:var(--ring)}
+a.sd-mod:focus-visible{box-shadow:var(--ring)}
 .sd-mod h2{margin:0;font:600 19px/1.25 var(--display)}
 .sd-mod p{margin:0;font-size:var(--fs-sm);color:var(--ink-2)}
 .sd-mod.off{background:var(--surface-2);box-shadow:none}
@@ -75,7 +75,7 @@ a.sd-mod:focus-visible{outline:0;box-shadow:var(--ring)}
   .cv-tab tr:last-child{border-bottom:0}
   .cv-tab td{border:0;padding:4px 0;display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px;text-align:left}
   .cv-tab td.n{text-align:left;white-space:normal}
-  .cv-tab td::before{content:attr(data-th);font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);font-weight:600;padding-top:2px}
+  .cv-tab td::before{content:attr(data-th);font-size:12px;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);font-weight:600;padding-top:2px}
   .cv-tab td>*{grid-column:2;min-width:0;overflow-wrap:anywhere}
   .cv-tab td .cv-pill{justify-self:start}
   .cv-acoes .btn{white-space:normal;height:auto;min-height:32px;text-align:left}
@@ -83,3 +83,5 @@ a.sd-mod:focus-visible{outline:0;box-shadow:var(--ring)}
   .cv-rol{overflow-x:visible}
 }
 @media print{.cv-acoes,.top-actions{display:none!important}}
+
+/* v3.0.220 (Grupo 3): area de erro de importacao usa .sv-erro (sv_ui.css); nada proprio aqui */

@@ -10,7 +10,7 @@
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (_) { return ''; } };
   let cid = params.get('c') || params.get('empresa') || store('dmf_company_selected') || store('dmf.cid');
   // telas do escritório (sem empresa escolhida): lista de empresas e controle de documentos da carteira
-  const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle'], ['calendario', 'Calendário', '/calendario'], ['carteira', 'Carteira da equipe', '/carteira']];
+  const HOME = [['empresas', 'Empresas', '/'], ['controle', 'Controle de documentos', '/controle'], ['calendario', 'Calendário', '/calendario'], ['carteira', 'Carteira da equipe', '/carteira'], ['configuracoes', 'Configurações', '/configuracoes']];
   const SO_LIBERADA = new Set(['carteira']);   // v3.0.106: só aparece depois que o servidor confirma que está liberada
   const home = el && (HOME.some(([k]) => k === el.dataset.active) || el.dataset.active === 'usuarios' || el.dataset.active === 'saude-empresas');
   if (!cid && !home) { location.replace('/'); return; }
@@ -28,7 +28,7 @@
                   razao: 'Fechamento', apuracao: 'Fechamento', ecd: 'Fechamento', radar: 'Análises', controladoria: 'Análises',
                   demonstrativos: 'Análises', normas: 'Consulta', agentes: 'Configurações', hospital: 'Análises', saude: 'Saldovera Saúde', convenios: 'Saldovera Saúde', 'saude-empresas': 'Saldovera Saúde', 'saude-glosas': 'Saldovera Saúde',
     'saude-retorno': 'Saldovera Saúde', 'saude-caixa': 'Saldovera Saúde', 'saude-relatorio': 'Saldovera Saúde',
-                  empresas: 'Carteira', controle: 'Documentos', calendario: 'Carteira', carteira: 'Carteira', usuarios: 'Configurações' };
+                  empresas: 'Carteira', controle: 'Documentos', calendario: 'Carteira', carteira: 'Carteira', usuarios: 'Configurações', configuracoes: 'Configurações' };
   // palavras do analista para a central de comandos ("importar extrato", "classificar XML", "abrir razão"…)
   const VOCAB = { conciliar: 'importar extrato financeiro ofx conciliar banco movimentos lancamentos aprovar arquivos do mes lote txt exportar dominio',
                   provisao: 'provisionar provisao notas xml sieg classificar ncm fornecedor imobilizado mv entradas',
@@ -69,9 +69,13 @@
   // v3.0.188: padrão visual único (cartões, títulos, tabelas, campos, selos), sempre por último
   if (!document.querySelector('link[href="/assets/padrao.css"]')) {
     const r = document.createElement('link'); r.rel = 'stylesheet'; r.href = '/assets/padrao.css'; document.head.appendChild(r); }
+  // v3.0.220 UI/UX — camada unificada (foco, botões, toast, vazio/erro, abas, KPI, impressão): por último de todas
+  if (!document.querySelector('link[href="/assets/sv_ui.css"]')) {
+    const r = document.createElement('link'); r.rel = 'stylesheet'; r.href = '/assets/sv_ui.css'; document.head.appendChild(r); }
   // v3.0.193: confirmação própria (SVConfirma). Até carregar, cai na confirmação do navegador.
   if (!window.SVConfirma) {
     const c = document.createElement('script'); c.src = '/assets/confirma.js'; document.head.appendChild(c);
+    const u = document.createElement('script'); u.src = '/assets/sv_ui.js'; u.defer = true; document.head.appendChild(u);
     window.SVConfirma = m => Promise.resolve(window.confirm(m)); window.SVConfirma.provisoria = true; }
   // v3.0.192: indicadores que contam até o valor (sem biblioteca)
   if (!document.querySelector('script[src="/assets/movimento.js"]')) {
@@ -138,6 +142,7 @@
       saude: I('<path d="M12 20s-7-4.300-7-9.500A4 4 0 0 1 12 8a4 4 0 0 1 7 2.500C19 15.700 12 20 12 20z"/>'),
       convenios: I('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 14h4"/><path d="m14.5 14 1.500 1.500 3-3"/>'),
       agentes: I('<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/>'),
+      configuracoes: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
       voltar: I('<path d="M15 18l-6-6 6-6"/>'),
       recolher: I('<rect x="3.500" y="4.500" width="17" height="15" rx="2.500"/><path d="M9 4.500v15"/>')
     };

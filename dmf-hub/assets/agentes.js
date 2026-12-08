@@ -68,24 +68,31 @@
     ['Mensagem ao cliente', 'Conciliação → "Mensagem ao cliente"', 'mix', 'Escreve o pedido de explicação dos pendentes para e-mail ou WhatsApp. Com IA, o texto fica mais natural; sem IA, sai de um modelo.'],
     ['Analista financeiro e tributário', 'Radar 360 e Demonstrativos → quadro "Analista"', 'mix', 'Leitura automática por regras (liquidez, endividamento, margens, carga tributária efetiva, regime, consistência) e parecer escrito pela IA com perguntas ao cliente e próximos passos.']];
   function renderCatalogo() {
-    $('catalogo').innerHTML = CAT.map(([n, onde, ia, d]) => `<article class="ag-ag"><div class="ag-ag-h"><b>${esc(n)}</b><span class="ag-pill ${ia === true ? 'ia' : ia === 'mix' ? 'mix' : ''}">${ia === true ? 'Usa IA' : ia === 'mix' ? 'Regras + IA' : 'Funciona sem IA'}</span></div><p title="${esc(d)}">${esc(d)}</p><small>${esc(onde)}</small></article>`).join('');
+    $('catalogo').innerHTML = CAT.map(([n, onde, ia, d]) => `<article class="ag-ag"><div class="ag-ag-h"><b>${esc(n)}</b><span class="tag ${ia === true ? 'violet' : ia === 'mix' ? 'info' : 'muted'}">${ia === true ? 'Usa IA' : ia === 'mix' ? 'Regras + IA' : 'Funciona sem IA'}</span></div><p title="${esc(d)}">${esc(d)}</p><button type="button" class="btn link small ag-mais" aria-expanded="false">Ver mais</button><small>${esc(onde)}</small></article>`).join('');
   }
+  $('catalogo').addEventListener('click', e => {
+    const b = e.target.closest('.ag-mais'); if (!b) return;
+    const card = b.closest('.ag-ag'); if (!card) return;
+    const aberto = card.classList.toggle('expandido');
+    b.textContent = aberto ? 'Ver menos' : 'Ver mais';
+    b.setAttribute('aria-expanded', String(aberto));
+  });
   async function carregarUso() {
     const r = await api('/api/v19/ia/chamadas');
     const F = { pergunte_plano: 'Vero (entender a pergunta)', pergunte_resposta: 'Vero (escrever a resposta)', leitor_layout: 'Leitor de layouts', classificar: 'Classificador', mensagem_cliente: 'Mensagem ao cliente', analista_radar: 'Analista (Radar)', analista_demonstrativos: 'Analista (Demonstrativos)', teste: 'Teste de conexão' };
-    $('uso').innerHTML = r.chamadas.length ? `<div class="ag-scroll"><table class="ag-tab"><thead><tr><th>Quando</th><th>Agente</th><th>Empresa</th><th>Modelo</th><th class="v">Enviado</th><th class="v">Tokens</th><th>Resultado</th></tr></thead><tbody>${r.chamadas.map(c => `<tr><td>${esc(new Date(c.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${esc(F[c.ferramenta] || c.ferramenta)}</td><td>${esc(c.empresa || '—')}</td><td>${esc(c.modelo)}</td><td class="v">${(c.enviado || 0).toLocaleString('pt-BR')} car.</td><td class="v">${c.tokens_entrada != null ? (c.tokens_entrada + ' / ' + c.tokens_saida) : '—'}</td><td>${c.ok ? '<span class="ag-pill ok">ok</span>' : `<span class="ag-pill bad" title="${esc(c.erro)}">erro</span> <small>${esc(c.erro || '')}</small>`}</td></tr>`).join('')}</tbody></table></div>`
+    $('uso').innerHTML = r.chamadas.length ? `<div class="ag-scroll"><table class="ag-tab"><thead><tr><th>Quando</th><th>Agente</th><th>Empresa</th><th>Modelo</th><th class="v">Enviado</th><th class="v">Tokens</th><th>Resultado</th></tr></thead><tbody>${r.chamadas.map(c => `<tr><td>${esc(new Date(c.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${esc(F[c.ferramenta] || c.ferramenta)}</td><td>${esc(c.empresa || '—')}</td><td>${esc(c.modelo)}</td><td class="v">${(c.enviado || 0).toLocaleString('pt-BR')} car.</td><td class="v">${c.tokens_entrada != null ? (c.tokens_entrada + ' / ' + c.tokens_saida) : '—'}</td><td>${c.ok ? '<span class="tag pos">ok</span>' : `<span class="tag neg" title="${esc(c.erro)}">erro</span> <small>${esc(c.erro || '')}</small>`}</td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted small">Nenhuma chamada à IA ainda.</p>';
   }
   async function carregarLayouts() {
     const r = await api('/api/v19/layouts');
     $('layouts').innerHTML = r.layouts.length ? `<div class="ag-scroll"><table class="ag-tab"><thead><tr><th>Layout</th><th>Tipo</th><th>Origem</th><th></th></tr></thead><tbody>${r.layouts.map(l => `<tr><td>${esc(l.nome)}<small class="muted"> ${esc(l.id)}</small></td><td>${l.tipo === 'finance' ? 'Financeiro' : 'Extrato'}</td><td>${l.origem === 'embutida' ? 'Vem com o Saldovera' : 'Ensinado em ' + esc(String(l.salvo_em || '').slice(0, 10))}</td><td>${l.origem === 'embutida' ? '' : `<button type="button" class="btn link small" data-del="${esc(l.id)}">Apagar</button>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Nenhum layout ainda.</p>';
-    $('layouts').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { try { await api('/api/v19/agentes/layout/' + enc(b.dataset.del), { method: 'DELETE' }); carregarLayouts(); } catch (e) { alert(e.message); } });
+    $('layouts').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { try { await api('/api/v19/agentes/layout/' + enc(b.dataset.del), { method: 'DELETE' }); carregarLayouts(); } catch (e) { if (window.SVToast) SVToast(e.message, 'erro'); } });
   }
   // v1.9.10: passo a passo com o estado real (o que já está feito e o que falta)
   function renderPassos(emp) {
     const c = S.cfg || {}, ligada = c.provedor && c.provedor !== 'desligado', pronta = !!c.pronta;
     const autor = emp ? emp.ativo : false, disp = emp ? emp.disponivel : false;
-    const st = (ok, txt) => `<span class="ag-st ${ok ? 'ok' : ''}">${ok ? '✓ ' : ''}${esc(txt)}</span>`;
+    const st = (ok, txt) => `<span class="tag ${ok ? 'pos' : 'warn'}">${ok ? '✓ ' : ''}${esc(txt)}</span>`;
     const conc = '/conciliar' + (cid() ? '?c=' + enc(cid()) : ''), radar = '/radar' + (cid() ? '?c=' + enc(cid()) : '');
     $('passos').innerHTML = `
       <li><b>Escolha a IA e salve</b> ${st(pronta, pronta ? (c.provedor === 'anthropic' ? 'Claude conectado' : 'Modelo local configurado') : ligada ? 'falta a chave ou o endereço' : 'desligada')}
@@ -105,7 +112,7 @@
     await Promise.all([carregarEmpresa().catch(() => {}), carregarUso().catch(() => {}), carregarLayouts().catch(() => {})]);
     if (window.SVReveal) window.SVReveal.done();
   }
-  boot().catch(e => { document.querySelector('.ag-top p').textContent = e.message; if (window.SVReveal) window.SVReveal.done(); });
+  boot().catch(e => { document.querySelector('.topline p').textContent = e.message; if (window.SVReveal) window.SVReveal.done(); });
   // v1.9.8 — opção "Mostrar mascote"
   (function vero() {
     const fig = document.getElementById('veroFig'), on = document.getElementById('veroOn');

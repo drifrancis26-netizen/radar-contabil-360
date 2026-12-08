@@ -6,7 +6,7 @@
 <title>Provisões · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/provisao.css">
@@ -28,11 +28,12 @@
       <label class="btn ghost">Importar SPED (.txt)<input type="file" id="fSped" accept=".txt" hidden></label>
       <a class="btn ghost" id="btnXlsx" href="#" hidden>Excel de conferência</a>
       <button type="button" class="btn ghost" id="btnContasNovas" onclick="SVContasNovas.abrir()" title="Contas que ainda não existem no sistema contábil e o TXT para criá-las lá">Contas novas</button>
-      <button type="button" class="btn primary" id="btnTxt" hidden disabled>Gerar TXT do sistema contábil</button>
+      <span class="run-hint small" id="txtHint" aria-live="polite"></span>
+      <button type="button" class="btn primary" id="btnTxt" hidden aria-describedby="txtHint">Gerar TXT do sistema contábil</button>
     </div>
   </header>
 
-  <section class="pv-vazio" id="vazio">
+  <section class="sv-vazio" id="vazio">
     <h2>Entradas, saídas e ICMS do SPED viram lançamentos na contabilidade</h2>
     <p>Para quando o fiscal é feito em outra unidade e o sistema contábil da contabilidade não enxerga o módulo fiscal.
       Importe o SPED Fiscal (EFD ICMS/IPI, o arquivo <b>.txt</b> transmitido, não o recibo .REC).</p>
@@ -44,7 +45,7 @@
     <p class="muted">O arquivo é conferido inteiro e o CNPJ precisa ser o da empresa aberta. Nada é lançado sem a sua regra por CFOP.</p>
   </section>
 
-  <div class="pv-kpis" id="kpis" hidden></div>
+  <div class="pv-kpis kpi-card" id="kpis" hidden></div>
 
   <div class="pv-work" id="work" hidden>
     <nav class="pv-lista" id="lista" aria-label="CFOPs"></nav>
@@ -52,24 +53,28 @@
   </div>
 
   <footer class="pv-foot" id="foot" hidden></footer>
-</div>
 <section id="mvArea" hidden>
   <div class="mv-top">
-    <select id="mvArq" aria-label="Relatório do MV importado" hidden></select>
-    <div class="top-actions">
-      <select id="mvData" aria-label="Data do lançamento" hidden><option value="emissao">Data: emissão</option><option value="competencia">Data: competência</option></select>
-      <select id="mvSoMv" aria-label="Quais notas do XML entram" title="Só as notas do MV: o XML só provisiona a nota que também está no relatório do MV (com itens, NCM e retenções do XML e o setor do MV); as demais ficam fora" hidden><option value="0">Notas: todas do XML</option><option value="1">Notas: só as que estão no MV</option></select>
-      <select id="mvMes" aria-label="Mês de emissão" title="Mostrar e gerar só as notas deste mês" hidden><option value="">Todos os meses</option></select>
+    <div class="mv-linha mv-linha-1">
+      <select id="mvArq" aria-label="Relatório do MV importado" hidden></select>
+      <div class="top-actions">
+        <button type="button" class="btn ghost" id="mvBens" hidden title="Gera o arquivo de bens (PMBEM) do Patrimônio do sistema contábil com os itens classificados no imobilizado">Bens do imobilizado</button>
+        <button type="button" class="btn ghost" id="mvSieg" hidden title="Baixa do SIEG os XML do mês em que esta empresa é tomadora">Buscar no SIEG</button>
+        <label class="btn ghost" id="mvFileL">Importar relatório do MV (.pdf)<input type="file" id="mvFile" accept=".pdf" hidden></label>
+        <button type="button" class="btn ghost" id="mvDel" hidden>Excluir importação</button>
+        <button type="button" class="btn primary" id="mvGerar" hidden aria-describedby="mvGerarHint">Gerar CSV do sistema contábil</button>
+        <span class="run-hint small" id="mvGerarHint" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="mv-linha mv-linha-2" role="group" aria-label="Filtros das notas">
+      <select id="mvData" aria-label="Data do lançamento"><option value="emissao">Data: emissão</option><option value="competencia">Data: competência</option></select>
+      <select id="mvSoMv" aria-label="Quais notas do XML entram" title="Só as notas do MV: o XML só provisiona a nota que também está no relatório do MV (com itens, NCM e retenções do XML e o setor do MV); as demais ficam fora"><option value="0">Notas: todas do XML</option><option value="1">Notas: só as que estão no MV</option></select>
+      <select id="mvMes" aria-label="Mês de emissão" title="Mostrar e gerar só as notas deste mês"><option value="">Todos os meses</option></select>
       <select id="mvTipo" aria-label="Tipo de nota" title="Só mercadorias (NF-e), só serviços (NFS-e) ou só fretes (CT-e)" hidden><option value="">Mercadorias, serviços e fretes</option><option value="mercadoria">Só mercadorias (NF-e)</option><option value="servico">Só serviços (NFS-e)</option><option value="frete">Só fretes (CT-e)</option></select>
       <label class="chk" id="mvSoNfeL" title="Mostra, classifica e gera só as notas de mercadoria; as de serviço vêm pelo XML"><input type="checkbox" id="mvSoNfe" checked> Só notas de mercadoria (NF-e)</label>
-      <button type="button" class="btn ghost" id="mvBens" hidden title="Gera o arquivo de bens (PMBEM) do Patrimônio do sistema contábil com os itens classificados no imobilizado">Bens do imobilizado</button>
-      <button type="button" class="btn ghost" id="mvSieg" hidden title="Baixa do SIEG os XML do mês em que esta empresa é tomadora">Buscar no SIEG</button>
-      <label class="btn ghost" id="mvFileL">Importar relatório do MV (.pdf)<input type="file" id="mvFile" accept=".pdf" hidden></label>
-      <button type="button" class="btn ghost" id="mvDel" hidden>Excluir importação</button>
-      <button type="button" class="btn primary" id="mvGerar" hidden>Gerar CSV do sistema contábil</button>
     </div>
   </div>
-  <section class="pv-vazio" id="mvVazio">
+  <section class="sv-vazio" id="mvVazio">
     <h2>Notas de entrada do SoulMV viram lançamentos no sistema contábil</h2>
     <p>Importe o <b>Relatório de Nota de Entrada</b> do MV (PDF, uma nota por página). A conta contábil do MV é ignorada:
       você classifica cada fornecedor aqui (conta de débito e conta do fornecedor) e o Saldovera guarda para os próximos meses.</p>
@@ -80,7 +85,7 @@
     </ul>
     <p class="muted">Cada nota é conferida (total, líquido + retenções, rateio). Nota que não fecha fica para revisar e não vai para o arquivo.</p>
   </section>
-  <div class="pv-kpis" id="mvKpis" hidden></div>
+  <div class="pv-kpis kpi-card" id="mvKpis" hidden></div>
   <div class="pv-work" id="mvWork" hidden>
     <nav class="pv-lista" id="mvLista" aria-label="Fornecedores"></nav>
     <section class="pv-det" id="mvDet" aria-live="polite"></section>
@@ -101,10 +106,11 @@
       <label class="fl-destino" id="flMvCcBox" hidden title="Só quando o setor do MV tem código diferente do centro de custo contábil. Ex.: 11=12, 30=31">Setor do MV diferente
         <input type="text" id="flMvCc" placeholder="ex.: 11=12" size="14" autocomplete="off">
       </label>
-      <button type="button" class="btn primary" id="flTxt" hidden>Gerar TXT do sistema contábil</button>
+      <button type="button" class="btn primary" id="flTxt" hidden aria-describedby="flTxtHint">Gerar TXT do sistema contábil</button>
+      <span class="run-hint small" id="flTxtHint" aria-live="polite"></span>
     </div>
   </div>
-  <section class="pv-vazio" id="flVazio">
+  <section class="sv-vazio" id="flVazio">
     <h2>Relatórios da folha viram os lançamentos da contabilidade</h2>
     <p>Importe os PDF do sistema de folha (pode soltar vários de uma vez). O Saldovera confere cada relatório pelos totais impressos.</p>
     <ul>
@@ -116,9 +122,10 @@
       Rubrica nova aparece para você decidir antes do arquivo. Nada é lançado sozinho.</p>
   </section>
   <div id="flDocs" class="fl-docs" hidden></div>
-  <div class="pv-kpis" id="flKpis" hidden></div>
+  <div class="pv-kpis kpi-card" id="flKpis" hidden></div>
   <div id="flCorpo" class="fl-corpo" hidden></div>
 </section>
+</div>
 <dialog id="flDlg" class="dialog fl-dlg" aria-labelledby="flDlgT">
   <form method="dialog" id="flDlgF">
     <h2 id="flDlgT">Contas e centros de custo da folha</h2>

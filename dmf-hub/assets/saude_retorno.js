@@ -8,6 +8,7 @@
   const rotFx = k => (FX.find(f => f[0] === k) || [k, k])[1];
 
   function desenha(p) {
+    main.removeAttribute('aria-busy');
     const t = p.totais, f = p.faixas_sem_retorno, g = p.faixas_sem_pagamento;
     const tile = (r, v, s, alerta) => `<div class="cv-tile"><span>${r}</span><b class="${alerta ? 'sd-neg' : ''}">${v}</b>${s ? `<small>${s}</small>` : ''}</div>`;
     const soma = k => (Number(f[k]) + Number(g[k])).toFixed(2);
@@ -31,7 +32,7 @@
       <section class="panel cv-card"><h2>Enviado sem resposta</h2><p class="muted">Lotes que vocês informaram como enviados e que nenhum demonstrativo (de pagamento ou de análise) cita, pelo número do lote ou do protocolo.</p>
         ${sem.length ? tabelaEnv(sem) : `<p class="muted">${p.enviados.length ? 'Todos os lotes informados já tiveram resposta.' : 'Nenhum lote informado ainda. Use o formulário abaixo.'}</p>`}</section>
       ${resp.length ? `<details class="panel cv-card"><summary><b>Já respondidos (${resp.length})</b></summary>${tabelaEnv(resp)}</details>` : ''}
-      <section class="panel cv-card" id="novo"><h2>Informar lote enviado</h2><p class="muted">Lote ou protocolo, data em que foi enviado à operadora e valor apresentado. A resposta é procurada sozinha nos demonstrativos importados.</p>
+      <section class="panel cv-card" id="novo" tabindex="-1"><h2>Informar lote enviado</h2><p class="muted">Lote ou protocolo, data em que foi enviado à operadora e valor apresentado. A resposta é procurada sozinha nos demonstrativos importados.</p>
         <form class="sd-form" id="fEnv">
           <label>Operadora<select id="fOp">${p.operadoras_conhecidas.map(o => `<option value="${esc(o.registro_ans)}">${esc(o.operadora || o.registro_ans)} · ANS ${esc(o.registro_ans)}</option>`).join('')}<option value="_outra">Outra operadora…</option></select></label>
           <label id="lAns" hidden>Registro ANS (6 dígitos)<input id="fAns" inputmode="numeric" maxlength="6" autocomplete="off"></label>
@@ -74,13 +75,16 @@
   }
   async function carrega() {
     if (!cid) return semEmpresa(main);
+    main.setAttribute('aria-busy', 'true');
     try { desenha(await chama(api('v3190', 'retorno'))); }
-    catch (e) { main.innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
+    catch (e) { if (window.SVEstado) window.SVEstado(main, 'erro', { titulo: 'Não foi possível abrir', texto: e.message, tentar: () => carrega() }); else main.innerHTML = `<section class="panel cv-vazio"><h2>Não foi possível abrir</h2><p>${esc(e.message)}</p></section>`; }
   }
   main.addEventListener('click', async ev => {
     const b = ev.target.closest('button[data-id]'); if (!b) return;
     if (!(await SVConfirma('Tirar este lote da lista?'))) return;
     try { await grava(api('v3190', 'retorno/enviado/' + encodeURIComponent(b.dataset.id)), 'DELETE'); await carrega(); } catch (e) { toast(e.message, true); }
   });
+  // a8: "Informar lote enviado" rola E move o foco para o formulario (nao so a ancora).
+  $('bNovo').addEventListener('click', () => { setTimeout(() => { const s = $('novo'); if (s) s.scrollIntoView({ block: 'start' }); const f = $('fLote') || $('fOp'); if (f) f.focus(); }, 0); });
   carrega();
 })();

@@ -6,7 +6,7 @@
 <title>Normas · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/normas.css?v=3.0.154">
@@ -59,7 +59,7 @@
     <aside class="nm-lado" id="lado"></aside>
   </main>
 </div>
-<dialog id="dImp" class="nm-dlg" aria-labelledby="impT"><form id="fImp">
+<dialog id="dImp" class="dialog wide" aria-labelledby="impT"><form id="fImp">
   <h2 id="impT">Importar texto oficial</h2>
   <p class="muted small">Salve a página oficial da norma (Planalto, Receita, Sefaz, prefeitura) como .html, ou envie o .txt/.pdf com texto. O Saldovera divide por artigo e marca o que vier riscado como revogado. Reimportar a mesma identificação cria uma nova versão e mantém a anterior.</p>
   <div class="nm-g">
@@ -76,7 +76,7 @@
     <label class="w">Abrangência (regimes, operações, UF/município)<input name="abrangencia"></label>
   </div>
   <p id="impMsg" class="small"></p>
-  <footer><button type="button" class="btn ghost" id="impX">Cancelar</button><button class="btn primary">Importar</button></footer>
+  <div class="dialog-actions"><button type="button" class="btn ghost" id="impX">Cancelar</button><button class="btn primary">Importar</button></div>
 </form></dialog>
 <script src="/assets/normas.js?v=3.0.154"></script>
 </body>

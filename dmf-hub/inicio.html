@@ -6,7 +6,7 @@
 <title>Painel da empresa · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/inicio.css">
@@ -23,7 +23,12 @@
       <div id="pfMeta" class="pf-meta"></div>
     </section>
 
-    <section class="prox" id="prox" aria-label="Próximo passo do fechamento" hidden></section>
+    <section class="prox" id="prox" aria-label="Próximo passo do fechamento" hidden>
+      <svg class="px-anel" viewBox="0 0 64 64" width="72" height="72" role="img" aria-label="Fechamento: carregando">
+        <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="7"/>
+        <circle cx="32" cy="32" r="26" fill="none" style="stroke:var(--accent)" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 163.4" transform="rotate(-90 32 32)"/>
+      </svg>
+    </section>
 
     <section class="close" id="close" aria-labelledby="closeT" hidden>
       <header class="close-h">
@@ -42,44 +47,37 @@
         <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h11m0 0-3-3m3 3-3 3M19 16H8m0 0 3-3m-3 3 3 3"/></svg></span>
         <span class="t-main"><b>Conciliação e lançamentos</b><span>Extrato × financeiro do mês, contrapartida de cada movimento e arquivo para importar no sistema contábil.</span></span>
         <span class="t-state" data-state="conc"></span>
-        <span class="t-go">Abrir</span>
-      </a>
+              </a>
       <a class="tool" href="/razao" id="tRazao">
         <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v16 M4 7h5 M4 11h5 M4 15h3 M15 7h5 M15 11h5 M17 15h3"/></svg></span>
         <span class="t-main"><b>Conciliador de Razão</b><span>Débitos de um lado, créditos do outro: conciliação automática por data e valor, sugestões e seleção de vários contra um.</span></span>
         <span class="t-state" data-state="razao"></span>
-        <span class="t-go">Abrir</span>
-      </a>
+              </a>
       <a class="tool" href="/radar" id="tRadar">
         <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6"/></svg></span>
         <span class="t-main"><b>Radar 360</b><span>DRE mês a mês, variações, patrimônio e índices financeiros, prontos para apresentar ao cliente.</span></span>
         <span class="t-state" data-state="radar"></span>
-        <span class="t-go">Abrir</span>
-      </a>
+              </a>
       <a class="tool" href="/demonstrativos" id="tDemo">
         <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z M9 8h6 M9 12h6 M9 16h3"/></svg></span>
         <span class="t-main"><b>Demonstrativos contábeis</b><span>DRE do período a partir do Balancete (mês, trimestre, ano), com análise vertical e horizontal, pronta para assinar.</span></span>
         <span class="t-state" data-state="demo"></span>
-        <span class="t-go">Abrir</span>
-      </a>
+              </a>
       <a class="tool" href="/provisao" id="tProv">
         <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10v16H7z M10 8h4 M10 12h4 M10 16h2"/></svg></span>
         <span class="t-main"><b>Provisões do SPED Fiscal</b><span>Notas de entrada do SPED viram provisões: conta do CFOP (estoque, despesa, imobilizado) × fornecedor, no TXT do sistema contábil.</span></span>
         <span class="t-state" data-state="prov">Para fiscal feito em outra unidade</span>
-        <span class="t-go">Abrir</span>
-      </a>
+              </a>
       <a class="tool" href="/fiscal" id="tFiscal">
         <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h7l4 4v12H7z M14 4v4h4 M10 13h5 M10 16h5"/></svg></span>
         <span class="t-main"><b>Fiscal × Contábil</b><span>Resumo por acumulador confrontado com o Comparativo de Movimento da contabilidade.</span></span>
         <span class="t-state" data-state="fiscal">Conferência por total do período</span>
-        <span class="t-go">Abrir</span>
-      </a>
+              </a>
       <a class="tool" href="/apuracao" id="tApur">
         <span class="t-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12v16H6z M9 8h6 M9 12h2 M13 12h2 M9 16h2 M13 16h2"/></svg></span>
         <span class="t-main"><b>Apuração IRPJ e CSLL</b><span>Estimativa do Lucro Real pelo resultado do período: adições, exclusões, compensação e adicional, com a memória de cálculo.</span></span>
         <span class="t-state" data-state="apur">Estimativa para revisão</span>
-        <span class="t-go">Abrir</span>
-      </a>
+              </a>
     </section>
 
     <div class="cols">

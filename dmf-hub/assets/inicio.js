@@ -19,7 +19,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const recall = () => { try { return localStorage.getItem('dmf_company_selected') || localStorage.getItem('dmf.cid') || ''; } catch (_) { return ''; } };
 
   let CSRF = '', tt;
-  const toast = m => { const t = $('toast'); if (!t) return; t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 3500); };
+  const toast = (m, err) => { if (window.SVToast) { SVToast(m, err ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 3500); };
   async function boot() {
     CSRF = ((await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({}))) || {}).csrf || '';
     if (window.DMF && window.DMF.cid) await load(window.DMF.cid);
@@ -88,8 +88,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const pc = d.total ? d.feitos / d.total : 0, C = 2 * Math.PI * 26;
       const anel = `<svg class="px-anel" viewBox="0 0 64 64" width="72" height="72" role="img" aria-label="${d.feitos} de ${d.total} itens concluídos">
         <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="7"/>
-        <circle cx="32" cy="32" r="26" fill="none" stroke="#F2A541" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pc).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/>
-        <text x="32" y="37" text-anchor="middle" font-size="16" font-weight="700" fill="#fff" font-family="Inter,sans-serif">${d.feitos}/${d.total}</text></svg>`;
+        <circle cx="32" cy="32" r="26" fill="none" style="stroke:var(--accent)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(C * pc).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/>
+        <text x="32" y="37" text-anchor="middle" font-size="16" font-weight="700" style="fill:var(--night-ink)" font-family="Inter,sans-serif">${d.feitos}/${d.total}</text></svg>`;
       const det = prox && prox.detalhe ? esc(String(prox.detalhe).split('\n')[0]) : '';
       p.innerHTML = anel + `<div class="px-mes"><span>Fechamento</span><b>${esc(d.mes)}</b></div>` + (prox
         ? `<div class="px-txt"><span>${prox.status === 'divergente' ? 'Atenção: há diferença' : 'Próximo passo'}</span><b>${esc(prox.label)}</b>${det ? `<small>${det}</small>` : ''}</div>
@@ -111,7 +111,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       b.title = 'Copia um texto pronto com o que falta do cliente neste mês, para você colar no WhatsApp ou no e-mail';
       b.onclick = async () => { const txt = `Olá! Para fecharmos a contabilidade de ${d.mes}, precisamos de:\n\n` + ls.map(x => '• ' + x).join('\n') + '\n\nAssim que recebermos, concluímos o fechamento. Obrigado!';
         try { await navigator.clipboard.writeText(txt); b.textContent = 'Copiado: cole no WhatsApp ou no e-mail'; }
-        catch (_) { window.prompt('Copie o texto abaixo:', txt); } };
+        catch (_) { if (window.SVPergunta) SVPergunta('Copie o texto abaixo', 'Texto para o cliente', txt); } };
     })();
     $('closeList').innerHTML = d.itens.map(i => {
       const m = i.marcacao, st = i.status;
@@ -128,7 +128,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const r = await fetch('/api/v16/company/' + enc(FCID) + '/fechamento', { method: 'POST', credentials: 'same-origin',
       headers: { 'content-type': 'application/json', 'x-dmf-csrf': CSRF }, body: JSON.stringify({ competencia: FX.competencia, item, status, responsavel, nota }) }).catch(() => null);
     const d = r ? await r.json().catch(() => ({})) : {};
-    if (!r || !r.ok) { const msg = d.detail || 'Não foi possível salvar.'; if ($('dlgMark').open) { $('mErr').textContent = msg; $('mErr').hidden = false; } else toast(msg); return false; }
+    if (!r || !r.ok) { const msg = d.detail || 'Não foi possível salvar.'; if ($('dlgMark').open) { $('mErr').textContent = msg; $('mErr').hidden = false; } else toast(msg, true); return false; }
     const comps = FX.competencias; FX = d; FX.competencias = comps; pintaFechamento(); return true;
   }
   document.addEventListener('click', e => {
@@ -163,7 +163,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const razao = await pRazao;
     const co = info ? info.company : { name: '', cnpj: '' };
     $('title').textContent = co.name;
-    const intro = document.querySelector('.intro'); if (intro) intro.dataset.ini = String(co.name || '').replace(/[^A-Za-zÀ-ú ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    const intro = document.querySelector('.intro'); if (intro) { const ini = String(co.name || '').replace(/[^A-Za-zÀ-ú ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase(); if (ini) intro.dataset.ini = ini; }
     $('coId').textContent = 'CNPJ ' + cnpj(co.cnpj);
     document.title = `${co.name} · Saldovera`;
 
@@ -232,14 +232,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const r = await fetch('/api/v4/company/upsert', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-dmf-csrf': CSRF },
         body: JSON.stringify({ company_id: cid, cnpj: co.cnpj, name: co.name, tax_regime: v, dominio_company_code: code || '' }) }).catch(() => null);
       if (r && r.ok) { toast('Regime tributário salvo: ' + v); load(cid); }
-      else { e.target.disabled = false; e.target.value = ''; toast('Não foi possível salvar o regime.'); }
+      else { e.target.disabled = false; e.target.value = ''; toast('Não foi possível salvar o regime.', true); }
     };
     if ($('apSel')) $('apSel').onchange = async e => {
       const v = e.target.value; if (!v) return;
       e.target.disabled = true;
       const r = await fetch('/api/v20/company/' + enc(cid) + '/apuracao/config', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-dmf-csrf': CSRF }, body: JSON.stringify({ forma: v }) }).catch(() => null);
       if (r && r.ok) { toast('Forma de apuração salva: ' + FORMAS[v]); load(cid); }
-      else { e.target.disabled = false; e.target.value = ''; toast('Não foi possível salvar a forma de apuração.'); }
+      else { e.target.disabled = false; e.target.value = ''; toast('Não foi possível salvar a forma de apuração.', true); }
     };
     S_DOCS.cid = cid; S_DOCS.todos = ((docs && docs.documents) || []).slice().sort((a, b) => String(b.created_at || b.imported_at || '').localeCompare(String(a.created_at || a.imported_at || '')));
     S_DOCS.sel.clear(); desenharDocs();

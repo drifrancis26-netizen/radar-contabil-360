@@ -6,7 +6,7 @@
 <title>Conciliação e lançamentos · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/conciliar.css?v=3.0.217">
@@ -21,9 +21,10 @@
   <div class="pickers">
     <label class="picker" hidden><span>Empresa</span><select id="company"></select></label>
     <label class="picker"><span>Conta</span><select id="bankAccount"></select></label>
-    <label class="btn ghost small" id="btnLote" hidden title="Solte qualquer arquivo do mês: extratos e financeiros de várias contas ou meses, relatórios de notas, lançamentos anteriores, zip. O Saldovera diz o que é cada um e para onde vai. Também dá para arrastar os arquivos para a tela.">Importar arquivos<input type="file" id="topFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label>
+    <label class="btn ghost small" id="btnLote" aria-disabled="true" title="Solte qualquer arquivo do mês: extratos e financeiros de várias contas ou meses, relatórios de notas, lançamentos anteriores, zip. O Saldovera diz o que é cada um e para onde vai. Também dá para arrastar os arquivos para a tela.">Importar arquivos<input type="file" id="topFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label>
+    <span class="run-hint small" id="loteHint" aria-live="polite"></span>
     <button type="button" class="btn ghost small" id="btnPend909" aria-controls="pend909Tela" aria-pressed="false">Pendências 909</button>
-    <button type="button" class="btn ghost small" id="btnCfg" aria-controls="setup" hidden>Configuração</button>
+    <button type="button" class="btn ghost small" id="btnCfg" aria-controls="setup" aria-disabled="true">Configuração</button>
   </div>
 </header>
 
@@ -130,7 +131,8 @@
           <p class="muted">Digite a nova conta no campo vazio e pressione Enter. A contrapartida original aparece no outro lado.</p></div>
         <div class="row-actions">
           <button class="btn primary small" id="pend909Importar" type="button">Importar Razão PDF</button>
-          <button class="btn ghost small" id="pend909Exportar" type="button" disabled>Baixar TXT e lista</button>
+          <button class="btn ghost small" id="pend909Exportar" type="button" disabled aria-describedby="pend909Hint">Baixar TXT e lista</button>
+          <span class="run-hint small" id="pend909Hint" aria-live="polite">Classifique ao menos um lançamento para baixar o TXT e a lista.</span>
           <input id="pend909Arquivo" type="file" accept=".pdf,application/pdf" hidden>
         </div>
       </div>

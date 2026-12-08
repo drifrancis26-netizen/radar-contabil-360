@@ -27,7 +27,7 @@
   --brand:#0F4C5C; --brand-hover:#0A3440; --brand-soft:#E4EFF1; --brand-line:#B8D3D9; --brand-ink:#0A3440;
   --ring:0 0 0 3px rgba(15,76,92,.22);
   /* âmbar: o "visto" da marca e o marca-texto (um destaque por tela) */
-  --accent:#F2A541; --accent-ink:#7A4A06;
+  --accent:#F2A541; --accent-ink:#7A4A06; --accent-soft:#FDEFD6;   /* v3.0.221: faltava — provisao.css usava var(--accent-soft) sem definição */
   --mark:#F7C77A; --mark-soft:#FDEFD6;
   /* barra superior */
   --night:#0A3440; --night-2:#0F4C5C; --night-3:#1A5C6C; --night-ink:#D5E4E7; --night-muted:#97B9C1;
@@ -59,7 +59,7 @@
   --line:#1F3A42; --line-strong:#2C4A53;
   --brand:#4FB3C8; --brand-hover:#6CC4D6; --brand-soft:#133640; --brand-line:#275866; --brand-ink:#A9DEE8;
   --ring:0 0 0 3px rgba(79,179,200,.38);
-  --accent:#F2A541; --accent-ink:#F7C77A;
+  --accent:#F2A541; --accent-ink:#F7C77A; --accent-soft:#3A2A12;   /* v3.0.221: ver acima */
   --mark:#F2A541; --mark-soft:#3A2A12;
   --night:#071419; --night-2:#0E2228; --night-3:#1A343C; --night-ink:#D5E4E7; --night-muted:#8FB0B8;
   --up:#5CC0D3; --down:#F07A62; --up-soft:#133640; --down-soft:#3A1E18;
@@ -87,3 +87,25 @@ h1[id],h2[id],h3[id],section[id],[data-anchor]{scroll-margin-top:96px}
 
 /* v3.0.183: o atributo hidden sempre esconde (antes, regras com display:grid/flex mostravam seções vazias, como no Radar sem plano) */
 [hidden]{display:none!important}
+
+/* v3.0.220 UI/UX — tokens que faltavam (eram usados só por fallback literal) + escala única.
+   --bad/--ok/--warn-ink/--ink-3/--pos-line/--neg-line/--display-text agora existem nos dois temas.
+   --faint continua SÓ para bordas/pontos — nunca como cor de texto. Piso de texto: --fs-xs (12px). */
+:root{
+  --bad:var(--neg); --ok:var(--pos); --warn-ink:var(--accent-ink); --ok-ink:#0E5A38; --bad-ink:#7A2418;
+  --ink-3:#5D6C72; --pos-line:#9ED3B4; --neg-line:#E8A3A3; --warn-ink:#7A4A06;
+  --display-text:var(--display); --focus:#7FD1E0;
+  --fs-2xs:11px; /* só para etiquetas curtas (versais) com peso 600 e contraste AA */
+  --kpi-value:34px; --kpi-label:12px;
+  --campo-h:36px; --content-max:1440px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:40px;
+  --z-toast:80; --z-dialog:90; --z-appbar:40; --z-topline:30;
+  --bp-sm:520px; --bp-md:760px; --bp-lg:900px; --bp-xl:1100px;
+  --dur-1:90ms; --dur-2:160ms; --dur-3:240ms; --dur-toque:120ms; --dur-estado:200ms; --dur-camada:320ms;
+  --ease-std:cubic-bezier(.2,0,.38,.9); --ease-in:cubic-bezier(0,0,.38,.9); --ease-out:cubic-bezier(.2,0,1,.9);
+  --disabled-opacity:.42;
+}
+@media screen{:root[data-theme="dark"]{
+  --bad:var(--neg); --ok:var(--pos); --warn-ink:var(--accent-ink); --ok-ink:#7BD8A8; --bad-ink:#FF9A86;
+  --ink-3:#8EA2A7; --pos-line:#2E5A44; --neg-line:#5A2E28; --focus:#7FD1E0;
+}}

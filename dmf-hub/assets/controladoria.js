@@ -17,7 +17,11 @@
   const dataBr = d => /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : d;
   const rot = (dim, v) => dim === 'mes' ? nomeMes(v) : dim === 'data' ? dataBr(v) : (v || '(sem informação)');
   const A = () => '/api/v22/company/' + enc(S.cid) + '/controladoria';
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; t.onclick = () => { t.hidden = true; }; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3600); };
+  let tt; const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; t.onclick = () => { t.hidden = true; }; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 4500); };
+  /* a2: pergunta/confirmação únicas (SVPergunta/SVConfirma, carregados pelo nav.js).
+     Se ainda não carregaram, a ação é cancelada em segurança — nunca cai no prompt()/confirm() nativo. */
+  const pergunta = (t, r, v) => window.SVPergunta ? window.SVPergunta(t, r, v) : Promise.resolve(null);
+  const confirma = m => window.SVConfirma ? window.SVConfirma(m) : Promise.resolve(false);
 
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
@@ -45,7 +49,8 @@
   }
 
   async function carregar() {
-    $('main').innerHTML = '<p class="muted">Juntando o que já está importado…</p>';
+    if (window.SVEstado) window.SVEstado($('main'), 'carregando', { texto: 'Juntando o que já está importado…' });
+    else $('main').innerHTML = '<div class="sv-esqueleto" role="status">Juntando o que já está importado…</div><p class="muted">Juntando o que já está importado…</p>';
     const de = $('pDe').value, ate = $('pAte').value;
     const d = await api(A() + '/fatos' + (de || ate ? `?de=${enc(de)}&ate=${enc(ate)}` : ''));
     S.F = d.fontes; S.pend = d.pendentes_contabil;
@@ -220,7 +225,7 @@
     const pv = S.pv = S.pv || pvInicial(), f = pv.fonte, dims = dimsDe(f);
     pv.linhas = pv.linhas.filter(d => dims.includes(d)); if (pv.coluna && !dims.includes(pv.coluna)) pv.coluna = '';
     const livres = dims.filter(d => !pv.linhas.includes(d) && d !== pv.coluna);
-    const chip = (d, zona) => `<span class="ct-chip${(pv.filtros[d] || []).length ? ' filt' : ''}" draggable="true" data-dim="${d}" data-zona="${zona}" title="Arraste para Linhas ou Colunas">
+    const chip = (d, zona) => `<span class="ct-chip${(pv.filtros[d] || []).length ? ' filt' : ''}" draggable="true" data-dim="${d}" data-zona="${zona}" tabindex="0" title="Arraste para Linhas ou Colunas — ou pressione Enter para pôr em Linhas">
         <b data-add="${d}">${esc(rotDim(f, d))}</b><button type="button" data-filtro="${d}" title="Filtrar ${esc(rotDim(f, d))}" aria-label="Filtrar ${esc(rotDim(f, d))}">▾${(pv.filtros[d] || []).length ? `<i>${pv.filtros[d].length}</i>` : ''}</button>${zona !== 'livre' ? `<button type="button" data-tira="${d}" aria-label="Tirar ${esc(rotDim(f, d))}">×</button>` : ''}</span>`;
     const { raiz, cols, outros, rows } = cubo(pv);
     const colsR = [...cols, ...(outros ? ['\u0000outros'] : [])];
@@ -332,7 +337,7 @@
     root.querySelectorAll('[data-limpa]').forEach(b => b.onclick = () => { delete pv.filtros[b.dataset.limpa]; desenhar(); });
     root.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const id = b.dataset.tg; if (S.tudoAberto) { S.tudoAberto = false; S.abertos = new Set(S._achat.map(a => a[1].join('\u0001'))); } S.abertos.has(id) ? S.abertos.delete(id) : S.abertos.add(id); desenhar(); });
     root.querySelectorAll('[data-ord]').forEach(h => h.onclick = () => { const c = h.dataset.ord; pv.ordem = pv.ordem && pv.ordem.col === c ? (pv.ordem.dir === -1 ? { col: c, dir: 1 } : null) : { col: c, dir: c === '\u0000rot' ? 1 : -1 }; desenhar(); });
-    root.querySelectorAll('.ct-chip').forEach(c => { c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.dim); e.dataTransfer.effectAllowed = 'move'; c.classList.add('arr'); }; c.ondragend = () => c.classList.remove('arr'); });
+    root.querySelectorAll('.ct-chip').forEach(c => { c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.dim); e.dataTransfer.effectAllowed = 'move'; c.classList.add('arr'); }; c.ondragend = () => c.classList.remove('arr'); c.onkeydown = e => { if (e.target !== c) return; if ((e.key === 'Enter' || e.key === ' ') && c.dataset.zona === 'livre') { e.preventDefault(); moverDim(c.dataset.dim, 'linhas'); } }; });
     root.querySelectorAll('.ct-zona').forEach(z => {
       z.ondragover = e => { e.preventDefault(); z.classList.add('sobre'); }; z.ondragleave = () => z.classList.remove('sobre');
       z.ondrop = e => { e.preventDefault(); z.classList.remove('sobre'); const d = e.dataTransfer.getData('text/plain'); if (!d) return; const alvo = e.target.closest('.ct-chip'); moverDim(d, z.dataset.zona, alvo && alvo.dataset.dim !== d ? alvo.dataset.dim : null); };
@@ -698,9 +703,9 @@
       const filhas = bd.linhas.filter(l => l.pai === it).map(l => l.classe); if (!filhas.length) return;
       g.itens.splice(g.itens.indexOf(it), 1, ...filhas.filter(f => !g.itens.includes(f))); bdSalvar(); desenhar(); });
     root.querySelectorAll('[data-compg]').forEach(b => b.onclick = () => { const gi = +b.dataset.compg; bdComposicao(bd.grupos[gi].nome, bd.linhas.filter(l => l.analitica && (dono.get(l.classe) || {}).gi === gi)); });
-    root.querySelectorAll('[data-ren]').forEach(b => b.onclick = () => { const g = bd.grupos[+b.dataset.ren], n = (prompt('Nome do grupo', g.nome) || '').trim(); if (n && n !== g.nome) { g.nome = n; bdSalvar(); desenhar(); } });
-    root.querySelectorAll('[data-delg]').forEach(b => b.onclick = () => { const gi = +b.dataset.delg; if (!confirm(`Excluir o grupo "${bd.grupos[gi].nome}"? As contas dele vão para "Sem grupo".`)) return; bd.grupos.splice(gi, 1); bdSalvar(); desenhar(); });
-    if ($('bdNovo')) $('bdNovo').onclick = () => { const n = (prompt('Nome do novo grupo (ex.: Custos assistenciais)') || '').trim(); if (!n) return;
+    root.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => { const g = bd.grupos[+b.dataset.ren], n = ((await pergunta('Renomear grupo', 'Nome', g.nome)) || '').trim(); if (n && n !== g.nome) { g.nome = n; bdSalvar(); desenhar(); } });
+    root.querySelectorAll('[data-delg]').forEach(b => b.onclick = async () => { const gi = +b.dataset.delg; if (!(await confirma(`Excluir o grupo "${bd.grupos[gi].nome}"?\n\nAs contas dele vão para "Sem grupo".`))) return; bd.grupos.splice(gi, 1); bdSalvar(); desenhar(); });
+    if ($('bdNovo')) $('bdNovo').onclick = async () => { const n = ((await pergunta('Novo grupo', 'Nome', '')) || '').trim(); if (!n) return;
       if (bd.grupos.some(g => g.nome.toUpperCase() === n.toUpperCase())) { toast('Já existe um grupo com esse nome', true); return; } bd.grupos.push({ nome: n, itens: [] }); bdSalvar(); desenhar(); };
     if ($('bdPadrao')) $('bdPadrao').onclick = async () => { if (!(await SVConfirma('Voltar aos grupos sugeridos pelo plano de contas? Os grupos que você montou serão descartados.'))) return;
       await api(A() + '/balancete-dominio/grupos', { method: 'POST', json: { padrao: true } }); S.bd = null; desenhar(); };
@@ -781,7 +786,7 @@
     $('orcMes').onchange = e => { S.orcMes = e.target.value; desenhar(); };
     if ($('orcCopia')) $('orcCopia').onchange = async e => { if (!e.target.value) return; if (!(await SVConfirma(`Substituir o orçamento de ${nomeMes(S.orcMes)} pelo de ${nomeMes(e.target.value)}?`))) { e.target.value = ''; return; }
       try { await api(A() + '/orcamento', { method: 'POST', json: { mes: S.orcMes, copiar_de: e.target.value } }); toast('Orçamento copiado'); desenhar(); } catch (er) { toast(er.message, true); } };
-    root.querySelectorAll('[data-novocc]').forEach(b => b.onclick = () => { const n = (prompt('Nome do centro de custo / setor') || '').trim(); if (!n) return;
+    root.querySelectorAll('[data-novocc]').forEach(b => b.onclick = async () => { const n = ((await pergunta('Novo centro de custo', 'Nome', '')) || '').trim(); if (!n) return;
       const tb = b.closest('section').querySelector('tbody') || (() => { b.closest('section').querySelector('.ct-info').insertAdjacentHTML('beforebegin', '<div class="ct-scroll"><table class="ct-t ct-orc"><tbody></tbody></table></div>'); return b.closest('section').querySelector('tbody'); })();
       tb.insertAdjacentHTML('beforeend', `<tr><th>${esc(n)}</th><td class="v"><input class="num" inputmode="decimal" data-orc="${b.dataset.novocc}" data-cc="${esc(n)}" placeholder="0,00"></td><td class="v num">${money(0)}</td><td></td><td></td></tr>`); tb.lastElementChild.querySelector('input').focus(); });
     $('orcSalvar').onclick = async () => {
@@ -835,6 +840,7 @@
     const dentro = mesma ? [...main.querySelectorAll('.ct-scroll')].map(e => [e.scrollTop, e.scrollLeft]) : [];
     if (abaNaTela) rolagem[abaNaTela] = y;
     main.style.minHeight = main.offsetHeight + 'px'; main.setAttribute('aria-busy', 'true');
+    if (!mesma && window.SVEstado) window.SVEstado(main, 'carregando', { texto: 'Juntando o que já está importado…' });
     try { await desenharJa(); } finally { main.removeAttribute('aria-busy'); }
     ctxAtualiza();
     if (mesma) { main.querySelectorAll('.ct-scroll').forEach((e, i) => { if (dentro[i]) { e.scrollTop = dentro[i][0]; e.scrollLeft = dentro[i][1]; } }); main.style.minHeight = ''; ja(y); }
@@ -854,7 +860,7 @@
         return;
       }
       main.innerHTML = S.tab === 'explorar' ? explorar() : S.tab === 'balancete' ? await balancete() : S.tab === 'fontes' ? await fontes() : S.tab === 'orcamento' ? await orcamentoTab() : painel();
-    } catch (e) { main.innerHTML = `<div class="ct-vazio"><h2>Não foi possível montar esta visão</h2><p>${esc(e.message)}</p><button type="button" class="btn ghost" id="denovo">Tentar de novo</button></div>`; $('denovo').onclick = desenhar; return; }
+    } catch (e) { if (window.SVEstado) window.SVEstado(main, 'erro', { titulo: 'Não foi possível montar esta visão', texto: e.message, tentar: desenhar }); else { main.innerHTML = `<div class="ct-vazio"><h2>Não foi possível montar esta visão</h2><p>${esc(e.message)}</p><button type="button" class="btn ghost" id="denovo">Tentar de novo</button></div>`; $('denovo').onclick = desenhar; } return; }
     if (S.tab === 'explorar' && $('pvFonte')) ligaExplorar(main);
     if (S.tab === 'balancete') ligaBalancete(main);
     if (S.tab === 'fontes') ligaFontes(main);
@@ -885,7 +891,7 @@
     $('pCCw').hidden = !ccs.length; $('pCCimp').hidden = false;   // v3.0.149: a importação fica no menu Mais, sempre à mão
     // v3.0.147: Book de Resultados — apresentação gerencial em PDF com os dados da tela (período e filtro de CC)
     if ($('pPortal')) { $('pPortal').hidden = !window.CTPortal; $('pPortal').onclick = () => window.CTPortal.abrir({ api, esc, toast, nomeMes, cid: S.cid }); }   // v3.0.148
-    if ($('pBook')) { $('pBook').hidden = !window.CTBook; $('pBook').onclick = () => {
+    if ($('pBook')) { $('pBook').disabled = !window.CTBook; $('pBook').title = window.CTBook ? 'Apresentação gerencial em PDF do período e do filtro escolhidos' : 'Importe o Balancete ou o Razão do sistema contábil para gerar o Book de Resultados'; $('pBook').onclick = () => {
       const e = ((window.DMF && window.DMF.empresas) || []).find(x => x.id === S.cid) || {};
       try { window.CTBook.abrir({ D: dom.D, esc, money, nomeMes, empresa: e.name || S.cid, cnpj: e.cnpj || '', logo: S.logo || '' }); } catch (err) { toast(err.message, true); } }; }
     // v3.0.203: logo da empresa no Book (capa e trilho das páginas). Fica guardado por empresa; o Book o recebe já carregado.

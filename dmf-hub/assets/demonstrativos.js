@@ -13,7 +13,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const pc = v => v === null || v === undefined ? '' : Math.abs(Number(v)) < 0.05 ? '0,0%' : (Number(v) < 0 ? `(${Math.abs(Number(v)).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)` : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%');
   const cnpjFmt = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
   const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 7000 : 4000); };
+  const toast = (m, e) => { if (window.SVToast) { window.SVToast(m, e ? 'erro' : 'ok'); return; } const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; t.onclick = () => { t.hidden = true; }; clearTimeout(toast._tt); toast._tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 4500); };
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
     if (opts.method && opts.method !== 'GET') headers['x-dmf-csrf'] = S.csrf;
@@ -39,10 +39,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     await load();
   }
   async function load() {
+    $('grid').hidden = true; $('empty').hidden = false;
+    if (window.SVEstado) window.SVEstado($('empty'), 'carregando', { texto: 'Montando a DRE…' });
+    else $('empty').innerHTML = '<div class="sv-esqueleto" role="status">Montando a DRE…</div>';
     const q = new URLSearchParams({modelo:S.modelo, perfil:S.perfil}); if (S.base) q.set('balancete', S.base); if (S.comp) q.set('compare', S.comp);
     if (S.cc) q.set('cc', S.cc);
     try { S.d = await api(A() + '/dre?' + q); }
-    catch (e) { showEmpty('Não foi possível montar a DRE', esc(e.message)); return; }
+    catch (e) { if (window.SVEstado) window.SVEstado($('empty'), 'erro', { titulo: 'Não foi possível montar a DRE', texto: e.message, tentar: load }); else showEmpty('Não foi possível montar a DRE', esc(e.message)); return; }
     if (!S.d.statement) {
       showEmpty('Demonstração do Resultado a partir do Balancete', 'Importe o Balancete do período que você quer demonstrar — o mês, o trimestre, o semestre, o ano ou outro intervalo. O Saldovera classifica cada conta de resultado na linha certa da DRE, confere o total com o Balancete e monta o documento pronto para assinar, imprimir ou levar ao Excel.');
       return;
@@ -56,7 +59,15 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   function showEmpty(t, p) {
     $('grid').hidden = true; $('empty').hidden = false;
     $('empty').innerHTML = `<h2>${esc(t)}</h2><p>${p}</p><button type="button" class="btn primary" id="emptyImport">Importar Balancete</button>`;
-    $('emptyImport').onclick = openBal; $('btnXlsx').removeAttribute('href');
+    $('emptyImport').onclick = openBal; xlsxEstado(false, '', 'Importe um Balancete primeiro.');
+  }
+  /* D3: o botão Excel é um <button disabled> com o motivo visível — nunca um link sem href focável */
+  function xlsxEstado(ok, href, motivo) {
+    const bx = $('btnXlsx'), mo = $('xlsxMotivo');
+    bx.disabled = !ok; bx.setAttribute('aria-disabled', String(!ok));
+    bx.title = ok ? 'Baixar planilha Excel' : (motivo || '');
+    if (ok) bx.dataset.href = href; else delete bx.dataset.href;
+    if (mo) { mo.hidden = ok; mo.textContent = ok ? '' : (motivo || ''); }
   }
 
   /* ---------- DRE × Balanço patrimonial ---------- */
@@ -75,13 +86,13 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       try { S.bp = await api(A() + '/balanco?' + new URLSearchParams(qb)); }
       catch (e) { toast(e.message, true); return; }
       renderComp(); renderBP(); renderCheckBP();
-      $('btnXlsx').href = A() + '/balanco.xlsx?' + new URLSearchParams(qb); $('btnXlsx').classList.remove('off');
+      xlsxEstado(true, A() + '/balanco.xlsx?' + new URLSearchParams(qb), '');
       $('btnPrint').disabled = false;
     } else {
       renderComp(); renderSheet(); renderCheck();
       const x = new URLSearchParams({ balancete: S.base, modelo:S.modelo, perfil:S.perfil }); x.set('compare', S.d.compare ? S.d.compare.id : 'nenhum'); if (S.cc) x.set('cc', S.cc);
-      if (S.d.complete) { $('btnXlsx').href = A() + '/dre.xlsx?' + x; $('btnXlsx').classList.remove('off'); }
-      else { $('btnXlsx').removeAttribute('href'); $('btnXlsx').classList.add('off'); }
+      if (S.d.complete) xlsxEstado(true, A() + '/dre.xlsx?' + x, '');
+      else xlsxEstado(false, '', 'Revise os avisos da DRE e as classificações pendentes antes de exportar.');
       $('btnPrint').disabled = !S.d.complete;
     }
   }
@@ -260,11 +271,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const s = S.d.settings || {};
     $('sResp').value = s.responsavel || ''; $('sCargo').value = s.cargo || ''; $('sCont').value = s.contador || ''; $('sCrc').value = s.crc || ''; $('sLocal').value = s.local || '';
   }
+  const btnSign = $('fSign').querySelector('button');
+  $('fSign').addEventListener('input', () => { btnSign.classList.remove('ghost'); btnSign.classList.add('primary'); });
   $('fSign').onsubmit = async e => {
     e.preventDefault();
     try {
       const r = await api(A() + '/dre/settings', { method: 'POST', json: { responsavel: $('sResp').value, cargo: $('sCargo').value, contador: $('sCont').value, crc: $('sCrc').value, local: $('sLocal').value } });
       S.d.settings = r.settings; S.doc === 'bp' ? renderBP() : renderSheet(); toast('Assinaturas salvas.');
+      btnSign.classList.add('ghost'); btnSign.classList.remove('primary');
     } catch (x) { toast(x.message, true); }
   };
 
@@ -376,7 +390,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   dz.addEventListener('dragleave', () => dz.classList.remove('over'));
   dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
   $('btnPrint').onclick = () => { if (S.doc === 'bp' && S.bp) { window.print(); return; } if (S.d && S.d.statement && S.d.complete) window.print(); else toast(S.d && S.d.statement ? 'Revise os avisos da DRE e as classificações pendentes antes de emitir.' : 'Importe um Balancete primeiro.', true); };
-  $('btnXlsx').addEventListener('click', e => { if (S.doc !== 'bp' && !$('btnXlsx').getAttribute('href')) { e.preventDefault(); toast('Revise os avisos da DRE e as classificações pendentes antes de exportar.', true); } });
+  $('btnXlsx').addEventListener('click', () => { const h = $('btnXlsx').dataset.href; if (h) location.href = h; });
 
   boot().catch(e => showEmpty('O Saldovera não respondeu', esc(e.message)));
 })();

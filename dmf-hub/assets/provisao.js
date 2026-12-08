@@ -9,7 +9,7 @@
   const brData = iso => iso ? iso.split('-').reverse().join('/') : '';
   const cnpjFmt = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
   const plur = (n, a, b) => `${Number(n).toLocaleString('pt-BR')} ${Number(n) === 1 ? a : b}`;
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.title = 'Clique para fechar'; t.onclick = () => { t.hidden = true; }; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3500); };
+  /* v3.0.220 (a3): toast único em window.SVToast (sv_ui.js) — 4,5s ok / 9s erro, role=alert. */
   async function api(path, opts = {}) {
     const headers = { ...(opts.headers || {}) };
     if (opts.method && opts.method !== 'GET') headers['x-dmf-csrf'] = S.csrf;
@@ -84,10 +84,13 @@
     S.sel = x.cfop; S.aba = 'docs'; S.edit = ''; lista(); await detalhe();
     const tr = document.querySelector(`#abaCorpo tr[data-linha="${x.linha}"]`);
     if (tr) { tr.classList.add('achado'); tr.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => tr.classList.remove('achado'), 4000); }
-    else toast(`Nota ${x.numero} está no CFOP ${x.cfop} de ${brData(x.data)}.`);
+    else window.SVToast(`Nota ${x.numero} está no CFOP ${x.cfop} de ${brData(x.data)}.`);
   }
   $('buscaNota').addEventListener('input', () => { clearTimeout(tBusca); tBusca = setTimeout(buscar, 350); });
-  $('buscaNota').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tBusca); ultimaBusca = ''; buscar(); } if (e.key === 'Escape') $('buscaRes').hidden = true; });
+  $('buscaNota').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tBusca); ultimaBusca = ''; buscar(); } if (e.key === 'Escape') $('buscaRes').hidden = true; if (e.key === 'ArrowDown') { const b = $('buscaRes').querySelector('button[role="option"]'); if (b) { e.preventDefault(); b.focus(); } } });
+  /* v3.0.220 (a8/P8): setas ↑/↓ + Enter no dropdown de busca (SVListNav); Esc volta ao campo. */
+  if (window.SVListNav) window.SVListNav($('buscaRes'), 'button[role="option"]');
+  $('buscaRes').addEventListener('keydown', e => { if (e.key === 'Escape') { $('buscaRes').hidden = true; $('buscaNota').focus(); } });
   $('buscaNota').addEventListener('focus', () => { if ($('buscaRes').innerHTML && $('buscaNota').value.trim().length >= 2) $('buscaRes').hidden = false; });
   document.addEventListener('click', e => { if (!e.target.closest('.pv-busca')) $('buscaRes').hidden = true; });
 
@@ -141,7 +144,10 @@
     $('foot').innerHTML = `<span>Entradas <b>${esc(t.entradas.provisionado)}</b> + não lançado ${esc(t.entradas.ignorado)} = ${esc(t.entradas.notas)} ${ok(t.entradas.confere)}</span>
       <span>Saídas <b>${esc(t.saidas.provisionado)}</b> + não lançado ${esc(t.saidas.ignorado)} = ${esc(t.saidas.notas)} ${ok(t.saidas.confere)}</span><span>${ic}</span>
       <span class="sp">${p.pendencias.length ? `<button type="button" class="lnk" id="vPend">${plur(p.pendencias.length, 'pendência', 'pendências')}</button>` : `<b>${plur(p.quantidade, 'lançamento', 'lançamentos')}</b> prontos`}${p.avisos.length ? ` · <button type="button" class="lnk" id="vAv">${plur(p.avisos.length, 'aviso', 'avisos')}</button>` : ''}</span>`;
-    $('btnTxt').disabled = !p.confere;
+    /* v3.0.220 (a8/P6, padrão Fiscal F1): botão sempre visível; travado, diz o que falta. */
+    $('btnTxt').disabled = false;
+    $('btnTxt').setAttribute('aria-disabled', String(!p.confere));
+    $('txtHint').textContent = p.confere ? '' : (p.pendencias.length ? `Falta resolver ${plur(p.pendencias.length, 'pendência', 'pendências')} — o TXT só sai sem pendências.` : 'Confira o SPED antes de gerar o TXT.');
     for (const id of ['vPend', 'vAv']) { const v = $(id); if (v) v.addEventListener('click', () => { S.sel = 'pend'; lista(); detalhe(); }); }
   }
 
@@ -183,8 +189,8 @@
       try {
         const r2 = await api(A() + '/regras', { method: 'POST', json: { cfg: { conta_fornecedor: $('cForn').value.trim(), conta_clientes: $('cCli').value.trim(), data: segVal('cData'),
           separar_impostos: $('cSep').checked, conta_icms: $('cIcms').value.trim(), conta_ipi: $('cIpi').value.trim(), ...extra } } });
-        S.base.cfg = r2.cfg; toast('Salvo.'); await atualizar();
-      } catch (e) { toast(e.message, true); }
+        S.base.cfg = r2.cfg; window.SVToast('Salvo.'); await atualizar();
+      } catch (e) { window.SVToast(e.message, 'erro'); }
     };
     $('sCfg').addEventListener('click', () => salvarCfg({}));
     $('sPart').addEventListener('click', () => { const m = {}; d.querySelectorAll('.pcta').forEach(i => { if (i.value.trim()) m[i.dataset.cnpj] = i.value.trim(); }); salvarCfg({ participantes: m, fornecedores: {} }); });
@@ -220,10 +226,10 @@
     $('rAcao').addEventListener('change', vis); vis();
     d.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => { S.aba = b.dataset.aba; d.querySelectorAll('[data-aba]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); aba(); }));
     $('sRegra').addEventListener('click', async () => {
-      const a = segVal('rAcao'); if (!a) { toast('Escolha Provisionar ou Não lançar.', true); return; }
+      const a = segVal('rAcao'); if (!a) { window.SVToast('Escolha Provisionar ou Não lançar.', 'erro'); return; }
       const regra = { acao: a, debito: $('rDeb').value.trim(), credito: $('rCred').value.trim(), agrupar: segVal('rAgr'), historico: $('rHist').value.trim(),
         recupera_icms: !!($('rIcms') && $('rIcms').checked), recupera_ipi: !!($('rIpi') && $('rIpi').checked) };
-      try { await api(A() + '/regras', { method: 'POST', json: { regras: { [c.cfop]: regra } } }); toast('Regra salva.'); await atualizar(); } catch (e) { toast(e.message, true); }
+      try { await api(A() + '/regras', { method: 'POST', json: { regras: { [c.cfop]: regra } } }); window.SVToast('Regra salva.'); await atualizar(); } catch (e) { window.SVToast(e.message, 'erro'); }
     });
     const l = $('lRegra'); if (l) l.addEventListener('click', async () => { await api(A() + '/regras', { method: 'POST', json: { regras: { [c.cfop]: null } } }); await atualizar(); });
     aba();
@@ -260,7 +266,7 @@
     if (!S.edit) return;
     ligarSeg(el);
     const doc = S.det.documentos.find(x => x.id === S.edit);
-    const enviar = async corpo => { try { await api(A() + '/excecao', { method: 'POST', json: { nota: doc.id, cfop: S.sel, ...corpo } }); S.edit = ''; toast('Exceção salva.'); await atualizar(); } catch (e) { toast(e.message, true); } };
+    const enviar = async corpo => { try { await api(A() + '/excecao', { method: 'POST', json: { nota: doc.id, cfop: S.sel, ...corpo } }); S.edit = ''; window.SVToast('Exceção salva.'); await atualizar(); } catch (e) { window.SVToast(e.message, 'erro'); } };
     $('eSalvar').addEventListener('click', () => enviar({ acao: segVal('eAcao'), debito: $('eDeb').value.trim(), credito: $('eCred').value.trim(), historico: $('eHist').value.trim() }));
     const t = $('eTirar'); if (t) t.addEventListener('click', () => enviar({ acao: null }));
     $('eFechar').addEventListener('click', () => { S.edit = ''; aba(); });
@@ -289,28 +295,29 @@
     $('sIcms').addEventListener('click', async () => {
       try {
         const r = await api(A() + '/regras', { method: 'POST', json: { cfg: { lancar_icms_saidas: $('iLig').checked, conta_icms_vendas: $('iDeb').value.trim(), conta_icms_recolher: $('iCred').value.trim(), conta_icms_ajustes: $('iAj').value.trim() } } });
-        S.base.cfg = r.cfg; toast('Salvo.'); await atualizar();
-      } catch (e) { toast(e.message, true); }
+        S.base.cfg = r.cfg; window.SVToast('Salvo.'); await atualizar();
+      } catch (e) { window.SVToast(e.message, 'erro'); }
     });
   }
 
   async function gerarTxt() {
+    if (S.prev && !S.prev.confere) { window.SVToast('O TXT só sai sem pendências. Resolva as pendências acima primeiro.', 'erro'); return; }
     try {
       const r = await fetch(A() + '/' + S.sha + '/dominio.txt', { credentials: 'same-origin', cache: 'no-store' });
       if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.detail || 'Não foi possível gerar o arquivo'); }
       const blob = await r.blob(); const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'provisoes_dominio.txt';
       document.body.appendChild(a); a.click(); a.remove();
-      toast(`Arquivo gerado com ${r.headers.get('x-dmf-lancamentos') || ''} lançamentos.`);
-    } catch (e) { toast(e.message, true); }
+      window.SVToast(`Arquivo gerado com ${r.headers.get('x-dmf-lancamentos') || ''} lançamentos.`);
+    } catch (e) { window.SVToast(e.message, 'erro'); }
   }
 
   $('fSped').addEventListener('change', async ev => {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-    if (/\.rec$/i.test(f.name)) { toast('Este é o recibo de transmissão (.REC). Importe o arquivo .txt do SPED.', true); return; }
+    if (/\.rec$/i.test(f.name)) { window.SVToast('Este é o recibo de transmissão (.REC). Importe o arquivo .txt do SPED.', 'erro'); return; }
     const fd = new FormData(); fd.append('file', f);
     try {
-      toast('Lendo e conferindo o SPED…');
+      window.SVToast('Lendo e conferindo o SPED…');
       let r;
       try { r = await api(A() + '/ler', { method: 'POST', body: fd }); }
       catch (e) {
@@ -318,13 +325,13 @@
         const d = e.detalhe;
         if (!d || !d.confirmar) throw e;
         const lista = d.itens.slice(0, 8).map(x => '• ' + x).join('\n') + (d.itens.length > 8 ? `\n… e mais ${d.itens.length - 8}` : '');
-        if (!(await SVConfirma(`Atenção: ${d.mensagem}\n\n${lista}\n\nImportar assim mesmo? As notas ficam marcadas para revisão e os lançamentos usam os valores dos CFOPs.`))) { toast('Importação cancelada: nada foi gravado.'); return; }
+        if (!(await SVConfirma(`Atenção: ${d.mensagem}\n\n${lista}\n\nImportar assim mesmo? As notas ficam marcadas para revisão e os lançamentos usam os valores dos CFOPs.`))) { window.SVToast('Importação cancelada: nada foi gravado.'); return; }
         r = await api(A() + '/ler?aceitar=1', { method: 'POST', body: fd });
       }
-      await carregarBase(); S.sel = ''; await abrir(r.hash); toast(`SPED conferido: ${r.entradas.docs} entradas e ${r.saidas.docs} saídas.`);
-    } catch (e) { toast(e.message, true); }
+      await carregarBase(); S.sel = ''; await abrir(r.hash); window.SVToast(`SPED conferido: ${r.entradas.docs} entradas e ${r.saidas.docs} saídas.`);
+    } catch (e) { window.SVToast(e.message, 'erro'); }
   });
   $('selArq').addEventListener('change', () => abrir($('selArq').value));
   $('btnTxt').addEventListener('click', gerarTxt);
-  boot().catch(e => toast(e.message, true));
+  boot().catch(e => window.SVToast(e.message, 'erro'));
 })();

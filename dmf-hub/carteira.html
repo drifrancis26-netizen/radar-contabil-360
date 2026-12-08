@@ -6,6 +6,7 @@
 <title>Carteira da equipe · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/carteira.css">
@@ -18,7 +19,7 @@
     <h1 class="tl">Carteira da equipe</h1>
     <span class="tl-quebra" aria-hidden="true"></span>
     <div class="cw-ano" role="group" aria-label="Ano">
-      <button type="button" class="icon-btn" id="aPrev" aria-label="Ano anterior">‹</button><b id="aTxt" class="num">2026</b><button type="button" class="icon-btn" id="aNext" aria-label="Próximo ano">›</button>
+      <button type="button" class="icon-btn" id="aPrev" aria-label="Ano anterior">‹</button><b id="aTxt" class="num"></b><button type="button" class="icon-btn" id="aNext" aria-label="Próximo ano">›</button>
     </div>
     <div class="seg" role="radiogroup" aria-label="Visão" id="vista">
       <button type="button" role="radio" data-v="painel" aria-checked="true">Painel</button>
@@ -29,7 +30,7 @@
     <div class="top-actions">
       <button type="button" class="btn ghost" id="bXls" title="Baixar a carteira em Excel (respeita os filtros e o ano)">Exportar Excel</button>
       <button type="button" class="btn ghost" id="bNova">Nova empresa</button>
-      <label class="btn ghost cw-up">Importar planilha<input type="file" id="fPlan" accept=".xlsx" hidden></label>
+      <label class="btn primary cw-up">Importar planilha<input type="file" id="fPlan" accept=".xlsx" hidden></label>
     </div>
   </header>
   <div class="cw-filtros" id="filtros">
@@ -44,7 +45,7 @@
   <main class="cw-main" id="main" aria-live="polite"><p class="muted">Carregando a carteira…</p></main>
 </div>
 <div class="cw-pop" id="pop" hidden role="dialog" aria-label="Situação da rotina"></div>
-<aside class="cw-drawer" id="drawer" hidden aria-label="Empresa"><div id="dw"></div></aside>
+<aside class="cw-drawer" id="drawer" hidden role="dialog" aria-label="Empresa"><div id="dw"></div></aside>
 <div class="cw-bulk" id="bulk" hidden role="region" aria-label="Ações em lote"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/carteira.js"></script>

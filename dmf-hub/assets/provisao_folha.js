@@ -11,7 +11,7 @@
   const S = { csrf: '', cid: '', est: null, comp: '', prev: null, contas: [], ativo: false };
   const ACAO = { debito: 'Débito numa conta', credito: 'Crédito numa conta', par: 'Débito e crédito', ignorar: 'Ignorar' };
   const TIPO = { P: 'Provento', D: 'Desconto', I: 'Informativa' };
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.setAttribute('role', e ? 'alert' : 'status'); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 9000 : 3800); };
+  /* v3.0.220 (a3): toast único em window.SVToast (sv_ui.js) — 4,5s ok / 9s erro, role=alert. */
   const B = () => '/api/v22/company/' + enc(S.cid) + '/folha-lanc';
 
   async function api(path, opts = {}) {
@@ -30,7 +30,7 @@
     const on = m === 'folha';
     document.body.classList.toggle('modo-folha', on);
     $('flArea').hidden = !on;
-    if (on) { try { localStorage.setItem('sv.provisao.modo', 'folha'); } catch (_) {} boot().catch(e => toast(e.message, true)); }
+    if (on) { try { localStorage.setItem('sv.provisao.modo', 'folha'); } catch (_) {} boot().catch(e => window.SVToast(e.message, 'erro')); }
   }
   $('pvModo').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) { modo(b.dataset.v); if (b.dataset.v === 'folha') document.querySelectorAll('#pvModo button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); } });
 
@@ -53,7 +53,7 @@
     if (!S.comp) { $('flDocs').hidden = $('flKpis').hidden = $('flCorpo').hidden = true; $('flTxt').hidden = true; $('flDestinoBox').hidden = $('flMvCcBox').hidden = true; return; }
     await previa();
   }
-  $('flComp').addEventListener('change', () => { S.comp = $('flComp').value; previa().catch(e => toast(e.message, true)); });
+  $('flComp').addEventListener('change', () => { S.comp = $('flComp').value; previa().catch(e => window.SVToast(e.message, 'erro')); });
 
   function docs() {
     const c = S.est.competencias.find(x => x.competencia === S.comp) || { docs: {} };
@@ -66,8 +66,8 @@
     }).join('');
     $('flDocs').hidden = false;
     $('flDocs').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
-      if (!confirm('Excluir esta importação? O PDF original sai do Saldovera; a parametrização continua.')) return;
-      try { await api(B() + '/' + b.dataset.del, { method: 'DELETE' }); toast('Importação excluída'); await carregar(S.comp); } catch (e) { toast(e.message, true); }
+      if (!(await SVConfirma('Excluir esta importação?\n\nO PDF original sai do Saldovera; a parametrização continua.'))) return;
+      try { await api(B() + '/' + b.dataset.del, { method: 'DELETE' }); window.SVToast('Importação excluída'); await carregar(S.comp); } catch (e) { window.SVToast(e.message, 'erro'); }
     }));
     return c;
   }
@@ -105,9 +105,11 @@
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Conta</th><th class="n">Valor</th><th>CC</th><th>Histórico</th></tr></thead><tbody>
       ${lt.linhas.map(l => `<tr><td>${l.lado}</td><td>${esc(l.conta)} · ${esc(nomeConta(l.conta))}</td><td class="n">${esc(l.valor)}</td><td>${esc(l.cc)}</td><td>${esc(l.hist)}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</section>`;
     $('flCorpo').innerHTML = h; $('flCorpo').hidden = false;
-    $('flTxt').hidden = false; $('flTxt').disabled = !p.pode_gerar;
+    /* v3.0.220 (a8/P6, padrão Fiscal F1): botão sempre visível; travado, diz o que falta. */
+    $('flTxt').hidden = false; $('flTxt').disabled = false; $('flTxt').setAttribute('aria-disabled', String(!p.pode_gerar));
     $('flDestinoBox').hidden = false; flDestinoVer();
     $('flTxt').title = p.pode_gerar ? '' : 'Resolva as pendências acima';
+    $('flTxtHint').textContent = p.pode_gerar ? '' : `Resolva ${plur(p.pendencias.length, 'a pendência', 'as pendências')} acima para gerar o TXT.`;
     $('flCorpo').querySelectorAll('tr[data-r]').forEach(tr => {
       const sel = tr.querySelector('[data-c="acao"]');
       sel.addEventListener('change', () => { const a = sel.value; tr.querySelector('[data-c="debito"]').disabled = !(a === 'debito' || a === 'par'); tr.querySelector('[data-c="credito"]').disabled = !(a === 'credito' || a === 'par'); });
@@ -128,13 +130,13 @@
   async function salvarTodas() {
     const rub = {}; $('flCorpo').querySelectorAll('tr[data-alt]').forEach(tr => { rub[tr.dataset.r] = linhaRub(tr); });
     const n = Object.keys(rub).length; if (!n) return;
-    try { await api(B() + '/cfg', { method: 'POST', json: { rubricas: rub } }); toast(`${n} rubrica(s) salva(s) para os próximos meses`); await carregar(S.comp); }
-    catch (e) { toast(e.message, true); }
+    try { await api(B() + '/cfg', { method: 'POST', json: { rubricas: rub } }); window.SVToast(`${n} rubrica(s) salva(s) para os próximos meses`); await carregar(S.comp); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   }
   async function salvarRubrica(tr) {
     const r = linhaRub(tr);
-    try { await api(B() + '/cfg', { method: 'POST', json: { rubricas: { [tr.dataset.r]: r } } }); toast(`Rubrica ${tr.dataset.r} salva para os próximos meses`); await carregar(S.comp); }
-    catch (e) { toast(e.message, true); }
+    try { await api(B() + '/cfg', { method: 'POST', json: { rubricas: { [tr.dataset.r]: r } } }); window.SVToast(`Rubrica ${tr.dataset.r} salva para os próximos meses`); await carregar(S.comp); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   }
 
   $('flFile').addEventListener('change', async ev => {
@@ -153,8 +155,8 @@
     }
     rot.firstChild.textContent = txt0; rot.classList.remove('ocupado'); ev.target.disabled = false;
     try { await carregar(ult || S.comp); } catch (e) { erros.push(e.message); }
-    if (erros.length) toast((ok.length ? `${ok.length} importado(s). ` : '') + `Não importado(s): ${erros.join(' · ')}`, true);
-    else toast(`${ok.length} relatório(s) conferido(s): ${ok.join(' · ')}`);
+    if (erros.length) window.SVToast((ok.length ? `${ok.length} importado(s). ` : '') + `Não importado(s): ${erros.join(' · ')}`, 'erro');
+    else window.SVToast(`${ok.length} relatório(s) conferido(s): ${ok.join(' · ')}`);
   });
 
   // v3.0.202: o mesmo conteúdo sai no leiaute da Domínio ou do MV; a escolha fica guardada neste navegador
@@ -184,6 +186,7 @@
   }
 
   $('flTxt').addEventListener('click', async () => {
+    if ($('flTxt').getAttribute('aria-disabled') === 'true') { window.SVToast($('flTxtHint').textContent || 'Resolva as pendências acima para gerar o TXT.', 'erro'); return; }
     try {
       const destino = $('flDestino').value;
       if (destino === 'mv') await flMvCcGravar();
@@ -192,10 +195,10 @@
       const blob = await r.blob();
       const nome = (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || 'FOLHA_LOTE_CC.txt';
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove();
-      toast(destino === 'mv'
+      window.SVToast(destino === 'mv'
         ? `Arquivo do MV gerado: ${r.headers.get('x-dmf-lotes')} movimento(s), total ${r.headers.get('x-dmf-total')}. No MV: Contabilidade › Liberação de Movimentações › Geral, tipo "Geral".`
         : `Arquivo gerado: ${r.headers.get('x-dmf-lotes')} lote(s), total ${r.headers.get('x-dmf-total')}. Importe no sistema contábil e confira.`);
-    } catch (e) { toast(e.message, true); }
+    } catch (e) { window.SVToast(e.message, 'erro'); }
   });
 
   // contas fixas e centros de custo
@@ -213,7 +216,7 @@
     const contas = {}, cc = {};
     $('flFixas').querySelectorAll('[data-f]').forEach(d => { const o = {}; let tem = false; d.querySelectorAll('input').forEach(i => { o[i.dataset.l] = i.value.trim(); if (o[i.dataset.l]) tem = true; }); if (tem) contas[d.dataset.f] = o; });
     $('flCcs').querySelectorAll('[data-cc]').forEach(d => { cc[d.dataset.cc] = d.querySelector('input').value.trim(); });
-    try { await api(B() + '/cfg', { method: 'POST', json: { contas, cc } }); $('flDlg').close(); toast('Contas e centros de custo salvos'); await carregar(S.comp); }
+    try { await api(B() + '/cfg', { method: 'POST', json: { contas, cc } }); $('flDlg').close(); window.SVToast('Contas e centros de custo salvos'); await carregar(S.comp); }
     catch (e) { $('flDlgE').textContent = e.message; $('flDlgE').hidden = false; }
   });
 

@@ -1,4 +1,6 @@
 /* Radar 360 v2 — painel de apresentação dos números. Tokens em dmf_ds.css, moldura em shell.css. */
+/* v3.0.220 UI/UX: KPI desta tela via token (clamp unificado); sem índigo fora da paleta; índices só em 3 tons. */
+:root{--kpi-value:clamp(26px,2.2vw,32px)}
 /* ---------------------------------------------------------------- abertura */
 .hero{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h h" "s s" "m t";column-gap:24px;margin-bottom:36px}
 .headline{grid-area:h;margin:0;font:500 var(--fs-3xl)/1.12 var(--display);letter-spacing:-.022em;color:var(--ink);max-width:24em;text-wrap:balance}
@@ -9,15 +11,13 @@
 .month{border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;gap:8px;color:var(--muted);font-size:var(--fs-sm);font-weight:500}
 .month .mbar{display:flex;align-items:flex-end;height:44px;border-bottom:1px solid var(--line-strong)}
 .month .mbar i{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--brand-line);transition:background .2s var(--ease),height .3s var(--ease)}
-.month:hover{color:var(--ink)} .month:hover .mbar i{background:#9FB0EF}
+.month:hover{color:var(--ink)} .month:hover .mbar i{background:var(--brand-line)}
 .month[aria-selected="true"]{color:var(--ink);font-weight:600}
 .month[aria-selected="true"] .mbar i,.month.inrange .mbar i{background:var(--brand)}
 .month.inrange{color:var(--ink)}
 .month[aria-selected="true"] .mlbl{box-shadow:inset 0 -6px 0 var(--mark)}
 .month .mlbl{align-self:center;padding:0 3px}
-.view-toggle{grid-area:t;align-self:end;display:inline-flex;gap:2px;padding:3px;background:var(--surface-3);border-radius:var(--r-md)}
-.view-toggle button{border:0;background:none;height:30px;padding:0 12px;border-radius:6px;font-size:var(--fs-sm);font-weight:500;color:var(--muted);cursor:pointer;white-space:nowrap}
-.view-toggle button[aria-checked="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(18,26,43,.08),0 0 0 1px var(--line)}
+#viewToggle{grid-area:t;align-self:end}
 
 /* ---------------------------------------------------------------- linha de indicadores (régua de razão) */
 .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:2px solid var(--ink);border-bottom:1px solid var(--line-strong);margin-bottom:40px}
@@ -26,12 +26,12 @@
 .kpi:first-child{padding-left:0}
 .kpi:hover{background:color-mix(in srgb,var(--surface) 55%,transparent)}
 .kpi-label{font-size:var(--fs-sm);color:var(--muted);font-weight:500}
-.kpi-value{font:500 var(--fs-2xl)/1.1 var(--display);letter-spacing:-.02em;font-feature-settings:"lnum","tnum";white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-value{font:500 var(--kpi-value)/1.1 var(--display);letter-spacing:-.02em;font-feature-settings:"lnum","tnum";white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi-value small{font:500 var(--fs-lg) var(--display);color:var(--muted);margin-left:2px}
 .kpi-foot{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:var(--fs-xs);color:var(--muted);min-height:20px}
 .delta{flex:none;white-space:nowrap;display:inline-flex;align-items:center;gap:3px;font-weight:600;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:var(--r-pill)}
 .delta.up{color:var(--brand-ink);background:var(--up-soft)}
-.delta.down{color:#9B3412;background:var(--down-soft)}
+.delta.down{color:var(--down);background:var(--down-soft)}
 .delta.flat{color:var(--muted);background:var(--surface-3)}
 .kpi svg.spark{width:100%;height:30px;display:block;margin-top:2px}
 .spark path.ln{fill:none;stroke:var(--brand);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
@@ -51,18 +51,18 @@
 .empty-note b{color:var(--ink)}
 
 /* marcas dos gráficos */
-.ax text,.lbl{font:500 11.5px var(--font);fill:var(--muted);font-variant-numeric:tabular-nums}
+.ax text,.lbl{font:500 12px var(--font);fill:var(--muted);font-variant-numeric:tabular-nums}
 .ax line,.grid line{stroke:var(--line);stroke-width:1;shape-rendering:crispEdges}
 .ax .base{stroke:var(--line-strong)}
 .bar{fill:var(--brand-line);transition:fill .15s var(--ease)}
 .bar.sel{fill:var(--brand)}
-.bar.neg{fill:#F3C1AE}.bar.neg.sel{fill:var(--down)}
+.bar.neg{fill:var(--down-soft)}.bar.neg.sel{fill:var(--down)}
 .hit{fill:transparent;cursor:pointer}
-.hit:hover+.bar,.col:hover .bar{fill:#9FB0EF}
+.hit:hover+.bar,.col:hover .bar{fill:var(--brand-line)}
 .col:hover .bar.sel{fill:var(--brand-hover)}
 .vlabel{font:600 12px var(--font);fill:var(--ink);font-variant-numeric:tabular-nums}
 .avg{stroke:var(--ink-2);stroke-width:1;stroke-dasharray:0}
-.avg-lbl{font:500 11px var(--font);fill:var(--ink-2);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+.avg-lbl{font:500 12px var(--font);fill:var(--ink-2);paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
 .wf-up{fill:var(--up)} .wf-down{fill:var(--down)} .wf-total{fill:var(--ink)}
 .wf-link{stroke:var(--faint);stroke-width:1}
 .wf-name{font:500 12px var(--font);fill:var(--ink-2)}
@@ -115,7 +115,7 @@ table.dre td .cls{color:var(--muted);font-size:12px;margin-right:8px;font-varian
 table.dre td.cell{position:relative}
 table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .lvl-2 td:first-child{padding-left:40px!important}.lvl-3 td:first-child{padding-left:56px!important}.lvl-4 td:first-child{padding-left:72px!important}.lvl-5 td:first-child{padding-left:88px!important}
-.tw{border:0;background:none;width:18px;padding:0;margin-left:-20px;margin-right:2px;color:var(--muted);cursor:pointer;font-size:11px}
+.tw{border:0;background:none;width:32px;min-height:32px;padding:0;margin-left:-20px;margin-right:2px;color:var(--muted);cursor:pointer;font-size:12px}
 
 /* patrimônio */
 .struct{display:flex;flex-direction:column;gap:22px}
@@ -195,7 +195,7 @@ table.dre td svg.spark{width:84px;height:22px;vertical-align:middle}
 .state p{font:400 18px/1.6 var(--serif);color:var(--ink-2);margin:0 0 24px}
 .tip{position:fixed;z-index:90;pointer-events:none;background:var(--solid);color:var(--on-solid);border-radius:var(--r-md);padding:8px 11px;font-size:var(--fs-xs);line-height:1.45;box-shadow:var(--shadow-pop);max-width:280px}
 .tip b{font-weight:600;font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
-.tip span{color:#B8C0D2}
+.tip span{color:var(--night-muted)}
 
 /* ---------------------------------------------------------------- modo apresentação */
 body.present{grid-template-columns:1fr;background:var(--surface)!important}
@@ -213,7 +213,7 @@ body.present .hint-present{display:block}
 @media print{
   @page{size:A4 landscape;margin:12mm}
   body.app{display:block;background:#fff}
-  .appbar,.topline .top-actions,.view-toggle,.seg,#pAlerts,.drawer,.tip,.toast,.hint-present{display:none!important}
+  .appbar,.topline .top-actions,.seg,#pAlerts,.drawer,.tip,.toast,.hint-present{display:none!important}
   .topline{position:static;background:none;border:0;padding:0;height:auto}
   main{padding:0;max-width:none}
   .panel{break-inside:avoid;box-shadow:none}
@@ -221,8 +221,8 @@ body.present .hint-present{display:block}
   .dre-wrap{overflow:visible}
   table.dre{min-width:0;font-size:10px}
   .headline{font-size:30px}
-  .kpis{grid-template-columns:repeat(5,minmax(0,1fr))!important}
-  .kpi:nth-child(4){border-left:1px solid var(--line)!important;padding-left:20px!important}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .kpi:nth-child(4){border-left:0!important;padding-left:0!important}
   .span-4{grid-column:span 4!important}.span-5{grid-column:span 5!important}.span-6{grid-column:span 6!important}.span-7{grid-column:span 7!important}.span-8{grid-column:span 8!important}
   .panel{padding:16px}
   .hero{margin-bottom:16px}.months{margin-top:16px}
@@ -241,7 +241,7 @@ body.present .hint-present{display:block}
   .headline{font-size:30px}
   .subline{font-size:16px}
   .hero{grid-template-areas:"h" "s" "m" "t";grid-template-columns:1fr}
-  .view-toggle{justify-self:start;margin-top:12px}
+  #viewToggle{justify-self:start;margin-top:12px}
   .kpis{grid-template-columns:1fr 1fr}
   .kpi,.kpi:first-child{padding:14px 12px 12px 0}
   .kpi+.kpi{border-left:0}
@@ -261,18 +261,9 @@ body.present .hint-present{display:block}
 .small{font-size:var(--fs-sm)}
 @media (max-width:700px){.imp-cols{grid-template-columns:1fr}}
 
-/* v1.9.1: índices financeiros com cor pela qualidade (vermelho → âmbar → verde, contínuo) */
-.ind{--h:228}
+/* v3.0.220: escala contínua de índices removida — fica só o discreto de 3 tons (v1.9.9, abaixo). */
 .ind-scale b{transition:width .9s var(--ease),background-color .6s var(--ease)}
-.ind.q .ind-scale b{background:hsl(var(--h) 72% 52% / .9)}
-.ind.q .ind-val{color:hsl(var(--h) 62% 34%);transition:color .6s var(--ease)}
-.ind-sit{margin-left:8px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:var(--fs-xs);font-weight:600;letter-spacing:.02em;
-  color:hsl(var(--h) 62% 30%);background:hsl(var(--h) 80% 92%);transition:color .6s var(--ease),background-color .6s var(--ease);vertical-align:1px}
-@media screen{
-  :root[data-theme="dark"] .ind.q .ind-val{color:hsl(var(--h) 70% 66%)}
-  :root[data-theme="dark"] .ind.q .ind-scale b{background:hsl(var(--h) 65% 55% / .9)}
-  :root[data-theme="dark"] .ind-sit{color:hsl(var(--h) 75% 72%);background:hsl(var(--h) 45% 18%)}
-}
+.ind-sit{margin-left:8px;padding:1px 7px;border-radius:999px;font-style:normal;font-size:var(--fs-xs);font-weight:600;letter-spacing:.02em;vertical-align:1px}
 @media print{.ind-scale b{transition:none}}
 /* v1.9.4: erro de importação legível */
 .imp-drop em.imp-err{display:flex;flex-direction:column;gap:4px;margin-top:10px;padding:10px 12px;border-radius:var(--r-md);background:var(--neg-soft);border:1px solid color-mix(in srgb,var(--neg) 30%,transparent);font-style:normal;font-size:var(--fs-sm);color:var(--ink-2);line-height:1.45}
@@ -314,7 +305,6 @@ body.present .aviso-cmp{display:none}
 /* v3.0.84 — Radar no desenho comum: indicadores com rótulo em versalete e destaque ao passar o mouse,
    pontos de revisão com o selo acima do título (sem quebrar em duas linhas) e a faixa "pontos para revisar" como cartão principal */
 .kpis .kpi .kpi-label{font:600 11px/1.2 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.kpis .kpi .kpi-value{font-size:clamp(26px,2.2vw,32px)}
 .kpis .kpi:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .al{gap:8px;padding:14px 16px;border-radius:14px;transition:border-color .12s,box-shadow .15s,transform .12s}
 .al:hover{border-color:var(--brand-line);box-shadow:var(--shadow-2);transform:translateY(-1px)}

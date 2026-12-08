@@ -16,7 +16,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const SIT = { cliente: 'Aguardando o cliente', analise: 'Em análise', ajuste: 'Ajustar no sistema contábil', justificado: 'Justificado' };
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const S = { csrf: '', cid: '', contas: [], conta: '', d: null, byK: {}, matches: {}, show: 'open', mes: '', q: '', sel: { D: new Set(), C: new Set() }, last: { D: null, C: null }, origem: 'manual', focus: null, sugChecked: new Set(), qs: { D: '', C: '' }, sort: { D: { col: '', dir: 1 }, C: { col: '', dir: 1 } }, sit: '' };
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
+  /* v3.0.220 (a3): toast único em window.SVToast (sv_ui.js) — 4,5s ok / 9s erro, role=alert. */
   const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('dmf.razao.' + k); localStorage.setItem('dmf.razao.' + k, v); } catch (_) { return null; } };
 
   async function api(path, opts = {}) {
@@ -41,7 +41,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
 
   async function loadList(prefer) {
-    const r = await api(A()).catch(e => { toast(e.message, true); return { contas: [] }; });
+    const r = await api(A()).catch(e => { window.SVToast(e.message, 'erro'); return { contas: [] }; });
     S.contas = r.contas || [];
     const has = S.contas.length > 0;
     $('empty').hidden = has; $('work').hidden = !has; $('btnXlsx').hidden = !has; $('btnMore').hidden = !has; $('btnCruz').hidden = !has;
@@ -68,7 +68,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   }
 
   async function loadConta(reset) {
-    try { S.d = await api(C()); } catch (e) { toast(e.message, true); return; }
+    try { S.d = await api(C()); } catch (e) { window.SVToast(e.message, 'erro'); return; }
     pref('conta:' + S.cid, S.conta);
     const u = new URLSearchParams(location.search); u.set('conta', S.conta); history.replaceState(null, '', location.pathname + '?' + u + location.hash);
     S.byK = {}; S.d.itens.forEach(x => { S.byK[x.k] = x; });
@@ -204,7 +204,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const sub = x.anterior ? `${Number(x.abatido) ? `abatido R$ ${brl(x.abatido)} de R$ ${brl(x.valor)}` : 'selecione com lançamentos do outro lado para abater'}${sit}`
       : `nº ${esc(x.numero)}${x.contrapartida ? ' · c/p ' + esc(x.contrapartida) : ''}${tag}${sit}`;
     const ann = m ? '' : `<button type="button" class="ann${nt ? ' on' : ''}" data-ann="${esc(x.k)}" title="${nt ? 'Ver ou mudar a anotação' : 'Anotar (situação, observação)'}" aria-label="Anotar lançamento"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>`;
-    return `<li class="${cls}${nt ? ' noted' : ''}" role="option" aria-selected="${sel}" data-k="${esc(x.k)}" title="${esc(x.historico)}"><span class="ck" aria-hidden="true"></span><span class="dt">${dt(x.data)}</span><span class="hs"><b>${esc(x.anterior ? 'Saldo anterior' : x.historico || '—')}</b><span>${sub}</span>${obs}</span><span class="vl">${brl(val(x))}${ann}</span></li>`;
+    return `<li class="${cls}${nt ? ' noted' : ''}" role="option" aria-selected="${sel}" tabindex="-1" data-k="${esc(x.k)}" title="${esc(x.historico)}"><span class="ck" aria-hidden="true"></span><span class="dt">${dt(x.data)}</span><span class="hs"><b>${esc(x.anterior ? 'Saldo anterior' : x.historico || '—')}</b><span>${sub}</span>${obs}</span><span class="vl">${brl(val(x))}${ann}</span></li>`;
   }
 
   // v3.0.1: lista vazia diz por que está vazia e qual é a próxima ação
@@ -309,15 +309,15 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     }
     try {
       await api(C() + '/conciliar', { method: 'POST', json: { debitos: deb, creditos: cre, nota, origem: S.origem } });
-      toast(antSel() ? 'Abatido do saldo anterior.' : `Conciliado: ${plur(deb.length, 'débito', 'débitos')} × ${plur(cre.length, 'crédito', 'créditos')}.`);
+      window.SVToast(antSel() ? 'Abatido do saldo anterior.' : `Conciliado: ${plur(deb.length, 'débito', 'débitos')} × ${plur(cre.length, 'crédito', 'créditos')}.`);
       clearSel(); await loadConta(false);
-    } catch (e) { toast(e.message, true); }
+    } catch (e) { window.SVToast(e.message, 'erro'); }
   }
 
   async function combine() {
     const side = S.sel.D.size ? 'D' : 'C', keys = [...S.sel[side]];
     const tot = keys.reduce((s, k) => s + cents(S.byK[k].valor), 0) / 100;
-    let r; try { r = await api(C() + '/combinar', { method: 'POST', json: { chaves: keys } }); } catch (e) { toast(e.message, true); return; }
+    let r; try { r = await api(C() + '/combinar', { method: 'POST', json: { chaves: keys } }); } catch (e) { window.SVToast(e.message, 'erro'); return; }
     const other = side === 'D' ? 'créditos' : 'débitos';
     $('combTxt').innerHTML = r.combinacoes.length
       ? `Conjuntos de ${other} em aberto que somam exatamente <b>R$ ${brl(tot)}</b>, até 180 dias de distância. Os que têm nome em comum no histórico aparecem primeiro. Coincidência de soma não prova que é o mesmo título — confira antes de conciliar.`
@@ -382,11 +382,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   async function upload(files) {
     files = [...(files || [])]; if (!files.length) return;
     const st = $('impStatus'); st.className = ''; const linhas = []; let primeira = null, erros = 0;
-    for (const file of files) {
-      st.textContent = linhas.concat(`Enviando ${file.name}…`).join('\n');
+    /* v3.0.220 (a9/R5): spinner + "arquivo X de N" enquanto lê (antes: só texto parado). */
+    const mostra = txt => { st.innerHTML = '<span class="spinner" aria-hidden="true"></span> ' + esc(txt).replace(/\n/g, '<br>'); };
+    for (let fi = 0; fi < files.length; fi++) {
+      const file = files[fi];
+      mostra(linhas.concat(`Lendo arquivo ${fi + 1} de ${files.length} — ${file.name}…`).join('\n'));
       const fd = new FormData(); fd.append('file', file);
       try {
-        const r = await importarArquivo(fd, msg => { st.textContent = linhas.concat(`${file.name}: ${msg}`).join('\n'); });
+        const r = await importarArquivo(fd, msg => { mostra(linhas.concat(`${file.name}: ${msg}`).join('\n')); });
         if (!primeira && r.contas[0]) primeira = r.contas[0].conta;
         const n = r.contas.length;
         linhas.push(n > 3 ? `${file.name}: ${plur(n, 'conta', 'contas')}, ${r.contas.reduce((a, c) => a + c.lancamentos, 0)} lançamentos, ${r.contas.reduce((a, c) => a + c.automaticas, 0)} conciliados automaticamente.`
@@ -401,7 +404,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     st.className = erros ? 'err' : ''; st.textContent = linhas.join('\n');
     $('file').value = '';
     if (primeira) {
-      toast(erros ? 'Parte dos arquivos importada; veja os avisos.' : (files.length > 1 ? 'Razões importados e conferidos com os saldos dos relatórios.' : 'Razão importado e conferido com os saldos do relatório.'));
+      window.SVToast(erros ? 'Parte dos arquivos importada; veja os avisos.' : (files.length > 1 ? 'Razões importados e conferidos com os saldos dos relatórios.' : 'Razão importado e conferido com os saldos do relatório.'));
       if (!erros) setTimeout(() => $('dlgImport').close(), 900);
       listaArquivos();
       await loadList(primeira);
@@ -454,6 +457,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     const a = ev.target.closest('[data-ann]'); if (a) { ev.stopPropagation(); openAnn(a.dataset.ann); return; }
     const li = ev.target.closest('.row'); if (li) clickRow(li, ev);
   }));
+  /* v3.0.220 (a8/R2): setas ↑/↓ andam entre linhas, Espaço seleciona, Enter abre o detalhe (SVListNav). */
+  if (window.SVListNav) { window.SVListNav($('listD'), '.row'); window.SVListNav($('listC'), '.row'); }
   $('selSit').addEventListener('change', e => { S.sit = e.target.value; render(); });
 
   /* anotação de um lançamento em aberto */
@@ -466,8 +471,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     $('dlgAnn').showModal(); setTimeout(() => $('annSit').focus(), 30);
   }
   async function saveAnn(status, nota) {
-    try { await api(C() + '/nota', { method: 'POST', json: { k: annK, status, nota } }); $('dlgAnn').close(); await loadConta(false); toast(status || nota ? 'Anotação salva.' : 'Anotação removida.'); }
-    catch (e) { toast(e.message, true); }
+    try { await api(C() + '/nota', { method: 'POST', json: { k: annK, status, nota } }); $('dlgAnn').close(); await loadConta(false); window.SVToast(status || nota ? 'Anotação salva.' : 'Anotação removida.'); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   }
   $('fAnn').addEventListener('submit', ev => { if (ev.submitter && ev.submitter.value === 'ok') { ev.preventDefault(); saveAnn($('annSit').value, $('annTxt').value.trim()); } });
   $('annDel').addEventListener('click', () => saveAnn('', ''));
@@ -493,10 +498,10 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   $('fRev').addEventListener('submit', async ev => {
     if (!ev.submitter || ev.submitter.value !== 'ok') return; ev.preventDefault();
     const nome = $('revName').value.trim(); if (nome.length < 2) { $('revName').focus(); return; }
-    try { await api(C() + '/revisao', { method: 'POST', json: { revisor: nome, nota: $('revNote').value.trim() } }); pref('revisor', nome); $('dlgRev').close(); await loadConta(false); toast('Conta marcada como revisada.'); }
-    catch (e) { toast(e.message, true); }
+    try { await api(C() + '/revisao', { method: 'POST', json: { revisor: nome, nota: $('revNote').value.trim() } }); pref('revisor', nome); $('dlgRev').close(); await loadConta(false); window.SVToast('Conta marcada como revisada.'); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   });
-  $('revDel').addEventListener('click', async () => { try { await api(C() + '/revisao', { method: 'DELETE' }); $('dlgRev').close(); await loadConta(false); toast('Revisão desfeita.'); } catch (e) { toast(e.message, true); } });
+  $('revDel').addEventListener('click', async () => { try { await api(C() + '/revisao', { method: 'DELETE' }); $('dlgRev').close(); await loadConta(false); window.SVToast('Revisão desfeita.'); } catch (e) { window.SVToast(e.message, 'erro'); } });
 
   /* atalhos: Enter concilia a seleção, Esc limpa, / vai para a busca */
   document.addEventListener('keydown', ev => {
@@ -518,7 +523,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   // v1.9: saldo em aberto por pessoa (cliente/fornecedor lido do histórico)
   const filtra = termo => { $('q').value = termo; S.q = termo; setShow('open'); $('q').focus(); };
   $('btnPes').addEventListener('click', async () => {
-    let d; try { d = await api(C() + '/pessoas'); } catch (e) { toast(e.message, true); return; }
+    let d; try { d = await api(C() + '/pessoas'); } catch (e) { window.SVToast(e.message, 'erro'); return; }
     const lado = d.lado_natural === 'D' ? 'débito' : 'crédito';
     $('pesSub').textContent = `${plur(d.pessoas.length, 'pessoa', 'pessoas')} com saldo em aberto. Idade no lado natural da conta (${lado}), em dias até ${dt(d.fim)}. Clique numa linha para ver só os lançamentos dela.`;
     $('pesRows').innerHTML = d.pessoas.map(g => `<tr class="${g.busca ? 'go' : ''}" ${g.busca ? `data-busca="${esc(g.busca)}" tabindex="0"` : ''}>
@@ -549,8 +554,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   $('btnInfoClose').addEventListener('click', () => { S.focus = null; $('trayInfo').hidden = true; render(); });
   $('btnUndo').addEventListener('click', async () => {
     if (!S.focus) return;
-    try { await api(C() + '/conciliacao/' + enc(S.focus), { method: 'DELETE' }); toast('Conciliação desfeita. Os lançamentos voltaram para em aberto.'); $('trayInfo').hidden = true; await loadConta(false); }
-    catch (e) { toast(e.message, true); }
+    try { await api(C() + '/conciliacao/' + enc(S.focus), { method: 'DELETE' }); window.SVToast('Conciliação desfeita. Os lançamentos voltaram para em aberto.'); $('trayInfo').hidden = true; await loadConta(false); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   });
   $('btnSug').addEventListener('click', openSug);
   // v3.0.1: modo compacto (uma linha por lançamento), lembrado neste navegador
@@ -567,8 +572,8 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   $('sugAll').addEventListener('change', e => { S.sugChecked = new Set(e.target.checked ? S.d.sugestoes.map((_, i) => i) : []); $('sugRows').querySelectorAll('input').forEach(x => { x.checked = e.target.checked; }); sugCount(); });
   $('sugOk').addEventListener('click', async () => {
     const pares = [...S.sugChecked].map(i => S.d.sugestoes[i]).map(p => ({ debito: p.debito, credito: p.credito }));
-    try { const r = await api(C() + '/sugestoes', { method: 'POST', json: { pares } }); $('dlgSug').close(); toast(`${plur(r.conciliados, 'par conciliado', 'pares conciliados')}.`); await loadConta(false); }
-    catch (e) { toast(e.message, true); }
+    try { const r = await api(C() + '/sugestoes', { method: 'POST', json: { pares } }); $('dlgSug').close(); window.SVToast(`${plur(r.conciliados, 'par conciliado', 'pares conciliados')}.`); await loadConta(false); }
+    catch (e) { window.SVToast(e.message, 'erro'); }
   });
   // v3.0.114: arquivos de Razão já importados, com exclusão por arquivo ou de todo o Razão (para trocar por outro)
   const RZA = () => A().replace(/\/razao$/, '/razao-arquivos');
@@ -582,10 +587,10 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       <p class="small muted">Para trocar o Razão de um período, exclua o antigo e importe o novo: reimportar por cima substitui só as contas que vierem no arquivo novo. As conciliações ficam guardadas.</p>`;
     box.querySelectorAll('[data-rz]').forEach(b => b.onclick = async () => {
       if (!(await SVConfirma(`Excluir o Razão "${b.dataset.nome}"? Saem todas as contas que vieram deste arquivo.`))) return;
-      try { const x = await api(RZA() + '/' + b.dataset.rz, { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } });
+      try { const x = await api(RZA() + '/' + b.dataset.rz, { method: 'DELETE' }); window.SVToast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { window.SVToast(e.message, 'erro'); } });
     $('rzTudo').onclick = async () => {
       if (!(await SVConfirma('Excluir TODO o Razão importado desta empresa para importar outro do zero? As conciliações ficam guardadas e voltam se você reimportar.'))) return;
-      try { const x = await api(RZA() + '?confirmar=tudo', { method: 'DELETE' }); toast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { toast(e.message, true); } };
+      try { const x = await api(RZA() + '?confirmar=tudo', { method: 'DELETE' }); window.SVToast(`Razão excluído (${plur(x.contas, 'conta', 'contas')}).`); await listaArquivos(); await loadList(''); } catch (e) { window.SVToast(e.message, 'erro'); } };
   }
   const openImport = () => { $('impStatus').textContent = ''; $('dlgImport').showModal(); listaArquivos(); };
   $('btnImport').addEventListener('click', openImport); $('btnImport2').addEventListener('click', openImport);
@@ -600,9 +605,9 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
     try {
       const r = await api(C() + '/cruzamento', { method: 'POST', json: { pares } });
       $('dlgCruz').close();
-      toast(`${plur(r.conciliados, 'par conciliado', 'pares conciliados')} entre contas` + (r.recusados.length ? ` · ${plur(r.recusados.length, 'recusado (mudou desde a busca)', 'recusados (mudaram desde a busca)')}` : '') + '.');
+      window.SVToast(`${plur(r.conciliados, 'par conciliado', 'pares conciliados')} entre contas` + (r.recusados.length ? ` · ${plur(r.recusados.length, 'recusado (mudou desde a busca)', 'recusados (mudaram desde a busca)')}` : '') + '.');
       await loadConta(false);
-    } catch (e) { toast(e.message, true); }
+    } catch (e) { window.SVToast(e.message, 'erro'); }
   });
   const drop = $('drop');
   ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
@@ -612,14 +617,14 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   $('btnMore').addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; $('btnMore').setAttribute('aria-expanded', String(!menu.hidden)); });
   document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) { menu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });
   menu.addEventListener('click', e => { if (e.target.closest('#btnCruz,#btnXlsx')) { menu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });   // v3.0.138
-  $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); toast(r.conciliados ? `${plur(r.conciliados, 'conciliação automática nova', 'conciliações automáticas novas')} (pela nota ou por mesma data e valor).` : 'Nada novo para conciliar sozinho: nem mesma nota com a mesma soma, nem mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { toast(e.message, true); } });
+  $('mAuto').addEventListener('click', async () => { menu.hidden = true; try { const r = await api(C() + '/automatica', { method: 'POST' }); window.SVToast(r.conciliados ? `${plur(r.conciliados, 'conciliação automática nova', 'conciliações automáticas novas')} (pela nota ou por mesma data e valor).` : 'Nada novo para conciliar sozinho: nem mesma nota com a mesma soma, nem mesma data e valor sem ambiguidade.'); await loadConta(false); } catch (e) { window.SVToast(e.message, 'erro'); } });
   $('mUndoAuto').addEventListener('click', async () => {
     menu.hidden = true; if (!(await SVConfirma('Desfazer todas as conciliações automáticas desta conta? As manuais e as sugestões aceitas ficam.'))) return;
-    try { const r = await api(C() + '/desfazer-automaticas', { method: 'POST' }); toast(`${plur(r.desfeitas, 'conciliação automática desfeita', 'conciliações automáticas desfeitas')}.`); await loadConta(false); } catch (e) { toast(e.message, true); }
+    try { const r = await api(C() + '/desfazer-automaticas', { method: 'POST' }); window.SVToast(`${plur(r.desfeitas, 'conciliação automática desfeita', 'conciliações automáticas desfeitas')}.`); await loadConta(false); } catch (e) { window.SVToast(e.message, 'erro'); }
   });
   $('mDelete').addEventListener('click', async () => {
     menu.hidden = true; if (!(await SVConfirma('Excluir o Razão importado desta conta? As conciliações ficam guardadas e voltam se você importar o Razão de novo.'))) return;
-    try { await api(C(), { method: 'DELETE' }); toast('Razão excluído.'); await loadList(''); } catch (e) { toast(e.message, true); }
+    try { await api(C(), { method: 'DELETE' }); window.SVToast('Razão excluído.'); await loadList(''); } catch (e) { window.SVToast(e.message, 'erro'); }
   });
   const ACAO = { importacao: 'Razão importado', automatica: 'Conciliação automática', conciliacao: 'Conciliação', sugestoes_aceitas: 'Sugestões aceitas', desfeita: 'Conciliação desfeita', automaticas_desfeitas: 'Automáticas desfeitas', razao_excluido: 'Razão excluído', entre_contas: 'Conciliação entre contas' };
   $('mTrail').addEventListener('click', () => {

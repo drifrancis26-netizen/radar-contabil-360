@@ -6,7 +6,7 @@
 <title>Agentes · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/agentes.css">
@@ -15,9 +15,9 @@
 <div id="appbar" data-active="agentes"></div>
 <script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
 <div class="page ag" role="main">
-  <header class="ag-top">
-    <h1>Agentes</h1>
-    <p class="muted">Assistentes que sugerem, explicam e escrevem. Nenhum deles aprova, lança ou altera dado contábil: tudo passa por você.</p>
+  <header class="topline">
+    <h1 class="tl sv-tl">Agentes</h1>
+    <p class="muted small">Assistentes que sugerem, explicam e escrevem. Nenhum deles aprova, lança ou altera dado contábil: tudo passa por você.</p>
   </header>
 
   <section class="ag-card" id="cConexao" aria-labelledby="tConexao">
@@ -45,7 +45,7 @@
     <div class="ag-vero-fig" id="veroFig" aria-hidden="true"></div>
     <div><h2 id="tVero">Vero, a coruja do Saldovera</h2>
       <p class="muted">Aparece na conversa (botão na barra), enquanto um agente trabalha e em telas vazias. Pareceres e revisões levam só o selo <b>Escrito por IA · revise</b> ou <b>Regras do Saldovera</b>.</p>
-      <label class="ag-switch"><input type="checkbox" id="veroOn"> Mostrar mascote <small>(vale para este computador)</small></label></div>
+      <label class="switch"><input type="checkbox" id="veroOn"><span class="sv-sw" aria-hidden="true"></span> Mostrar mascote <small>(vale para este computador)</small></label></div>
   </section>
   <details class="ag-card ag-dobra ag-tec">
     <summary><h2>Detalhes técnicos <small>layouts aprendidos e registro de uso da IA</small></h2></summary>

@@ -21,7 +21,7 @@
   const semAc = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
   const PARECE = /\b(ESTOQUES?|MERCADORIAS?|PRODUTOS? ACABADOS?|PRODUTOS? EM ELABORACAO|MATERIAS?[ -]PRIMAS?|INSUMOS?|ALMOXARIFADO|MATERIAL DE CONSUMO)\b/;
   const METODO = { medio_movel: 'Custo médio móvel', medio_entradas: 'Médio das compras', ultimo_custo: 'Último custo aprovado', informado: 'Informado', relatorio: 'Do relatório', sem_custo: 'Sem custo' };
-  const toast = (m, err) => { const t = $('toast'); if (!t) return; t.textContent = m; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 8000 : 3500); };
+  /* v3.0.220 (a3): toast único em window.SVToast (sv_ui.js). */
   let csrf = '';
   async function api(url, opt = {}) {
     if (!csrf) csrf = (await (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' })).json()).csrf;
@@ -237,7 +237,7 @@
 
   async function importar(files) {
     files = files.filter(f => /\.(pdf|xlsx|csv|txt|zip|rar)$/i.test(f.name));
-    if (!files.length) { toast('Nenhum PDF, Excel, CSV ou ZIP na escolha.', true); return; }
+    if (!files.length) { window.SVToast('Nenhum PDF, Excel, CSV ou ZIP na escolha.', 'erro'); return; }
     const st = () => $('eqSt') || (view.querySelector('.eq-topo p') || {});
     let ok = 0, prod = 0; const erros = [];
     for (let i = 0; i < files.length; i++) {
@@ -250,7 +250,7 @@
       } catch (e) { erros.push(`${f.webkitRelativePath || f.name}: ${e.message}`); }
     }
     S.fim = ''; await mapeadas(); await carregar();
-    toast(`${plur(ok, 'arquivo lido', 'arquivos lidos')} (${plur(prod, 'produto', 'produtos')})${erros.length ? ` · ${erros.length} com problema` : ''}`, erros.length > 0);
+    window.SVToast(`${plur(ok, 'arquivo lido', 'arquivos lidos')} (${plur(prod, 'produto', 'produtos')})${erros.length ? ` · ${erros.length} com problema` : ''}`, (erros.length > 0) ? 'erro' : 'ok');
     if (erros.length) {
       const box = document.createElement('div'); box.className = 'eq-aviso err'; box.setAttribute('role', 'alert');
       box.innerHTML = `<b>${plur(erros.length, 'arquivo não entrou', 'arquivos não entraram')}</b> (nada deles foi gravado):<ul>${erros.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -268,8 +268,8 @@
     });
     $('eqRows').addEventListener('click', e => { const b = e.target.closest('[data-custo]'); if (b) custo(b.closest('tr').dataset.k, b); });
     const mapa = async conta => {
-      try { await api(B() + '/mapa', { method: 'POST', json: { chaves: [...S.sel], conta } }); S.sel.clear(); await mapeadas(); toast(conta ? 'Produtos ligados a esta conta' : 'Produtos desligados'); carregar(); }
-      catch (e) { toast(e.message, true); }
+      try { await api(B() + '/mapa', { method: 'POST', json: { chaves: [...S.sel], conta } }); S.sel.clear(); await mapeadas(); window.SVToast(conta ? 'Produtos ligados a esta conta' : 'Produtos desligados'); carregar(); }
+      catch (e) { window.SVToast(e.message, 'erro'); }
     };
     $('eqLig').onclick = () => mapa(S.conta);
     $('eqDes').onclick = () => mapa('');
@@ -280,7 +280,7 @@
     const td = alvo.closest('td');
     td.innerHTML = `<form class="eq-cform"><input aria-label="Custo unitário de ${esc(p.produto)}" inputmode="decimal" value="${p.metodo === 'informado' && p.custo ? CUS.format(Number(p.custo)) : ''}" placeholder="${p.custo ? CUS.format(Number(p.custo)) : '0,00'}"><button class="btn small brand">Salvar</button>${p.metodo === 'informado' ? '<button type="button" class="btn small ghost" data-limpa>Calcular</button>' : ''}</form><small class="muted">${esc(p.memoria || '')}</small>`;
     const f = td.querySelector('form'), inp = f.querySelector('input'); inp.focus();
-    const envia = async v => { try { await api(B() + '/custo', { method: 'POST', json: { chave, fim: S.fim, custo: v } }); carregar(); } catch (e) { toast(e.message, true); } };
+    const envia = async v => { try { await api(B() + '/custo', { method: 'POST', json: { chave, fim: S.fim, custo: v } }); carregar(); } catch (e) { window.SVToast(e.message, 'erro'); } };
     f.onsubmit = ev => { ev.preventDefault(); if (inp.value.trim()) envia(inp.value.trim()); else linhas(); };
     inp.onkeydown = ev => { if (ev.key === 'Escape') linhas(); };
     const l = f.querySelector('[data-limpa]'); if (l) l.onclick = () => envia('');
@@ -290,8 +290,8 @@
     const salvaCfg = async silencioso => {
       const cmv = ($('eqCmv') || {}).value, cc = ($('eqCc') || {}).value;
       if (cmv === undefined) return true;
-      try { await api(B() + '/conta/' + enc(S.conta), { method: 'POST', json: { conta_cmv: cmv.trim(), cc: (cc || '').trim() } }); if (!silencioso) { toast('Conta de CMV guardada para esta conta de estoque'); carregar(); } return true; }
-      catch (e) { toast(e.message, true); return false; }
+      try { await api(B() + '/conta/' + enc(S.conta), { method: 'POST', json: { conta_cmv: cmv.trim(), cc: (cc || '').trim() } }); if (!silencioso) { window.SVToast('Conta de CMV guardada para esta conta de estoque'); carregar(); } return true; }
+      catch (e) { window.SVToast(e.message, 'erro'); return false; }
     };
     if ($('eqSalvaCfg')) $('eqSalvaCfg').onclick = () => salvaCfg(false);
     if ($('eqCmv')) $('eqCmv').onchange = () => salvaCfg(false);
@@ -303,12 +303,12 @@
       if (!(await SVConfirma(msg, { acao: p ? 'Aprovar ajuste' : 'Aprovar avaliação' }))) return;
       try {
         await api(B() + '/conferencia/' + enc(S.conta) + '/aprovar', { method: 'POST', json: { fim: S.fim, valor: p ? p.valor : '0', historico: ($('eqHist') || {}).value || '' } });
-        toast(p ? 'Ajuste aprovado. Baixe o arquivo para importar no sistema contábil.' : 'Avaliação aprovada'); carregar();
-      } catch (e) { toast(e.message, true); carregar(); }
+        window.SVToast(p ? 'Ajuste aprovado. Baixe o arquivo para importar no sistema contábil.' : 'Avaliação aprovada'); carregar();
+      } catch (e) { window.SVToast(e.message, 'erro'); carregar(); }
     };
     if ($('eqDesf')) $('eqDesf').onclick = async e => {
       if (!(await SVConfirma('Desfazer a aprovação deste ajuste?\n\nO lançamento sai do arquivo e a avaliação do mês deixa de valer como estoque inicial do mês seguinte. Se o arquivo já foi importado no sistema contábil, exclua o lançamento lá também.', { acao: 'Desfazer', perigo: true }))) return;
-      try { await api(B() + '/ajuste/' + enc(e.target.dataset.id) + '/desfazer', { method: 'POST', json: {} }); toast('Aprovação desfeita'); carregar(); } catch (err) { toast(err.message, true); }
+      try { await api(B() + '/ajuste/' + enc(e.target.dataset.id) + '/desfazer', { method: 'POST', json: {} }); window.SVToast('Aprovação desfeita'); carregar(); } catch (err) { window.SVToast(err.message, 'erro'); }
     };
   }
 })();

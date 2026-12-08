@@ -10,15 +10,16 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
   const BRL = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = v => { const n = Number(v); if (!isFinite(n)) return '–'; return n < 0 ? '−' + BRL.format(-n) : BRL.format(n); };
   const S = { csrf: '', cid: '', ctx: null, files: { f: null, c: null } };
-  let tt; const toast = (m, e) => { const t = $('toast'); t.textContent = m; t.className = 'toast' + (e ? ' err' : ''); t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, e ? 8000 : 4000); };
-  const STATUS = { conciliado: ['ok', 'Conciliado'], divergente: ['bad', 'Divergente'], ausente: ['due', 'Ausente'] };
+  /* v3.0.220 (a3): toast único em window.SVToast (sv_ui.js) — 4,5s ok / 9s erro, role=alert. */
+  /* v3.0.220: 'Ausente' é neutro (um lado não tem movimento) — selo .tag.muted, não âmbar. */
+  const STATUS = { conciliado: ['st ok', 'Conciliado'], divergente: ['st bad', 'Divergente'], ausente: ['tag muted', 'Ausente'] };
 
   async function boot() {
     S.csrf = (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())).csrf;
     S.cid = window.DMF && window.DMF.cid; if (!S.cid) return;
     const r = await fetch('/api/v16/company/' + enc(S.cid) + '/fiscal', { credentials: 'same-origin', cache: 'no-store' });
     S.ctx = r.ok ? await r.json() : null;
-    if (!S.ctx) { $('result').innerHTML = '<p class="fx-empty">Não foi possível abrir a conferência desta empresa.</p>'; return; }
+    if (!S.ctx) { if (window.SVEstado) window.SVEstado($('result'), 'erro', { titulo: 'Não foi possível abrir a conferência desta empresa.', texto: 'Tente de novo. Se continuar, confira a conexão.' }); else $('result').innerHTML = '<p class="fx-empty">Não foi possível abrir a conferência desta empresa.</p>'; return; }
     renderRules();
     if (S.ctx.ultima) renderResult(S.ctx.ultima, true);
     state();
@@ -51,26 +52,26 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       <div class="fx-ed-a"><button type="button" class="btn ghost small" id="edSalvar">Salvar rascunho</button><button type="button" class="btn primary small" id="edAprovar" disabled>Aprovar regras</button>
         ${c.homologado ? '<button type="button" class="btn link small" id="edFechar">Cancelar</button>' : ''}</div></div>`;
     const ler = () => { $('rules').querySelectorAll('.fx-ed-r').forEach(row => { const r = S.ed[+row.dataset.i]; row.querySelectorAll('[data-f]').forEach(f => { r[f.dataset.f] = f.type === 'checkbox' ? f.checked : f.value; }); }); };
-    $('rules').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { ler(); S.ed.splice(+b.dataset.rm, 1); editor(); });
+    $('rules').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { const g = S.ed[+b.dataset.rm]; if (!(await SVConfirma(`Tirar o grupo "${g.grupo || 'sem nome'}"?\n\nOs acumuladores e as contas dele saem das regras desta empresa.`))) return; ler(); S.ed.splice(+b.dataset.rm, 1); editor(); });
     $('edAdd').onclick = () => { ler(); S.ed.push({ grupo: '', acumuladores: '', secao: 'SAÍDAS', contas: '', natureza: 'C', operacional: true }); editor(); };
     $('edOk').onchange = () => { $('edAprovar').disabled = !$('edOk').checked; };
     if ($('edFechar')) $('edFechar').onclick = () => { S.editando = false; S.ed = null; renderRules(); };
     $('edLer').onclick = async () => {
-      ler(); const b = $('edLer'); b.disabled = true; b.textContent = 'Lendo os PDFs…';
+      ler(); const b = $('edLer'); const restaurar = window.SVBusy ? window.SVBusy(b, 'Lendo os PDFs…') : (() => { b.disabled = true; b.textContent = 'Lendo os PDFs…'; return () => { b.disabled = false; b.textContent = 'Listar acumuladores e contas dos PDFs'; }; })();
       const fd = new FormData(); S.fiscais.forEach(f => fd.append('fiscal', f)); if (S.files.c) fd.append('contabil', S.files.c);
       try { const r = await fetch('/api/v20/company/' + enc(S.cid) + '/fiscal/ler', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf }, body: fd });
         const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Não foi possível ler os PDFs');
-        S.lidos = d; editor(); } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = 'Listar acumuladores e contas dos PDFs'; }
+        S.lidos = d; restaurar(); editor(); } catch (e) { window.SVToast(e.message, 'erro'); restaurar(); }
     };
     const salvar = async aprovar => {
       ler();
       try { const r = await fetch('/api/v20/company/' + enc(S.cid) + '/fiscal/regras', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf, 'content-type': 'application/json' },
           body: JSON.stringify({ regras: S.ed, aprovar, por: (() => { try { return localStorage.getItem('sv.por') || ''; } catch (_) { return ''; } })() }) });
         const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Não foi possível salvar');
-        toast(aprovar ? `Regras aprovadas (versão ${d.versao}).` : 'Rascunho salvo.');
+        window.SVToast(aprovar ? `Regras aprovadas (versão ${d.versao}).` : 'Rascunho salvo.');
         S.ctx = await fetch('/api/v16/company/' + enc(S.cid) + '/fiscal', { credentials: 'same-origin', cache: 'no-store' }).then(x => x.json());
         if (aprovar) { S.editando = false; S.ed = null; } renderRules(); state();
-      } catch (e) { toast(e.message, true); }
+      } catch (e) { window.SVToast(e.message, 'erro'); }
     };
     $('edSalvar').onclick = () => salvar(false);
     $('edAprovar').onclick = () => salvar(true);
@@ -145,17 +146,17 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
 
   $('btnRun').onclick = async () => {
     const f = falta();
-    if (f) { const el = f[1]; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('chama'); setTimeout(() => el.classList.remove('chama'), 1600); if (el.focus) el.focus({ preventScroll: true }); } toast(f[0] + '.', true); return; }
-    const b = $('btnRun'); b.disabled = true; b.textContent = 'Comparando…';
+    if (f) { const el = f[1]; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('chama'); setTimeout(() => el.classList.remove('chama'), 1600); if (el.focus) el.focus({ preventScroll: true }); } window.SVToast(f[0] + '.', 'erro'); return; }
+    const b = $('btnRun'); const restaurar = window.SVBusy ? window.SVBusy(b, 'Comparando…') : (() => { b.disabled = true; b.textContent = 'Comparando…'; return () => { b.disabled = false; b.textContent = 'Comparar'; }; })();
     const fd = new FormData();
     S.fiscais.forEach(f => fd.append('fiscal', f)); fd.append('contabil', S.files.c); fd.append('confirmed_scope', 'true'); fd.append('confirmed_rules', 'true');
     try {
       const r = await fetch('/api/v4/company/' + enc(S.cid) + '/fiscal/reconcile', { method: 'POST', credentials: 'same-origin', headers: { 'x-dmf-csrf': S.csrf }, body: fd });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Não foi possível comparar.');
-      d.em = new Date().toISOString(); renderResult(d, false); toast('Comparação concluída.');
-    } catch (e) { toast(e.message, true); }
-    finally { b.textContent = 'Comparar'; state(); }
+      d.em = new Date().toISOString(); renderResult(d, false); window.SVToast('Comparação concluída.');
+    } catch (e) { window.SVToast(e.message, 'erro'); }
+    finally { restaurar(); state(); }
   };
 
   function renderResult(r, antiga) {
@@ -175,7 +176,7 @@ var plur = window.plur || function (n, um, varios) { return n + ' ' + (Number(n)
       const st = STATUS[x.status] || ['', x.status];
       return `<tr${x.operational === false ? ' class="fora"' : ''}><td><b>${esc(String(x.category).replace(' — SEGREGADO', ''))}</b><small>Acumuladores ${esc(x.fiscalCode)} · conta ${esc(x.accountCode)}${x.operational === false ? ' · fora do total operacional' : ''}</small></td>
         <td class="r">${money(x.fiscal)}</td><td class="r">${money(x.accounting)}</td><td class="r ${Math.abs(Number(x.difference)) >= 0.005 ? 'neg' : ''}">${money(x.difference)}</td>
-        <td><span class="st ${st[0]}">${esc(st[1])}</span></td></tr>`; }).join('')}</tbody></table>` : '<p class="fx-empty">Nenhum grupo comparado.</p>';
+        <td><span class="${st[0]}">${esc(st[1])}</span></td></tr>`; }).join('')}</tbody></table>` : '<p class="fx-empty">Nenhum grupo comparado.</p>';
     const warns = (r.warnings || []).map(w => typeof w === 'string' ? w : w.detalhe).filter(Boolean);
     // v3.0.1: avisos por gravidade (atenção antes de informação), no máximo 2 à vista
     const todos = warns.concat(r.limitations ? [r.limitations] : []);

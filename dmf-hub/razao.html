@@ -6,7 +6,7 @@
 <title>Conciliador de Razão · Saldovera</title>
 <link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/select.js"></script>
 <link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
 <link rel="stylesheet" href="/assets/razao.css">
@@ -29,15 +29,21 @@
       <button type="button" class="btn ghost" id="btnMore" hidden aria-haspopup="menu" aria-expanded="false">Mais</button>
       <div class="menu" id="menuMore" role="menu" hidden>
         <!-- v3.0.138: Cruzar contas e Excel em aberto vieram do topo para o menu (o topo quebrava em 3 linhas) -->
+        <!-- v3.0.220 (a8/R4): menu agrupado; Excluir em seção própria, no fim, destrutiva -->
+        <span class="menu-grupo" aria-hidden="true">Conciliar</span>
         <button type="button" role="menuitem" id="btnCruz" hidden title="Achar a mesma nota em outra conta importada (ex.: pagamento lançado no Adiantamento × nota na conta do fornecedor)">Cruzar com outras contas</button>
-        <a role="menuitem" id="btnXlsx" href="#" hidden title="Composição do saldo em aberto">Excel do saldo em aberto</a>
-        <hr class="menu-sep">
         <button type="button" role="menuitem" id="mAuto">Conciliar automáticos de novo</button>
         <button type="button" role="menuitem" id="mUndoAuto">Desfazer conciliações automáticas</button>
-        <button type="button" role="menuitem" id="mReview">Marcar conta como revisada</button>
-        <button type="button" role="menuitem" id="mTrail">Histórico desta conta</button>
+        <hr class="menu-sep">
+        <span class="menu-grupo" aria-hidden="true">Exportar</span>
+        <a role="menuitem" id="btnXlsx" href="#" hidden title="Composição do saldo em aberto">Excel do saldo em aberto</a>
         <a role="menuitem" id="mXEntre" href="#" title="Pares conciliados entre contas desta conta, com a reclassificação">Excel entre contas (esta conta)</a>
         <a role="menuitem" id="mXEntreTodas" href="#" title="Todos os pares entre contas da empresa">Excel entre contas (empresa)</a>
+        <hr class="menu-sep">
+        <span class="menu-grupo" aria-hidden="true">Conta</span>
+        <button type="button" role="menuitem" id="mReview">Marcar conta como revisada</button>
+        <button type="button" role="menuitem" id="mTrail">Histórico desta conta</button>
+        <hr class="menu-sep">
         <button type="button" role="menuitem" class="danger" id="mDelete">Excluir este Razão</button>
       </div>
     </div>
@@ -67,7 +73,7 @@
         </dl>
         <p class="rev" id="revInfo" hidden></p>
         <div class="lh-prog" aria-label="Andamento"><div class="bar"><i id="pBar"></i></div><span id="pTxt" class="small"></span></div>
-        <div class="rz-prox" id="rzProx" hidden></div>
+        <div class="sv-prox" id="rzProx" hidden></div>
       </section>
 
       <div class="toolbar">
@@ -91,13 +97,13 @@
           <header class="sc-head"><h3 id="tD">Débitos</h3><span class="num" id="sumD"></span><button type="button" class="link" data-all="D">Selecionar visíveis</button></header>
           <div class="sc-q"><input type="search" id="qD" data-side="D" placeholder="Buscar nos débitos: histórico ou valor" aria-label="Buscar nos débitos" title="Texto: todas as palavras precisam aparecer no histórico (ex.: agro nf 1520).&#10;Valor: 1.500,00 acha o valor exato; 1500 acha de 1.500,00 a 1.500,99; 1.5 acha os que começam assim.&#10;Faixa: &gt;5000, &lt;100 ou 1000-2000."></div>
           <div class="sc-cols" data-side="D"><span></span><button type="button" data-sort="data">Data</button><button type="button" data-sort="historico">Histórico</button><button type="button" class="r" data-sort="valor">Valor</button></div>
-          <ul class="list" id="listD" role="listbox" aria-multiselectable="true" aria-label="Débitos"></ul>
+          <ul class="list" id="listD" role="listbox" aria-multiselectable="true" tabindex="0" aria-label="Débitos"></ul>
         </section>
         <section class="side-col" aria-labelledby="tC">
           <header class="sc-head"><h3 id="tC">Créditos</h3><span class="num" id="sumC"></span><button type="button" class="link" data-all="C">Selecionar visíveis</button></header>
           <div class="sc-q"><input type="search" id="qC" data-side="C" placeholder="Buscar nos créditos: histórico ou valor" aria-label="Buscar nos créditos" title="Texto: todas as palavras precisam aparecer no histórico (ex.: agro nf 1520).&#10;Valor: 1.500,00 acha o valor exato; 1500 acha de 1.500,00 a 1.500,99; 1.5 acha os que começam assim.&#10;Faixa: &gt;5000, &lt;100 ou 1000-2000."></div>
           <div class="sc-cols" data-side="C"><span></span><button type="button" data-sort="data">Data</button><button type="button" data-sort="historico">Histórico</button><button type="button" class="r" data-sort="valor">Valor</button></div>
-          <ul class="list" id="listC" role="listbox" aria-multiselectable="true" aria-label="Créditos"></ul>
+          <ul class="list" id="listC" role="listbox" aria-multiselectable="true" tabindex="0" aria-label="Créditos"></ul>
         </section>
       </div>
     </div>

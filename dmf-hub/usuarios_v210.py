@@ -489,7 +489,12 @@ def atualizacao_situacao(req: Request):
         st = {}
     fila = sorted(p.name for p in pasta.glob('*.zip')) if pasta.exists() else []
     esperando = st.get('situacao') == 'aguardando_sem_uso' and bool(fila)
-    return {'ligado': servidor(), 'versao': getattr(server, '_VERSAO', ''), 'esperando': esperando,
+    # v3.0.221: versão lida na hora (versao.txt), não o valor da importação — ver server._versao().
+    try:
+        versao_viva = server._versao() or getattr(server, '_VERSAO', '')
+    except Exception:
+        versao_viva = getattr(server, '_VERSAO', '')
+    return {'ligado': servidor(), 'versao': versao_viva, 'esperando': esperando,
             'para': st.get('para') if esperando else '', 'desde': st.get('aguardando_desde') if esperando else '',
             'pacotes_na_fila': len(fila), 'pedido_pendente': (pasta / 'atualizar_agora.txt').exists(),
             'ultima_atualizacao': st.get('ultima_atualizacao') or '', 'continuidade': _continuidade(pasta)}

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configurações · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<style>
+/* v3.0.220: hub Configurações — só reúne atalhos; nenhuma tela foi movida. */
+.cfg-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:20px}
+.cfg-card{display:grid;gap:8px;align-content:start;padding:20px}
+.cfg-card h2{margin:0;font-size:var(--fs-lg);font-weight:600}
+.cfg-card p{margin:0;color:var(--ink-2);font-size:var(--fs-sm);line-height:1.55}
+.cfg-card .btn{justify-self:start;margin-top:4px}
+.cfg-card ul{margin:0;padding-left:18px;color:var(--muted);font-size:var(--fs-sm);line-height:1.6}
+</style>
+</head>
+<body class="app">
+<div id="appbar" data-active="configuracoes"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl sv-tl">Configurações</h1>
+    <p class="muted small">Tudo o que é do escritório e da conta, num só lugar. As telas continuam onde estavam — aqui só ficam os atalhos.</p>
+  </header>
+  <main>
+    <nav class="tabs" aria-label="Configurações">
+      <button type="button" aria-current="page" onclick="document.getElementById('c-usuarios').scrollIntoView()">Usuários</button>
+      <button type="button" onclick="document.getElementById('c-agentes').scrollIntoView()">Agentes / Vero</button>
+      <button type="button" onclick="document.getElementById('c-empresa').scrollIntoView()">Configuração da empresa</button>
+      <button type="button" onclick="document.getElementById('c-seguranca').scrollIntoView()">Segurança / 2FA</button>
+    </nav>
+    <div class="cfg-grade">
+      <section class="card cfg-card" id="c-usuarios" aria-labelledby="tUsuarios">
+        <h2 id="tUsuarios">Usuários</h2>
+        <p>Quem entra no Saldovera, convites, papéis (administrador ou equipe) e o que cada pessoa pode abrir.</p>
+        <ul>
+          <li>E-mail para convites e cópias de segurança</li>
+          <li>Atualizações do Saldovera</li>
+          <li>Uso das telas e importações recusadas</li>
+        </ul>
+        <a class="btn primary" href="/usuarios">Abrir Usuários</a>
+      </section>
+      <section class="card cfg-card" id="c-agentes" aria-labelledby="tAgentes">
+        <h2 id="tAgentes">Agentes / Vero</h2>
+        <p>Conexão com a IA (Claude ou modelo local), autorização por empresa e o mascote Vero.</p>
+        <ul>
+          <li>Provedor, chave e teste de conexão</li>
+          <li>Esconder CNPJ, CPF e números de conta</li>
+          <li>Layouts que o Saldovera sabe ler</li>
+        </ul>
+        <a class="btn primary" href="/agentes">Abrir Agentes</a>
+      </section>
+      <section class="card cfg-card" id="c-empresa" aria-labelledby="tEmpresa">
+        <h2 id="tEmpresa">Configuração da empresa</h2>
+        <p>Parâmetros de cada empresa: motor de conciliação, contrapartidas e apuração. Fica dentro da ferramenta, por empresa.</p>
+        <ul>
+          <li>Conciliação — Configuração (passo a passo da empresa)</li>
+          <li>Apuração — Configuração (IRPJ/CSLL)</li>
+          <li>Cadastro e política contábil — tela Fiscal × Contábil</li>
+        </ul>
+        <a class="btn primary" href="/conciliar">Abrir na Conciliação</a>
+        <a class="btn ghost" href="/workspace#company">Cadastro da empresa</a>
+      </section>
+      <section class="card cfg-card" id="c-seguranca" aria-labelledby="tSeguranca">
+        <h2 id="tSeguranca">Segurança / 2FA</h2>
+        <p>Senha e verificação em duas etapas da sua conta. Administradores também zeram a 2FA de outra pessoa em Usuários.</p>
+        <ul>
+          <li>Ativar 2FA com o aplicativo autenticador</li>
+          <li>Trocar minha senha</li>
+          <li>Zerar 2 etapas de alguém (celular perdido)</li>
+        </ul>
+        <a class="btn primary" href="/entrar?duas_etapas=1">Ativar 2FA</a>
+        <a class="btn ghost" href="/usuarios">Trocar senha / zerar 2FA</a>
+      </section>
+    </div>
+    <p class="muted small" style="margin-top:20px">Sem empresa aberta, os atalhos de Agentes e de Configuração da empresa pedem que você escolha uma empresa primeiro.</p>
+  </main>
+</div>
+</body>
+</html>
