@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Convênios · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/convenios.css?v=3.0.189">
+</head>
+<body class="app">
+<div id="appbar" data-active="convenios"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline tl-2">
+    <h1 class="tl">Convênios</h1>
+    <label class="cv-mes">Mês <input type="month" id="mes" aria-label="Mês dos pagamentos"></label>
+    <div class="top-actions">
+      <input type="file" id="arq" accept=".xml,text/xml,application/xml" multiple hidden>
+      <button type="button" class="btn primary" id="bImp">Importar demonstrativo (XML)</button>
+    </div>
+  </header>
+  <main class="cv-main" id="main" aria-live="polite">
+    <p class="cv-carregando muted">Carregando…</p>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/assets/convenios.js?v=3.0.189"></script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+/* Tela de entrada: lista de empresas. */
+main.start{max-width:1080px}
+.s-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin:0 0 32px}
+.s-head h1{margin:0;font:500 var(--fs-2xl)/1.1 var(--display);letter-spacing:-.024em}
+.lead{margin:12px 0 0;font:400 18px/1.6 var(--serif);color:var(--ink-2);max-width:42em}
+.s-actions{flex:none}
+.small{font-size:var(--fs-sm)}
+.new{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:24px 28px;margin-bottom:32px;box-shadow:var(--shadow-2)}
+.new h2{margin:0 0 18px;font:600 20px/1.2 var(--display)}
+.new-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px;align-items:end}
+.new-grid .span2{grid-column:1/-1}
+.lookup{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.lookup small{font-size:var(--fs-xs)}
+.new-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
+.err{grid-column:1/-1;margin:0;color:var(--neg);font-size:var(--fs-sm)}
+.s-tools{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px}
+.search{position:relative;display:inline-flex;align-items:center;color:var(--muted)}
+.search-ico{position:absolute;left:12px;pointer-events:none}
+.search input{height:var(--campo-h);width:320px;max-width:100%;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 12px 0 36px;background:var(--surface);font-size:var(--fs-sm)}
+.companies{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.co-row{display:grid;grid-template-columns:44px minmax(0,1.6fr) minmax(0,1fr) minmax(0,.9fr) auto;gap:20px;align-items:center;padding:18px 8px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s var(--ease)}
+.co-row:hover{background:var(--surface)}
+.co-ini{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-ink);font:600 16px/1 var(--display);box-shadow:inset 0 0 0 1px var(--brand-line)}
+.co-name b{display:block;font:600 19px/1.25 var(--display);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.co-name span{color:var(--muted);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
+.co-meta{font-size:var(--fs-sm);color:var(--ink-2);line-height:1.5}
+.co-meta .warn{color:var(--warn)}
+.co-when{font-size:var(--fs-sm);color:var(--muted)}
+.empty-start{padding:48px 24px;text-align:center;color:var(--muted);border-bottom:1px solid var(--line)}
+.empty-start b{display:block;font:500 24px/1.3 var(--display);color:var(--ink);margin-bottom:8px}
+.empty-start img{display:block;margin:0 auto 18px;border-radius:20px;box-shadow:0 16px 32px -14px rgba(15,76,92,.6)}
+.s-foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:40px;font-size:var(--fs-sm);color:var(--muted)}
+.s-foot a{color:var(--brand);text-decoration:none;font-weight:500}
+@media (max-width:760px){
+  .s-head{flex-direction:column;align-items:flex-start}
+  .s-head h1{font-size:24px}
+  .new-grid{grid-template-columns:1fr}
+  .co-row{grid-template-columns:40px minmax(0,1fr) auto;gap:12px}
+  .co-meta{display:none}
+  .co-when{display:block;grid-column:2;grid-row:2}
+  .search input{width:100%}
+}
+
+/* v1.9: andamento do fechamento por empresa */
+.co-close{display:flex;flex-direction:column;gap:6px}
+.co-close .cc-top{color:var(--ink-2)}
+.co-close .cc-top b{color:var(--ink);font-weight:600}
+.cc-dots{display:flex;gap:4px}
+.cc-dots i{width:14px;height:6px;border-radius:3px;background:var(--line-strong)}
+.cc-dots i.ok{background:var(--brand)}
+.cc-dots i.na{background:var(--faint)}
+.cc-dots i.bad{background:var(--neg)}
+.cc-warn{color:var(--neg);font-size:var(--fs-xs)}
+
+/* v1.9.8 — acesso ao Controle de documentos */
+.ctl-card{display:grid;grid-template-columns:44px minmax(0,1fr) 220px auto;gap:16px;align-items:center;margin:0 0 28px;padding:16px 18px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-1);text-decoration:none;color:var(--ink);transition:border-color .15s,box-shadow .15s}
+.ctl-card:hover{border-color:var(--brand-line);box-shadow:var(--shadow-2)}
+.ctl-ico{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--brand);color:var(--on-brand);box-shadow:inset 0 -3px 0 var(--accent)}
+.ctl-txt b{display:block;font:600 var(--fs-lg)/1.2 var(--display)}
+.ctl-txt span{color:var(--muted);font-size:var(--fs-sm)}
+.ctl-bar{display:flex;height:10px;border-radius:999px;overflow:hidden;gap:1px;background:var(--surface-3)}
+.ctl-bar i{display:block}
+.ctl-bar .b-conf{background:var(--pos)}.ctl-bar .b-rec{background:var(--brand)}.ctl-bar .b-parc{background:#D99227}.ctl-bar .b-nao{background:var(--neg)}.ctl-bar .b-sem{background:var(--line-strong)}
+@media (max-width:760px){.ctl-card{grid-template-columns:44px 1fr}.ctl-bar,.ctl-card .btn{display:none}}
+.co-acts{display:flex;align-items:center;gap:8px}
+.co-del{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--r-md);border:1px solid transparent;background:none;color:var(--muted);cursor:pointer;opacity:.55;transition:opacity .15s}
+.co-row:hover .co-del,.co-row:focus-within .co-del,.co-del:focus-visible{opacity:1}
+.co-del:hover{color:var(--neg);border-color:var(--line-strong);background:var(--neg-soft)}
+.esc-logo{display:flex;align-items:center;min-height:72px;padding:10px 14px;border:1px dashed var(--line-strong);border-radius:var(--r-md);background:var(--surface)}
+.esc-chk{display:flex;gap:8px;align-items:center;font-size:var(--fs-sm)}
+.s-foot-links .btn.link{background:none;border:0;color:var(--brand);padding:0;height:auto;font-size:inherit;cursor:pointer}
+
+/* v2.0: a marca já está na barra; a lista de empresas é o que se veio fazer aqui */
+.start>.ctl-card:first-child{margin-top:12px}
+.s-head{align-items:center;margin-bottom:20px}
+/* v2.0.0: calendário contábil logo abaixo do Controle */
+.ctl-card+.cal-card{margin-top:-16px}
+.cal-prox{display:flex;gap:6px;justify-content:flex-end}
+.cal-prox i{display:flex;flex-direction:column;align-items:center;min-width:52px;padding:4px 6px;border:1px solid var(--line);border-radius:8px;font:500 12px/1.3 var(--font);font-style:normal;color:var(--muted)}
+.cal-prox i b{font:600 13px/1.2 var(--font);color:var(--ink)}
+@media (max-width:760px){.cal-prox{display:none}}
+
+
+/* v3.0.79 — carteira: recortes, última aberta, realce da busca, esqueleto */
+.co-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.co-chips[hidden]{display:none}
+.co-chip{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 12px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--surface);color:var(--ink-2);font:500 var(--fs-sm)/1 var(--font);cursor:pointer;transition:background-color .12s,border-color .12s,color .12s}
+.co-chip b{min-width:20px;padding:3px 6px;border-radius:99px;background:var(--surface-3);color:var(--ink-2);font:600 11px/1 var(--font);font-variant-numeric:tabular-nums;text-align:center}
+.co-chip:hover{border-color:var(--brand-line);background:var(--brand-soft)}
+.co-chip.on{background:var(--solid);border-color:var(--solid);color:var(--on-solid)}
+.co-chip.on b{background:color-mix(in srgb,var(--on-solid) 18%,transparent);color:var(--on-solid)}
+.co-chip.dif:not(.on) b{background:var(--neg-soft);color:var(--neg)}
+.co-row{border-radius:var(--r-md);padding-left:12px;padding-right:12px}
+.co-row .btn{transition:background-color .12s,color .12s,border-color .12s}
+.co-ultima{background:linear-gradient(90deg,color-mix(in srgb,var(--mark-soft) 70%,transparent),transparent 55%)}
+.co-tag{margin-left:8px;padding:2px 7px;border-radius:99px;background:var(--mark-soft);color:var(--accent-ink);font:600 12px/1.4 var(--font);font-style:normal;letter-spacing:.02em;white-space:nowrap}
+.co-hit{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
+.co-esq{cursor:default;pointer-events:none}
+.co-esq .co-ini{box-shadow:none}
+.empty-start .btn{display:inline-flex}
+@media (max-width:760px){.co-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.co-chip{flex:none}}
+/* v3.0.138: nome inteiro em até duas linhas (antes cortado com "…" sobrando espaço), fonte um pouco menor */
+@media (min-width:761px){.co-row{grid-template-columns:44px minmax(0,2.2fr) minmax(0,1fr) minmax(0,.9fr) auto}}
+.co-name b{font-size:17px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis}
+
+/* v3.0.165: escritórios */
+.co-esc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+.co-esc-l{font-size:12px;font-weight:600;color:var(--ink-2);margin-right:4px}
+.co-tag-esc{background:var(--surface-3);color:var(--ink-2)}
+.dlg-escs{width:min(640px,calc(100% - 32px))}
+.escs-h{font-size:13px;margin:16px 0 6px}
+.escs-l,.escs-emp ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.escs-l li{display:flex;gap:10px;align-items:center}
+.escs-l input,.escs-novo input{flex:1;height:var(--campo-h);border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 10px;background:var(--surface);color:var(--ink);font:inherit}
+.escs-novo{display:flex;gap:8px;margin-top:8px}
+.escs-emp ul{max-height:320px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:var(--r-md);padding:6px}
+.escs-emp li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:4px 6px}
+.escs-emp li span{display:flex;flex-direction:column;min-width:0}
+.escs-emp li b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.escs-emp select{height:var(--campo-h);border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);color:var(--ink);font:inherit;max-width:45%}
+
+/* ===== v3.0.195 — NOVA ABERTURA DA CASA =====
+   Faixa petróleo com a data, o cumprimento e a carteira em números (clicáveis: filtram a lista);
+   atalhos lado a lado; empresas em cartões. Segue o DESIGN.md: papel, tinta, petróleo e um único âmbar. */
+main.start{max-width:1180px}
+.casa{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:end;margin:0 0 20px;padding:34px 36px 32px;border-radius:var(--r-xl);
+  color:var(--night-ink);background:radial-gradient(900px 340px at 88% -30%,color-mix(in srgb,var(--accent) 20%,transparent),transparent 62%),linear-gradient(118deg,var(--night-3) 0%,var(--night-2) 38%,var(--night) 100%);box-shadow:var(--shadow-2)}
+.casa-t{min-width:0;position:relative;z-index:1}
+.casa-t small{display:block;margin-bottom:10px;font:600 12px/1.2 var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--mark)}
+.casa-ola{margin:0;font:500 46px/1.05 var(--display);letter-spacing:-.025em}
+.casa-frase{margin:12px 0 0;max-width:52ch;font-size:15px;line-height:1.5;color:var(--night-muted)}
+.casa-n{position:relative;z-index:1;display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.casa-i{appearance:none;cursor:pointer;min-width:112px;padding:14px 16px 12px;text-align:left;border-radius:14px;color:var(--night-ink);font:inherit;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);transition:background-color var(--t-estado,.2s),border-color var(--t-estado,.2s)}
+.casa-i:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.3)}
+.casa-i b{display:block;font:500 34px/1 var(--display);letter-spacing:-.02em}
+.casa-i span{display:block;margin-top:6px;font-size:12.5px;color:var(--night-muted);white-space:nowrap}
+.casa-i.alerta b{color:#FFB4A6}.casa-i.ok b{color:#9BE0BD}
+.casa-atalhos{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:0 0 36px}
+.casa-atalhos .ctl-card{margin:0;grid-template-columns:44px minmax(0,1fr) auto;row-gap:12px;padding:18px 20px;border-radius:var(--r-card,16px)}
+.casa-atalhos .ctl-card .ctl-bar,.casa-atalhos .ctl-card .cal-prox{grid-column:2/-1;grid-row:2;justify-self:start}
+.casa-atalhos .ctl-card .ctl-bar{width:100%;max-width:none}
+.casa-atalhos .ctl-card>.btn{grid-column:3;grid-row:1}
+.s-head{margin-bottom:20px}
+/* empresas em cartões */
+.companies{display:grid;gap:10px;border:0!important}
+.companies .co-row{padding:16px 18px;border:1px solid var(--line);border-radius:var(--r-card,16px);background:var(--surface);
+  transition:border-color var(--t-estado,.2s),box-shadow var(--t-estado,.2s)}
+.companies .co-row:hover{background:var(--surface);border-color:var(--brand-line);box-shadow:var(--shadow-2)}
+.companies .co-row.co-ultima{border-color:var(--brand-line);background:linear-gradient(90deg,var(--brand-soft),var(--surface) 42%)}
+.co-ini{width:46px;height:46px;border-radius:13px;color:var(--night-ink);font-size:17px;box-shadow:none;background:linear-gradient(140deg,var(--night-2),var(--night))}
+.co-esq .co-ini{background:var(--surface-3)}
+.companies .co-name b{font-size:16.5px}
+@media (max-width:900px){.casa{grid-template-columns:1fr;padding:26px 22px}.casa-n{justify-content:flex-start}.casa-ola{font-size:36px}.casa-atalhos{grid-template-columns:1fr}}
+@media (max-width:520px){.casa-i{min-width:0;flex:1 1 40%}}
+:root[data-theme="dark"] .companies .co-row.co-ultima{background:linear-gradient(90deg,var(--brand-soft),var(--surface) 42%)}
+main.start::before{display:none}
+
+/* v3.0.196: visões da empresa — botão "criar visão" (mesmo comportamento discreto do excluir) e etiqueta */
+.co-vis:hover{color:var(--brand,var(--ink));border-color:var(--line-strong);background:var(--surface-3)}
+.co-tag-vis{background:var(--surface-3);color:var(--ink-2)}
+
+/* v3.0.204 — logo da empresa no lugar das iniciais */
+.co-ini.co-logo{background:var(--surface);padding:0;overflow:hidden;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line)}
+.co-ini.co-logo img{width:100%;height:100%;object-fit:cover;display:block}

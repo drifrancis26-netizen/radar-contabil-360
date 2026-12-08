@@ -1,0 +1,73 @@
+/* Saldovera v1.9.6 — tela Agentes */
+.ag{max-width:1040px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:16px}
+.ag-card{padding:18px 20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-1);display:grid;gap:12px}
+.ag-card h2{margin:0;font-size:var(--fs-lg,1.15rem);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ag-card h2 small{font-weight:400;color:var(--muted);font-size:var(--fs-xs)}
+.ag-provs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media (max-width:760px){.ag-provs{grid-template-columns:1fr}}
+.ag-prov{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-md);cursor:pointer}
+.ag-prov:has(input:checked){border-color:var(--brand);box-shadow:var(--ring)}
+.ag-prov span{display:grid;gap:2px}
+.ag-prov small,.ag-sw small,.field small{color:var(--muted);font-size:var(--fs-xs)}
+.ag-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:760px){.ag-fields{grid-template-columns:1fr}}
+.ag-fields .field{display:grid;gap:4px}
+.ag-fields .lbl em{font-style:normal;color:var(--pos);font-size:var(--fs-xs);margin-left:6px}
+.ag-fields input{height:var(--campo-h);padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);color:var(--ink);font:inherit}
+.ag-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ag-row .ok{color:var(--pos)} .ag-row .err,.small.err{color:var(--neg)}
+.ag-nota{margin:0;color:var(--muted);font-size:var(--fs-sm)}
+.ag-sw{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start;cursor:pointer}
+.ag-sw span{display:grid;gap:2px}
+.ag-sw input{margin-top:3px}
+.ag-cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.ag-ag{padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-md);display:grid;gap:6px}
+.ag-ag-h{display:flex;gap:10px;align-items:center}
+.ag-ag-h .tag{margin-left:auto}
+.ag-ag p{margin:0;color:var(--ink-2);font-size:var(--fs-sm);line-height:1.45}
+.ag-ag small{color:var(--muted);font-size:var(--fs-xs)}
+.ag-scroll{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:var(--r-md)}
+.ag-tab{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.ag-tab th{position:sticky;top:0;background:var(--surface);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+.ag-tab td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.ag-tab .v{text-align:right;font-variant-numeric:tabular-nums}
+.ag-tab small.muted{color:var(--muted);font-size:var(--fs-xs)}
+
+/* v1.9.8 — Vero */
+.ag-vero{display:flex;gap:18px;align-items:center}
+.ag-vero-fig:empty{display:none}
+.ag-vero .switch{margin-top:6px;font-weight:600}
+.ag-vero .switch small{font-weight:400;color:var(--muted)}
+
+/* v1.9.10 — passo a passo */
+.ag-steps{margin:0;padding:0;list-style:none;counter-reset:p;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ag-steps li{counter-increment:p;position:relative;padding:12px 14px 12px 46px;border:1px solid var(--line);border-radius:var(--r-md,10px);background:var(--surface-2,var(--surface))}
+.ag-steps li::before{content:counter(p);position:absolute;left:14px;top:12px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--ink);color:var(--surface)}
+.ag-steps li>b{display:block;margin-bottom:4px}
+.ag-steps p{margin:6px 0 0;font-size:var(--fs-sm,.9rem);color:var(--muted);line-height:1.45}
+.ag-steps a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+@media (max-width:900px){.ag-steps{grid-template-columns:1fr}}
+
+/* v2.0: links na cor da marca */
+.ag a{color:var(--brand);text-underline-offset:2px}
+.ag-steps a{color:inherit}
+
+.ag{grid-template-columns:minmax(0,1fr)}
+.ag>*{min-width:0}
+
+/* v2.0.1 — Agentes em ordem de uso: conexão e empresa primeiro; os agentes em cartões curtos; "como usar"
+   e detalhes técnicos recolhidos (abrem no clique). */
+.ag-dobra>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ag-dobra>summary::-webkit-details-marker{display:none}
+.ag-dobra>summary::after{content:"Mostrar";font-size:var(--fs-sm);color:var(--brand);font-weight:500;flex:none}
+.ag-dobra[open]>summary::after{content:"Recolher"}
+.ag-dobra>summary h2{margin:0}
+.ag-dobra:not([open]){gap:0}
+.ag-sub{display:grid;gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.ag-sub h2{font-size:16px}
+.ag-ag p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-height:4.35em}
+
+
+/* A-6: card com "Ver mais" expansivel em vez de corte silencioso */
+.ag-ag.expandido p{-webkit-line-clamp:unset;max-height:none;overflow:visible}
+.ag-mais{margin-top:2px}

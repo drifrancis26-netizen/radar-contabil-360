@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Usuários · Saldovera</title>
+<script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/conta.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="usuarios"></div>
+<script src="/assets/nav.js"></script>
+<main class="us">
+  <header class="topline">
+    <h1 class="tl sv-tl">Usuários e acessos</h1>
+    <p class="muted small">Quem entra no Saldovera, o que cada pessoa vê e a segurança da conta.</p>
+  </header>
+  <section class="us-card" id="cardNovo" hidden aria-labelledby="tNovo">
+    <h2 id="tNovo">Novo usuário</h2>
+    <p class="small muted">Administradores veem todas as empresas. A equipe vê as empresas que você liberar (botão <b>Empresas</b>) e as que ela mesma cadastrar. A pessoa recebe por e-mail um <b>convite de uso único</b> (vale 72 h) e cria a própria senha: assim o e-mail é confirmado e só ela conhece a senha. Sem e-mail configurado, o link aparece aqui para você enviar por outro meio.</p>
+    <form class="us-form" id="fNovo">
+      <label>Nome<input id="nNome" required maxlength="120" autocomplete="off"></label>
+      <label>E-mail<input id="nEmail" type="email" required autocomplete="off"></label>
+      <label>Papel<select id="nPapel"><option value="membro">Equipe</option><option value="admin">Administrador</option></select></label>
+      <button type="submit" class="btn primary">Enviar convite</button>
+    </form>
+    <p class="us-msg" id="mNovo" role="status"></p>
+    <div class="us-link" id="linkBox" hidden><input id="linkTxt" readonly aria-label="Link"><button type="button" class="btn ghost small" id="linkCopiar">Copiar link</button></div>
+  </section>
+  <section class="us-card" id="cardLista" hidden aria-labelledby="tLista">
+    <h2 id="tLista">Equipe</h2>
+    <div class="us-tab"><table><thead><tr><th scope="col">Nome</th><th scope="col">E-mail</th><th scope="col">Papel</th><th scope="col">Último acesso</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead><tbody id="lista"></tbody></table></div>
+    <p class="us-msg" id="mLista" role="status"></p>
+  </section>
+  <section class="us-card" id="cardSeg" hidden aria-labelledby="tSeg">
+    <h2 id="tSeg">Verificação em duas etapas</h2>
+    <p class="small muted" id="segTxt"></p>
+    <div class="us-emp-acoes"><a class="btn primary small" id="segAtivar" href="/entrar?duas_etapas=1" hidden>Ativar agora</a><button type="button" class="btn ghost small" id="segDesativar" hidden>Desativar</button></div>
+    <p class="us-msg" id="mSeg" role="status"></p>
+  </section>
+  <section class="us-card" id="senha" aria-labelledby="tSenha">
+    <h2 id="tSenha">Trocar minha senha</h2>
+    <form class="us-form" id="fSenha">
+      <label>Senha atual<input id="sAtual" type="password" required autocomplete="current-password"></label>
+      <label>Nova senha<input id="sNova" type="password" required minlength="10" autocomplete="new-password"></label>
+      <label>Repita a nova<input id="sNova2" type="password" required minlength="10" autocomplete="new-password"></label>
+      <button type="submit" class="btn primary">Trocar senha</button>
+    </form>
+    <p class="us-msg" id="mSenha" role="status"></p>
+  </section>
+  <section class="us-card" id="cardAtu" hidden aria-labelledby="tAtu">
+    <h2 id="tAtu">Atualizações do Saldovera</h2>
+    <p class="small" id="atuTxt"></p>
+    <p class="small muted" id="atuCont" hidden></p>
+    <div class="us-emp-acoes"><button type="button" class="btn primary small" id="atuAgora" hidden>Atualizar agora</button></div>
+    <p class="us-msg" id="mAtu" role="status"></p>
+  </section>
+  <section class="us-card" id="cardEmail" hidden aria-labelledby="tEmail">
+    <h2 id="tEmail">E-mail para convites</h2>
+    <p class="small" id="emTxt"></p>
+    <details class="small" id="emAjuda"><summary>Como criar a senha de app no Gmail (2 minutos)</summary>
+      <ol>
+        <li>Entre na conta Google que vai enviar os convites e abra <b>myaccount.google.com/apppasswords</b>.</li>
+        <li>Se o Google pedir, ative antes a <b>Verificação em duas etapas</b> (Segurança → Verificação em duas etapas).</li>
+        <li>Dê o nome <b>Saldovera</b> e clique em Criar. Copie a senha de 16 letras que aparece.</li>
+        <li>Cole aqui embaixo, salve e clique em <b>Enviar teste</b>. A senha normal da conta não funciona.</li>
+      </ol>
+    </details>
+    <form class="us-form" id="fEmail" autocomplete="off">
+      <label>Serviço<select id="emPreset"><option value="gmail">Gmail</option><option value="m365">Microsoft 365 / Outlook da empresa</option><option value="brevo">Brevo</option><option value="outro">Outro</option></select></label>
+      <label>E-mail que envia<input id="emUsuario" type="email" required placeholder="escritorio@gmail.com"></label>
+      <label>Senha de app<input id="emSenha" type="password" autocomplete="new-password" placeholder="16 letras"></label>
+      <label class="em-av" hidden>Servidor<input id="emHost" placeholder="smtp.gmail.com"></label>
+      <label class="em-av" hidden>Porta<input id="emPorta" type="number" value="587"></label>
+      <label class="em-av" hidden>Remetente (se diferente)<input id="emRem" type="email"></label>
+      <div class="us-emp-acoes"><button type="submit" class="btn primary small">Salvar</button><button type="button" class="btn ghost small" id="emTeste">Enviar teste para mim</button><button type="button" class="btn link muted-link" id="emApagar" hidden>Remover</button></div>
+    </form>
+    <p class="us-msg" id="mEmail" role="status"></p>
+  </section>
+  <section class="us-card" id="cardBackup" hidden aria-labelledby="tBk">
+    <h2 id="tBk">Cópias de segurança</h2>
+    <p class="small" id="bkTxt"></p>
+    <p class="small muted" id="bkPasta"></p>
+    <div class="us-emp-acoes"><button type="button" class="btn ghost small" id="bkAgora">Fazer uma cópia agora</button></div>
+    <details class="small"><summary>Cópias guardadas</summary><div class="us-tab"><table><thead><tr><th scope="col">Arquivo</th><th scope="col">Quando</th><th scope="col" class="num">Tamanho</th></tr></thead><tbody id="bkLista"></tbody></table></div></details>
+    <p class="us-msg" id="mBk" role="status"></p>
+  </section>
+  <section class="us-card" id="cardUso" hidden aria-labelledby="tUso">
+    <h2 id="tUso">Uso das telas <small class="muted">últimos 30 dias</small></h2>
+    <p class="small muted" id="usoTxt">Só contadores por tela: nenhuma empresa, pessoa ou valor é registrado.</p>
+    <div class="us-tab"><table><thead><tr><th scope="col">Tela</th><th scope="col" class="num">Aberturas</th><th scope="col" class="num">Abre em</th><th scope="col" class="num">Próximo passo</th><th scope="col" class="num">Erros</th></tr></thead><tbody id="usoLista"></tbody></table></div>
+    <details class="small" id="usoErrosBox" hidden><summary>Erros de tela mais frequentes</summary><ul id="usoErros"></ul></details>
+  </section>
+  <section class="us-card" id="cardRec" hidden aria-labelledby="tRec">
+    <h2 id="tRec">Importações recusadas <small class="muted">últimos 30 dias</small></h2>
+    <p class="small muted" id="recTxt"></p>
+    <div class="us-tab"><table><thead><tr><th scope="col">Causa</th><th scope="col" class="num">Vezes</th><th scope="col">O que fazer</th></tr></thead><tbody id="recCausas"></tbody></table></div>
+    <details class="small"><summary>Por empresa e por pessoa</summary><div class="us-tab"><table><thead><tr><th scope="col">Empresa</th><th scope="col" class="num">Vezes</th><th scope="col">Causa principal</th></tr></thead><tbody id="recEmp"></tbody></table></div>
+      <div class="us-tab"><table><thead><tr><th scope="col">Pessoa</th><th scope="col" class="num">Vezes</th></tr></thead><tbody id="recUsu"></tbody></table></div></details>
+    <details class="small"><summary>Últimas recusas</summary><div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">Empresa</th><th scope="col">Arquivo</th><th scope="col">Mensagem</th></tr></thead><tbody id="recUlt"></tbody></table></div></details>
+  </section>
+  <section class="us-card" id="cardAcessos" hidden aria-labelledby="tAc">
+    <h2 id="tAc">Últimos acessos</h2>
+    <div class="us-tab"><table><thead><tr><th scope="col">Quando</th><th scope="col">E-mail</th><th scope="col">Evento</th><th scope="col">IP</th></tr></thead><tbody id="acessos"></tbody></table></div>
+  </section>
+</main>
+<dialog id="dFer" class="dialog" aria-labelledby="dFerT">
+  <h2 id="dFerT">Ferramentas</h2>
+  <p class="small muted">Desmarque o que esta pessoa não deve ver. A ferramenta some da barra e do Painel, e o servidor recusa o acesso direto. Painel e Empresas ficam sempre liberados; administradores veem tudo.</p>
+  <div id="dFerL" class="us-emp-lista"></div>
+  <p class="us-msg err" id="dFerM" role="alert"></p>
+  <div class="us-emp-acoes fim"><button type="button" class="btn ghost" id="dFerX">Cancelar</button><button type="button" class="btn primary" id="dFerOk">Salvar</button></div>
+</dialog>
+<dialog id="dEmp" class="dialog" aria-labelledby="dEmpT">
+  <h2 id="dEmpT">Empresas</h2>
+  <p class="small muted">Marque as empresas que esta pessoa pode abrir. As que ela mesma cadastrar continuam liberadas até você desmarcar.</p>
+  <div class="us-emp-acoes"><button type="button" class="btn ghost small" id="dEmpTodas">Marcar todas</button><button type="button" class="btn ghost small" id="dEmpNenhuma">Desmarcar todas</button><span id="dEmpEsc"></span></div>
+  <div id="dEmpL" class="us-emp-lista"></div>
+  <p class="us-msg err" id="dEmpM" role="alert"></p>
+  <div class="us-emp-acoes fim"><button type="button" class="btn ghost" id="dEmpX">Cancelar</button><button type="button" class="btn primary" id="dEmpOk">Salvar</button></div>
+</dialog>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const quando = s => s ? new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  const EV = { entrou: 'Entrou', saiu: 'Saiu', senha_errada: 'Senha errada', email_desconhecido: 'E-mail não cadastrado', bloqueado: 'Bloqueado (tentativas)', trocou_senha: 'Trocou a senha',
+    'entrou (duas etapas)': 'Entrou (com código)', 'entrou (código de recuperação)': 'Entrou (código de recuperação)', 'código de duas etapas errado': 'Código errado',
+    'ativou duas etapas': 'Ativou duas etapas', 'ativou o acesso (e-mail verificado)': 'Ativou o acesso (e-mail confirmado)', 'redefiniu a senha pelo link': 'Criou nova senha pelo link' };
+  let csrf = '';
+  async function api(url, opt = {}) {
+    if (!csrf) csrf = (await (await fetch('/api/bootstrap', { credentials: 'same-origin', cache: 'no-store' })).json()).csrf;
+    const h = { 'x-dmf-csrf': csrf }; if (opt.json) h['content-type'] = 'application/json';
+    const r = await fetch(url, { method: opt.method || 'GET', credentials: 'same-origin', cache: 'no-store', headers: h, body: opt.json ? JSON.stringify(opt.json) : undefined });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(typeof b.detail === 'string' ? b.detail : 'Não foi possível concluir.'); e.status = r.status; throw e; }
+    return b;
+  }
+  const msg = (el, t, ok) => { el.textContent = t; el.className = 'us-msg ' + (ok ? 'ok' : 'err'); };
+  const EM_PRESET = { gmail: ['smtp.gmail.com', 587], m365: ['smtp.office365.com', 587], brevo: ['smtp-relay.brevo.com', 587], outro: ['', 587] };
+  function emPreset() {
+    const p = $('emPreset').value, [h, pt] = EM_PRESET[p];
+    document.querySelectorAll('#fEmail .em-av').forEach(l => { l.hidden = p !== 'outro' && p !== 'brevo'; });
+    if (p !== 'outro') { $('emHost').value = h; $('emPorta').value = pt; }
+    $('emAjuda').hidden = p !== 'gmail';
+    $('emSenha').placeholder = p === 'gmail' ? '16 letras' : 'senha';
+    $('emSenha').closest('label').firstChild.textContent = p === 'gmail' ? 'Senha de app' : p === 'brevo' ? 'Chave SMTP' : 'Senha';
+  }
+  async function carregarEmail() {
+    let e; try { e = await api('/api/v21/email'); } catch (_) { return; }
+    $('cardEmail').hidden = false;
+    if (e.configurado) {
+      $('emTxt').innerHTML = e.origem === 'ambiente' ? `✓ Convites saem por <b>${esc(e.remetente)}</b> (configurado no servidor).`
+        : `✓ Convites e links de senha saem por <b>${esc(e.remetente)}</b>. A senha fica só neste computador.`;
+      const p = Object.keys(EM_PRESET).find(k => EM_PRESET[k][0] === e.host) || 'outro';
+      $('emPreset').value = p; emPreset();
+      $('emUsuario').value = e.usuario || ''; $('emHost').value = e.host; $('emPorta').value = e.porta; $('emRem').value = e.remetente !== e.usuario ? e.remetente : '';
+      $('emSenha').placeholder = e.tem_senha ? 'guardada' : $('emSenha').placeholder;
+      $('emApagar').hidden = e.origem !== 'tela';
+      $('fEmail').querySelectorAll('input,select,button[type=submit]').forEach(x => { x.disabled = e.origem === 'ambiente'; });
+    } else {
+      $('emTxt').innerHTML = 'Ainda sem e-mail: convites e links de senha aparecem na tela para você mandar por WhatsApp. Informe uma conta para que cheguem direto na caixa de cada pessoa.';
+      emPreset();
+    }
+  }
+  $('emPreset').addEventListener('change', emPreset);
+  $('fEmail').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    try {
+      await api('/api/v21/email', { method: 'POST', json: { host: $('emHost').value.trim(), porta: +$('emPorta').value, usuario: $('emUsuario').value.trim(), senha: $('emSenha').value, remetente: $('emRem').value.trim() || $('emUsuario').value.trim() } });
+      $('emSenha').value = ''; await carregarEmail(); S_email = true;
+      msg($('mEmail'), 'Salvo. Agora clique em "Enviar teste para mim" para conferir.', true);
+    } catch (e) { msg($('mEmail'), e.message, false); }
+  });
+  $('emTeste').addEventListener('click', async () => {
+    msg($('mEmail'), 'Enviando…', true);
+    try { const r = await api('/api/v21/email/teste', { method: 'POST' }); msg($('mEmail'), `Teste enviado para ${r.para}. Confira a caixa de entrada (e o spam). Se chegou, os convites já vão por e-mail.`, true); }
+    catch (e) { msg($('mEmail'), e.message, false); }
+  });
+  $('emApagar').addEventListener('click', async () => {
+    if (!(await SVConfirma('Remover a conta de e-mail?\n\nOs convites voltam a aparecer na tela para você enviar.'))) return;
+    try { await api('/api/v21/email', { method: 'POST', json: { apagar: true } }); S_email = false; await carregarEmail(); msg($('mEmail'), 'Removido.', true); }
+    catch (e) { msg($('mEmail'), e.message, false); }
+  });
+    // v3.0.180: importações recusadas (registro do diagnóstico), agrupadas por causa
+  async function recusas() {
+    let r; try { r = await api('/api/v3180/recusas?dias=30'); } catch (_) { return; }
+    $('cardRec').hidden = false;
+    $('recTxt').textContent = r.total ? `${r.total} ${r.total === 1 ? 'envio recusado' : 'envios recusados'} nos últimos 30 dias. A cópia de cada arquivo recusado é apagada sozinha depois de ${r.copias_dias} dias.`
+      : 'Nenhum envio recusado nos últimos 30 dias.';
+    const td = (t, c) => `<td${c ? ` class="${c}"` : ''}>${esc(t)}</td>`;
+    $('recCausas').innerHTML = r.causas.map(c => `<tr title="${esc(c.exemplo)}">${td(c.causa)}${td(c.vezes, 'num')}${td(c.dica)}</tr>`).join('');
+    $('recEmp').innerHTML = r.empresas.map(e => `<tr>${td(e.empresa)}${td(e.vezes, 'num')}${td(e.principal)}</tr>`).join('');
+    $('recUsu').innerHTML = r.usuarios.map(u => `<tr>${td(u.usuario)}${td(u.vezes, 'num')}</tr>`).join('');
+    $('recUlt').innerHTML = r.ultimas.map(u => `<tr>${td(String(u.quando || '').replace('T', ' ').slice(0, 16))}${td(u.empresa)}${td(u.arquivo)}${td(u.mensagem)}</tr>`).join('');
+  }
+  async function carregarUso() {
+    let u; try { u = await api('/api/v387/uso?dias=30'); } catch (e) { return; }
+    $('cardUso').hidden = false;
+    const n = v => Number(v || 0).toLocaleString('pt-BR');
+    const seg = ms => ms ? (ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s' : '—';
+    $('usoTxt').textContent = (u.dias_com_uso ? `${n(u.dias_com_uso)} dia(s) com uso. ` : 'Ainda sem registro de uso (começa a contar nesta versão). ') + 'Só contadores por tela: nenhuma empresa, pessoa ou valor é registrado.';
+    $('usoLista').innerHTML = u.telas.map(t => `<tr><td>/${esc(t.tela)}</td><td class="num">${n(t.aberturas)}</td><td class="num">${seg(t.ms_medio)}</td><td class="num">${n(t.passos)}</td><td class="num">${t.erros ? '<b>' + n(t.erros) + '</b>' : '0'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nada ainda.</td></tr>';
+    $('usoErrosBox').hidden = !u.erros.length;
+    $('usoErros').innerHTML = u.erros.map(e => `<li><b>/${esc(e.tela)}</b> · ${n(e.n)}× (último ${esc(e.ultimo.split('-').reverse().join('/'))}): ${esc(e.msg)}</li>`).join('');
+  }
+  // v3.0.96: atualização esperando o sistema ficar sem uso → o administrador pode mandar instalar já
+  let atuTimer = null;
+  async function carregarAtualizacao() {
+    let a; try { a = await api('/api/v21/atualizacao'); } catch (_) { return; }
+    $('cardAtu').hidden = false;
+    const desde = a.desde ? new Date(a.desde).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    $('atuTxt').innerHTML = !a.ligado ? `Versão ${esc(a.versao)}. As atualizações automáticas valem no computador servidor.`
+      : a.esperando ? `No ar: versão <b>${esc(a.versao)}</b>. <b>A versão ${esc(a.para)} está esperando</b>${desde ? ' desde ' + desde : ''} o sistema ficar 2 minutos sem uso (ou 20 minutos no máximo)${a.pacotes_na_fila > 1 ? `; depois dela, mais ${a.pacotes_na_fila - 1} na fila` : ''}.`
+      : `No ar: versão <b>${esc(a.versao)}</b>. Nenhuma atualização esperando.`;
+    // v3.0.185: início automático (guarda agendada) e últimas quedas
+    const c = a.continuidade || {};
+    $('atuCont').hidden = !a.ligado || !('guarda_ligada' in c);
+    if (!$('atuCont').hidden) {
+      const dur = m => m >= 1440 ? Math.floor(m / 1440) + ' dia(s) ' + Math.floor(m % 1440 / 60) + ' h' : m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min';
+      const q = (c.quedas || []).map(x => `${quando(x.de)} até ${quando(x.ate)} (${dur(x.minutos)}${x.motivo ? ': ' + esc(x.motivo) : ''})`);
+      $('atuCont').innerHTML = (c.guarda_ligada ? '✓ Início automático ligado: se o Saldovera cair ou o computador reiniciar, ele volta sozinho em até 5 minutos depois que o usuário entrar no Windows.'
+        : c.desligada_de_proposito ? 'Início automático desligado de propósito (REMOVER_INICIO_AUTOMATICO.bat). Para ligar: INICIAR_COM_WINDOWS.bat.'
+        : '⚠ Início automático ainda não confirmado: se o Saldovera cair, alguém precisa abrir o ABRIR_SALDOVERA_ONLINE.bat. Rode o INICIAR_COM_WINDOWS.bat no computador servidor.')
+        + (q.length ? '<br>Fora do ar recentemente: ' + q.join(' · ') : '');
+    }
+    $('atuAgora').hidden = !(a.ligado && a.esperando);
+    $('atuAgora').disabled = a.pedido_pendente;
+    if (a.pedido_pendente) msg($('mAtu'), 'Instalando… a página cai por uns 30 segundos e volta sozinha.', true);
+    clearTimeout(atuTimer);
+    if (a.esperando || a.pedido_pendente) atuTimer = setTimeout(carregarAtualizacao, 15000);
+  }
+  $('atuAgora').addEventListener('click', async () => {
+    if (!(await SVConfirma('Instalar a atualização agora?\n\nQuem estiver usando o Saldovera vê a página cair por uns 30 segundos e volta sozinha. Nada é perdido no que já foi salvo.', { acao: 'Instalar atualização' }))) return;
+    try { await api('/api/v21/atualizacao/agora', { method: 'POST' }); msg($('mAtu'), 'Pedido enviado: o vigia instala em alguns segundos. A página cai por uns 30 segundos e volta sozinha.', true); carregarAtualizacao(); }
+    catch (e) { msg($('mAtu'), e.message, false); }
+  });
+  async function carregarBackup() {
+    let b; try { b = await api('/api/v21/backup'); } catch (e) { return; }
+    $('cardBackup').hidden = false;
+    const u = b.ultimo, h = u && (u.quando || '') ? new Date(u.quando) : null;
+    const horas = h ? (Date.now() - h.getTime()) / 36e5 : Infinity;
+    let t;
+    if (!b.ligado) t = 'O backup automático roda só no computador servidor.';
+    else if (!u) t = 'Ainda não houve backup completo. O primeiro sai hoje à noite, com o sistema parado.';
+    else if (!u.ok) t = '⚠ O último backup falhou: ' + (u.erro || 'erro desconhecido') + '. Ele tenta de novo a cada 10 minutos.';
+    else t = (horas > 36 ? '⚠ ' : '✓ ') + `Último backup completo: ${quando(u.quando)} — ${u.empresas} empresa(s), ${(u.tamanho / 1048576).toFixed(1).replace('.', ',')} MB, conferido.` + (horas > 36 ? ' Está atrasado: confira se o computador fica ligado à noite.' : '');
+    $('bkTxt').textContent = t;
+    $('bkPasta').textContent = 'Pasta: ' + b.pasta + (b.segunda_copia.length ? ' · Segunda cópia em: ' + b.segunda_copia.join(', ') : ' · Sem segunda cópia (pendrive, outro disco ou nuvem): escreva a pasta em DESTINOS.txt, dentro da pasta de backups.');
+    $('bkAgora').disabled = !b.ligado || b.pedido_pendente;
+    if (b.pedido_pendente) msg($('mBk'), 'Cópia pedida: sai em até 10 minutos.', true);
+    $('bkLista').innerHTML = b.copias.map(c => `<tr><td>${esc(c.nome)}</td><td>${quando(c.em)}</td><td class="num">${String(c.mb).replace('.', ',')} MB</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhuma ainda.</td></tr>';
+  }
+  $('bkAgora').addEventListener('click', async () => {
+    try { await api('/api/v21/backup/agora', { method: 'POST' }); carregarBackup(); }
+    catch (e) { msg($('mBk'), e.message, false); }
+  });
+  /* v3.0.108: quem está com o Saldovera aberto agora (a tela de cada pessoa avisa a cada 4 segundos) e o Vero voando (brincadeira) */
+  const PAG = { '/': 'Início', '/inicio': 'Início', '/conciliar': 'Conciliação', '/carteira': 'Carteira da equipe', '/controladoria': 'Controladoria', '/fiscal': 'Fiscal',
+    '/empresa': 'Painel da empresa', '/provisao': 'Provisões', '/radar': 'Radar 360', '/usuarios': 'Usuários', '/razao': 'Razão', '/apuracao': 'Apuração', '/empresas': 'Empresas' };
+  async function atualizaOnline() {
+    let d; try { d = await api('/api/v31/vero/online'); } catch (_) { return; }
+    document.querySelectorAll('[data-on]').forEach(el => {
+      const x = d.usuarios[el.dataset.on];
+      if (x && x.online) { el.className = 'us-on ok'; el.textContent = x.aba ? 'online agora' : 'online · outra aba'; el.title = 'Está em: ' + (PAG[x.pagina] || x.pagina || '—'); }
+      else if (x && x.ha != null) { const m = Math.round(x.ha / 60); el.className = 'us-on'; el.textContent = m < 60 ? `saiu há ${m || 1} min` : 'offline'; el.title = ''; }
+      else { el.className = 'us-on'; el.textContent = 'offline'; el.title = 'Não abriu o Saldovera desde a última atualização do servidor'; }
+    });
+    document.querySelectorAll('.us-vero').forEach(b => { const x = d.usuarios[b.dataset.u], on = !!(x && x.voando != null);
+      b.setAttribute('aria-pressed', on); b.classList.toggle('on', on);
+      b.textContent = on ? `🦉 Vero voando · desligar (${Math.max(1, Math.ceil(x.voando / 60))} min)` : '🦉 Vero voando · ligar';
+      b.title = on ? `O Vero está voando na tela dessa pessoa gritando “${x.frase || ''}”. Clique para ele ir embora.` : 'Brincadeira: o Vero voa pela tela dessa pessoa (para cima, para baixo e para os lados) com um balão, até você desligar. Desliga sozinho em 5 minutos.'; });
+  }
+  setInterval(() => { if (!document.hidden && document.querySelector('[data-on]')) atualizaOnline(); }, 5000);
+  async function carregar() {
+    let d;
+    try { d = await api('/api/v21/usuarios'); } catch (e) { if (e.status === 403 || e.status === 404) return; throw e; }
+    ['cardNovo', 'cardLista', 'cardAcessos'].forEach(id => $(id).hidden = false);
+    carregarAtualizacao(); carregarBackup(); carregarUso(); carregarEmail(); recusas();
+    S_email = d.email_configurado;
+    $('lista').innerHTML = d.usuarios.map(u => `<tr class="${u.ativo ? '' : 'us-off'}"><td>${esc(u.nome)} <span class="us-on" data-on="${esc(u.id)}"></span> ${u.ativo ? '' : ' <span class="tag muted">desativado</span>'}${u.pendente ? ' <span class="tag muted">convite pendente</span>' : ''}${u.dois_fatores ? ' <span class="tag info" title="Verificação em duas etapas ativa">2 etapas</span>' : ''}</td><td>${esc(u.email)}</td>
+      <td><span class="tag ${u.papel === 'admin' ? 'violet' : 'muted'}">${u.papel === 'admin' ? 'Administrador' : 'Equipe'}</span></td><td>${quando(u.ultimo_acesso)}</td>
+      <td><div class="acoes">${(() => { const A = [];
+        if (u.papel !== 'admin') { A.push(`<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="empresas">Empresas</button>`); A.push(`<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="ferramentas">Ferramentas</button>`); }
+        A.push(u.pendente ? `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="convite">Reenviar convite</button>` : `<button type="button" class="btn ghost small" data-u="${esc(u.id)}" data-a="link">Link para nova senha</button>`);
+        if (u.dois_fatores) A.push(`<button type="button" class="btn danger small" data-u="${esc(u.id)}" data-a="zerar2fa" title="Celular perdido: a pessoa configura de novo no próximo acesso">Zerar 2 etapas</button>`);
+        if (u.ativo && !u.pendente) A.push(`<button type="button" class="btn ghost small us-vero" data-u="${esc(u.id)}" data-n="${esc(u.nome)}" data-a="vero" aria-pressed="false">🦉 Vero voando · ligar</button>`);
+        A.push(`<button type="button" class="btn ${u.ativo ? 'danger' : 'ghost'} small" data-u="${esc(u.id)}" data-a="${u.ativo ? 'off' : 'on'}">${u.ativo ? 'Desativar' : 'Reativar'}</button>`);
+        const [prim, ...resto] = A;
+        return prim.replace('btn ghost small', 'btn primary small') + (resto.length ? `<details class="us-menu"><summary class="btn ghost small">Mais</summary><div class="us-menu-lista">${resto.join('')}</div></details>` : ''); })()}</div></td></tr>`).join('');
+    atualizaOnline();
+    $('acessos').innerHTML = d.acessos.map(a => `<tr><td>${quando(a.em)}</td><td>${esc(a.email)}</td><td>${esc(EV[a.evento] || a.evento)}</td><td>${esc(a.ip)}</td></tr>`).join('');
+  }
+  $('lista').addEventListener('click', async e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    try {
+      if (b.dataset.a === 'empresas') return abrirEmpresas(b.dataset.u);
+      if (b.dataset.a === 'ferramentas') return abrirFerramentas(b.dataset.u);
+      if (b.dataset.a === 'vero') {          // v3.0.108: brincadeira — o mesmo botão liga e desliga
+        const ligar = b.getAttribute('aria-pressed') !== 'true';
+        let frase = '';
+        if (ligar) {
+          let ult = ''; try { ult = localStorage.getItem('sv.vero.frase') || ''; } catch (_) {}
+          const pn = (b.dataset.n.split(' ')[0] || '').toUpperCase();
+          frase = await SVPergunta(`O que o Vero grita no balão na tela de ${b.dataset.n}?`, 'Frase do balão', ult || (pn === 'EMILY' ? 'EMILAY EMILAY' : `${pn}! ${pn}!`));
+          if (frase === null) return;
+          try { localStorage.setItem('sv.vero.frase', frase); } catch (_) {}
+        }
+        await api('/api/v31/vero/voar', { method: 'POST', json: { uid: b.dataset.u, ligar, frase } });
+        msg($('mLista'), ligar ? `Vero voando na tela de ${b.dataset.n}! Aparece em até 4 segundos se a pessoa estiver com o Saldovera aberto e fica até você desligar (ou 5 minutos).` : `Vero desligado: ele diz tchau e sai voando da tela de ${b.dataset.n}.`, true);
+        return atualizaOnline();
+      }
+      if (b.dataset.a === 'convite' || b.dataset.a === 'link') {
+        const r = await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u) + (b.dataset.a === 'convite' ? '/convite' : '/link-senha'), { method: 'POST' });
+        mostraLink(r, $('mLista'), b.dataset.a === 'convite' ? 'Novo convite' : 'Link para nova senha (24 h)');
+        return;
+      } else if (b.dataset.a === 'zerar2fa') {
+        if (!(await SVConfirma('Zerar a verificação em duas etapas desta pessoa?\n\nEla configura de novo no próximo acesso.', { acao: 'Zerar 2 etapas' }))) return;
+        await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u) + '/zerar-2fa', { method: 'POST' });
+        msg($('mLista'), 'Duas etapas zeradas. As sessões dessa pessoa foram encerradas.', true);
+      } else {
+        await api('/api/v21/usuarios/' + encodeURIComponent(b.dataset.u), { method: 'POST', json: { ativo: b.dataset.a === 'on' } });
+        msg($('mLista'), b.dataset.a === 'on' ? 'Usuário reativado.' : 'Usuário desativado e desconectado.', true);
+      }
+      carregar();
+    } catch (er) { msg($('mLista'), er.message); }
+  });
+  // v3.0.1: empresas que cada pessoa da equipe enxerga
+  const dlg = $('dEmp');
+  async function abrirEmpresas(uid) {
+    const d = await api('/api/v21/usuarios/' + encodeURIComponent(uid) + '/empresas');
+    $('dEmpT').textContent = 'Empresas de ' + d.usuario.nome;
+    $('dEmpL').innerHTML = d.empresas.length ? d.empresas.map(e => `<label class="us-emp"><input type="checkbox" value="${esc(e.id)}" ${e.liberada ? 'checked' : ''}>
+      <span><b>${esc(e.nome)}</b><small>${esc(e.cnpj)}${e.origem === 'criou' ? ' · cadastrada por esta pessoa' : ''}</small></span></label>`).join('')
+      : '<p class="small muted">Nenhuma empresa cadastrada ainda.</p>';
+    $('dEmpM').textContent = ''; dlg.dataset.u = uid; dlg.showModal();
+    // v3.0.165: marcar de uma vez as empresas de um escritório
+    try { const E = await api('/api/v3165/escritorios');
+      $('dEmpEsc').innerHTML = E.escritorios.filter(e => e.empresas).map(e => `<button type="button" class="btn ghost small" data-esc="${esc(e.id)}">Marcar as de ${esc(e.nome)}</button>`).join('');
+      $('dEmpEsc').querySelectorAll('[data-esc]').forEach(b => { b.onclick = () => $('dEmpL').querySelectorAll('input').forEach(i => { if (E.empresas[i.value] === b.dataset.esc) i.checked = true; }); });
+    } catch (_) { $('dEmpEsc').innerHTML = ''; }
+  }
+  $('dEmpTodas').onclick = () => $('dEmpL').querySelectorAll('input').forEach(i => { i.checked = true; });
+  $('dEmpNenhuma').onclick = () => $('dEmpL').querySelectorAll('input').forEach(i => { i.checked = false; });
+  $('dEmpX').onclick = () => dlg.close();
+  $('dEmpOk').onclick = async () => {
+    const ids = [...$('dEmpL').querySelectorAll('input:checked')].map(i => i.value);
+    try { await api('/api/v21/usuarios/' + encodeURIComponent(dlg.dataset.u) + '/empresas', { method: 'POST', json: { empresas: ids } });
+      dlg.close(); msg($('mLista'), `Acesso atualizado: ${ids.length} empresa(s) liberada(s).`, true); }
+    catch (er) { $('dEmpM').textContent = er.message; }
+  };
+  // v3.0.1: ferramentas que cada pessoa da equipe vê
+  const dlgF = $('dFer');
+  async function abrirFerramentas(uid) {
+    const d = await api('/api/v21/usuarios/' + encodeURIComponent(uid) + '/ferramentas');
+    $('dFerT').textContent = 'Ferramentas de ' + d.usuario.nome;
+    $('dFerL').innerHTML = d.ferramentas.map(f => `<label class="us-emp"><input type="checkbox" value="${esc(f.chave)}" ${f.liberada ? 'checked' : ''}><span><b>${esc(f.nome)}</b></span></label>`).join('');
+    $('dFerM').textContent = ''; dlgF.dataset.u = uid; dlgF.showModal();
+  }
+  $('dFerX').onclick = () => dlgF.close();
+  $('dFerOk').onclick = async () => {
+    const lib = [...$('dFerL').querySelectorAll('input:checked')].map(i => i.value);
+    try { const r = await api('/api/v21/usuarios/' + encodeURIComponent(dlgF.dataset.u) + '/ferramentas', { method: 'POST', json: { liberadas: lib } });
+      dlgF.close(); msg($('mLista'), r.desligadas.length ? `Ferramentas atualizadas: ${r.desligadas.length} desligada(s).` : 'Todas as ferramentas liberadas.', true); }
+    catch (er) { $('dFerM').textContent = er.message; }
+  };
+  let S_email = false;
+  // v3.0.20: link de convite ou de nova senha — por e-mail quando configurado; senão, para enviar por outro meio
+  function mostraLink(r, el, oque) {
+    $('linkTxt').value = r.link; $('linkBox').hidden = false;
+    el.parentNode.insertBefore($('linkBox'), el.nextSibling);
+    msg(el, r.email_enviado ? `${oque} enviado por e-mail. O link vale uma vez.` : `${oque} gerado. ${r.motivo || ''} Envie o link abaixo à pessoa por um meio de confiança (não publique).${S_email ? '' : ' Para os próximos irem direto por e-mail, preencha "E-mail para convites" mais abaixo.'}`, true);
+  }
+  $('linkCopiar').onclick = () => { $('linkTxt').select(); navigator.clipboard ? navigator.clipboard.writeText($('linkTxt').value) : document.execCommand('copy'); };
+  $('fNovo').addEventListener('submit', async e => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/v21/usuarios', { method: 'POST', json: { nome: $('nNome').value, email: $('nEmail').value, papel: $('nPapel').value } });
+      mostraLink(r, $('mNovo'), 'Convite'); $('fNovo').reset(); carregar();
+    } catch (er) { msg($('mNovo'), er.message); }
+  });
+  async function seguranca() {
+    let c; try { c = await api('/api/auth/conta'); } catch (e) { return; }
+    if (c.modo === 'local') return;
+    $('cardSeg').hidden = false;
+    $('segTxt').textContent = c.dois_fatores ? `Ativa. Ao entrar, o Saldovera pede o código do aplicativo autenticador. Restam ${c.codigos_restantes} códigos de recuperação.`
+      : (c.obrigatorio ? 'Obrigatória para o seu acesso.' : 'Recomendada: além da senha, um código do aplicativo autenticador do celular (Google ou Microsoft Authenticator).');
+    $('segAtivar').hidden = c.dois_fatores; $('segAtivar').textContent = c.dois_fatores ? '' : 'Ativar agora';
+    $('segDesativar').hidden = !c.dois_fatores || c.obrigatorio;
+  }
+  $('segDesativar').onclick = async () => {
+    const s = await SVPergunta('Desativar a verificação em duas etapas', 'Confirme a sua senha', ''); if (!s) return;
+    try { await api('/api/auth/2fa/desativar', { method: 'POST', json: { senha: s } }); msg($('mSeg'), 'Verificação em duas etapas desativada.', true); seguranca(); }
+    catch (er) { msg($('mSeg'), er.message); }
+  };
+  seguranca();
+  $('fSenha').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('sNova').value !== $('sNova2').value) return msg($('mSenha'), 'As senhas novas não conferem.');
+    try { await api('/api/auth/senha', { method: 'POST', json: { atual: $('sAtual').value, nova: $('sNova').value } }); msg($('mSenha'), 'Senha trocada. Outras sessões suas foram encerradas.', true); $('fSenha').reset(); }
+    catch (er) { msg($('mSenha'), er.message); }
+  });
+  carregar().catch(e => msg($('mLista'), e.message));
+})();
+</script>
+</body>
+</html>

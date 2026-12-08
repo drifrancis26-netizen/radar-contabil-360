@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conciliador de Razão · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/razao.css">
+<link rel="stylesheet" href="/assets/razao_estoque.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="razao"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Conciliador de Razão</h1>
+    <div class="acc-pick" id="accWrap" hidden>
+      <label class="acc-q"><span class="sr-only">Buscar conta</span><input type="search" id="accQ" placeholder="Buscar conta: código, classificação ou nome" autocomplete="off" title="Digite parte do nome, do código ou da classificação; Enter abre a primeira"></label>
+      <label><span class="sr-only">Conta</span><select id="selConta"></select></label>
+      <span class="acc-n small muted" id="accN"></span>
+    </div>
+    <div class="top-actions">
+      <a class="btn ghost" id="lnkRevisao" href="/revisao" title="Contas com ponto de atenção no mês: saldo contrário, diferença com o Balancete, baixa sem documento">Revisão do fechamento</a>
+      <button type="button" class="btn ghost" id="btnImport">Importar Razão</button>
+      <button type="button" class="btn ghost" id="btnMore" hidden aria-haspopup="menu" aria-expanded="false">Mais</button>
+      <div class="menu" id="menuMore" role="menu" hidden>
+        <!-- v3.0.138: Cruzar contas e Excel em aberto vieram do topo para o menu (o topo quebrava em 3 linhas) -->
+        <!-- v3.0.220 (a8/R4): menu agrupado; Excluir em seção própria, no fim, destrutiva -->
+        <span class="menu-grupo" aria-hidden="true">Conciliar</span>
+        <button type="button" role="menuitem" id="btnCruz" hidden title="Achar a mesma nota em outra conta importada (ex.: pagamento lançado no Adiantamento × nota na conta do fornecedor)">Cruzar com outras contas</button>
+        <button type="button" role="menuitem" id="mAuto">Conciliar automáticos de novo</button>
+        <button type="button" role="menuitem" id="mUndoAuto">Desfazer conciliações automáticas</button>
+        <hr class="menu-sep">
+        <span class="menu-grupo" aria-hidden="true">Exportar</span>
+        <a role="menuitem" id="btnXlsx" href="#" hidden title="Composição do saldo em aberto">Excel do saldo em aberto</a>
+        <a role="menuitem" id="mXEntre" href="#" title="Pares conciliados entre contas desta conta, com a reclassificação">Excel entre contas (esta conta)</a>
+        <a role="menuitem" id="mXEntreTodas" href="#" title="Todos os pares entre contas da empresa">Excel entre contas (empresa)</a>
+        <hr class="menu-sep">
+        <span class="menu-grupo" aria-hidden="true">Conta</span>
+        <button type="button" role="menuitem" id="mReview">Marcar conta como revisada</button>
+        <button type="button" role="menuitem" id="mTrail">Histórico desta conta</button>
+        <hr class="menu-sep">
+        <button type="button" role="menuitem" class="danger" id="mDelete">Excluir este Razão</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="rz">
+    <section id="empty" class="rz-empty" hidden>
+      <h2>Débitos de um lado, créditos do outro</h2>
+      <p>Importe o <b>Razão em PDF ou Excel</b> de uma conta exportado do sistema contábil — clientes, fornecedores, adiantamentos, uma conta transitória. O Saldovera separa débitos e créditos, concilia sozinho o que tem <b>mesma data e mesmo valor</b> sem nenhuma dúvida, sugere os pares de mesmo valor em datas próximas e deixa você juntar vários lançamentos de um lado com um ou vários do outro — por exemplo, dois recebimentos de R$ 1.000,00 e R$ 500,00 contra a venda de R$ 1.500,00.</p>
+      <ol class="how">
+        <li>No sistema contábil: <b>Relatórios › Contabilidade › Razão</b>, escolha uma conta e o período, e salve em PDF. Não marque “Omitir coluna Saldo Exercício”: é com ela que a leitura é conferida.</li>
+        <li>Importe aqui. A leitura confere cada lançamento com o saldo do relatório; se não fechar, nada é gravado.</li>
+        <li>O que fica em aberto é a composição do saldo — sai em Excel para conferir ou enviar ao cliente.</li>
+      </ol>
+      <button type="button" class="btn brand" id="btnImport2">Importar Razão</button>
+    </section>
+
+    <div id="work" hidden>
+      <section class="ledger-head" aria-label="Resumo da conta">
+        <div class="lh-acc"><span class="lh-code num" id="hCode"></span><h2 id="hName"></h2><span class="muted small" id="hPeriod"></span></div>
+        <dl class="lh-nums">
+          <div><dt>Saldo anterior</dt><dd class="num" id="nAnt"></dd></div>
+          <div><dt>Débitos</dt><dd class="num" id="nDeb"></dd></div>
+          <div><dt>Créditos</dt><dd class="num" id="nCre"></dd></div>
+          <div><dt>Saldo final</dt><dd class="num" id="nFim"></dd></div>
+          <div class="open"><dt>Saldo em aberto</dt><dd class="num" id="nOpen"></dd></div>
+        </dl>
+        <p class="rev" id="revInfo" hidden></p>
+        <div class="lh-prog" aria-label="Andamento"><div class="bar"><i id="pBar"></i></div><span id="pTxt" class="small"></span></div>
+        <div class="sv-prox" id="rzProx" hidden></div>
+      </section>
+
+      <div class="toolbar">
+        <div class="seg" role="radiogroup" aria-label="Mostrar" id="segShow">
+          <button type="button" role="radio" aria-checked="true" data-v="open">Em aberto</button>
+          <button type="button" role="radio" aria-checked="false" data-v="done">Conciliados</button>
+          <button type="button" role="radio" aria-checked="false" data-v="all">Todos</button>
+          <button type="button" role="radio" aria-checked="false" data-v="entre" title="Só o que foi conciliado com lançamento de outra conta (reclassificar no sistema contábil)">Entre contas</button>
+        </div>
+        <select id="selMes" aria-label="Mês"></select>
+        <select id="selSit" aria-label="Situação"><option value="">Todas as situações</option><option value="*">Com anotação</option><option value="-">Sem anotação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar no sistema contábil</option><option value="justificado">Justificado, permanece</option></select>
+        <input type="search" id="q" placeholder="Buscar nos dois lados: histórico, número ou valor" aria-label="Buscar nos dois lados">
+        <button type="button" class="btn ghost" id="btnPes" title="Saldo em aberto agrupado por cliente ou fornecedor, com a idade">Por pessoa</button>
+        <button type="button" class="btn ghost sug-btn" id="btnSug"><span>Sugestões</span><b id="sugN">0</b></button>
+        <button type="button" class="btn ghost dens-btn" id="btnDens" aria-pressed="false" title="Mostra mais lançamentos por tela (uma linha por lançamento)">Compacto</button>
+      </div>
+      <p class="orfas" id="orfas" hidden></p>
+
+      <div class="sides">
+        <section class="side-col" aria-labelledby="tD">
+          <header class="sc-head"><h3 id="tD">Débitos</h3><span class="num" id="sumD"></span><button type="button" class="link" data-all="D">Selecionar visíveis</button></header>
+          <div class="sc-q"><input type="search" id="qD" data-side="D" placeholder="Buscar nos débitos: histórico ou valor" aria-label="Buscar nos débitos" title="Texto: todas as palavras precisam aparecer no histórico (ex.: agro nf 1520).&#10;Valor: 1.500,00 acha o valor exato; 1500 acha de 1.500,00 a 1.500,99; 1.5 acha os que começam assim.&#10;Faixa: &gt;5000, &lt;100 ou 1000-2000."></div>
+          <div class="sc-cols" data-side="D"><span></span><button type="button" data-sort="data">Data</button><button type="button" data-sort="historico">Histórico</button><button type="button" class="r" data-sort="valor">Valor</button></div>
+          <ul class="list" id="listD" role="listbox" aria-multiselectable="true" tabindex="0" aria-label="Débitos"></ul>
+        </section>
+        <section class="side-col" aria-labelledby="tC">
+          <header class="sc-head"><h3 id="tC">Créditos</h3><span class="num" id="sumC"></span><button type="button" class="link" data-all="C">Selecionar visíveis</button></header>
+          <div class="sc-q"><input type="search" id="qC" data-side="C" placeholder="Buscar nos créditos: histórico ou valor" aria-label="Buscar nos créditos" title="Texto: todas as palavras precisam aparecer no histórico (ex.: agro nf 1520).&#10;Valor: 1.500,00 acha o valor exato; 1500 acha de 1.500,00 a 1.500,99; 1.5 acha os que começam assim.&#10;Faixa: &gt;5000, &lt;100 ou 1000-2000."></div>
+          <div class="sc-cols" data-side="C"><span></span><button type="button" data-sort="data">Data</button><button type="button" data-sort="historico">Histórico</button><button type="button" class="r" data-sort="valor">Valor</button></div>
+          <ul class="list" id="listC" role="listbox" aria-multiselectable="true" tabindex="0" aria-label="Créditos"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="tray" id="tray" hidden>
+    <div class="t-sum"><span>Débitos <b class="num" id="tD1"></b></span><span>Créditos <b class="num" id="tC1"></b></span><span class="t-dif"><span id="tDifL">Diferença</span> <b class="num" id="tDif"></b></span></div>
+    <div class="t-act">
+      <button type="button" class="btn ghost" id="btnClear">Limpar</button>
+      <button type="button" class="btn ghost" id="btnComb">Procurar combinação</button>
+      <button type="button" class="btn brand" id="btnMatch">Conciliar</button>
+    </div>
+  </div>
+  <div class="tray info" id="trayInfo" hidden>
+    <div class="t-sum" id="infoTxt"></div>
+    <div class="t-act"><button type="button" class="btn ghost" id="btnInfoClose">Fechar</button><button type="button" class="btn danger" id="btnUndo">Desfazer conciliação</button></div>
+  </div>
+</div>
+
+<dialog id="dlgImport" class="dialog" aria-labelledby="impT">
+  <form method="dialog">
+    <h2 id="impT">Importar Razão</h2>
+    <p class="muted small">Razão do sistema contábil em PDF ou Excel (.xls/.xlsx), de uma ou mais contas. Pode escolher vários arquivos de uma vez (ex.: Fornecedores e Adiantamento a Fornecedores). Reimportar a mesma conta com um período maior mantém tudo o que já foi conciliado.</p>
+    <label class="drop" id="drop"><input type="file" accept=".pdf,.xls,.xlsx" id="file" multiple><b>Escolher os arquivos</b><span>A leitura confere o saldo linha a linha; arquivos grandes levam até um minuto.</span><em id="impStatus"></em></label>
+    <section class="imp-arqs" id="impArqs" hidden aria-label="Razões já importados"></section>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgPes" class="dialog wide" aria-labelledby="pesT">
+  <form method="dialog">
+    <h2 id="pesT">Saldo em aberto por pessoa</h2>
+    <p class="muted small" id="pesSub">Pessoa lida do histórico de cada lançamento em aberto. Clique numa linha para ver só os lançamentos dela.</p>
+    <div class="sug-wrap"><table class="sug pes"><thead><tr><th>Pessoa</th><th class="r">Lanç.</th><th class="r">Saldo em aberto</th><th class="r">Mais de 90 dias</th><th class="r">Mais antigo</th></tr></thead><tbody id="pesRows"></tbody></table></div>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgSug" class="dialog wide" aria-labelledby="sugT">
+  <form method="dialog">
+    <h2 id="sugT">Sugestões de mesmo valor</h2>
+    <p class="muted small">Débito e crédito de mesmo valor com até 120 dias de distância, cada lançamento em uma sugestão só. As marcadas <span class="tagname">mesmo nome</span> têm nome, CPF ou CNPJ em comum no histórico. Confira e aceite as que fazem sentido.</p>
+    <div class="sug-tools"><label class="tg"><input type="checkbox" id="sugAll"> Marcar todas</label><span class="muted small" id="sugSel"></span></div>
+    <div class="sug-wrap"><table class="sug"><thead><tr><th></th><th>Débito</th><th>Crédito</th><th class="r">Valor</th><th class="r">Dias</th></tr></thead><tbody id="sugRows"></tbody></table></div>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button><button type="button" class="btn brand" id="sugOk">Conciliar marcadas</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgCruz" class="dialog wide" aria-labelledby="cruzT">
+  <form method="dialog">
+    <h2 id="cruzT">Cruzar com outras contas</h2>
+    <p class="muted small">Mesma nota em aberto em outra conta importada, do lado oposto, do mesmo fornecedor e com a mesma soma. As marcadas <span class="tagname fraca">nome diferente</span> têm nota e valor iguais, mas o nome não confere (ex.: compra por marketplace): vêm desmarcadas para você conferir. Exemplo: pagamento lançado no Adiantamento × nota provisionada na conta do fornecedor. Aceito, o par fica conciliado <b>nas duas contas</b> como “entre contas” e marcado para reclassificar no sistema contábil. Nada é lançado.</p>
+    <div class="cruz-filtro"><label class="fld">Só com estas contas <small class="muted">(códigos separados por vírgula; vazio = todas as importadas)</small><input id="cruzCom" inputmode="numeric" placeholder="Ex.: 1630, 1631"></label><button type="button" class="btn ghost" id="cruzBusca">Procurar</button></div>
+    <p class="small" id="cruzResumo"></p>
+    <div class="sug-tools"><label class="tg"><input type="checkbox" id="cruzAll"> Marcar todas</label><span class="muted small" id="cruzSel"></span></div>
+    <div class="sug-wrap"><table class="sug cruz"><thead><tr><th></th><th>Nesta conta</th><th>Na outra conta</th><th class="r">Valor</th></tr></thead><tbody id="cruzRows"></tbody></table></div>
+    <details class="cruz-esp cruz-dup" id="cruzDup" hidden><summary id="cruzDupT"></summary><ul id="cruzDupList"></ul></details>
+    <details class="cruz-esp" id="cruzEsp" hidden><summary id="cruzEspT"></summary><ul id="cruzEspList"></ul></details>
+    <div class="dialog-actions"><a class="btn ghost" id="cruzXlsx" href="#" title="Pares já conciliados entre contas, com a reclassificação a fazer">Excel do que já foi conciliado</a><button value="close" class="btn ghost">Fechar</button><button type="button" class="btn brand" id="cruzOk">Conciliar marcadas</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgComb" class="dialog wide" aria-labelledby="combT">
+  <form method="dialog">
+    <h2 id="combT">Combinações possíveis</h2>
+    <p class="muted small" id="combTxt"></p>
+    <ol class="combs" id="combList"></ol>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgNote" class="dialog" aria-labelledby="noteT">
+  <form method="dialog" id="fNote">
+    <h2 id="noteT">Conciliar com diferença</h2>
+    <p class="muted" id="noteTxt"></p>
+    <label class="fld">Justificativa<input id="noteIn" maxlength="500" required minlength="5" placeholder="Ex.: desconto concedido, juros recebidos, tarifa"></label>
+    <div class="dialog-actions"><button value="close" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn brand">Conciliar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgAnn" class="dialog" aria-labelledby="annT">
+  <form method="dialog" id="fAnn">
+    <h2 id="annT">Anotação do lançamento</h2>
+    <p class="muted small" id="annWhat"></p>
+    <label class="fld">Situação<select id="annSit"><option value="">Sem situação</option><option value="cliente">Aguardando o cliente</option><option value="analise">Em análise</option><option value="ajuste">Ajustar no sistema contábil</option><option value="justificado">Justificado, permanece</option></select></label>
+    <label class="fld">Observação<textarea id="annTxt" rows="3" maxlength="500" placeholder="Ex.: cliente vai enviar o comprovante; recebimento em outra conta…"></textarea></label>
+    <p class="muted small">Vai para a coluna "Situação / observação" do Excel em aberto.</p>
+    <div class="dialog-actions"><button type="button" class="btn ghost danger" id="annDel">Remover anotação</button><button value="close" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn brand">Salvar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgRev" class="dialog" aria-labelledby="revT">
+  <form method="dialog" id="fRev">
+    <h2 id="revT">Marcar conta como revisada</h2>
+    <p class="muted small" id="revWhat"></p>
+    <label class="fld">Revisada por<input id="revName" required maxlength="80" autocomplete="name"></label>
+    <label class="fld">Observação <span class="muted small">(opcional)</span><input id="revNote" maxlength="300"></label>
+    <p class="muted small">Fica registrado quem revisou, quando e com qual saldo em aberto. Se uma conciliação mudar depois, a conta mostra que mudou desde a revisão.</p>
+    <div class="dialog-actions"><button type="button" class="btn ghost danger" id="revDel" hidden>Desfazer revisão</button><button value="close" class="btn ghost" formnovalidate>Cancelar</button><button value="ok" class="btn brand">Marcar como revisada</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgTrail" class="dialog wide" aria-labelledby="trT">
+  <form method="dialog">
+    <h2 id="trT">Histórico desta conta</h2>
+    <ul class="rep-list" id="trail"></ul>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script>(function(){var a=document.getElementById('lnkRevisao');if(a&&window.DMF&&window.DMF.cid)a.href='/revisao?c='+encodeURIComponent(window.DMF.cid);})();</script>
+<script src="/assets/razao.js"></script>
+<script src="/assets/razao_balancete.js"></script>
+<script src="/assets/razao_estoque.js"></script>
+</body>
+</html>

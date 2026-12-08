@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar 360 · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/mascote.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/radar.css?v=3.0.220">
+<link rel="stylesheet" href="/assets/analista.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="radar"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Radar 360</h1>
+    <div id="period" class="period"></div>
+    <div class="top-actions">
+      <button type="button" class="btn ghost" id="btnImport">Relatórios</button>
+      <button type="button" class="btn ghost" id="btnPrint">Exportar PDF</button>
+      <button type="button" class="btn primary" id="btnPresent">Apresentar</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <div id="state" class="state" hidden></div>
+
+    <section class="hero" id="hero" hidden>
+      <h2 id="headline" class="headline"></h2>
+      <p id="subline" class="subline"></p>
+      <div class="months" id="months" role="tablist" aria-label="Mês em análise"></div>
+      <div class="seg" id="viewToggle" role="radiogroup" aria-label="Visão">
+        <button type="button" role="radio" data-view="mes" aria-checked="true">Mês</button>
+        <button type="button" role="radio" data-view="acum" aria-checked="false">Acumulado no ano</button>
+      </div>
+    </section>
+
+    <section class="kpis" id="kpis" aria-label="Indicadores do mês" hidden></section>
+
+    <section class="analista" id="analista" data-ferramenta="radar" hidden aria-label="Analista"></section>
+
+    <div class="board" id="board" hidden>
+      <section class="aviso-cmp span-12" id="pSemCmp" hidden>
+        <p><b>Mês a mês e o que mais mudou</b> aparecem quando o Comparativo de Movimento do período estiver importado.</p>
+        <button type="button" class="btn ghost small" id="btnSemCmp">Importar Comparativo</button>
+      </section>
+      <section class="panel span-12" id="pAlerts">
+        <header class="p-head"><div><h2>Pontos para revisar antes de apresentar</h2><p class="p-sub" id="alertsSub"></p></div></header>
+        <div id="cAlerts"></div>
+      </section>
+      <section class="panel span-8" id="pTrend">
+        <header class="p-head"><div><h2>Mês a mês</h2><p class="p-sub" id="trendSub"></p></div><div class="seg" id="trendMetric" role="radiogroup" aria-label="Métrica"></div></header>
+        <div class="chart" id="cTrend"></div>
+      </section>
+      <section class="panel span-4" id="pMix">
+        <header class="p-head"><div><h2>De onde veio a receita</h2><p class="p-sub" id="mixSub"></p></div></header>
+        <div id="cMix"></div>
+      </section>
+
+      <section class="panel span-7" id="pBridge">
+        <header class="p-head"><div><h2>Da receita ao resultado</h2><p class="p-sub" id="bridgeSub"></p></div></header>
+        <div class="chart" id="cBridge"></div>
+      </section>
+      <section class="panel span-5" id="pMovers">
+        <header class="p-head"><div><h2>O que mais mudou</h2><p class="p-sub" id="moversSub"></p></div></header>
+        <div id="cMovers"></div>
+      </section>
+
+      <section class="panel span-12" id="pDre">
+        <header class="p-head"><div><h2>Demonstração do resultado, mês a mês</h2><p class="p-sub">Clique numa linha para abrir a conta; num mês para levar o painel inteiro para ele. A cor mostra o peso de cada mês dentro da própria linha.</p></div>
+          <div class="seg" id="dreDepth" role="radiogroup" aria-label="Detalhe"><button type="button" role="radio" data-depth="dre" aria-checked="true">DRE</button><button type="button" role="radio" data-depth="contas" aria-checked="false">Todas as contas</button></div></header>
+        <div class="dre-wrap sv-scroll-x" id="cDre"></div>
+      </section>
+
+      <section class="panel span-6" id="pStructure">
+        <header class="p-head"><div><h2>Patrimônio: início × fim do período</h2><p class="p-sub" id="structSub"></p></div></header>
+        <div id="cStructure"></div>
+      </section>
+      <section class="panel span-6" id="pIndicators">
+        <header class="p-head"><div><h2>Índices financeiros</h2><p class="p-sub" id="indSub"></p></div></header>
+        <div id="cIndicators" class="ind-list"></div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="drTitle">
+  <div class="dr-head">
+    <div><p class="dr-cls" id="drCls"></p><h2 id="drTitle"></h2></div>
+    <button type="button" class="icon-btn" id="drClose" aria-label="Fechar">×</button>
+  </div>
+  <div class="dr-body" id="drBody"></div>
+</aside>
+
+<dialog id="importDlg" class="dialog wide" aria-labelledby="impTitle">
+  <form method="dialog" class="imp">
+    <h2 id="impTitle">Relatórios do sistema contábil</h2>
+    <p class="muted">Os dois juntos montam o painel completo. Exporte em PDF, do mesmo período.</p>
+    <div class="imp-grid">
+      <label class="imp-drop" data-kind="cmp">
+        <input type="file" accept=".pdf" data-kind="cmp">
+        <b>Comparativo de Movimento</b>
+        <span>Movimento mês a mês de cada conta. Dá a DRE mensal, as variações e os gráficos. Inclua os grupos 3 e 4 (receitas, custos e despesas).</span>
+        <em data-status="cmp"></em>
+      </label>
+      <label class="imp-drop" data-kind="bal">
+        <input type="file" accept=".pdf,.xlsx,.csv" data-kind="bal">
+        <b>Balancete</b>
+        <span>Saldos no início e no fim do período. Dá o patrimônio, os índices financeiros e a DRE acumulada.</span>
+        <em data-status="bal"></em>
+      </label>
+    </div>
+    <div class="imp-saved">
+      <h3>Relatórios importados</h3>
+      <p class="muted small">O Radar usa o mais recente de cada tipo. Para corrigir, importe a versão nova ou exclua a errada: o anterior volta a valer.</p>
+      <div class="imp-cols"><div><h4>Comparativos</h4><ul class="rep-list" id="repCmp"></ul></div><div><h4>Balancetes</h4><ul class="rep-list" id="repBal"></ul></div></div>
+    </div>
+    <div class="dialog-actions"><button value="close" class="btn ghost">Fechar</button></div>
+  </form>
+</dialog>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/radar.js?v=3.0.220"></script>
+<script src="/assets/analista.js"></script>
+</body>
+</html>

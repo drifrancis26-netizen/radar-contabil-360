@@ -1,0 +1,66 @@
+/* Saldovera v1.9.8 — Auditoria da ECD */
+[hidden]{display:none!important}
+.ecd{max-width:var(--content-max);padding-bottom:120px}
+.small{font-size:var(--fs-xs)}
+.neg{color:var(--neg)} .pos{color:var(--pos)} .err{color:var(--neg)}
+.ecd-up{cursor:pointer}
+.top-actions select{height:36px;border:1px solid var(--line-strong);border-radius:var(--r-md);background:var(--surface);color:var(--ink);padding:0 10px;max-width:360px}
+.g{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.g::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.g-er{color:var(--neg);background:var(--neg-soft)} .g-al{color:var(--warn);background:var(--warn-soft)} .g-nv{color:var(--muted);background:var(--surface-3)}
+.ecd-vazio{display:flex;gap:28px;align-items:flex-start;padding:32px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl)}
+.ecd-vazio h2{margin:0 0 8px;font:600 var(--fs-xl)/1.2 var(--display)}
+.ecd-vazio p{color:var(--ink-2);max-width:680px}
+.ecd-classes{list-style:none;padding:0;margin:14px 0 20px;display:flex;flex-direction:column;gap:8px;font-size:var(--fs-sm);color:var(--ink-2)}
+.ecd-classes .g{margin-right:8px}
+.ecd-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 22px;margin-top:16px}
+.ecd-card h2,.ecd-card h3{margin:0 0 10px;font:600 var(--fs-lg)/1.2 var(--display)}
+.ecd-etapas ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:10px}
+.ecd-etapas li p{margin:4px 0 0;color:var(--muted);font-size:var(--fs-sm)}
+.ecd-etapas .tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--warn-soft);color:var(--warn)}
+.ecd-etapas li.ok .tag{background:var(--pos-soft);color:var(--pos)}
+.ecd-espera{max-width:560px;margin:48px auto}
+.ecd-err{padding:16px;background:var(--neg-soft);border-radius:var(--r-md)}
+.ecd-head{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+.ecd-id{padding:20px 22px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg)}
+.ecd-id h2{margin:4px 0;font:600 var(--fs-xl)/1.2 var(--display)}
+.ecd-id p{margin:2px 0}
+.ecd-nums{font-size:12.5px;color:var(--ink-2);margin-top:8px!important}
+.ecd-veredito{display:flex;flex-direction:column;gap:6px;justify-content:center;align-items:flex-start;padding:20px 22px;border-radius:var(--r-lg);border:1px solid}
+.ecd-veredito b{font:600 var(--fs-lg)/1.2 var(--display)}
+.ecd-veredito span:not(.sv-selo){font-size:var(--fs-sm);color:var(--ink-2)}
+.v-ok{background:var(--pos-soft);border-color:color-mix(in srgb,var(--pos) 35%,transparent)} .v-ok b{color:var(--pos)}
+.v-er{background:var(--neg-soft);border-color:color-mix(in srgb,var(--neg) 35%,transparent)} .v-er b{color:var(--neg)}
+.ecd-cont{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin:16px 0 0}
+.ecd-k{display:flex;align-items:baseline;gap:8px;padding:10px 16px;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:600;font-size:var(--fs-sm);color:var(--ink-2)}
+.ecd-k .num{font:600 var(--kpi-value)/1 var(--display)}
+.k-er .num{color:var(--neg)} .k-al .num{color:var(--warn)} .k-nv .num{color:var(--muted)}
+.ecd-k[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.ecd-busca{margin-left:auto;align-self:center;flex:1 1 220px;max-width:340px;display:flex}
+.ecd-busca input{height:36px;width:100%;min-width:0;flex:1;border:1px solid var(--line-strong);border-radius:var(--r-md);padding:0 12px;background:var(--surface);color:var(--ink)}
+.ecd-cruz ul{margin:0;padding-left:18px;font-size:var(--fs-sm);display:flex;flex-direction:column;gap:4px}
+.ecd-semcruz{margin:14px 2px 0}
+.ecd-lista{margin-top:18px}
+.ecd-grp{margin:22px 0 8px;font:600 var(--fs-md)/1.2 var(--font);color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em;font-size:12px}
+.ecd-a{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--line-strong);border-radius:var(--r-md);margin-bottom:8px}
+.ecd-a.a-er{border-left-color:var(--neg)} .ecd-a.a-al{border-left-color:#D99227} .ecd-a.a-nv{border-left-color:var(--line-strong)}
+.ecd-a summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:11px 14px;cursor:pointer;list-style:none}
+.ecd-a summary::-webkit-details-marker{display:none}
+.ecd-a summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--faint);border-bottom:2px solid var(--faint);transform:rotate(45deg);transition:transform .15s}
+.ecd-a[open] summary::after{transform:rotate(-135deg)}
+.ecd-a summary b{font-size:var(--fs-sm)}
+.ecd-n{font-weight:700;font-size:12px;color:var(--ink-2);background:var(--surface-3);border-radius:999px;padding:1px 8px}
+.ecd-a code{font:500 12px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+.ecd-a-b{padding:0 14px 14px}
+.ecd-ex{overflow:auto;max-height:340px;border:1px solid var(--line);border-radius:var(--r-sm)}
+.ecd-ex table{width:100%;border-collapse:collapse;font-size:12.5px}
+.ecd-ex th{position:sticky;top:0;background:var(--surface-2);text-align:left;padding:6px 10px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}
+.ecd-ex td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.ecd-como{margin:10px 0 0;font-size:13px;color:var(--ink-2)}
+.ecd-como b{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:2px}
+.ecd-nada{padding:24px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line-strong);border-radius:var(--r-lg)}
+@media (max-width:1000px){.ecd-head{grid-template-columns:1fr}}
+@media print{.topline .top-actions,.ecd-cont .ecd-busca,#appbar{display:none!important}.ecd-a{break-inside:avoid}.ecd-ex{max-height:none}}
+
+/* v3.0.188: cartões abaixo da apresentação com a mesma largura dela */
+.ecd-vazio~.ecd-card{max-width:980px;margin-left:auto;margin-right:auto}

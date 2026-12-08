@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saldovera Saúde · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/convenios.css?v=3.0.189">
+</head>
+<body class="app">
+<div id="appbar" data-active="saude"></div>
+<script>if (!new URLSearchParams(location.search).get('c')) document.getElementById('appbar').dataset.active = 'saude-empresas';</script>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline tl-2">
+    <h1 class="tl">Saldovera Saúde</h1>
+    <div class="top-actions" id="acoes"><a class="btn ghost" id="lContab" href="/empresa">Abrir a contabilidade desta empresa</a></div>
+  </header>
+  <main class="cv-main" id="escolha" hidden>
+    <p class="cv-aviso">Área financeira para clínicas e hospitais, separada das ferramentas de contabilidade. Marque as empresas que usam o Saldovera Saúde: elas passam a abrir direto aqui pela lista de empresas.</p>
+    <section class="panel cv-card"><h2>Empresas</h2><p class="muted">Desmarcar não apaga nada; a empresa só volta a abrir na contabilidade.</p>
+      <ul class="sd-emps" id="emps"><li class="muted">Carregando…</li></ul></section>
+  </main>
+  <main class="cv-main" id="main">
+    <p class="cv-aviso">Área financeira para clínicas e hospitais, separada das ferramentas de contabilidade. Ela confere o que entra dos convênios; não lança, não baixa e não paga nada.</p>
+    <div class="sd-grade">
+      <a class="panel sd-mod" id="mConv" href="/convenios">
+        <h2>Convênios</h2>
+        <p>Importe o demonstrativo de pagamento da operadora e veja o que foi pago, glosado e o que não entrou no banco.</p>
+        <p class="sd-num" id="nConv" hidden><span>Não entrou no banco neste mês</span><b></b></p>
+      </a>
+      <a class="panel sd-mod" id="mGlo" href="/saude/glosas">
+        <h2>Glosas por motivo</h2>
+        <p>Importe a análise de conta da operadora e veja quais motivos, procedimentos e guias concentram a glosa.</p>
+        <p class="sd-num" id="nGlo" hidden><span>Glosado neste mês</span><b></b></p>
+      </a>
+      <a class="panel sd-mod" id="mRet" href="/saude/retorno">
+        <h2>Contas sem retorno</h2>
+        <p>O que foi enviado à operadora e segue sem resposta, e o que foi analisado e não pago, por faixa de dias.</p>
+        <p class="sd-num" id="nRet" hidden><span>Em aberto com as operadoras</span><b></b></p>
+      </a>
+      <a class="panel sd-mod" id="mCx" href="/saude/caixa">
+        <h2>Caixa projetado</h2>
+        <p>Saldo do banco mais o que os convênios devem pagar, menos as saídas, semana a semana nas próximas 12 semanas.</p>
+        <p class="sd-num" id="nCx" hidden><span>Menor saldo previsto</span><b></b></p>
+      </a>
+      <a class="panel sd-mod" id="mRel" href="/saude/relatorio">
+        <h2>Relatório do diretor</h2>
+        <p>Um resumo do mês com convênios, glosas, contas sem retorno e caixa, para imprimir ou salvar em PDF.</p>
+      </a>
+    </div>
+    <label class="sd-chave"><input type="checkbox" id="chave"> <span>Abrir esta empresa direto no Saldovera Saúde pela lista de empresas</span></label>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/assets/saude.js?v=3.0.189"></script>
+</body>
+</html>

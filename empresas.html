@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Empresas · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/empresas.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="empresas"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<main class="start">
+  <!-- v3.0.195: abertura da casa — data, cumprimento e a carteira em números -->
+  <section class="casa" aria-label="Resumo da carteira">
+    <div class="casa-t"><small id="casaData"></small><p class="casa-ola" id="casaOla">Bom dia.</p><p class="casa-frase" id="casaFrase">Sua carteira, do extrato à prova do saldo.</p></div>
+    <div class="casa-n" id="casaN" aria-live="polite"></div>
+  </section>
+  <div class="casa-atalhos">
+  <a class="ctl-card" id="ctlCard" href="/controle">
+    <span class="ctl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="M8.5 13l2.2 2.2L15.5 10"/></svg></span>
+    <span class="ctl-txt"><b>Controle de documentos</b><span id="ctlResumo">Quem enviou extratos, aplicações e financeiro de cada mês, o que falta e quem cobrar.</span></span>
+    <span class="ctl-bar" id="ctlBar" aria-hidden="true"></span>
+    <span class="btn ghost">Abrir</span>
+  </a>
+  <a class="ctl-card cal-card" id="calCard" href="/calendario">
+    <span class="ctl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M9 14l2 2 4-4"/></svg></span>
+    <span class="ctl-txt"><b>Calendário contábil</b><span id="calResumo">Prazos de declarações e recolhimentos de cada empresa, pelo regime.</span></span>
+    <span class="cal-prox" id="calProx" aria-hidden="true"></span>
+    <span class="btn ghost">Abrir</span>
+  </a>
+  </div>
+  <section class="s-head">
+    <div>
+      <h1>Empresas</h1>
+    </div>
+    <div class="s-actions">
+      <button type="button" class="btn ghost" id="btnEscs2">Escritórios</button>
+      <button type="button" class="btn primary" id="btnNew">Nova empresa</button>
+    </div>
+  </section>
+
+  <section class="new" id="newPanel" hidden aria-labelledby="newT">
+    <h2 id="newT">Nova empresa</h2>
+    <form id="fNew" class="new-grid" autocomplete="off">
+      <label class="fld">CNPJ<input id="nCnpj" inputmode="numeric" maxlength="18" required placeholder="00.000.000/0000-00"></label>
+      <div class="lookup"><button type="button" class="btn ghost" id="btnLookup">Buscar dados pelo CNPJ</button><small id="lookupMsg" class="muted">Consulta pública (BrasilAPI); precisa de internet.</small></div>
+      <label class="fld span2">Razão social<input id="nName" required maxlength="250"></label>
+      <label class="fld">Regime tributário<select id="nTax"><option>Lucro Real</option><option>Lucro Presumido</option><option>Simples Nacional</option><option>Outro / confirmar</option></select></label>
+      <label class="fld">Código no sistema contábil<span class="opt">opcional</span><input id="nCode" inputmode="numeric" maxlength="7" placeholder="ex.: 546"></label>
+      <label class="fld" id="nEscL" hidden>Escritório<select id="nEsc"><option value="">Sem escritório</option></select></label>
+      <p class="err" id="newErr" hidden></p>
+      <div class="new-actions"><button type="button" class="btn ghost" id="btnCancel">Cancelar</button><button class="btn primary">Cadastrar e entrar</button></div>
+    </form>
+  </section>
+
+  <div class="s-tools">
+    <label class="search"><span class="sr-only">Buscar empresa</span><svg class="search-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" placeholder="Buscar por nome ou CNPJ"></label>
+    <span class="muted small" id="count"></span>
+  </div>
+  <div class="co-esc" id="escBar" role="group" aria-label="Escritório" hidden></div>
+  <div class="co-chips" id="chips" role="group" aria-label="Recorte da carteira" hidden></div>
+  <ul class="companies" id="list" aria-label="Empresas cadastradas"></ul>
+
+  <footer class="s-foot">
+    <span id="rodapeOnde">Tudo fica neste computador. Nada é lançado no sistema contábil pelo Saldovera.</span>
+    <span class="s-foot-links"><button type="button" class="btn link small" id="btnEsc">Dados do escritório</button> · <button type="button" class="btn link small" id="btnEscs">Separar por escritório</button> · <a href="/api/v5/backup" download>Baixar backup de todas as empresas</a></span>
+  </footer>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/visoes.js"></script>
+<script src="/assets/empresas.js"></script>
+</body>
+</html>

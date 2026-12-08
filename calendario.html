@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calendário contábil · Saldovera</title>
+<link rel="expect" href="#sv-ready" blocking="render"><script src="/assets/theme.js"></script><script src="/assets/select.js"></script>
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/assets/brand/favicon.ico" sizes="any">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/assets/dmf_ds.css">
+<link rel="stylesheet" href="/assets/shell.css">
+<link rel="stylesheet" href="/assets/calendario.css">
+</head>
+<body class="app">
+<div id="appbar" data-active="calendario"></div>
+<script src="/assets/nav.js"></script><i id="sv-ready" hidden></i>
+<div class="page">
+  <header class="topline">
+    <h1 class="tl">Calendário contábil</h1>
+    <div class="cal-nav">
+      <button type="button" class="icon-btn" id="mAnt" aria-label="Mês anterior">‹</button>
+      <h2 id="mTit" aria-live="polite"></h2>
+      <button type="button" class="icon-btn" id="mProx" aria-label="Próximo mês">›</button>
+      <button type="button" class="btn ghost small" id="mHoje">Hoje</button>
+    </div>
+    <div class="top-actions">
+      <label class="cal-busca"><span class="sr-only">Filtrar por empresa</span><input type="search" id="fEmp" placeholder="Filtrar empresa"></label>
+      <button type="button" class="btn ghost" id="btnObr" aria-expanded="false" aria-controls="obr">Obrigações</button>
+    </div>
+  </header>
+  <main class="cal">
+    <p class="cal-aviso" id="aviso" role="status"></p>
+    <section class="cal-obr" id="obr" hidden aria-labelledby="obrT"></section>
+    <div class="cal-grid">
+      <section class="cal-mes" aria-label="Mês">
+        <div class="cal-sem" role="row"><span role="columnheader">dom</span><span role="columnheader">seg</span><span role="columnheader">ter</span><span role="columnheader">qua</span><span role="columnheader">qui</span><span role="columnheader">sex</span><span role="columnheader">sáb</span></div>
+        <div class="cal-dias" id="dias" role="grid"></div>
+        <ul class="cal-leg" aria-label="Legenda"><li><i class="s-pend"></i>com pendência</li><li><i class="s-ok"></i>tudo entregue</li><li><i class="s-atr"></i>vencido sem entrega</li></ul>
+      </section>
+      <div class="cal-lista-mes" id="listaMes" aria-label="Prazos do mês"></div>
+      <section class="cal-lista" aria-live="polite">
+        <div id="atrasadas"></div>
+        <h2 id="diaT"></h2>
+        <div id="itens"></div>
+      </section>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="/assets/calendario.js"></script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+/* Saldovera — Fiscal × Contábil (v1.9.1), no padrão das outras ferramentas */
+.tl-sub{color:var(--muted);font-size:var(--fs-sm)}
+main.fx{max-width:1440px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+.fx-files{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.fx-files .confirm{grid-column:1/-1}
+.drop{position:relative;display:flex;flex-direction:column;gap:4px;padding:18px 20px;border:1.5px dashed var(--line-strong);border-radius:var(--r-lg);background:var(--surface);cursor:pointer;transition:border-color .15s var(--ease),background .15s var(--ease)}
+.drop:hover,.drop.over{border-color:var(--brand);background:var(--brand-soft)}
+.drop.has{border-style:solid;border-color:var(--brand-line)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop b{font:600 var(--fs-lg) var(--display)}
+.drop span{font-size:var(--fs-sm);color:var(--muted)}
+.drop em{font-style:normal;font-size:var(--fs-sm);font-weight:500;color:var(--muted);margin-top:4px}
+.drop em.ok{color:var(--brand-ink)}
+.drop em.err{color:var(--neg)}
+.confirm{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-sm);color:var(--ink-2);cursor:pointer}
+.confirm input{margin-top:2px;accent-color:var(--brand)}
+.confirm.small{margin-top:14px}
+.fx-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.fx-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:132px}
+.fx-box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:22px 24px}
+.fx-box h2{margin:0 0 4px;font:600 19px/1.25 var(--display);letter-spacing:-.01em}
+.fx-box header{margin-bottom:16px}
+.small{font-size:var(--fs-sm)}
+.fx-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin-bottom:18px}
+.fx-kpis div{padding:14px 16px 14px 0;display:flex;flex-direction:column;gap:6px}
+.fx-kpis div+div{padding-left:16px;border-left:1px solid var(--line)}
+.fx-kpis span{font-size:var(--fs-xs);color:var(--muted)}
+.fx-kpis b{font:500 24px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.fx-kpis b.small-b{font:600 var(--fs-md) var(--font)}
+.fx-kpis .bad b{color:var(--neg)}
+.fx-kpis .ok b{color:var(--pos)}
+table.fx-t{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+table.fx-t th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-strong)}
+table.fx-t th.r,table.fx-t td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.fx-t td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.fx-t td b{font-weight:600}
+table.fx-t td small{display:block;color:var(--muted);font-size:var(--fs-xs);margin-top:3px}
+table.fx-t td.neg{color:var(--neg);font-weight:600}
+table.fx-t tr.fora td{color:var(--muted)}
+.st{display:inline-block;padding:2px 9px;border-radius:999px;font-size:var(--fs-xs);font-weight:600;background:var(--surface-3);color:var(--ink-2)}
+.st.ok{background:var(--pos-soft);color:var(--pos)}
+.st.bad{background:var(--neg-soft);color:var(--neg)}
+.fx-warns{margin:16px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.fx-warns li{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:var(--r-md);font-size:var(--fs-sm);line-height:1.5;color:var(--ink)}
+.fx-warns li.at{background:var(--warn-soft);border:1px solid var(--warn-line)}
+.fx-warns li.in{background:var(--surface-2);border:1px solid var(--line)}
+.fx-warns .wi{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font:700 12px/1 var(--font);margin-top:1px}
+.fx-warns li.at .wi{background:var(--warn);color:var(--on-solid)}
+.fx-warns li.in .wi{background:var(--surface-3);color:var(--ink-2);font-style:italic;font-family:var(--serif)}
+.fx-warns-mais{margin-top:8px}
+.fx-warns-mais summary{cursor:pointer;font-size:var(--fs-sm);color:var(--brand)}
+.fx-kpis .warn b{color:var(--warn)}
+.run-hint{color:var(--muted);align-self:center;margin-right:4px}
+#btnRun.pending{background:var(--surface-3);color:var(--ink-2);border-color:var(--line-strong)}
+.chama{outline:3px solid var(--accent)!important;outline-offset:3px;transition:outline-color .3s}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.fx-empty{color:var(--muted);font-size:var(--fs-sm);padding:24px 0}
+.fx-warn{margin:8px 0 0;padding:12px 14px;border-radius:var(--r-md);background:var(--warn-soft);color:var(--warn);border:1px solid var(--warn-line);font-size:var(--fs-sm);line-height:1.5}
+.rule{padding:12px 0;border-top:1px solid var(--line)}
+.rule:first-child{border-top:0}
+.rule-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.rule-h b{font-weight:600}
+.rule .tag{font-size:12px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--surface-3);color:var(--muted)}
+.rule-b{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;font-size:var(--fs-sm);color:var(--ink-2);padding:2px 0}
+.rule-b .lbl{color:var(--muted);font-size:var(--fs-xs);padding-top:2px}
+.rule-b small{color:var(--muted)}
+.codes{display:flex;flex-wrap:wrap;gap:4px}
+code{font:500 12px/1.4 ui-monospace,"Cascadia Mono",Consolas,monospace;padding:1px 6px;border-radius:4px;background:var(--surface-3);color:var(--ink)}
+.fx-notes{margin:8px 0 0;padding-left:18px;font-size:var(--fs-sm);color:var(--ink-2);line-height:1.55;display:flex;flex-direction:column;gap:6px}
+@media (max-width:1000px){.fx-grid{grid-template-columns:minmax(0,1fr)}.fx-side{position:static}.fx-files{grid-template-columns:1fr}.fx-kpis{grid-template-columns:1fr 1fr}}
+/* v1.9.9 — vários Resumos por Acumulador (um por estabelecimento) */
+.fx-lista{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-xs)}
+.fx-lista li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 9px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2)}
+.fx-lista li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v1.9.9 — editor de regras por empresa */
+.fx-ed{display:flex;flex-direction:column;gap:10px}
+.fx-ed-r{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2)}
+.fx-ed-r>input:first-child{grid-column:1/-1;font-weight:600}
+.fx-ed-r label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.fx-ed-r input,.fx-ed-r select{height:32px;border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:0 8px;background:var(--surface);color:var(--ink);font-size:12.5px}
+.fx-ed-r .fx-chk{flex-direction:row;align-items:center;gap:6px;color:var(--ink-2)}
+.fx-ed-r .fx-chk input{height:auto}
+.fx-ed-r [data-rm]{justify-self:end;align-self:end}
+.fx-ed-a{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fx-lidos{font-size:12px}
+.fx-lidos summary{cursor:pointer;color:var(--ink-2);font-weight:600}
+.fx-lidos-g{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;max-height:260px;overflow:auto}
+.fx-lidos ul{list-style:none;margin:4px 0 0;padding:0}
+.fx-lidos li{display:flex;gap:6px;padding:2px 0;border-bottom:1px dotted var(--line)}
+.fx-lidos li span{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+
+/* v3.0.220 (F4): editor de regras em 1 coluna em tela estreita */
+@media (max-width:760px){.fx-ed-r{grid-template-columns:1fr}}
+
+/* v2.0: celular sem rolagem lateral; a tabela rola dentro do quadro */
+#result{overflow-x:auto}
+.fx-box,.fx-grid>*{min-width:0}
+@media (max-width:480px){.fx-kpis{grid-template-columns:minmax(0,1fr)}}
+/* v2.0.1: a lista escondida ocupava uma célula da grade e empilhava os dois relatórios */
+.fx-lista[hidden]{display:none}
+#dropF{grid-area:1/1}#dropC{grid-area:1/2}.fx-lista{grid-area:2/1}.fx-files .confirm{grid-row:3}
+@media (max-width:1000px){#dropF,#dropC,.fx-lista,.fx-files .confirm{grid-area:auto}}
+
+
+/* v3.0.188: áreas de soltar arquivo no mesmo desenho da Conciliação (ícone de envio, fundo de papel) */
+.drop{background:var(--surface-2);padding-left:64px;border-width:1px}
+.drop::before{content:"";position:absolute;left:22px;top:22px;width:24px;height:24px;background:var(--brand);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4m0 0-4 4m4-4 4 4'/%3E%3Cpath d='M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4m0 0-4 4m4-4 4 4'/%3E%3Cpath d='M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'/%3E%3C/svg%3E") center/contain no-repeat}
+.drop.has::before{background:var(--pos)}
