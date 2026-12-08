@@ -45,7 +45,7 @@ def _entry(source, row, company_id, bank_names):
 
 
 @router.get('/company/{company_id}/imports')
-def imports(company_id: str, req: Request):
+def imports(company_id: str, req: Request, conta: str = ''):
     _local(req, False)
     cid = only(company_id)
     ensure_plan(cid)
@@ -57,12 +57,20 @@ def imports(company_id: str, req: Request):
             row[0]: f'{row[1]} · {row[2] or "conta não informada"}'
             for row in db.execute('SELECT id,name,account_number FROM bank_accounts WHERE company_id=?', (cid,))
         }
+        conta = only(conta) if conta else ''
+        filtro_banco = " AND json_extract(u.metadata_json,'$.bank_id')=?" if conta else ''
+        filtro_fonte = """ AND kind='finance' AND (json_extract(metadata_json,'$.bank_id')=?
+            OR EXISTS (SELECT 1 FROM json_each(metadata_json,'$.bank_ids') WHERE value=?))""" if conta else ''
         bank = list(db.execute("""SELECT u.id,u.kind,u.filename,u.metadata_json,u.imported_at,
-           (SELECT json_array_length(e.rows_json) FROM extractions e
-            WHERE e.upload_id=u.id AND e.company_id=u.company_id)
-           FROM uploads u WHERE u.company_id=? AND u.kind='bank' ORDER BY u.imported_at DESC""", (cid,)))
+           COALESCE(json_extract(u.metadata_json,'$.count'),
+                    (SELECT json_array_length(e.rows_json) FROM extractions e
+                     WHERE e.upload_id=u.id AND e.company_id=u.company_id))
+           FROM uploads u WHERE u.company_id=? AND u.kind='bank'""" + filtro_banco + ' ORDER BY u.imported_at DESC',
+           (cid, conta) if conta else (cid,)))
         finance = list(db.execute("""SELECT id,kind,filename,metadata_json,imported_at,
-            json_array_length(rows_json) FROM v08_sources WHERE company_id=? ORDER BY imported_at DESC""", (cid,)))
+            COALESCE(json_extract(metadata_json,'$.count'), json_array_length(rows_json))
+            FROM v08_sources WHERE company_id=?""" + filtro_fonte + ' ORDER BY imported_at DESC',
+            (cid, conta, conta) if conta else (cid,)))
     grouped = {k: [] for k in ('bank','finance','payroll','support')}
     for row in bank:
         grouped['bank'].append(_entry('bank', row, cid, bank_names))

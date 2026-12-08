@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="light">
 <link rel="stylesheet" href="/assets/dmf_ds.css">
 <link rel="stylesheet" href="/assets/shell.css">
-<link rel="stylesheet" href="/assets/conciliar.css">
+<link rel="stylesheet" href="/assets/conciliar.css?v=3.0.217">
 <link rel="stylesheet" href="/assets/ensinar.css">
 </head>
 <body class="app">
@@ -22,6 +22,7 @@
     <label class="picker" hidden><span>Empresa</span><select id="company"></select></label>
     <label class="picker"><span>Conta</span><select id="bankAccount"></select></label>
     <label class="btn ghost small" id="btnLote" hidden title="Solte qualquer arquivo do mês: extratos e financeiros de várias contas ou meses, relatórios de notas, lançamentos anteriores, zip. O Saldovera diz o que é cada um e para onde vai. Também dá para arrastar os arquivos para a tela.">Importar arquivos<input type="file" id="topFiles" multiple accept=".pdf,.ofx,.csv,.txt,.xlsx,.xls,.htm,.html,.zip" hidden></label>
+    <button type="button" class="btn ghost small" id="btnPend909" aria-controls="pend909Tela" aria-pressed="false">Pendências 909</button>
     <button type="button" class="btn ghost small" id="btnCfg" aria-controls="setup" hidden>Configuração</button>
   </div>
 </header>
@@ -73,6 +74,10 @@
         <span class="drop-sub">Solte o PDF/OFX aqui ou clique para escolher</span>
       </label>
       <button type="button" class="linkbtn" id="btnSoFin" hidden></button>
+      <div class="so-extrato-acao">
+        <button type="button" class="btn primary small" id="btnSoExt" hidden>Usar só o extrato</button>
+        <span class="small muted" id="soExtAtivo" hidden>Só extrato ativo. Revise as contrapartidas antes de aprovar.</span>
+      </div>
     </article>
     <article class="slot" id="slot-finance" data-kind="finance">
       <header class="slot-head">
@@ -85,7 +90,7 @@
         <span class="drop-main">Importar financeiro</span>
         <span class="drop-sub">Gerente MAX em PDF, CSV ou XLSX</span>
       </label>
-      <button type="button" class="linkbtn" id="btnSoExt" hidden>Não tenho o financeiro: usar só o extrato</button>
+
     </article>
 
   </section>
@@ -118,6 +123,68 @@
 
   <section class="empty" id="empty" hidden></section>
   <p class="foot muted small">Nada nesta tela baixa título ou lança no sistema contábil sem a sua aprovação. A folha fica em Configuração, passo 6; comprovantes ficam na <a href="/workspace#reconcile">tela antiga de documentos</a>.</p>
+  <section id="pend909Tela" aria-labelledby="pend909Titulo" hidden>
+    <section class="closing pend909-cabecalho">
+      <div class="closing-head pend909-head">
+        <div><h2 id="pend909Titulo" tabindex="-1">Pendências 909</h2>
+          <p class="muted">Digite a nova conta no campo vazio e pressione Enter. A contrapartida original aparece no outro lado.</p></div>
+        <div class="row-actions">
+          <button class="btn primary small" id="pend909Importar" type="button">Importar Razão PDF</button>
+          <button class="btn ghost small" id="pend909Exportar" type="button" disabled>Baixar TXT e lista</button>
+          <input id="pend909Arquivo" type="file" accept=".pdf,application/pdf" hidden>
+        </div>
+      </div>
+      <div class="pend909-tools">
+        <label class="pend909-field pend909-arquivo">Razão importado<select id="pend909Lote" aria-label="Razão importado"></select></label>
+        <label class="pend909-field">Competência<select id="pend909Mes" aria-label="Competência" disabled></select></label>
+        <label class="pend909-field">Contrapartida<select id="pend909Banco" aria-label="Contrapartida" disabled></select></label>
+      </div>
+      <p id="pend909Status" class="small muted" role="status" aria-live="polite"></p>
+      <div class="ledger pend909-ledger" id="pend909Resumo" hidden></div>
+    </section>
+    <section id="pend909Revisao" class="work pend909-work" hidden>
+      <div class="work-bar">
+        <div class="chips" id="pend909Filtros" role="group" aria-label="Classificação"></div>
+        <div class="work-tools"><input type="search" id="pend909Busca" aria-label="Buscar no Razão" placeholder="Buscar histórico, número ou valor"></div>
+      </div>
+      <section class="block">
+        <div class="batch pend909-controles">
+          <div class="seg lado-seg" id="pend909Lados" role="group" aria-label="Lado da 909">
+            <button type="button" data-lado="">Débito e crédito</button><button type="button" data-lado="D">Débito na 909</button><button type="button" data-lado="C">Crédito na 909</button>
+          </div>
+          <div class="seg view-seg" id="pend909Vistas" role="group" aria-label="Visão dos lançamentos">
+            <button type="button" data-vista="grupos">Agrupado</button><button type="button" data-vista="linhas">Linha a linha</button>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn ghost small" id="pend909Abrir">Abrir grupos da página</button>
+            <button type="button" class="btn ghost small" id="pend909Recolher">Recolher grupos</button>
+          </div>
+        </div>
+        <p class="small muted g-sum" id="pend909Contagem"></p>
+        <table class="lanc grp">
+          <thead><tr><th scope="col"><input id="pend909Todos" type="checkbox" aria-label="Selecionar lançamentos desta página"></th>
+            <th scope="col"><span class="sr-only">Grupo ou data</span></th><th scope="col">Movimento</th><th scope="col">Débito</th><th scope="col">Crédito</th>
+            <th scope="col" class="v">Valor</th><th scope="col">Situação</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
+          <tbody id="pend909Linhas"></tbody>
+        </table>
+        <div class="pend909-tools pend909-paginacao">
+          <p class="small muted" id="pend909Pagina"></p>
+          <button class="btn ghost small" id="pend909Anterior" type="button">Anterior</button>
+          <button class="btn ghost small" id="pend909Proxima" type="button">Próxima</button>
+        </div>
+      </section>
+      <form class="actbar on pend909-classificar" id="pend909Acao" hidden>
+        <strong id="pend909Selecionados"></strong>
+        <div class="pend909-busca" id="pend909CampoLote"></div>
+        <button class="btn primary small" id="pend909Aplicar" type="submit">Classificar selecionados</button>
+        <button class="btn ghost small" id="pend909Limpar" type="button">Voltar para pendente</button>
+        <button class="btn ghost small" id="pend909Desmarcar" type="button">Limpar seleção</button>
+      </form>
+      <details class="flow-note"><summary>Como funciona a exportação para o Domínio</summary>
+        Baixe os lançamentos classificados da competência selecionada. Em Todas as competências, o ZIP reúne um TXT e uma lista de originais por mês, incluindo todas as contrapartidas. Antes de excluir, confira se cada número no Domínio contém apenas o par de contas listado.
+      </details>
+    </section>
+  </section>
 </main>
 
 </div>
@@ -277,7 +344,8 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/assets/ensinar.js"></script>
-<script src="/assets/conciliar.js"></script>
+<script src="/assets/pendencias_909.js?v=3.0.217"></script>
+<script src="/assets/conciliar.js?v=3.0.217"></script>
 <script src="/assets/contas_novas.js"></script>
 </body>
 </html>

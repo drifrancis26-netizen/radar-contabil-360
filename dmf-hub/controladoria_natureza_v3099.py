@@ -143,7 +143,7 @@ def _palavras(t):
             if w not in {'LTDA', 'COMERCIO', 'SERVICOS', 'PRODUTOS', 'EIRELI', 'DISTRIBUIDORA', 'REF', 'VALOR'}}
 
 
-def nota_do_lancamento(db, cid, historico, valor='', data=''):
+def nota_do_lancamento(db, cid, historico, valor='', data='', *, estrito=False):
     """Nota fiscal citada no histórico de um lançamento do Razão: número + fornecedor; devolve os itens.
     O XML importado (documento fiscal) vence; v3.0.161: sem XML da nota, os itens vêm do relatório "Entradas de Produtos"
     do MV, se importado (origem 'mv' na resposta)."""
@@ -167,19 +167,24 @@ def nota_do_lancamento(db, cid, historico, valor='', data=''):
             pts += 5 if valor and abs(Decimal(str(n.get('total'))) - Decimal(str(valor))) < Decimal('0.05') else 0
         except Exception:
             pass
-        pts += 1 if data and str(n.get('emissao') or '')[:7] == str(data)[:7] else 0
+        mesmo_mes = bool(data) and str(n.get('emissao') or '')[:7] == str(data)[:7]
+        pts += int(mesmo_mes)
+        if estrito and (not mesmo_mes or pts < 6):
+            continue
         cands.append((pts, n))
     if not cands:
         import mv_entradas_v3161 as MV
-        mv = MV.buscar(db, cid, num, alvo, _palavras, valor, data)
+        mv = MV.buscar(db, cid, num, alvo, _palavras, valor, data, estrito=estrito)
         if mv and mv.get('achada'):
             return {'numero': num, **mv}
         return {'numero': num, 'achada': False, **({'ambigua': mv['ambigua']} if mv else {})}
     cands.sort(key=lambda x: -x[0])
     pts, n = cands[0]
+    if estrito and len(cands) > 1 and (pts < 10 or cands[1][0] == pts):
+        return {'numero': num, 'achada': False, 'ambigua': len(cands)}
     if pts < 10:                       # v3.0.161: XML com o número mas de outro fornecedor; o MV com o fornecedor certo vence
         import mv_entradas_v3161 as MV
-        mv = MV.buscar(db, cid, num, alvo, _palavras, valor, data)
+        mv = MV.buscar(db, cid, num, alvo, _palavras, valor, data, estrito=estrito)
         if mv and mv.get('achada') and mv.get('pontos', 0) >= 10:
             return {'numero': num, **mv}
     if pts < 10 and len(cands) > 1:

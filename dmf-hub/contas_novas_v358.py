@@ -79,6 +79,24 @@ def _plano_ativo_inclui(db, cid, v, code, cls, tipo, desc):
         db.execute('INSERT OR REPLACE INTO motor_plan_extra_v109 VALUES (?,?,?,?,?)', (cid, code, cls, desc, _agora()))
 
 
+def _avisos_longevus(todas, cls, desc):
+    """v3.0.220 (M-6): avisos das regras de plano de contas da Rede Longevus — AVISO, não bloqueio.
+    (1) uma conta de passivo por fornecedor; (2) confirmar a máscara do grupo 2.1.3.01.* antes de criar contas
+    nele; (3) pessoas físicas e adiantamentos vão em 2.1.1.03.02."""
+    avisos = []
+    if cls.startswith('2.1.3.'):
+        avisos.append('Confira a máscara do grupo 2.1.3.01.* no plano antes de importar esta conta no sistema contábil.')
+    if cls.startswith('2.1.'):
+        parecida = next((f'{c} {d}' for c, (k, _, d, _) in todas.items()
+                         if k.startswith('2.1.') and d and d.upper() == desc.upper()), None)
+        if parecida:
+            avisos.append(f'Já existe conta de passivo com a mesma descrição ({parecida}): a regra da Longevus é '
+                          f'uma conta de passivo por fornecedor — confira se não é a mesma conta.')
+    if any(p in desc.upper() for p in ('ADIANTAMENTO', 'PESSOA FISICA', 'PESSOA FÍSICA')) and not cls.startswith('2.1.1.03.02'):
+        avisos.append('Pessoas físicas e adiantamentos vão na conta 2.1.1.03.02 (confira a conta analítica no plano da empresa).')
+    return avisos
+
+
 @router.get('/company/{company_id}/contas-novas')
 def rota_lista(company_id: str, req: Request, pai: str = ''):
     cid, _db = _ctx(req, company_id)
@@ -135,7 +153,16 @@ async def rota_criar(company_id: str, req: Request):
             raise HTTPException(409, f'O último nível da classificação tem {larg} dígitos neste grupo (ex.: {pai}.{"1".zfill(larg)})')
         db.execute('INSERT INTO contas_novas_v358 VALUES (?,?,?,?,?,?,?)', (cid, code, cls, tipo, desc, _agora(), None))
         _plano_ativo_inclui(db, cid, v, code, cls, tipo, desc)
-    return {'saved': True, 'conta': {'code': code, 'class_code': cls, 'tipo': tipo, 'description': desc, 'analytical': tipo == 'A'}}
+        # v3.0.220 (M-6): avisos Longevus (não bloqueiam). Só para a Rede Longevus (CNPJ 56228293000113).
+        avisos = []
+        try:
+            from hub_setup import company_record
+            cnpj_emp, _ = company_record(db, cid)
+            if re.sub(r'\D', '', cnpj_emp or '') == '56228293000113':
+                avisos = _avisos_longevus(todas, cls, desc)
+        except Exception:
+            pass
+    return {'saved': True, 'avisos': avisos, 'conta': {'code': code, 'class_code': cls, 'tipo': tipo, 'description': desc, 'analytical': tipo == 'A'}}
 
 
 @router.delete('/company/{company_id}/contas-novas/{code}')

@@ -53,10 +53,12 @@ async def criar(company_id: str, req: Request):
                    'descricao': str(x.get('descricao') or ''), 'linha': i + 1, 'origem': 'extrato'} for i, x in enumerate(rows)]
         datas = sorted(l['data'] for l in linhas if l['data'])
         m = {'origem': ORIGEM, 'bank_id': meta['bank_id'], 'bank_upload_id': bid, 'count': len(linhas),
-             'start': datas[0] if datas else meta.get('start'), 'end': datas[-1] if datas else meta.get('end'),
+             'start': meta.get('start') or (datas[0] if datas else ''), 'end': meta.get('end') or (datas[-1] if datas else ''),
              'warnings': ['Sem relatório financeiro: as linhas vêm do próprio extrato. Não há confronto entre extrato e financeiro; '
                           'confira cada contrapartida antes de aprovar.']}
         fid = secrets.token_urlsafe(15)
-        db.execute('INSERT INTO v08_sources VALUES (?,?,?,?,?,?,?,?)', (fid, cid, 'finance', chave, f'Sem financeiro · {nome}'[:200],
+        inserido = db.execute('INSERT OR IGNORE INTO v08_sources VALUES (?,?,?,?,?,?,?,?)', (fid, cid, 'finance', chave, f'Sem financeiro · {nome}'[:200],
                    json.dumps(m, ensure_ascii=False), json.dumps(linhas, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
-    return {'finance_source_id': fid, 'criado': True, 'linhas': len(linhas)}
+        if not inserido.rowcount:
+            fid = db.execute("SELECT id FROM v08_sources WHERE company_id=? AND kind='finance' AND sha256=?", (cid, chave)).fetchone()[0]
+    return {'finance_source_id': fid, 'criado': bool(inserido.rowcount), 'linhas': len(linhas)}

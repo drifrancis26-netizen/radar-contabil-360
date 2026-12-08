@@ -23,6 +23,7 @@ router = APIRouter(prefix='/api/v18')
 def _fontes(db, cid):
     """Extratos (reais e do modo só financeiro) e financeiros da empresa, por conta bancária."""
     from financeiro_unico_v19 import eh_virtual
+    from extrato_unico_v1910 import eh_do_extrato
     out = {}
     for uid, nome, quando, meta in db.execute("SELECT id,filename,imported_at,metadata_json FROM uploads WHERE company_id=? AND kind='bank'", (cid,)):
         m = json.loads(meta or '{}')
@@ -32,16 +33,20 @@ def _fontes(db, cid):
         item = {'id': uid, 'arquivo': nome, 'importado': quando, 'inicio': str(m.get('start') or '')[:10], 'fim': str(m.get('end') or '')[:10]}
         if eh_virtual(m):
             item['financeiro'] = m.get('finance_source_id')
-            out.setdefault(b, {'extratos': [], 'virtuais': [], 'financeiros': []})['virtuais'].append(item)
+            out.setdefault(b, {'extratos': [], 'virtuais': [], 'financeiros': [], 'derivados': []})['virtuais'].append(item)
         else:
-            out.setdefault(b, {'extratos': [], 'virtuais': [], 'financeiros': []})['extratos'].append(item)
+            out.setdefault(b, {'extratos': [], 'virtuais': [], 'financeiros': [], 'derivados': []})['extratos'].append(item)
     for fid, nome, quando, meta in db.execute("SELECT id,filename,imported_at,metadata_json FROM v08_sources WHERE company_id=? AND kind='finance'", (cid,)):
         m = json.loads(meta or '{}')
-        b = m.get('bank_id')
-        if not b:
-            continue
-        out.setdefault(b, {'extratos': [], 'virtuais': [], 'financeiros': []})['financeiros'].append(
-            {'id': fid, 'arquivo': nome, 'importado': quando, 'inicio': str(m.get('start') or '')[:10], 'fim': str(m.get('end') or '')[:10]})
+        ids = list(dict.fromkeys([m.get('bank_id'), *(m.get('bank_ids') or [])]))
+        derivado = eh_do_extrato(m)
+        if derivado:
+            ids = ids[:1]
+        for b in (i for i in ids if i):
+            fontes = out.setdefault(b, {'extratos': [], 'virtuais': [], 'financeiros': [], 'derivados': []})
+            fontes['derivados' if derivado else 'financeiros'].append(
+                {'id': fid, 'arquivo': nome, 'importado': quando, 'inicio': str(m.get('start') or '')[:10],
+                 'fim': str(m.get('end') or '')[:10], 'extrato_id': m.get('bank_upload_id')})
     return out
 
 
@@ -79,13 +84,14 @@ def contas(company_id: str, req: Request, mes: str = ''):
     mes = mes if mes in meses else (meses[0] if meses else '')
     lista = []
     for bid, nome, compe, ag, conta, cod in bancos:
-        v = f.get(bid, {'extratos': [], 'virtuais': [], 'financeiros': []})
+        v = f.get(bid, {'extratos': [], 'virtuais': [], 'financeiros': [], 'derivados': []})
         fin, ext = _do_mes(v['financeiros'], mes), _do_mes(v['extratos'], mes)
         virt = next((x for x in v['virtuais'] if fin and x.get('financeiro') == fin['id']), None)
+        derivado = next((x for x in v['derivados'] if ext and x['extrato_id'] == ext['id']), None)
         lista.append({'bank_id': bid, 'nome': nome, 'compe': compe, 'agencia': ag, 'conta': conta, 'codigo': cod,
                       'financeiro': fin and {'id': fin['id'], 'arquivo': fin['arquivo']},
                       'extrato': ext and {'id': ext['id'], 'arquivo': ext['arquivo'], 'inicio': ext['inicio'], 'fim': ext['fim']},
-                      'so_financeiro': virt and {'id': virt['id']}})
+                      'so_financeiro': virt and {'id': virt['id']}, 'so_extrato': not fin and derivado and {'id': derivado['id']}})
     return {'mes': mes, 'meses': meses, 'contas': lista}
 
 
@@ -98,11 +104,12 @@ def resumo(company_id: str, bank_id: str, req: Request, mes: str = ''):
         make_tables(db); source_tables(db); company_record(db, cid)
         if not db.execute('SELECT 1 FROM bank_accounts WHERE company_id=? AND id=?', (cid, bank_id)).fetchone():
             raise HTTPException(404, 'Conta bancária não encontrada nesta empresa')
-        v = _fontes(db, cid).get(bank_id, {'extratos': [], 'virtuais': [], 'financeiros': []})
+        v = _fontes(db, cid).get(bank_id, {'extratos': [], 'virtuais': [], 'financeiros': [], 'derivados': []})
         meses = sorted({mes_principal(x['inicio'], x['fim']) for k in ('extratos', 'financeiros') for x in v[k] if x['inicio']}, reverse=True)
         mes = mes or (meses[0] if meses else '')
         fin, ext = _do_mes(v['financeiros'], mes), _do_mes(v['extratos'], mes)
         virt = next((x for x in v['virtuais'] if fin and x.get('financeiro') == fin['id']), None)
+        derivado = next((x for x in v['derivados'] if ext and x['extrato_id'] == ext['id']), None)
         out = {'bank_id': bank_id, 'mes': mes, 'modo': 'vazio', 'conferencia': None, 'lancamentos': None}
         # v3.0.45: a tela de baixo abre exatamente nestes arquivos (vazio = nada), nunca nos de outro mês
         out['ids'] = {'bank_upload_id': (virt or ext or {}).get('id', ''), 'finance_source_id': (fin or {}).get('id', '')}
@@ -117,9 +124,12 @@ def resumo(company_id: str, bank_id: str, req: Request, mes: str = ''):
         elif fin and ext:
             out['modo'] = 'extrato_financeiro'
             ids = (ext['id'], fin['id'])
+        elif ext and derivado:
+            out['modo'] = 'so_extrato'
+            ids = (ext['id'], derivado['id'])
         else:
-            out['modo'] = 'so_extrato' if ext else 'so_financeiro_pendente'
-            out['situacao'] = ('Falta o relatório financeiro desta conta.' if ext else
+            out['modo'] = 'so_extrato_pendente' if ext else 'so_financeiro_pendente'
+            out['situacao'] = ('Extrato importado. Abra a conta e clique em “Usar só o extrato”.' if ext else
                                'Financeiro importado: falta o extrato ou ativar "usar só o financeiro" com o saldo do banco.')
             return out
         try:
