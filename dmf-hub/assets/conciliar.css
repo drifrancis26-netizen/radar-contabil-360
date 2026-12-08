@@ -865,3 +865,52 @@ table.lanc td.desc{min-width:200px}
 
 /* v3.0.191: "Por quê" usa a largura que sobra e mostra duas linhas em tela larga; o texto inteiro continua no title */
 @media (min-width:1200px){table.lanc td.why{max-width:none;width:24%}table.lanc td.why small{-webkit-line-clamp:2}}
+
+.sources .so-extrato-acao{flex:1 1 100%;order:4}
+.sources .so-extrato-acao:has(>button[hidden]+span[hidden]){display:none}
+
+/* Pendências 909, dentro da área de trabalho da Conciliação */
+#app.em-pend909 > :not(#pend909Tela),
+.topbar.em-pend909 .pickers > label:not([hidden]),
+.topbar.em-pend909 #btnCfg{display:none}
+#pend909Tela{min-width:0}
+.pend909-cabecalho{margin:12px 0 14px}
+.pend909-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pend909-head p{margin:4px 0 0}
+.pend909-tools{display:flex;align-items:end;flex-wrap:wrap;gap:8px 12px}
+.pend909-field{display:grid;gap:3px;min-width:130px;max-width:100%;font-size:var(--fs-sm)}
+.pend909-field select,.pend909-field input{min-height:36px;min-width:0;width:100%;padding:4px 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background-color:var(--surface);color:var(--ink)}
+.pend909-field select{padding-right:30px;text-overflow:ellipsis}
+.pend909-arquivo{flex:1 1 310px;max-width:420px}
+.pend909-cabecalho .pend909-ledger{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:0}
+.pend909-ledger strong{overflow-wrap:anywhere}
+.pend909-work .work-bar{padding-bottom:8px}
+.pend909-work .chips{display:flex;flex-wrap:wrap;gap:6px}
+.pend909-work .g-sum{padding:8px 14px}
+.pend909-work .seg button[aria-pressed="true"]{background:var(--brand-soft);color:var(--brand-ink)}
+.pend909-work table.lanc .d small{display:block;white-space:nowrap}
+.pend909-work table.lanc .why{width:auto}
+.pend909-work .act{white-space:nowrap}
+.pend909-paginacao{align-items:center;justify-content:flex-end;margin:8px 14px 12px}
+.pend909-paginacao p{margin:0 auto 0 0}
+.pend909-classificar{align-items:end}
+.pend909-classificar[hidden]{display:none}
+.pend909-classificar .btn.ghost{background:var(--surface);color:var(--ink)}
+.pend909-busca{flex:1 1 250px;max-width:530px}
+@media (max-width: 850px){
+  .pend909-cabecalho .pend909-ledger{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width: 700px){
+  .pend909-work .block{padding:8px}
+  .pend909-work table.lanc.grp>tbody>tr.g-row{grid-template-areas:"sel desc desc v" "tog dr cr cr" "tog why why act"}
+  .pend909-work table.lanc.grp>tbody>tr.g-row>td.acc:nth-of-type(4)::before{content:"Débito"}
+  .pend909-work table.lanc.grp>tbody>tr.g-row>td.acc:nth-of-type(5)::before{content:"Crédito"}
+  .pend909-arquivo{max-width:100%}
+  .pend909-work .g-st{overflow-wrap:anywhere}
+}
+
+#pend909CampoLote .field{margin:0}
+#pend909CampoLote input[data-acct]{background:var(--surface);color:var(--ink)}
+
+.pend909-work .act .btn + .btn{margin-left:4px}
+@media (max-width:700px){.pend909-work .act .btn + .btn{margin-left:0}}

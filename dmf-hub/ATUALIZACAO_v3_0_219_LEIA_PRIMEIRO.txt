@@ -1,0 +1,14 @@
+SALDOVERA v3.0.219 — ATUALIZAÇÃO
+
+Base: Saldovera v3.0.218. Inclui todos os aprimoramentos anteriores.
+
+Provisões › XML — notas de serviço com "só as que estão no MV"
+- Correção: quando o Relatório de Nota de Entrada do MV de um mês foi tirado só com NOTA FISCAL (mercadoria), a NFS-e e o CT-e
+  desse mês não ficam mais fora da provisão por "sem a mesma nota no MV". Entram pelo XML, com o aviso
+  "O relatório do MV deste mês não traz notas de serviço". A NF-e sem par no MV continua fora.
+- Para conferir as notas de serviço contra o MV, importe o relatório do MV com as notas de serviço (NOTA FISCAL DE SERVICO).
+- Nova consulta das notas fora da provisão: /api/v22/company/{empresa}/notas-xml/fora?mes=AAAA-MM (motivo, ajuste e a data do ajuste).
+
+Instalação
+1. Copie este ZIP fechado para a pasta atualizacao da instalação ativa (o vigia aplica após 2 minutos sem uso).
+2. Após o reinício, entre de novo e confira v3.0.219.

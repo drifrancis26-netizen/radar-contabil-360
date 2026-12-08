@@ -1,0 +1,29 @@
+SALDOVERA v3.0.220 — ATUALIZAÇÃO
+
+Base: Saldovera v3.0.219. Inclui todos os aprimoramentos anteriores.
+
+Vigia e versão
+- A versão no ar passa a ter uma fonte só: versao.txt, escrito pelo vigia depois de confirmar
+  o servidor no ar. Isso resolve a divergência 218 × 219 vista em 08/12/2026.
+- O vigia confere o SHA-256 do pacote (arquivo .sha256 ao lado do ZIP — copie os dois arquivos
+  para a pasta atualizacao) e recusa versão menor ou igual à atual, salvo permitir_downgrade.txt.
+- Arquivos órfãos da versão anterior são removidos; rollback com duas gerações; vigia.log rotaciona.
+
+Provisões › XML — MV × XML
+- Se o relatório do MV não puder ser lido, a NFS-e/CT-e sem par NÃO entra na provisão (antes,
+  entrava pelo XML). A nota fica fora, com o motivo e aviso na tela.
+- Pareamento também por número + CNPJ do fornecedor; colisões registradas em vez de sobrescritas.
+
+Pendências e plano de contas
+- Conta de pendências por empresa: Longevus usa 1180, as demais usam 909 (configurável na tela).
+  O Razão importado precisa ser da conta da empresa.
+- Ao criar conta nova, a Longevus recebe avisos (não bloqueiam): máscara 2.1.3.01.*, uma conta de
+  passivo por fornecedor, PF/adiantamentos em 2.1.1.03.02.
+
+Testes: 17 passed (python -m pytest -q integrated_tests), dados fictícios.
+
+Instalação
+1. Copie este ZIP fechado E o arquivo Saldovera_v3.0.220.zip.sha256 para a pasta atualizacao da
+   instalação ativa (o vigia aplica após 2 minutos sem uso).
+2. Após o reinício, entre de novo e confira v3.0.220 — a versão exibida deve ser 3.0.220 em
+   todas as telas e no status.json.
