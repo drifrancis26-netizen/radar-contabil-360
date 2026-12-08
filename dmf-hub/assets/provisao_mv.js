@@ -213,7 +213,8 @@
       $('mvMes').value = S.mes; $('mvMes').hidden = ms.length < 2;
       $('mvTipo').hidden = !XML; $('mvTipo').value = S.tipo;
     }
-    if (XML) { $('mvData').value = S.res.data || 'emissao'; $('mvData').hidden = !S.res.notas; }
+    if (XML) { $('mvData').value = S.res.data || 'emissao'; $('mvData').hidden = !S.res.notas;
+      $('mvSoMv').value = S.res.so_mv ? '1' : '0'; $('mvSoMv').hidden = !(S.res.notas || S.res.ignoradas); }
     if (XML && !S.res.notas && (S.mes || S.tipo)) {           // filtro sem notas: mostra o painel vazio do filtro, não a tela inicial
       $('mvVazio').hidden = true; $('mvDel').hidden = false; $('mvKpis').hidden = false; $('mvWork').hidden = true; $('mvGerar').hidden = true;
       $('mvKpis').innerHTML = `<div class="kpi emp"><b>Nenhuma nota</b><span>${S.tipo ? esc($('mvTipo').selectedOptions[0].textContent.toLowerCase()) : 'notas'}${S.mes ? ' de ' + nomeMes(S.mes) : ''} na provisão</span></div>`;
@@ -469,7 +470,7 @@
       ${XML && (f.semelhantes || []).length ? loteHtml(f.semelhantes) : ''}</div>
       <div class="card"><h3>Notas <span class="muted">${ok} de ${f.notas.length} prontas</span></h3>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${XML ? 'Data' : 'Emissão'}</th><th>NF</th><th>Setor (centro de custo)</th><th class="n">Total</th><th class="n">Líquido</th><th>Retenções</th><th>Débito só desta nota</th><th>Situação</th></tr></thead><tbody>
-      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${rateioNota(n)}${natNota(n)}${XML && descNota(n) && !n.desc_generica ? `<p class="mv-desc mv-desc-nota" title="Clique para ver tudo">${esc(descNota(n))}</p>` : (XML && n.desc_generica ? '<span class="s">descrição genérica</span>' : '')}${itensHtml(n)}</td>
+      ${f.notas.map(n => `<tr class="${n.excecao ? 'exc' : ''}"><td>${brData(n.emissao)}</td><td>${esc(n.numero)}<span class="s">${XML ? esc(n.lancamento) + (n.competencia ? ' · compet. ' + esc(brData(n.competencia)) : '') + (n.mv ? ' · MV lanç. ' + esc(n.mv.lancamento) : '') : `${esc(n.tipo)}${n.devolucao ? ' · invertida' : ''} · lanç. ${esc(n.lancamento)}`}</span>${rateioNota(n)}${natNota(n)}${XML && descNota(n) && !n.desc_generica ? `<p class="mv-desc mv-desc-nota" title="Clique para ver tudo">${esc(descNota(n))}</p>` : (XML && n.desc_generica ? '<span class="s">descrição genérica</span>' : '')}${itensHtml(n)}</td>
         <td><select class="nset" data-ch="${esc(n.chave)}" aria-label="Setor desta nota">${setorOpts(f.setores, n.setor_escolhido, rg.setor ? 'Do fornecedor: ' + rg.setor : (XML ? (n.rateio[0] && n.rateio[0].setor ? 'Sugerido (MV): ' + n.rateio[0].setor : 'Escolha o setor') : 'Do MV'))}</select>
           ${XML ? '' : `<span class="s">MV: ${n.rateio.map(r => `${esc(r.setor || '—')} ${esc(r.setor_nome)}${n.rateio.length > 1 ? ' · ' + esc(r.valor) : ''}`).join(' / ')}</span>`}</td>
         <td class="n">${esc(n.total)}</td><td class="n">${esc(n.liquido)}</td><td>${n.impostos.map(i => `${esc(i.tipo)} ${esc(i.valor)}`).join('<br>') || '—'}</td>
@@ -664,12 +665,18 @@
     try { await api(X() + '/data', { method: 'POST', json: { data: $('mvData').value } }); toast($('mvData').value === 'competencia' ? 'Lançamentos pela data de competência.' : 'Lançamentos pela data de emissão.'); await abrir('', true); }
     catch (e) { toast(e.message, true); }
   });
+  // v3.0.218: provisionar pelo XML só as notas que também estão no relatório do MV
+  $('mvSoMv').addEventListener('change', async () => {
+    try { await api(X() + '/so-mv', { method: 'POST', json: { ativo: $('mvSoMv').value === '1' } });
+      toast($('mvSoMv').value === '1' ? 'Só as notas que também estão no MV entram; as demais ficam fora.' : 'Todas as notas do XML entram.'); await abrir('', true); }
+    catch (e) { toast(e.message, true); }
+  });
   const vazioMv = $('mvVazio').innerHTML;
   function rotulos() {
     $('mvFile').accept = XML ? '.zip,.xml' : '.pdf'; $('mvFile').multiple = XML;
     $('mvSieg').hidden = !XML; $('mvBens').hidden = !XML;
     $('mvFileL').firstChild.textContent = XML ? 'Importar XML (.zip ou .xml)' : 'Importar relatório do MV (.pdf)';
-    $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvMes').hidden = true; $('mvTipo').hidden = true; S.mes = ''; S.tipo = ''; $('mvArq').hidden = true; $('mvData').hidden = true;
+    $('mvSoNfeL').hidden = XML; $('mvSoNfeL').style.display = XML ? 'none' : ''; $('mvMes').hidden = true; $('mvTipo').hidden = true; S.mes = ''; S.tipo = ''; $('mvArq').hidden = true; $('mvData').hidden = true; $('mvSoMv').hidden = true;
     $('mvGerar').textContent = 'Gerar TXT do sistema contábil'; $('mvDlgOk').textContent = 'Gerar TXT';
     $('mvVazio').innerHTML = XML ? $('mvVazioXml').innerHTML : vazioMv;
     $('mvVazio').hidden = false; $('mvKpis').hidden = $('mvWork').hidden = $('mvGerar').hidden = $('mvDel').hidden = true;
